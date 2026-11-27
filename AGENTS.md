@@ -105,6 +105,9 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
   —— `adjacentDefenderHexes` 只在 `combat.combat` 环节才有意义（`combat.barrage` 段只认炮兵），客户端据此画红圈。
   —— `arOptions.{attacker,defender}[] = {unitId(运行时实例 id), label(「名字（ARx）」), selected}`：9.6 那一步的可选单位，
      `selected` 是引擎跟 `combatInputs` 比对的结果；**文案用这个 label**，别自己拼「名字+AR」。`combatArUnit` 候选只列未选中的。
+  —— `lossPlan`（只在 `step === 'losses'`）`= {canonical:[{unitId,steps}], swapChoices:[{unitId,label}], takerId, ignored}`：
+     `canonical` 是 store 的 9.11c 规范分配、`swapChoices` 是「多受的那一点」可改派给谁（9.11a）、
+     `ignored` 是 9.11b 超出可承受军力被忽略的点数。状态行照抄这三个数，**不要自己减**。
 - `state.barrage`：`{state{step,kind,targetHex,costT}, choices, selectedUnitIds, targetHex, supplyDumpIds, triedTargets, enemyHexes, entryHexes, lossTargets}`
   —— `entryHexes` 是本次给引擎补的「炮击入口格」（store `barrageEntryEligible` 判过）；`step ∈ supply|shifts|dice|outcome|done`。
 - `state.panel`：`{kind, step{id,title,why,decision,optional}, steps[]}` —— **会话框那几句话的唯一出处**。
@@ -124,6 +127,7 @@ constructionMarker:<marker>:<col>.<row>                        barrageTarget:<co
 combatSelect:<col>.<row>        combatBegin                    combatSkip
 combatSupply:<side>:<dump…>     combatDeclareAr:<attacker|defender>
 combatArUnit:<attacker|defender>:<稳定id>    ← 9.6 换行动值单位（只换预选，宣布仍是 combatDeclareAr）
+combatLossTaker:<稳定id|canonical>           ← 9.11a 损失改派（canonical＝回到规范分配）
 combatAutoResolve / combatLosses / combatOptions:<retreatHexes>/<lossPoints>
 combatRetreatPaths:<…> / combatAdvance
 barrageTarget:<col>.<row>       barrageToggleUnit:<稳定id>     barrageBegin / barrageCancel
