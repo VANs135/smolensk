@@ -92,13 +92,13 @@ func _ready() -> void:
 	head.gui_input.connect(_on_head_input)
 	column.add_child(head)
 
-	_title = _label(17, Palette.INK)
+	_title = _label(Palette.FS_LG, Palette.INK)
 	_title.text = "未选择格"
 	_title.clip_text = true
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(_title)
 
-	_rule_tag = _label(11, Palette.MUTED)
+	_rule_tag = _label(Palette.FS_XS, Palette.MUTED)
 	_rule_tag.text = ""
 	_rule_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(_rule_tag)
@@ -126,13 +126,13 @@ func _ready() -> void:
 	scroll.add_child(_body)
 
 	# ① 选中算子卡
-	_units = _label(13, Palette.INK)
+	_units = _label(Palette.FS_SM, Palette.INK)
 	_units.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_units.custom_minimum_size = Vector2(0, 36)
 	_body.add_child(_units)
 
 	# ② 单位动作区（铁路运输/装载这类"动作对象是单位"的候选）
-	_focus_title = _label(12, Palette.MUTED)
+	_focus_title = _label(Palette.FS_XS, Palette.MUTED)
 	_focus_title.text = ""
 	_focus_title.visible = false
 	_body.add_child(_focus_title)
@@ -142,7 +142,7 @@ func _ready() -> void:
 	_body.add_child(_focus_list)
 
 	# ③ 会话状态 + 收工按钮
-	_status = _label(12, Palette.HIGHLIGHT)
+	_status = _label(Palette.FS_XS, Palette.HIGHLIGHT)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.add_child(_status)
 
@@ -164,7 +164,7 @@ func _ready() -> void:
 	_body.add_child(HSeparator.new())
 
 	# ④ 候选动作
-	_count = _label(12, Palette.MUTED)
+	_count = _label(Palette.FS_XS, Palette.MUTED)
 	_count.text = "候选动作 0"
 	_body.add_child(_count)
 
@@ -180,7 +180,7 @@ func _light_theme() -> Theme:
 	normal.bg_color = Palette.RAISED
 	normal.border_color = Palette.LINE
 	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(3)
+	normal.set_corner_radius_all(Palette.RADIUS_SM)
 	normal.content_margin_left = 8
 	normal.content_margin_right = 8
 	normal.content_margin_top = 3
@@ -196,7 +196,7 @@ func _light_theme() -> Theme:
 	t.set_color("font_color", "Button", Palette.INK)
 	t.set_color("font_hover_color", "Button", Palette.TEAL)
 	t.set_color("font_pressed_color", "Button", Palette.INK)
-	t.set_font_size("font_size", "Button", 12)
+	t.set_font_size("font_size", "Button", Palette.FS_SM)
 	return t
 
 
@@ -298,7 +298,7 @@ func refresh(title: String, unit_lines: PackedStringArray, candidates: Array, st
 	for child in _list.get_children():
 		child.queue_free()
 	if candidates.is_empty():
-		var empty := _label(11, Palette.MUTED)
+		var empty := _label(Palette.FS_XS, Palette.MUTED)
 		empty.text = "当前阶段没有可下发的候选动作"
 		_list.add_child(empty)
 		return

@@ -19,6 +19,7 @@ var hover_label: Label
 var bridge_label: Label
 var panel: Control
 var phase_bar: Control
+var legend_panel: Control
 
 var selected := Vector2i(-9999, -9999)
 ## 当前选中的算子实体 id（同格多枚时决定给谁出整张信息卡）
@@ -169,6 +170,22 @@ func _build_hud() -> void:
 	panel.restore_requested.connect(_on_restore_requested)
 	panel.move_finish_requested.connect(_on_move_finish_requested)
 	panel.close_requested.connect(_on_session_close_requested)
+
+	# 图例：默认收起，阶段条上的「图例」按钮开关（数据来自 data/charts-tec.json）
+	legend_panel = preload("res://scripts/legend_panel.gd").new()
+	legend_panel.position = Vector2(8, 630)
+	legend_panel.size = Vector2(420, 236)
+	legend_panel.visible = false
+	ui.add_child(legend_panel)
+	legend_panel.close_requested.connect(func() -> void: legend_panel.visible = false)
+	phase_bar.legend_requested.connect(_on_legend_requested)
+
+
+## 图例开关：只切可见性，不动盘面
+func _on_legend_requested() -> void:
+	if legend_panel == null:
+		return
+	legend_panel.visible = not legend_panel.visible
 
 
 func _make_label(parent: Node, pos: Vector2, size_px: int, color: Color) -> Label:
@@ -991,6 +1008,13 @@ func _capture_move_demo() -> void:
 	_refresh_panel()
 	await _settle()
 	_save(dir.path_join("21_move_reachable.png"))
+
+	# 图例面板（默认收起，这里拉开拍一张当证据）
+	if legend_panel != null:
+		legend_panel.visible = true
+		await _settle()
+		_save(dir.path_join("24_legend.png"))
+		legend_panel.visible = false
 
 	# 逐格落点：每次点"离当前位置最近"的可达格 —— 验证引擎按路径扣 MP 后仍能给下一批可达格
 	var seg := 0

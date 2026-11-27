@@ -67,6 +67,9 @@ Godot（本项目）
 - 右侧面板列出引擎当前给出的候选动作（`candidates`），点一条即下发 `step`；
   移动中面板会隐藏逐格 `moveClick`（改在地图上点绿格），只留收尾动作。
 - 「存档点 / 回退」对应 `checkpoint` / `restore`。
+- **图例**（左上阶段条上的「图例」按钮）：dock 面板，内容取 `data/charts-tec.json` 的 `tec.legend`（TEC 表自带的四条符号说明），
+  数据读不到会如实报错；地形数值仍以 `tec.features` 为准，面板不重写数值。
+- 字号与圆角不写裸数字：`scripts/palette.gd` 的 `FS_XS/FS_SM/FS_BASE/FS_LG/FS_XL`（12/14/16/18/22）与 `RADIUS_SM/MD/LG`，对应 web `tokens.css` 的 `--text-*` / `--radius-*`。
 
 配色不另起一套：`scripts/palette.gd` 直接取 web 版 `--color-command-*` 令牌与 `MAP_PALETTE`
 （暖纸底 `#f2efe7`、墨色 `#26231e`、暗红 `#8c2f22`、可达绿 `#2f7d4f`、走不通 `#b3261e`），

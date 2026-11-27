@@ -8,6 +8,7 @@ const Palette = preload("res://scripts/palette.gd")
 
 signal advance_requested()
 signal refresh_requested()
+signal legend_requested()
 
 const PHASE_LABELS := {
 	"setup": "初设",
@@ -80,15 +81,28 @@ func _ready() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(left)
 
-	_title = _label(17, Palette.INK)
+	_title = _label(Palette.FS_LG, Palette.INK)
 	left.add_child(_title)
-	_sub = _label(12, Palette.MUTED)
+	_sub = _label(Palette.FS_XS, Palette.MUTED)
 	left.add_child(_sub)
 
-	_side = _label(15, Palette.HIGHLIGHT)
+	_side = _label(Palette.FS_SM, Palette.HIGHLIGHT)
 	_side.custom_minimum_size = Vector2(56, 0)
 	_side.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_side)
+
+	var legend := Button.new()
+	legend.text = "图例"
+	legend.tooltip_text = "TEC 符号说明（数据来自 data/charts-tec.json）"
+	legend.custom_minimum_size = Vector2(56, 34)
+	legend.add_theme_font_size_override("font_size", Palette.FS_SM)
+	legend.add_theme_stylebox_override("normal", _btn_style(Palette.RAISED, 1.0, Palette.PANEL))
+	legend.add_theme_stylebox_override("hover", _btn_style(Color(Palette.TEAL, 0.18), 1.0, Palette.PANEL))
+	legend.add_theme_stylebox_override("pressed", _btn_style(Color(Palette.TEAL, 0.32), 1.0, Palette.PANEL))
+	legend.add_theme_color_override("font_color", Palette.INK)
+	legend.add_theme_color_override("font_hover_color", Palette.TEAL)
+	legend.pressed.connect(func() -> void: legend_requested.emit())
+	row.add_child(legend)
 
 	_advance = Button.new()
 	_advance.text = "推进阶段 ▸"
@@ -104,7 +118,7 @@ func _ready() -> void:
 	_advance.pressed.connect(func() -> void: advance_requested.emit())
 	row.add_child(_advance)
 
-	_log = _label(11, Palette.MUTED)
+	_log = _label(Palette.FS_XS, Palette.MUTED)
 	_log.custom_minimum_size = Vector2(0, 15)
 	_log.clip_text = true
 	_log.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

@@ -21,3 +21,16 @@ const BLOCKED := Color("#b3261e")
 ## 格网：web 版 EDGE_BAND_IDLE_STROKE（暖灰）
 const GRID := Color("#b3aa93")
 
+## 字号档位 —— 照 web tokens.css 的 --text-xs/sm/base/lg/xl（12 / 14 / 16 / 18 / 22）
+## 界面里一律引用档位，不写裸数字；地图画布上的字按缩放走自己的倍率，不在此列。
+const FS_XS := 12
+const FS_SM := 14
+const FS_BASE := 16
+const FS_LG := 18
+const FS_XL := 22
+
+## 圆角档位 —— web tokens.css --radius-sm 3 / md 4 / lg 8（dock 收到 6 更贴纸面）
+const RADIUS_SM := 3
+const RADIUS_MD := 4
+const RADIUS_LG := 6
+

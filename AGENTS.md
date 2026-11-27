@@ -35,9 +35,10 @@ Godot 4.7 客户端（本仓库，分支 godot）
 | `scripts/engine_bridge.gd` | 桥：起 node、收发 JSON、`observation_ready` / `step_result` 信号 |
 | `scripts/layers.gd` | 三个绘制层：地形 / 单位 / 覆盖（可达格、MP 数字、徽标、光标） |
 | `scripts/action_panel.gd` | 右侧会话框（dock）：选中算子卡 / 单位动作 / 状态+结束移动 / 候选 |
+| `scripts/legend_panel.gd` | 图例面板（dock）：读 `data/charts-tec.json` 的 `tec.legend`，阶段条「图例」按钮开关 |
 | `scripts/phase_bar.gd` | 顶部阶段条（回合 · 阶段 · 活动方 · advance） |
 | `scripts/map_layout.gd` | 六角格布局、屏幕↔格子换算 |
-| `scripts/palette.gd` | 颜色令牌（取自 web `tokens.css` / `MAP_PALETTE`） |
+| `scripts/palette.gd` | 颜色令牌（取自 web `tokens.css` / `MAP_PALETTE`）+ 字号档位 `FS_*` + 圆角档位 `RADIUS_*`。**界面不写裸字号/裸圆角** |
 | `engine/` | 便携引擎：`train-stdio.mjs` + `lib/training-runtime.mjs` + `training-runner.mjs`（**bundle 不提交时可按下面重建**） |
 | `bin/node.exe` | 便携 Node（v22.12.0）。`bin/`、`engine/training-runner.mjs` 不进 git |
 | `bridge.config.json` | 开发用路径（`D:/OCS/smolensk`）。便携包存在时**不生效** |
