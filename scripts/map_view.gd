@@ -4,6 +4,7 @@ extends Node2D
 ## 左：地图扫描图 + 2156 格标定网格；右：由活引擎喂来的棋子与状态
 ## 数据来源：地图与格网来自 res://data（标定封版），棋子来自 engine_bridge 拉取的 observation.entities
 
+const Palette = preload("res://scripts/palette.gd")
 const MAP_PATH := "res://assets/map/Smolensk-map-011717.png"
 const COUNTER_DIR := "res://assets/counters"
 
@@ -15,9 +16,9 @@ var overlay_layer: Node2D
 var bridge: Node
 
 var hover_label: Label
-var status_label: Label
 var bridge_label: Label
 var panel: Control
+var phase_bar: Control
 
 var selected := Vector2i(-9999, -9999)
 var hover := Vector2i(-9999, -9999)
@@ -112,17 +113,22 @@ func _build_hud() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 
-	# 半透明白底，避免地图底纹吃掉文字
-	var top_bg := ColorRect.new()
-	top_bg.color = Color(1.0, 1.0, 1.0, 0.72)
-	top_bg.position = Vector2(8, 6)
-	top_bg.size = Vector2(600, 66)
-	ui.add_child(top_bg)
+	# 阶段条：回合/阶段/当前方 + 推进主按钮 + 最近三步日志
+	phase_bar = preload("res://scripts/phase_bar.gd").new()
+	phase_bar.position = Vector2(8, 6)
+	phase_bar.size = Vector2(768, 84)
+	ui.add_child(phase_bar)
+	phase_bar.advance_requested.connect(_on_advance_pressed)
 
-	hover_label = _make_label(ui, Vector2(18, 12), 20, Color(0.05, 0.05, 0.05))
+	# 悬停格小签（单独一条，避免和阶段条抢位置）
+	var chip := ColorRect.new()
+	chip.color = Color(Palette.PANEL, 0.88)
+	chip.position = Vector2(8, 94)
+	chip.size = Vector2(228, 26)
+	ui.add_child(chip)
+	hover_label = _make_label(ui, Vector2(14, 96), 15, Color(Palette.INK))
 	hover_label.text = "格 —"
-	status_label = _make_label(ui, Vector2(18, 42), 16, Color(0.12, 0.12, 0.12))
-	status_label.text = "滚轮缩放 · 中键/右键拖拽 · 左键选格 · R 刷新"
+
 	bridge_label = _make_label(ui, Vector2(18, 856), 15, Color(0.25, 0.25, 0.25))
 	bridge_label.text = "引擎：未连接"
 
@@ -177,10 +183,8 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
 	move_active = not (move_state.get("selectedIds", []) as Array).is_empty()
 	_redraw_layers()
-	bridge_label.text = "引擎：已连接 pid=%d · 协议 ocs-train-stdio/1 · 候选 %d" % [bridge.proc_pid, candidates.size()]
-	status_label.text = "T%s · %s · %s · 当前方 %s · 棋子 %d 枚（缺图 %d）" % [
-		str(obs.get("turn", "?")), str(obs.get("phase", "?")), str(obs.get("segment", "")),
-		str(obs.get("activeSide", "?")), counter_count, missing_counters,
+	bridge_label.text = "引擎：已连接 pid=%d · 协议 ocs-train-stdio/1 · 候选 %d · 棋子 %d 枚（缺图 %d）" % [
+		bridge.proc_pid, candidates.size(), counter_count, missing_counters,
 	]
 	_refresh_panel()
 
@@ -375,16 +379,29 @@ func _refresh_panel() -> void:
 			lines.append("%s · %s%s" % [str(entity.get("kind", "")), str(entity.get("label", "")), extra])
 	if panel != null:
 		var status := last_status
-		var shown := candidates
+		# advance 已提升为阶段条主按钮，面板里一律不再重复列一条
+		var shown := candidates.filter(func(c: Dictionary) -> bool:
+			return str(c.get("key", "")) != "advance")
 		if move_active:
 			# 移动中的每个可达格都已变成 moveClick 候选，地图上直接点绿格更顺手，
 			# 面板里就不再堆 20 个"moveClick"，只保留收尾动作
 			status += "  ⟂ 移动中：可达 %d 格，点绿格落子；Esc 结束移动" % move_reachable.size()
-			shown = candidates.filter(func(c: Dictionary) -> bool:
+			shown = shown.filter(func(c: Dictionary) -> bool:
 				var family := str(c.get("family", ""))
 				return family != "moveClick" and family != "moveBegin")
 		panel.set_labels(labels_by_id)
 		panel.refresh(title, lines, shown, status)
+	if phase_bar != null:
+		phase_bar.sync(observation, candidates, last_status)
+
+
+## 推进阶段：只在候选里真的存在 advance 时才下发（按钮禁用已挡住误点）
+func _on_advance_pressed() -> void:
+	if _has_candidate("advance"):
+		_send_step("advance")
+	else:
+		last_status = "引擎当前没有 advance 候选（该段还有待处理的盘面动作）"
+		_refresh_panel()
 
 
 func _on_candidate_chosen(candidate_key: String) -> void:
@@ -418,6 +435,10 @@ func _on_step_result(info: Dictionary, action_key: String) -> void:
 		var rejected_id := action_key.substr("moveBegin:".length())
 		if not rejected_units.has(rejected_id):
 			rejected_units.append(rejected_id)
+	# 但"未加油不能动"是会被加油解开的：燃料/补给一有结果就清空这份记忆，
+	# 否则加完油的单位会被永久跳过（这是真实可复现的死锁）
+	if ok and (action_key.begins_with("fuelPay:") or action_key.begins_with("supply")):
+		rejected_units.clear()
 	last_status = "上一步 %s · %s%s" % [
 		action_key if action_key != "" else str(info.get("executedKey", "")),
 		"OK" if ok else "被拒",
@@ -512,7 +533,10 @@ func _capture_move_demo() -> void:
 		if str(observation.get("phase", "")) == "movement":
 			break
 		var v := obs_version
-		bridge.request({"type": "step", "key": "advance"})
+		if i == 0 and phase_bar != null:
+			phase_bar.advance_requested.emit()  # 第一次走"阶段条按钮"的同一条信号路径
+		else:
+			bridge.request({"type": "step", "key": "advance"})
 		await _await_version(v, 2400)
 	print("[Demo] 阶段 %s / %s · 候选 %d" % [
 		str(observation.get("phase", "?")), str(observation.get("segment", "")), candidates.size(),
@@ -611,4 +635,9 @@ func _save(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(path)
 	print("[MapView] 保存 %s" % path)
+
+
+
+
+
 

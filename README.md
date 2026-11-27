@@ -27,6 +27,7 @@ Godot（本项目）
 | `scripts/engine_bridge.gd` | Node 桥接客户端（线程 + 双向管道 + 命令队列 + step/checkpoint/restore） |
 | `scripts/map_view.gd` | 场景主控：铺地图、摆算子、HUD、缩放平移、选格、下发动作 |
 | `scripts/action_panel.gd` | 右侧面板：该格单位清单 + 候选动作按钮 + 存档点/回退 |
+| `scripts/phase_bar.gd` | 阶段条：回合/阶段（中文＋引擎原值）/当前方 + `advance` 主按钮 + 最近两步日志 |
 | `scripts/layers.gd` | 三个绘制层：格网 / 覆盖层（可达格高亮、选中环、堆叠角标、补给筹码） |
 | `scripts/palette.gd` | 视觉令牌，颜色逐一取自 web 版 `tokens.css` 与 `MAP_PALETTE` |
 | `assets/fonts/` | web 版 5 个 TTF（Outfit / InstrumentSans / IBMPlexMono），备用 |
@@ -41,6 +42,9 @@ Godot（本项目）
 
 操作：
 
+- 阶段条（左上）：`T1 · 移动` + `换模式与移动（movement.modeAndMovement）` + 当前方，右侧**「推进阶段」**主按钮即 `advance`；
+  候选里没有 `advance` 时按钮自动禁用并标出"本段待处理"。引擎给盘面提问时会显示 `⚠ 待回答：…（N 个选项）`。
+  日志行滚动最近两步（长实体 id 已压缩，完整原文在右侧面板）。
 - 滚轮缩放 / 中键·右键拖拽平移 / R 重新拉取引擎状态。
 - **地图落子**：左键点自己的算子 → 下发 `moveBegin`；引擎回 `move.reachableHexes` 后地图上把可达格染绿；
   再点任一绿格 → 下发 `moveClick:<col>.<row>`；`Esc`（或面板里的 `moveFinish`）结束该单位移动。
@@ -65,7 +69,8 @@ remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备�
 ## 已知限制
 
 - 只接了"候选动作下发"这一层：回合/阶段推进靠候选里的 `advance`，还没有独立的阶段快捷键与提示流。
-- 移动只做到单步落子：`moveClick` 一次后本回合余量常被用尽（引擎按 MP/地形算），多段行军与道路加成尚未在 UI 上提示。
+- 移动是**目的地型单次落点**：引擎实测「点一次可达格 = 该单位本阶段移动结束」（315 格可达 → 点相邻格后余量归零、`hasStepped=true`）。
+  若将来引擎改成逐格续走，UI 逻辑无需改动（`reachableHexes` 非空就还能继续点）。
 - 地图配色仅覆盖可达格与选中环；河流/道路/铁路线、控制标记、建造标记仍由扫描图本体表达。
 - 换剧本或种子只改 `bridge.config.json` 后重启。
 - 引擎随 Godot 一起起停；引擎侧崩溃会在底部状态栏报错，不自动重启。
@@ -74,7 +79,11 @@ remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备�
 ## 下一步（按需）
 
 1. 阶段/回合推进 UI：把 `advanceAvailable`、`awaitingPrompt`、`control.requirement` 变成显式按钮与提示。
-2. 战斗/炮击的地图选目标（`barrage` / `combat` 同样是 hex 型候选，可复用 `_click_hex` 这一套派发）。
-3. 移动路径线与剩余 MP：对应 web 版 `dragPath` / `dragPathBlocked`，拖动时预演路线。
+2. 战斗/炮击地图选目标：契约已查清（`candidates.ts` 里炮击候选只在 `snapshot.barrage.state !== null` 生成，
+   入口是先点敌方格 `barrageTarget` → `barrageBegin`；战斗是 `combatSelect` → `combatBegin`）。
+   但 scenario 1 / T1 实测 `combat.barrage` 与 `combat.combat` 段**没有射程内目标、无相邻守方**，一条相关候选都没出，
+   所以暂不实现——等有接触的盘面再按源码契约接，避免写一段无法验证的交互。
+3. 移动路径线（web 版 `dragPath` / `dragPathBlocked`）：拖动预演路线，属锦上添花。
 4. 打包时把 node 运行时和 `.training-bundle` 一起带走，做成免装环境。
+
 

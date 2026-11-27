@@ -1,0 +1,187 @@
+extends Control
+
+const Palette = preload("res://scripts/palette.gd")
+
+## 阶段条：回合 / 阶段（中文 + 引擎原值）/ 当前方 / 推进主按钮 / 操作日志尾
+## 只用 observation 里现成的字段（turn / phase / segment / activeSide / advanceAvailable / awaitingPrompt），
+## 不在本地推演阶段顺序：按钮可用性完全由引擎候选里有没有 advance 决定。
+
+signal advance_requested()
+signal refresh_requested()
+
+const PHASE_LABELS := {
+	"setup": "初设",
+	"aircraftRefit": "飞机整备",
+	"reinforcement": "增援",
+	"movement": "移动",
+	"supply": "补给",
+	"reaction": "反应",
+	"explosion": "爆破",
+	"combat": "战斗",
+	"exploitation": "扩张",
+	"cleanUp": "收尾",
+	"weather": "天气",
+	"gameEnd": "结算",
+}
+
+const SEGMENT_LABELS := {
+	"movement.modeAndMovement": "换模式与移动",
+	"movement.barrage": "炮击准备",
+	"supply.recovery": "补给回收",
+	"supply.check": "补给检定",
+	"reaction.movement": "反应移动",
+	"reaction.barrage": "反应炮击",
+	"combat.barrage": "炮击段",
+	"combat.combat": "战斗段",
+	"exploitation.movement": "扩张移动",
+	"exploitation.barrage": "扩张炮击",
+	"exploitation.combat": "扩张战斗",
+	"reinforcement.arrival": "增援到场",
+	"reinforcement.replRoll": "补充兵检定",
+	"reinforcement.rebuild": "重建",
+	"aircraftRefit.refit": "整备",
+	"setup.deploy": "部署",
+}
+
+const SIDE_LABELS := {"axis": "轴心", "soviet": "苏军", "": "—"}
+
+var _title: Label
+var _sub: Label
+var _side: Label
+var _advance: Button
+var _log: Label
+var _history: Array = []
+
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(Palette.PANEL, 0.92)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side_edge in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side_edge, 10)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	add_child(margin)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	margin.add_child(column)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	column.add_child(row)
+
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left)
+
+	_title = _label(17, Palette.INK)
+	left.add_child(_title)
+	_sub = _label(12, Palette.MUTED)
+	left.add_child(_sub)
+
+	_side = _label(15, Palette.HIGHLIGHT)
+	_side.custom_minimum_size = Vector2(56, 0)
+	_side.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_side)
+
+	_advance = Button.new()
+	_advance.text = "推进阶段 ▸"
+	_advance.custom_minimum_size = Vector2(104, 34)
+	_advance.add_theme_stylebox_override("normal", _btn_style(Palette.TEAL, 1.0, Palette.PANEL))
+	_advance.add_theme_stylebox_override("hover", _btn_style(Palette.TEAL.darkened(0.15), 1.0, Palette.PANEL))
+	_advance.add_theme_stylebox_override("pressed", _btn_style(Palette.INK, 1.0, Palette.PANEL))
+	_advance.add_theme_stylebox_override("disabled", _btn_style(Palette.LINE, 1.0, Palette.RAISED))
+	_advance.add_theme_color_override("font_color", Palette.PANEL)
+	for state in ["font_hover_color", "font_pressed_color"]:
+		_advance.add_theme_color_override(state, Palette.PANEL)
+	_advance.add_theme_color_override("font_disabled_color", Palette.MUTED)
+	_advance.pressed.connect(func() -> void: advance_requested.emit())
+	row.add_child(_advance)
+
+	_log = _label(11, Palette.MUTED)
+	_log.custom_minimum_size = Vector2(0, 15)
+	_log.clip_text = true
+	_log.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	column.add_child(_log)
+
+
+func _btn_style(fill: Color, border: float, font_bg: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = Palette.LINE
+	box.set_border_width_all(int(border))
+	box.set_corner_radius_all(4)
+	box.content_margin_left = 10
+	box.content_margin_right = 10
+	return box
+
+
+func _label(size_px: int, color: Color) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", size_px)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+## 每次 observation / step 返回后调用
+func sync(observation: Dictionary, candidates: Array, status: String) -> void:
+	var turn = observation.get("turn", "?")
+	var phase := str(observation.get("phase", ""))
+	var segment := str(observation.get("segment", ""))
+	var side := str(observation.get("activeSide", ""))
+	var phase_cn := str(PHASE_LABELS.get(phase, phase))
+	var segment_cn := str(SEGMENT_LABELS.get(segment, segment))
+
+	_title.text = "T%s · %s" % [str(turn), phase_cn]
+	_sub.text = "%s（%s）" % [segment_cn, segment] if segment != "" else phase
+	_side.text = str(SIDE_LABELS.get(side, side))
+
+	var has_advance := false
+	for candidate in candidates:
+		if str(candidate.get("key", "")) == "advance":
+			has_advance = true
+			break
+	_advance.disabled = not has_advance
+	var advance_available = observation.get("advanceAvailable", null)
+	_advance.tooltip_text = "引擎未给出 advance 候选" if not has_advance else "下发 advance（引擎自会判断是否可推进）"
+	if advance_available is bool and not bool(advance_available) and not has_advance:
+		_advance.text = "本段待处理"
+	else:
+		_advance.text = "推进阶段 ▸"
+
+	# 盘面提问/等待选项时，把要求如实标出来，避免玩家不知道卡在哪
+	var prompt = observation.get("awaitingPrompt", null)
+	var options: Array = observation.get("awaitingOptionIds", []) as Array
+	if prompt != null or not options.is_empty():
+		_sub.text += "  ⚠ 待回答：%s（%d 个选项）" % [
+			str(prompt if prompt != null else "盘面提问"), options.size(),
+		]
+
+	if status != "":
+		var short := _short(status)
+		if _history.is_empty() or str(_history[-1]) != short:
+			_history.append(short)
+		if _history.size() > 2:
+			_history.pop_front()
+	_log.text = "▸ " + "  ·  ".join(PackedStringArray(_history)) if not _history.is_empty() else "○ 等待下发动作"
+
+
+func last_status_line() -> String:
+	return _log.text
+
+
+## 阶段条只有一行：把长实体 id 压掉、超长直接省略（完整原文仍在右侧面板）
+func _short(text: String) -> String:
+	var out := text.replace("u:axis:", "").replace("u:soviet:", "").replace("ax-armor_pz-", "").replace("ax-inf_", "").replace("sv-", "")
+	if out.length() > 70:
+		out = out.substr(0, 68) + "…"
+	return out
+
+
+
