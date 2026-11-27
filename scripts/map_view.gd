@@ -73,6 +73,11 @@ var panel_step: Dictionary = {}
 ## 关闭语义（`state.panel.close`：cancel / collapse / refused）与原因
 var panel_close_policy := "cancel"
 var panel_close_reason := ""
+## 会话标题 / 规则角标 / 清单位置（全部原样取 `state.panel`，来自 web `mapView.session`）
+var panel_title := ""
+var panel_rule := ""
+var panel_step_index := -1
+var panel_steps_count := 0
 ## 会话类型 → 窗体位置（web `persistKey` 同口径；只记内存，换类型回该类上次位置）
 var panel_positions := {}
 var panel_kind_seen := ""
@@ -589,6 +594,11 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	panel_step = {}
 	var panel_block: Dictionary = obs.get("state", {}).get("panel", {})
 	panel_kind = str(panel_block.get("kind", "")) if panel_block.get("kind", null) != null else ""
+	# 标题 / 规则角标原样来自 web `mapView.session`（不在客户端拼"战斗结算（9.2）"这类字样）
+	panel_title = str(panel_block.get("title", ""))
+	panel_rule = str(panel_block.get("rule", ""))
+	panel_step_index = int(panel_block.get("stepIndex", -1))
+	panel_steps_count = (panel_block.get("steps", []) as Array).size()
 	var panel_one = panel_block.get("step", null)
 	if panel_one is Dictionary:
 		panel_step = panel_one
@@ -1053,9 +1063,14 @@ func _click_hex(hex: Vector2i) -> void:
 	_redraw_layers()
 
 
+## 动作族名（候选 key 的第一段）：状态行只报族名，别再把人读不懂的长参数 key 糊上去
+func _family_of(candidate_key: String) -> String:
+	return candidate_key.split(":")[0]
+
+
 func _send_step(candidate_key: String) -> void:
 	bridge.request({"type": "step", "key": candidate_key})
-	last_status = "下发 %s" % candidate_key
+	last_status = "下发 %s" % _family_of(candidate_key)
 	_refresh_panel()
 
 
@@ -1248,6 +1263,9 @@ func _refresh_panel() -> void:
 			lines.append(_unit_brief_line(entity))
 	if panel != null:
 		var status := last_status
+		# 会话开着时，标题就是 web 的会话标题（`mapView.session.title`），不再用"格 x.y · n 枚"顶上
+		if panel_title != "":
+			title = panel_title
 		# advance 已提升为阶段条主按钮，面板里一律不再重复列一条；
 		# 付油（fuelPay）/ 开拔（moveBegin）是「选中算子才有的动作」（web 同口径：点算子出卡），
 		# 全局列表里刷 50～90 条会把战斗/炮击条目埋掉；
@@ -1289,7 +1307,13 @@ func _refresh_panel() -> void:
 				status += "  ⟂ 另有 %d 个单位动作不同（铁路/装载，点该单位查看）" % on_map_units
 		panel.set_labels(labels_by_id)
 		panel.set_names(names_by_library)
-		panel.set_session_meta("%s / %s" % [str(observation.get("phase", "")), str(observation.get("segment", ""))])
+		# 标题旁角标：优先 web 的规则号（`session.rule`）；没有会话就退回"阶段 / 环节"，只作只读指示
+		var meta := panel_rule
+		if meta == "":
+			meta = "%s / %s" % [str(observation.get("phase", "")), str(observation.get("segment", ""))]
+		elif panel_steps_count > 1 and panel_step_index >= 0:
+			meta += " · %d/%d" % [panel_step_index + 1, panel_steps_count]
+		panel.set_session_meta(meta)
 		panel.set_move_state(move_active, _has_candidate("moveFinish"))
 		panel.set_engine_step(panel_kind, panel_step)
 		panel.set_close_policy(panel_close_policy, panel_close_reason)
@@ -1413,7 +1437,8 @@ func _on_step_result(info: Dictionary, action_key: String) -> void:
 		if unit_actions.has(unit_id):
 			focus_entity = unit_id
 	last_status = "上一步 %s · %s%s" % [
-		action_key if action_key != "" else str(info.get("executedKey", "")),
+		# 只报动作族：带参 key（combatSupply:advance:d:axis:ground:5.27:1:…）在状态行里没法读
+		_family_of(action_key if action_key != "" else str(info.get("executedKey", ""))),
 		"OK" if ok else "被拒",
 		("" if rule == null else " · 规则 %s" % str(rule)),
 	]
