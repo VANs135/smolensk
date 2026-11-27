@@ -2,15 +2,18 @@ extends Control
 
 const Palette = preload("res://scripts/palette.gd")
 
-## 右侧操作面板：当前格单位清单 + 候选动作列表（点击下发 step）+ 存档/回退
-## 候选动作来自引擎 observation 的 candidates（每条 = {key, action, family, source}），
-## 点击即把 key 回传给 map_view → bridge 发 {"type":"step","key":...}
-## 布局用容器自适应，文字长短变化不会互相压住
+## 右栏**会话框**（照 web 版 `MapDock` + `BasePanel` 的口径）
+##
+## 结构：顶部 3px 强调色条 + 标题栏（标题 / 规则标签 / 折叠 / 关闭）+ 可滚动内容区。
+## 标题栏可拖动（web 版「拖动只走标题栏、双击复位」的简化：拖到哪停哪）。
+## 内容区自下而上分四段：选中算子卡 → 单位动作 → 会话状态 → 候选动作。
+## 纪律：本文件只负责显示与回传 key，判定全部在引擎（候选里没有的 key 不产生按钮）。
 
 signal candidate_chosen(candidate_key: String)
 signal checkpoint_requested()
 signal restore_requested()
 signal move_finish_requested()
+signal close_requested()
 
 const FAMILY_LABELS := {
 	"advance": "推进阶段",
@@ -27,6 +30,8 @@ const FAMILY_LABELS := {
 }
 
 var _title: Label
+var _rule_tag: Label
+var _body: VBoxContainer
 var _units: Label
 var _status: Label
 var _count: Label
@@ -34,86 +39,139 @@ var _list: VBoxContainer
 var _focus_title: Label
 var _focus_list: VBoxContainer
 var _btn_move_finish: Button
+var _btn_collapse: Button
 var _labels_by_id: Dictionary = {}
 var _names_by_library: Dictionary = {}
+var _collapsed := false
+var _dragging := false
+var _drag_from := Vector2.ZERO
 
 
 func _ready() -> void:
 	theme = _light_theme()
+	custom_minimum_size = Vector2(430, 0)
 
-	var bg := ColorRect.new()
-	bg.color = Color(Palette.PANEL, 0.94)
+	var bg := Panel.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(Palette.PANEL, 0.97)
+	box.border_color = Palette.LINE
+	box.set_border_width_all(1)
+	box.border_width_top = 3
+	box.set_corner_radius_all(6)
+	box.shadow_color = Color(0, 0, 0, 0.18)
+	box.shadow_size = 6
+	bg.add_theme_stylebox_override("panel", box)
 	add_child(bg)
+
+	# 强调色条（与面板顶边框同色，单独画一层保证不会被内容压住）
+	var accent := ColorRect.new()
+	accent.color = Palette.HIGHLIGHT
+	accent.position = Vector2(1, 1)
+	accent.size = Vector2(428, 3)
+	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(accent)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 8)
 	add_child(margin)
 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	margin.add_child(column)
 
-	_title = _label(20, Palette.INK)
+	# ── 标题栏（可拖动）
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	head.mouse_filter = Control.MOUSE_FILTER_STOP
+	head.gui_input.connect(_on_head_input)
+	column.add_child(head)
+
+	_title = _label(17, Palette.INK)
 	_title.text = "未选择格"
-	column.add_child(_title)
+	_title.clip_text = true
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(_title)
 
-	_units = _label(14, Palette.INK)
-	_units.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_units.custom_minimum_size = Vector2(0, 40)
-	column.add_child(_units)
+	_rule_tag = _label(11, Palette.MUTED)
+	_rule_tag.text = ""
+	_rule_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(_rule_tag)
 
-	# 单位动作区（铁路运输/装载/卸载这类"动作对象是单位"的候选；没有就整块隐藏）
-	_focus_title = _label(13, Palette.MUTED)
-	_focus_title.text = ""
-	_focus_title.visible = false
-	column.add_child(_focus_title)
-	_focus_list = VBoxContainer.new()
-	_focus_list.add_theme_constant_override("separation", 3)
-	_focus_list.visible = false
-	column.add_child(_focus_list)
+	_btn_collapse = _icon_button("⌄", "收起 / 展开")
+	_btn_collapse.pressed.connect(_toggle_body)
+	head.add_child(_btn_collapse)
 
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 8)
-	column.add_child(buttons)
-
-	var btn_checkpoint := _button("存档点 checkpoint")
-	btn_checkpoint.pressed.connect(func() -> void: checkpoint_requested.emit())
-	buttons.add_child(btn_checkpoint)
-	var btn_restore := _button("回退 restore")
-	btn_restore.pressed.connect(func() -> void: restore_requested.emit())
-	buttons.add_child(btn_restore)
-
-	# web 版口径：「结束移动」收工，不用去候选列表里找 moveFinish
-	_btn_move_finish = _button("结束移动（moveFinish）")
-	_btn_move_finish.visible = false
-	_btn_move_finish.pressed.connect(func() -> void: move_finish_requested.emit())
-	column.add_child(_btn_move_finish)
-
-	_status = _label(13, Palette.HIGHLIGHT)
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(_status)
+	var btn_close := _icon_button("✕", "关闭本次会话（清空选择）")
+	btn_close.pressed.connect(func() -> void: close_requested.emit())
+	head.add_child(btn_close)
 
 	var divider := HSeparator.new()
 	column.add_child(divider)
 
-	_count = _label(14, Palette.MUTED)
-	_count.text = "候选动作 0"
-	column.add_child(_count)
-
+	# ── 内容区（可滚动）
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
 
+	_body = VBoxContainer.new()
+	_body.add_theme_constant_override("separation", 6)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_body)
+
+	# ① 选中算子卡
+	_units = _label(13, Palette.INK)
+	_units.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_units.custom_minimum_size = Vector2(0, 36)
+	_body.add_child(_units)
+
+	# ② 单位动作区（铁路运输/装载这类"动作对象是单位"的候选）
+	_focus_title = _label(12, Palette.MUTED)
+	_focus_title.text = ""
+	_focus_title.visible = false
+	_body.add_child(_focus_title)
+	_focus_list = VBoxContainer.new()
+	_focus_list.add_theme_constant_override("separation", 3)
+	_focus_list.visible = false
+	_body.add_child(_focus_list)
+
+	# ③ 会话状态 + 收工按钮
+	_status = _label(12, Palette.HIGHLIGHT)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.add_child(_status)
+
+	_btn_move_finish = _button("结束移动（moveFinish）")
+	_btn_move_finish.visible = false
+	_btn_move_finish.pressed.connect(func() -> void: move_finish_requested.emit())
+	_body.add_child(_btn_move_finish)
+
+	var util := HBoxContainer.new()
+	util.add_theme_constant_override("separation", 8)
+	_body.add_child(util)
+	var btn_checkpoint := _button("存档点")
+	btn_checkpoint.pressed.connect(func() -> void: checkpoint_requested.emit())
+	util.add_child(btn_checkpoint)
+	var btn_restore := _button("回退")
+	btn_restore.pressed.connect(func() -> void: restore_requested.emit())
+	util.add_child(btn_restore)
+
+	_body.add_child(HSeparator.new())
+
+	# ④ 候选动作
+	_count = _label(12, Palette.MUTED)
+	_count.text = "候选动作 0"
+	_body.add_child(_count)
+
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 3)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
+	_body.add_child(_list)
 
 
 func _light_theme() -> Theme:
@@ -158,6 +216,37 @@ func _button(text: String) -> Button:
 	return button
 
 
+func _icon_button(text: String, hint: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.tooltip_text = hint
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(26, 22)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return button
+
+
+func _toggle_body() -> void:
+	_collapsed = not _collapsed
+	_body.visible = not _collapsed
+	_btn_collapse.text = "⌃" if _collapsed else "⌄"
+
+
+## 标题栏拖动（web 版"拖动只走标题栏"）
+func _on_head_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = mouse.pressed
+			_drag_from = mouse.global_position
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _dragging:
+		var motion := event as InputEventMouseMotion
+		position += motion.global_position - _drag_from
+		_drag_from = motion.global_position
+		get_viewport().set_input_as_handled()
+
+
 func set_labels(labels: Dictionary) -> void:
 	_labels_by_id = labels
 
@@ -166,7 +255,13 @@ func set_names(names: Dictionary) -> void:
 	_names_by_library = names
 
 
-## 移动中才出「结束移动」按钮（引擎没给 moveFinish 候选时也不该按得动）
+## 标题右侧的规则标签（照 web `dock` 的 `rule` 角标：只显示，不参与判定）
+func set_session_meta(rule_text: String) -> void:
+	if _rule_tag != null:
+		_rule_tag.text = rule_text
+
+
+## 移动中才出「结束移动」按钮（引擎没给 moveFinish 候选时按钮禁用）
 func set_move_state(active: bool, can_finish: bool) -> void:
 	if _btn_move_finish != null:
 		_btn_move_finish.visible = active
@@ -203,7 +298,7 @@ func refresh(title: String, unit_lines: PackedStringArray, candidates: Array, st
 	for child in _list.get_children():
 		child.queue_free()
 	if candidates.is_empty():
-		var empty := _label(12, Palette.MUTED)
+		var empty := _label(11, Palette.MUTED)
 		empty.text = "当前阶段没有可下发的候选动作"
 		_list.add_child(empty)
 		return
@@ -254,7 +349,3 @@ func _candidate_text(candidate: Dictionary) -> String:
 	if label == "":
 		label = str(action.get("kind", kind))
 	return "%s · %s" % [head, label]
-
-
-
-

@@ -168,6 +168,7 @@ func _build_hud() -> void:
 	panel.checkpoint_requested.connect(_on_checkpoint_requested)
 	panel.restore_requested.connect(_on_restore_requested)
 	panel.move_finish_requested.connect(_on_move_finish_requested)
+	panel.close_requested.connect(_on_session_close_requested)
 
 
 func _make_label(parent: Node, pos: Vector2, size_px: int, color: Color) -> Label:
@@ -743,6 +744,7 @@ func _refresh_panel() -> void:
 				status += "  ⟂ 另有 %d 个单位动作不同（铁路/装载，点该单位查看）" % on_map_units
 		panel.set_labels(labels_by_id)
 		panel.set_names(names_by_library)
+		panel.set_session_meta("%s / %s" % [str(observation.get("phase", "")), str(observation.get("segment", ""))])
 		panel.set_move_state(move_active, _has_candidate("moveFinish"))
 		_set_focus_actions()
 		panel.refresh(title, lines, shown, status)
@@ -807,6 +809,17 @@ func _on_checkpoint_requested() -> void:
 
 
 ## 收工按钮：只在候选里真有 moveFinish 时才下发（没有就如实说，不硬发 key）
+## 会话框右上角 ✕：不是"取消动作"，只是收起这次选中（web 的 cancelSession 在没有对应候选时不假装取消）
+func _on_session_close_requested() -> void:
+	selected = Vector2i(-9999, -9999)
+	selected_entity = ""
+	focus_entity = ""
+	last_status = "已关闭会话框（只清空选中，不撤回已下发的动作）"
+	_build_hex_actions()
+	_refresh_panel()
+	_redraw_layers()
+
+
 func _on_move_finish_requested() -> void:
 	if _has_candidate("moveFinish"):
 		_send_step("moveFinish")
@@ -1376,6 +1389,7 @@ func _save(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(path)
 	print("[MapView] 保存 %s" % path)
+
 
 
 
