@@ -1,0 +1,9 @@
+{
+  "node_path": "D:/war game/node-v22.12.0-win-x64/node.exe",
+  "engine_dir": "D:/OCS/smolensk",
+  "stdio_script": "scripts/train-stdio.mjs",
+  "bundle": ".training-bundle/training-runner.mjs",
+  "scenario": "1",
+  "seed": 20261126,
+  "_说明": "桥接配置：Godot 侧 spawn 本机 Node，走 ocs-train-stdio/1 逐行 JSON 协议复用现有 TS 规则内核。改 scenario/seed 即换剧本/随机源。"
+}

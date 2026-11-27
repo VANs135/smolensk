@@ -1,0 +1,2033 @@
+{
+  "meta": {
+    "version": "0.4.0",
+    "description": "剧本库（A8）：8 个剧本（含入门教学剧本 Intro: Vitebsk）的起止日期/回合数/首次行动方/布设顺序/初设数值与选项（含继承）、生效补给源、胜利条件、共识开关与可选规则",
+    "source": [
+      "scenarios.json（rules_scenarios / victory / items[].supply_sources）",
+      "rules.json exclusive_rules_smolensk（agreed_options / optional_rules）"
+    ]
+  },
+  "agreedOptions": {
+    "note": "需双方一致同意才生效，必须写入存档",
+    "items": [
+      "地图外盒是否隐藏（1.4）",
+      "秘密掷骰（4.9e）",
+      "同步操作回合（2.4）",
+      "4.1a 忽略 2.3e（苏军作战限制）",
+      "4.1a 忽略 3.4（Guderian & Hoth）",
+      "4.1b 更多轴心补给（8/12/15 July Supply Train）",
+      "4.1c RR Repair 早期路线限制（H→Mogilev、J→Orsha）",
+      "4.2a 先手平局由上回合先手方判胜",
+      "4.2b 减损效果（4 步步兵师末步攻 ×1/4、守 ×1/2）",
+      "4.2c 最省供油（2T 换 MA ×1/4、相位末摘标记）",
+      "4.3 苏军初设微调（Setup Wiggle）",
+      "3.4b SP 须按装甲集群分配"
+    ]
+  },
+  "optionalRules": {
+    "4.1a": "ignore 2.3e and/or 3.4",
+    "4.1b": "apply the 'Supply Train' event on 8–15 July（19 July 事件掷骰开始前的三个回合，即 8 / 12 / 15 July）",
+    "4.1c": "the two Axis RR repair units are restricted early (Entry H to Mogilev, Entry J to Orsha)",
+    "4.2a": "the player who moved first last turn wins ties on initiative",
+    "4.2b": "Axis 4-step infantry division on its last step: attack x1/4, defend x1/2",
+    "4.2c": "minimal fueling: 2 T instead of 1 SP, MA x1/4, remove fuel marker at phase end",
+    "4.3": "Scenario 5.1/5.2：六个满员苏军步兵师各可派出一个拆分团（置于母师两格内）；已有两个 AR2 拆分团在场，因此可用 4 个 AR2 与 2 个 AR3；1.Mot Div 可在 18.17 一格内初设，其 4-3-3 移至 17.18 与 18.18；勘误附示例：229 RD→19.25、73 RD→17.20、137 RD→18.20、102 RD→13.05、127 RD→AR3 23.23、100 RD→AR3 15.09"
+  },
+  "setupNotes": {
+    "spOwnership": "开局地图内的 SP 须在初设期按 Setup Note F 归属某一装甲集群（分界线仅作参考，补给站的归属由玩家自定）",
+    "newSpAssignment": "所有新到轴方 SP 必须立即归属某一装甲集群"
+  },
+  "victory": {
+    "final": {
+      "sovietWin": "Vyazma + Rzhev + at least 7 listed hexes",
+      "axisWin": "all hexes of Smolensk, Vitebsk, Orsha, Mogilev, Bobruysk + at least 6 listed hexes",
+      "else": "draw",
+      "rule": "5.0a"
+    },
+    "decisive": {
+      "from": "any turn starting 19 August or later",
+      "soviet": "Vyazma + Rzhev + at least 9 listed hexes",
+      "axis": "5 cities + at least 8 listed hexes",
+      "rule": "5.0b"
+    },
+    "scenarios2And4": {
+      "soviet": "Vyazma + Rzhev + at least 6 listed hexes",
+      "axis": "5 cities + at least 7 listed hexes",
+      "rule": "scenario 2/4"
+    },
+    "control": "hex contains an attack-capable unit; if empty, last side to have one",
+    "listedHexes": [
+      "36.13 Pochinok",
+      "37.24 Dukhovshchina",
+      "38.05 Roslavl",
+      "40.31 Zharkoyskyy",
+      "41.21 Yartsevo",
+      "43.14 Yeln'ya",
+      "46.17 Dorogobyzh",
+      "46.20 Safonovo",
+      "46.29 Bel'yy",
+      "48.25 Pusii",
+      "52.09 Spas Demyansk"
+    ],
+    "scenario2HexList": [
+      "27.05 Krichev",
+      "32.25 Demidov",
+      "36.13",
+      "37.24",
+      "38.05",
+      "40.31",
+      "41.21",
+      "43.14",
+      "46.17",
+      "46.20",
+      "46.29"
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "1",
+      "name": "Smolensk Campaign",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：夺取并保持斯摩棱斯克、维捷布斯克、奥尔沙、莫吉廖夫、博布鲁伊斯克的控制",
+            "rule": "5.0a"
+          },
+          {
+            "text": "苏方：守住维亚济马与勒热夫，并控制 11 个目标格中的多数",
+            "rule": "5.0a / 5.0c"
+          }
+        ],
+        "victory": [
+          {
+            "text": "终局（第 19 回合末，8 Sep 41）：苏方控制维亚济马、勒热夫且至少 7 个目标格 ⇒ 苏方胜",
+            "rule": "5.0a"
+          },
+          {
+            "text": "轴方控制五座城市的全部格且至少 6 个目标格 ⇒ 轴方胜；两者都不满足为平局",
+            "rule": "5.0a"
+          },
+          {
+            "text": "8 月 19 日或以后任一回合开始时：苏方至少 9 个目标格 / 轴方至少 8 个目标格 ⇒ 决定性胜利",
+            "rule": "5.0b"
+          },
+          {
+            "text": "目标格 11 处：36.13、37.24、38.05、40.31、41.21、43.14、46.17、46.20、46.29、48.25、52.09；控制＝格内有可攻击单位（空格取最后拥有者）",
+            "rule": "5.0c"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "苏方首回合所有地面单位以 1/2 MA 移动（DG 等模式效果可再下调）",
+            "rule": "剧本 1 / 1.5"
+          },
+          {
+            "text": "轴方编内卡车全部满载初设",
+            "rule": "剧本 1"
+          },
+          {
+            "text": "12 个德军装甲 / 摩托化师抽签：4 个沿道路西移 3 格，4 个以摩托化团换死亡堆中的侦察营",
+            "rule": "ch10 / 剧本 1"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Rules_v1.1.txt 5.0a–5.0c；Scenario 1: Smolensk Campaign"
+      },
+      "firstTurn": "8 Jul 41",
+      "lastTurn": "8 Sep 41",
+      "turns": 19,
+      "firstPlayer": "axis",
+      "setupFirst": "soviet",
+      "firstWeather": "normal",
+      "setup": {
+        "initialVictoryControl": {
+          "rule": "5.0c / 剧本1（8 Jul 41）：Axis Set-Up Information 的 2.02 栏有 1 Cav Div、Level 2 Airbase、2 Wagon Points、5 SP（Bobruysk，属轴）；Soviet 栏列有 15.10、18.18、19.27、19.28、34.18，故其余胜利格开局属苏军。",
+          "axisOwned": ["2.2"]
+        },
+        "railCap": {
+          "axis": 0,
+          "soviet": 2
+        },
+        "convertedAxisRails": {
+          "rule": "专规 1.2 剧本页 \"Converted Axis Rails: <A> to <B>\"：剧本页只给两个端点（端点处驻执行换轨的 RR Bn，4.1c），给的是那条铁路线；逐格清单由引擎沿铁路邻接图取唯一最短路径推导（engine/rules/rail.ts#convertedRailRun，歧义即失败）",
+          "runs": ["01.03 to 2.02"],
+          "notes": "印刷初设卡原文 \"1.03 to 2.02, place in 2.02\"——RR Bn 驻 2.02"
+        },
+        "railheads": {
+          "rule": "专规 1.2 / 13.3d：剧本页 Converted Axis Rails 的 B 端＝初设标准轨东端终点（mk-38 所在格）；13.3f 推进时向东前移",
+          "hexes": ["2.02"]
+        },
+        "reserveMarkers": {
+          "axis": 14,
+          "soviet": 0
+        },
+        "supplyCache": 2,
+        "constructionMarkers": 3,
+        "organicTrucks": {
+          "mode": "all_loaded",
+          "raw": "德军全部满载"
+        },
+        "weatherFirstTurnRaw": "Normal Flight on 8 July",
+        "formationDrawRaw": "12 个多单位编队标记入杯，抽 4 个沿道路西移 3 格、另 4 个以摩托化团换死亡堆中的侦察营",
+        "effects": [
+          {
+            "kind": "formationDraw",
+            "id": "formation-draw",
+            "timing": "afterSetupConfirm",
+            "once": "perGame",
+            "rule": "ch10 Formation Chit Draw / 剧本页",
+            "pool": 12,
+            "poolFrom": "入杯名单见 poolFormations（formations.json 该剧本轴方装甲/摩托化多单位编队，骑兵师不入杯；名单已冻结为剧本数据）",
+            "poolFormations": [
+              "10 Mtr Div",
+              "10 Pz Div",
+              "12 Pz Div",
+              "17 Pz Div",
+              "18 Pz Div",
+              "20 Mtr Div",
+              "20 Pz Div",
+              "29 Mtr Div",
+              "3 Pz Div",
+              "4 Pz Div",
+              "7 Pz Div",
+              "SS-R Mtr Div"
+            ],
+            "groups": [
+              {
+                "kind": "shiftWest",
+                "count": 4,
+                "shiftHexes": 3,
+                "label": "A 组：沿道路西移 3 格",
+                "rule": "ch10 Formation Chit Draw",
+                "effect": "抽中的师必须沿道路向所列位置西移三格（例 11.03 → 9.01）"
+              },
+              {
+                "kind": "mtrAufkSwap",
+                "count": 4,
+                "label": "B 组：摩托化团 ↔ 死亡堆中的侦察营互换",
+                "rule": "ch10 Formation Chit Draw",
+                "effect": "抽中的师让一个 Mtr 团与开局在 Dead Pile 里的 Aufk 营互换（Mtr 进入死亡堆、Aufk 返场）"
+              }
+            ],
+            "reducedCount": 2,
+            "raw": "12 个多单位编队标记入杯，抽 4 个沿道路西移 3 格、另 4 个以摩托化团换死亡堆中的侦察营",
+            "note": "原文未逐条列出被抽中的师：入杯名单＝池成员，抽取结果由抽签决定；'No Counterattack' 选项下 A/B 两组各只抽 2 个（ch10）"
+          }
+        ],
+        "airSetup": {
+          "axis": {
+            "policy": "all_inactive",
+            "statedInRules": true,
+            "raw": "All planes must begin Inactive.（剧本 1 德军初设栏，8 Jul 41；无 `*` 减损机型）"
+          },
+          "soviet": {
+            "policy": "half_inactive_round_up",
+            "reducedTypes": ["Pe.2"],
+            "statedInRules": true,
+            "raw": "\"*\" = one unit begins reduced；Half of the counters of each plane type (I.153, I.16, etc.) must begin Inactive. Round fractions up.（剧本 1 苏军初设栏）"
+          }
+        },
+        "printedHedgehogOwners": {
+          "rule": "本作裁定：地图印刷工事（专规 1.3a，永久不可降低）视为一类特殊工事单位，按剧本初设归属。剧本 1（8 Jul 41 战役开局）全部属苏联；剧本 3/5/7 按德军推进线判定（推导口径：该格到剧本初设双方地面战斗单位的最近距离，严格更近德军者属德军，其余属苏军；边界模糊处按更近方归属）。9.14e 可攻击单位进入该格时归属翻转，等级按 1.3a 不变。",
+          "axisOwned": []
+        },
+        "options": {
+          "construction_markers": 3,
+          "supply_cache": 2,
+          "reserve_markers": {
+            "axis": 14,
+            "soviet": 0
+          },
+          "option_no_counterattack": "苏方所有师满编开局；编队抽取只抽两枚（非四枚）；苏方首回合拥有完整移动力（原文该行前有一个来源不明的孤立词 tank，按原句 All Soviet divisions 理解，待目检）"
+        },
+        "source": ["专规剧本页按栏提取（2026-09-10）；剧本 3/5/7 的 Rail Cap 依 SmolenskErrata"]
+      },
+      "sharedSetupWith": ["2"],
+      "hasSetup": true,
+      "setupInfo": {
+        "axis": {
+          "Rail Cap": "0 at start",
+          "Reserve Markers": "14 available",
+          "Construction Markers": "3 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        },
+        "soviet": {
+          "Rail Cap": "2 at start",
+          "Reserve Markers": "0 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        }
+      },
+      "sovietFirstTurnHalfMa": "苏方所有地面单位首回合以 1/2 移动力移动（1.5 / 剧本页；可被混乱等模式效果再下调）",
+      "counts": {
+        "soviet": {
+          "groups": 65,
+          "entries": 145,
+          "formations": 1,
+          "subordinates": 6,
+          "units": 95,
+          "hq": 7,
+          "sp": 15,
+          "aircraft": 10,
+          "transport_point": 8
+        },
+        "axis": {
+          "groups": 22,
+          "entries": 52,
+          "formations": 25,
+          "subordinates": 99,
+          "units": 3,
+          "hq": 4,
+          "sp": 5,
+          "aircraft": 11,
+          "transport_point": 2
+        }
+      },
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "8 Jul 41",
+        "sovietLive": [
+          "13.01",
+          "20.35",
+          "29.01",
+          "37.35",
+          "42.00",
+          "43.01",
+          "44.00",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "14.00",
+          "20.00",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）"
+      }
+    },
+    {
+      "id": "2",
+      "name": "Short Campaign",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：夺取五座城市的全部格，并取得目标格中的多数",
+            "rule": "5.0a"
+          },
+          {
+            "text": "苏方：守住维亚济马与勒热夫",
+            "rule": "5.0a"
+          }
+        ],
+        "victory": [
+          {
+            "text": "终局（第 8 回合末，1 Aug 41）：苏方控制维亚济马、勒热夫且至少 6 个目标格 ⇒ 苏方胜",
+            "rule": "剧本 2"
+          },
+          {
+            "text": "轴方控制五座城市的全部格且至少 7 个目标格 ⇒ 轴方胜；两者都不满足为平局",
+            "rule": "剧本 2"
+          },
+          {
+            "text": "目标格 11 处：27.05（Krichev）、32.25（Demidov）、36.13、37.24、38.05、40.31、41.21、43.14、46.17、46.20、46.29；控制按 5.0c",
+            "rule": "5.0c / 剧本 2"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "初设与特殊规则同剧本 1（含苏军首回合 1/2 MA、轴军编内卡车满载、12 师编队抽签）",
+            "rule": "剧本 2"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Rules_v1.1.txt Scenario 2: Short Campaign；5.0c"
+      },
+      "firstTurn": "8 Jul 41",
+      "lastTurn": "1 Aug 41",
+      "turns": 8,
+      "firstPlayer": "axis",
+      "setupFirst": "soviet",
+      "firstWeather": "normal",
+      "setup": {
+        "initialVictoryControl": {
+          "rule": "5.0c / 剧本2（8 Jul 41，初设同剧本1）：Axis 初设栏 2.02（Bobruysk）有 1 Cav Div 与 Level 2 Airbase；其余胜利格属苏军（所列格 Krichev 27.05、Demidov 32.25 均在 Soviet 初设栏）。",
+          "axisOwned": ["2.2"]
+        },
+        "railCap": {
+          "axis": 0,
+          "soviet": 2
+        },
+        "convertedAxisRails": {
+          "rule": "专规 1.2 剧本页 \"Converted Axis Rails: <A> to <B>\"：剧本页只给两个端点（端点处驻执行换轨的 RR Bn，4.1c），给的是那条铁路线；逐格清单由引擎沿铁路邻接图取唯一最短路径推导（engine/rules/rail.ts#convertedRailRun，歧义即失败）",
+          "runs": ["01.03 to 2.02"],
+          "notes": "同剧本 1；RR Bn 驻 2.02"
+        },
+        "railheads": {
+          "rule": "专规 1.2 / 13.3d：剧本页 Converted Axis Rails 的 B 端＝初设标准轨东端终点（mk-38 所在格）；13.3f 推进时向东前移",
+          "hexes": ["2.02"]
+        },
+        "reserveMarkers": {
+          "axis": 14,
+          "soviet": 0
+        },
+        "supplyCache": 2,
+        "constructionMarkers": 3,
+        "organicTrucks": {
+          "mode": "all_loaded",
+          "raw": "德军全部满载"
+        },
+        "weatherFirstTurnRaw": "Normal Flight on 8 July",
+        "options": {
+          "note": "初设与特殊规则同剧本 1"
+        },
+        "source": ["专规剧本页按栏提取（2026-09-10）；剧本 3/5/7 的 Rail Cap 依 SmolenskErrata"]
+      },
+      "inherits": "1",
+      "sharedSetupWith": ["1"],
+      "hasSetup": false,
+      "setupInfo": {},
+      "sovietFirstTurnHalfMa": "苏方所有地面单位首回合以 1/2 移动力移动（1.5 / 剧本页；可被混乱等模式效果再下调）",
+      "counts": {},
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "8 Jul 41",
+        "sovietLive": [
+          "13.01",
+          "20.35",
+          "29.01",
+          "37.35",
+          "42.00",
+          "43.01",
+          "44.00",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "14.00",
+          "20.00",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Late July Start",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：夺取五座城市的全部格，并取得 11 个目标格中至少 6 个",
+            "rule": "5.0a"
+          },
+          {
+            "text": "苏方：守住维亚济马与勒热夫，并取得至少 7 个目标格",
+            "rule": "5.0a"
+          }
+        ],
+        "victory": [
+          {
+            "text": "终局（第 15 回合末，8 Sep 41）：苏方控制维亚济马、勒热夫且至少 7 个目标格 ⇒ 苏方胜",
+            "rule": "5.0a"
+          },
+          {
+            "text": "轴方控制五座城市的全部格且至少 6 个目标格 ⇒ 轴方胜；两者都不满足为平局",
+            "rule": "5.0a"
+          },
+          {
+            "text": "8 月 19 日或以后任一回合开始时：苏方至少 9 个目标格 / 轴方至少 8 个目标格 ⇒ 决定性胜利",
+            "rule": "5.0b"
+          },
+          {
+            "text": "目标格 11 处同 5.0c 清单，控制＝格内有可攻击单位（空格取最后拥有者）",
+            "rule": "5.0c"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "带 † 的轴方师可在所列位置 1 格内初设",
+            "rule": "剧本 3"
+          },
+          {
+            "text": "任何单位不得以预备模式初设",
+            "rule": "剧本 3"
+          },
+          {
+            "text": "4 辆轴方编内卡车自选满载，其余空载",
+            "rule": "剧本 3"
+          },
+          {
+            "text": "14 个德军装甲 / 摩托化师抽签：5 个战斗单位全部以移动模式初设；5 个以一个摩托化团换死亡堆中的侦察营",
+            "rule": "剧本 3"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Rules_v1.1.txt Scenario 3: Late July Start；5.0a–5.0c"
+      },
+      "firstTurn": "22 Jul 41",
+      "lastTurn": "8 Sep 41",
+      "turns": 15,
+      "firstPlayer": "soviet",
+      "setupFirst": "axis",
+      "firstWeather": "normal",
+      "setup": {
+        "initialVictoryControl": {
+          "rule": "5.0c / 剧本3（22 Jul 41）：Axis 初设栏 34.17（46th Mtr Corps HQ 等）与 34.18（Level 1 Airbase）⇒ Smolensk 两格均属轴；另占 2.02、18.18、19.28（19.27 为 Vitebsk 同城格）、36.13、37.24、43.14；15.10（Mogilev，Soviet 110 Inf Div）及其余所列格属苏军。",
+          "axisOwned": [
+            "2.2",
+            "18.18",
+            "19.27",
+            "19.28",
+            "34.17",
+            "34.18",
+            "36.13",
+            "37.24",
+            "43.14"
+          ]
+        },
+        "railCap": {
+          "axis": 1,
+          "soviet": 3
+        },
+        "convertedAxisRails": {
+          "rule": "专规 1.2 剧本页 \"Converted Axis Rails: <A> to <B>\"：剧本页只给两个端点（端点处驻执行换轨的 RR Bn，4.1c），给的是那条铁路线；逐格清单由引擎沿铁路邻接图取唯一最短路径推导（engine/rules/rail.ts#convertedRailRun，歧义即失败）",
+          "runs": ["01.03 to 2.02", "01.19 to 4.18", "01.07 to 4.07"],
+          "notes": "端点为 4.07 与 4.18，两个 (1)-2-5 RR Bn 分别驻此"
+        },
+        "railheads": {
+          "rule": "专规 1.2 / 13.3d：剧本页 Converted Axis Rails 的 B 端＝初设标准轨东端终点（mk-38 所在格）；13.3f 推进时向东前移",
+          "hexes": ["2.02", "4.18", "4.07"]
+        },
+        "reserveMarkers": {
+          "axis": 14,
+          "soviet": 4
+        },
+        "reserveSetupForbidden": true,
+        "supplyCache": 2,
+        "constructionMarkers": 0,
+        "organicTrucks": {
+          "mode": "choose_loaded",
+          "count": 4,
+          "raw": "德军自选 4 辆满载，其余空载"
+        },
+        "weatherFirstTurnRaw": "Normal Flight on 22 July",
+        "formationDrawRaw": "14 个师中抽 5 个全部以移动模式初设、另 5 个以摩托化团换侦察营",
+        "effects": [
+          {
+            "kind": "formationDraw",
+            "id": "formation-draw",
+            "timing": "afterSetupConfirm",
+            "once": "perGame",
+            "rule": "ch11 Scenario 3/4 随机化",
+            "pool": 14,
+            "poolFrom": "入杯名单见 poolFormations（formations.json 该剧本轴方装甲/摩托化多单位编队，骑兵师不入杯；名单已冻结为剧本数据）",
+            "poolFormations": [
+              "10 Mtr Div",
+              "10 Pz Div",
+              "12 Pz Div",
+              "17 Pz Div",
+              "18 Mtr Div",
+              "18 Pz Div",
+              "19 Pz Div",
+              "20 Mtr Div",
+              "20 Pz Div",
+              "29 Mtr Div",
+              "3 Pz Div",
+              "4 Pz Div",
+              "7 Pz Div",
+              "SS-R Mtr Div"
+            ],
+            "groups": [
+              {
+                "kind": "moveMode",
+                "count": 5,
+                "label": "A 组：全部战斗单位以 Move Mode 初设",
+                "rule": "ch11 Scenario 3/4 随机化（Move-Mode Draw）",
+                "effect": "抽中的 5 个师，其全部战斗单位以 Move Mode 初设（战斗值减半，暴露反击脆弱性）"
+              },
+              {
+                "kind": "mtrAufkSwap",
+                "count": 5,
+                "label": "B 组：摩托化团 ↔ 死亡堆中的侦察营互换",
+                "rule": "ch11 Scenario 3/4 随机化",
+                "effect": "抽中的 5 个师让一个 Mtr 团与 Dead Pile 中的 Aufk 营互换（Mtr 死、Aufk 活）"
+              }
+            ],
+            "raw": "14 个师中抽 5 个全部以移动模式初设、另 5 个以摩托化团换侦察营",
+            "note": "余下 4 个师保持初设原样；本剧本另禁任何单位以 Reserve Mode 初设（ch11）"
+          }
+        ],
+        "airSetup": {
+          "axis": {
+            "policy": "half_inactive_round_up",
+            "reducedTypes": ["Do.17z", "He.111"],
+            "statedInRules": true,
+            "raw": "\"*\" = one unit begins reduced；Half of the counters of each plane type (Bf.109e-7, Ju.87b, etc.) must begin Inactive. Round fractions up.（剧本 3 德军初设栏）"
+          },
+          "soviet": {
+            "policy": "all_active",
+            "reducedTypes": ["Pe.2", "Su.2", "Yak.4"],
+            "statedInRules": false,
+            "raw": "\"*\" = one unit begins reduced（剧本 3 苏军初设栏仅标 `*`、未述激活态 ⇒ 按通规 IV-E 默认全 Active）"
+          }
+        },
+        "printedHedgehogOwners": {
+          "rule": "同剧本 1 的裁定口径；剧本 3（22 Jul 41 开局）按德军推进线推导：该格到剧本初设双方地面战斗单位的最近距离，严格更近德军者属德军，其余属苏军（边界模糊 3 处按更近方归属）。",
+          "axisOwned": [
+            "20.28",
+            "18.28",
+            "19.28",
+            "18.27",
+            "19.27",
+            "19.26",
+            "24.24",
+            "25.23",
+            "19.21",
+            "18.20",
+            "17.20",
+            "22.19",
+            "24.19",
+            "17.19",
+            "18.18",
+            "17.18",
+            "18.17",
+            "18.16",
+            "07.08",
+            "20.07",
+            "21.07",
+            "20.05",
+            "27.05"
+          ]
+        },
+        "options": {
+          "reserve_markers": {
+            "axis": 14,
+            "soviet": 4
+          },
+          "note": "任何单位不得以预备模式初设"
+        },
+        "source": ["专规剧本页按栏提取（2026-09-10）；剧本 3/5/7 的 Rail Cap 依 SmolenskErrata"]
+      },
+      "sharedSetupWith": ["4"],
+      "hasSetup": true,
+      "setupInfo": {
+        "axis": {
+          "Rail Cap": "",
+          "Reserve Markers": "14 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        },
+        "soviet": {
+          "Rail Cap": "",
+          "Reserve Markers": "4 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        }
+      },
+      "daggerRule": "带 † 的轴方师可在所列位置 1 格内初设（剧本 3、4、5、6、7）",
+      "counts": {
+        "axis": {
+          "groups": 46,
+          "entries": 129,
+          "formations": 28,
+          "subordinates": 114,
+          "units": 57,
+          "hq": 11,
+          "sp": 12,
+          "aircraft": 9,
+          "transport_point": 2
+        },
+        "soviet": {
+          "groups": 81,
+          "entries": 184,
+          "formations": 2,
+          "subordinates": 6,
+          "units": 128,
+          "hq": 10,
+          "sp": 14,
+          "aircraft": 13,
+          "transport_point": 11
+        }
+      },
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "22 Jul 41",
+        "sovietLive": [
+          "13.01",
+          "29.01",
+          "37.35",
+          "42.00",
+          "43.01",
+          "44.00",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "14.00",
+          "20.00",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [
+          {
+            "hexId": "20.35",
+            "hexIdUser": "20.35",
+            "date": "19 July",
+            "rule": "2.1a"
+          }
+        ],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）"
+      }
+    },
+    {
+      "id": "4",
+      "name": "1st Counteroffensive",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：夺取五座城市的全部格，并取得目标格中的多数",
+            "rule": "5.0a"
+          },
+          {
+            "text": "苏方：守住维亚济马与勒热夫",
+            "rule": "5.0a"
+          }
+        ],
+        "victory": [
+          {
+            "text": "终局（第 4 回合末，1 Aug 41）：苏方控制维亚济马、勒热夫且至少 6 个目标格 ⇒ 苏方胜",
+            "rule": "剧本 4 / 剧本 2"
+          },
+          {
+            "text": "轴方控制五座城市的全部格且至少 7 个目标格 ⇒ 轴方胜；两者都不满足为平局",
+            "rule": "剧本 4 / 剧本 2"
+          },
+          {
+            "text": "目标格清单同剧本 2（27.05、32.25、36.13、37.24、38.05、40.31、41.21、43.14、46.17、46.20、46.29）",
+            "rule": "5.0c / 剧本 4"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "初设与特殊规则同剧本 3（† 师 1 格内初设、禁预备模式初设、4 辆卡车自选满载、14 师抽签）",
+            "rule": "剧本 4 / 剧本 3"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Rules_v1.1.txt Scenario 4: 1st Counteroffensive（Victory Conditions 同 Scenario 2）"
+      },
+      "firstTurn": "22 Jul 41",
+      "lastTurn": "1 Aug 41",
+      "turns": 4,
+      "firstPlayer": "soviet",
+      "setupFirst": "axis",
+      "firstWeather": "normal",
+      "setup": {
+        "initialVictoryControl": {
+          "rule": "5.0c / 剧本4（22 Jul 41，初设同剧本3）：同剧本3 的轴方开局格，另加所列格 Krichev 27.05（3 Pz Div）与 Demidov 32.25（39th Mtr Corps）。",
+          "axisOwned": [
+            "2.2",
+            "18.18",
+            "19.27",
+            "19.28",
+            "34.17",
+            "34.18",
+            "36.13",
+            "37.24",
+            "43.14",
+            "27.05",
+            "32.25"
+          ]
+        },
+        "railCap": {
+          "axis": 1,
+          "soviet": 3
+        },
+        "convertedAxisRails": {
+          "rule": "专规 1.2 剧本页 \"Converted Axis Rails: <A> to <B>\"：剧本页只给两个端点（端点处驻执行换轨的 RR Bn，4.1c），给的是那条铁路线；逐格清单由引擎沿铁路邻接图取唯一最短路径推导（engine/rules/rail.ts#convertedRailRun，歧义即失败）",
+          "runs": ["01.03 to 2.02", "01.19 to 4.18", "01.07 to 4.07"],
+          "notes": "同剧本 3"
+        },
+        "railheads": {
+          "rule": "专规 1.2 / 13.3d：剧本页 Converted Axis Rails 的 B 端＝初设标准轨东端终点（mk-38 所在格）；13.3f 推进时向东前移",
+          "hexes": ["2.02", "4.18", "4.07"]
+        },
+        "reserveMarkers": {
+          "axis": 14,
+          "soviet": 4
+        },
+        "reserveSetupForbidden": true,
+        "supplyCache": 2,
+        "constructionMarkers": 0,
+        "organicTrucks": {
+          "mode": "choose_loaded",
+          "count": 4,
+          "raw": "德军自选 4 辆满载，其余空载"
+        },
+        "weatherFirstTurnRaw": "Normal Flight on 22 July",
+        "source": ["专规剧本页按栏提取（2026-09-10）；剧本 3/5/7 的 Rail Cap 依 SmolenskErrata"]
+      },
+      "inherits": "3",
+      "sharedSetupWith": ["3"],
+      "hasSetup": false,
+      "setupInfo": {},
+      "daggerRule": "带 † 的轴方师可在所列位置 1 格内初设（剧本 3、4、5、6、7）",
+      "counts": {},
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "22 Jul 41",
+        "sovietLive": [
+          "13.01",
+          "29.01",
+          "37.35",
+          "42.00",
+          "43.01",
+          "44.00",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "14.00",
+          "20.00",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [
+          {
+            "hexId": "20.35",
+            "hexIdUser": "20.35",
+            "date": "19 July",
+            "rule": "2.1a"
+          }
+        ],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）"
+      }
+    },
+    {
+      "id": "5",
+      "name": "Early August Start",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：夺取五座城市的全部格，并取得 11 个目标格中至少 6 个",
+            "rule": "5.0a"
+          },
+          {
+            "text": "苏方：守住维亚济马与勒热夫，并取得至少 7 个目标格",
+            "rule": "5.0a"
+          }
+        ],
+        "victory": [
+          {
+            "text": "终局（第 10 回合末，8 Sep 41）：苏方控制维亚济马、勒热夫且至少 7 个目标格 ⇒ 苏方胜",
+            "rule": "5.0a"
+          },
+          {
+            "text": "轴方控制五座城市的全部格且至少 6 个目标格 ⇒ 轴方胜；两者都不满足为平局",
+            "rule": "5.0a"
+          },
+          {
+            "text": "8 月 19 日或以后任一回合开始时：苏方至少 9 个目标格 / 轴方至少 8 个目标格 ⇒ 决定性胜利",
+            "rule": "5.0b"
+          },
+          {
+            "text": "目标格 11 处同 5.0c 清单，控制＝格内有可攻击单位（空格取最后拥有者）",
+            "rule": "5.0c"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "带 † 的轴方师可在所列位置 1 格内初设",
+            "rule": "剧本 5"
+          },
+          {
+            "text": "2 辆轴方编内卡车自选满载，其余空载",
+            "rule": "剧本 5"
+          },
+          {
+            "text": "14 个德军装甲 / 摩托化师抽签：5 个把 Krd 营加入死亡堆；7 个把 Aufk 营加入死亡堆",
+            "rule": "剧本 5"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Rules_v1.1.txt Scenario 5: Early August Start；5.0a–5.0c"
+      },
+      "firstTurn": "8 Aug 41",
+      "lastTurn": "8 Sep 41",
+      "turns": 10,
+      "firstPlayer": "soviet",
+      "setupFirst": "axis",
+      "firstWeather": "normal",
+      "setup": {
+        "initialVictoryControl": {
+          "rule": "5.0c / 剧本5（8 Aug 41）：Axis 初设栏占 2.02、15.10、18.18、19.28、34.17、34.18，Vitebsk 19.27 与 19.28 同属轴；所列格 36.13、37.24、38.05、43.14 有 Axis 单位/设施。导言「the Soviets still in control of seven objective hexes」⇒ 苏方持 40.31、41.21、46.17、46.20、46.29、48.25、52.09 七格。",
+          "axisOwned": [
+            "2.2",
+            "15.10",
+            "18.18",
+            "19.27",
+            "19.28",
+            "34.17",
+            "34.18",
+            "36.13",
+            "37.24",
+            "38.5",
+            "43.14"
+          ]
+        },
+        "railCap": {
+          "axis": 1,
+          "soviet": 3
+        },
+        "convertedAxisRails": {
+          "rule": "专规 1.2 剧本页 \"Converted Axis Rails: <A> to <B>\"：剧本页只给两个端点（端点处驻执行换轨的 RR Bn，4.1c），给的是那条铁路线；逐格清单由引擎沿铁路邻接图取唯一最短路径推导（engine/rules/rail.ts#convertedRailRun，歧义即失败）",
+          "runs": ["01.03 to 2.02", "01.19 to 24.19", "01.07 to 24.06"],
+          "notes": "端点为 24.19 与 24.06"
+        },
+        "railheads": {
+          "rule": "专规 1.2 / 13.3d：剧本页 Converted Axis Rails 的 B 端＝初设标准轨东端终点（mk-38 所在格）；13.3f 推进时向东前移",
+          "hexes": ["2.02", "24.19", "24.06"]
+        },
+        "reserveMarkers": {
+          "axis": 7,
+          "soviet": 6
+        },
+        "supplyCache": 2,
+        "constructionMarkers": 0,
+        "organicTrucks": {
+          "mode": "choose_loaded",
+          "count": 2,
+          "raw": "德军自选 2 辆满载，其余空载"
+        },
+        "weatherFirstTurnRaw": "Normal Flight on 8 Aug",
+        "formationDrawRaw": "抽 5 个把摩托营放入死亡堆、另 7 个把侦察营放入死亡堆",
+        "effects": [
+          {
+            "kind": "formationDraw",
+            "id": "formation-draw",
+            "timing": "afterSetupConfirm",
+            "once": "perGame",
+            "rule": "ch11 Scenario 5/6 随机化",
+            "pool": 14,
+            "poolFrom": "入杯名单见 poolFormations（formations.json 该剧本轴方装甲/摩托化多单位编队，骑兵师不入杯；名单已冻结为剧本数据）",
+            "poolFormations": [
+              "10 Mtr Div",
+              "10 Pz Div",
+              "12 Pz Div",
+              "17 Pz Div",
+              "18 Mtr Div",
+              "18 Pz Div",
+              "19 Pz Div",
+              "20 Mtr Div",
+              "20 Pz Div",
+              "29 Mtr Div",
+              "3 Pz Div",
+              "4 Pz Div",
+              "7 Pz Div",
+              "SS-R Mtr Div"
+            ],
+            "groups": [
+              {
+                "kind": "deadPileKrd",
+                "count": 5,
+                "label": "A 组：摩托化侦察（Krd）营加入死亡堆",
+                "rule": "ch11 Scenario 5/6 随机化（Dead-Pile-Subunit Draw）",
+                "effect": "抽中的 5 个师，其 Krd 营直接加入死亡堆"
+              },
+              {
+                "kind": "deadPileAufk",
+                "count": 7,
+                "label": "B 组：装甲侦察（Aufk）营加入死亡堆",
+                "rule": "ch11 Scenario 5/6 随机化（Dead-Pile-Subunit Draw）",
+                "effect": "抽中的 7 个师，其 Aufk 营直接加入死亡堆"
+              }
+            ],
+            "raw": "抽 5 个把摩托营放入死亡堆、另 7 个把侦察营放入死亡堆",
+            "note": "共 12 个营进入死亡堆（ch11：开局兵力结构被显著重塑）"
+          }
+        ],
+        "airSetup": {
+          "axis": {
+            "policy": "half_inactive_round_up",
+            "reducedTypes": ["Bf-109e", "Bf.109f", "He.111", "Ju.87b"],
+            "statedInRules": true,
+            "raw": "\"*\" = one unit begins reduced；Half of the counters of each plane type (Bf.109e-7, Ju.87b, etc.) must begin Inactive. Round fractions up.（剧本 5 德军初设栏）"
+          },
+          "soviet": {
+            "policy": "all_active",
+            "reducedTypes": ["I.153", "I.16", "MiG.3", "Pe.2", "Su.2"],
+            "statedInRules": false,
+            "raw": "\"*\" = one unit begins reduced（剧本 5 苏军初设栏仅标 `*`、未述激活态 ⇒ 按通规 IV-E 默认全 Active）"
+          }
+        },
+        "printedHedgehogOwners": {
+          "rule": "同剧本 1 的裁定口径；剧本 5（8 Aug 41 开局）按德军推进线推导：该格到剧本初设双方地面战斗单位的最近距离，严格更近德军者属德军，其余属苏军（边界模糊 2 处按更近方归属）。",
+          "axisOwned": [
+            "20.28",
+            "18.28",
+            "19.28",
+            "18.27",
+            "19.27",
+            "19.26",
+            "24.24",
+            "25.23",
+            "19.21",
+            "18.20",
+            "17.20",
+            "22.19",
+            "24.19",
+            "26.19",
+            "17.19",
+            "18.18",
+            "17.18",
+            "18.17",
+            "18.16",
+            "23.12",
+            "15.11",
+            "15.10",
+            "17.10",
+            "07.08",
+            "20.07",
+            "21.07",
+            "20.05",
+            "27.05",
+            "28.04"
+          ]
+        },
+        "options": {
+          "reserve_markers": {
+            "axis": 7,
+            "soviet": 6
+          },
+          "setup_wiggle": "专规 4.3：六个满员步兵师各部署一个拆分团（母师两格内），1.Mot 师可在 18.17 一格内初设"
+        },
+        "source": ["专规剧本页按栏提取（2026-09-10）；剧本 3/5/7 的 Rail Cap 依 SmolenskErrata"]
+      },
+      "sharedSetupWith": ["6"],
+      "hasSetup": true,
+      "setupInfo": {
+        "axis": {
+          "Rail Cap": "",
+          "Reserve Markers": "7 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        },
+        "soviet": {
+          "Rail Cap": "",
+          "Reserve Markers": "6 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        }
+      },
+      "daggerRule": "带 † 的轴方师可在所列位置 1 格内初设（剧本 3、4、5、6、7）",
+      "counts": {
+        "axis": {
+          "groups": 50,
+          "entries": 146,
+          "formations": 28,
+          "subordinates": 114,
+          "units": 68,
+          "hq": 13,
+          "sp": 15,
+          "aircraft": 7,
+          "transport_point": 3
+        },
+        "soviet": {
+          "groups": 62,
+          "entries": 229,
+          "formations": 2,
+          "subordinates": 6,
+          "units": 162,
+          "hq": 15,
+          "sp": 15,
+          "aircraft": 15,
+          "transport_point": 16
+        }
+      },
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "8 Aug 41",
+        "sovietLive": [
+          "13.01",
+          "29.01",
+          "37.35",
+          "42.00",
+          "43.01",
+          "44.00",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "14.00",
+          "20.00",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [
+          {
+            "hexId": "20.35",
+            "hexIdUser": "20.35",
+            "date": "19 July",
+            "rule": "2.1a"
+          }
+        ],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）"
+      }
+    },
+    {
+      "id": "6",
+      "name": "2nd Counteroffensive",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：夺取五座城市的全部格，并取得 11 个目标格中至少 6 个",
+            "rule": "5.0a"
+          },
+          {
+            "text": "苏方：守住维亚济马与勒热夫，并取得至少 7 个目标格",
+            "rule": "5.0a"
+          }
+        ],
+        "victory": [
+          {
+            "text": "终局（第 5 回合末，22 Aug 41）：苏方控制维亚济马、勒热夫且至少 7 个目标格 ⇒ 苏方胜",
+            "rule": "5.0a"
+          },
+          {
+            "text": "轴方控制五座城市的全部格且至少 6 个目标格 ⇒ 轴方胜；两者都不满足为平局",
+            "rule": "5.0a"
+          },
+          {
+            "text": "8 月 19 日或以后任一回合开始时：苏方至少 9 个目标格 / 轴方至少 8 个目标格 ⇒ 决定性胜利",
+            "rule": "5.0b"
+          },
+          {
+            "text": "目标格 11 处同 5.0c 清单，控制＝格内有可攻击单位（空格取最后拥有者）",
+            "rule": "5.0c"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "初设与特殊规则同剧本 5（† 师 1 格内初设、2 辆卡车自选满载、14 师 Krd / Aufk 抽签）",
+            "rule": "剧本 6 / 剧本 5"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Rules_v1.1.txt Scenario 6: 2nd Counteroffensive（Setup and Special Scenario Rules 同 Scenario 5）"
+      },
+      "firstTurn": "8 Aug 41",
+      "lastTurn": "22 Aug 41",
+      "turns": 5,
+      "firstPlayer": "soviet",
+      "setupFirst": "axis",
+      "firstWeather": "normal",
+      "setup": {
+        "initialVictoryControl": {
+          "rule": "5.0c / 剧本6（8 Aug 41，初设同剧本5）：开局归属同剧本5——轴方五城全部格 + 所列格 36.13、37.24、38.05、43.14；苏方持其余七个所列格。",
+          "axisOwned": [
+            "2.2",
+            "15.10",
+            "18.18",
+            "19.27",
+            "19.28",
+            "34.17",
+            "34.18",
+            "36.13",
+            "37.24",
+            "38.5",
+            "43.14"
+          ]
+        },
+        "railCap": {
+          "axis": 1,
+          "soviet": 3
+        },
+        "convertedAxisRails": {
+          "rule": "专规 1.2 剧本页 \"Converted Axis Rails: <A> to <B>\"：剧本页只给两个端点（端点处驻执行换轨的 RR Bn，4.1c），给的是那条铁路线；逐格清单由引擎沿铁路邻接图取唯一最短路径推导（engine/rules/rail.ts#convertedRailRun，歧义即失败）",
+          "runs": ["01.03 to 2.02", "01.19 to 24.19", "01.07 to 24.06"],
+          "notes": "同剧本 5"
+        },
+        "railheads": {
+          "rule": "专规 1.2 / 13.3d：剧本页 Converted Axis Rails 的 B 端＝初设标准轨东端终点（mk-38 所在格）；13.3f 推进时向东前移",
+          "hexes": ["2.02", "24.19", "24.06"]
+        },
+        "reserveMarkers": {
+          "axis": 7,
+          "soviet": 6
+        },
+        "supplyCache": 2,
+        "constructionMarkers": 0,
+        "organicTrucks": {
+          "mode": "choose_loaded",
+          "count": 2,
+          "raw": "德军自选 2 辆满载，其余空载"
+        },
+        "weatherFirstTurnRaw": "Normal Flight on 8 Aug",
+        "options": {
+          "note": "须掷可变撤离",
+          "supply_cache": "每方各 2 枚",
+          "variable_exit_note": "剧本页未点名，依全局 3.3c：19 Aug 起每个德军增援阶段掷"
+        },
+        "source": ["专规剧本页按栏提取（2026-09-10）；剧本 3/5/7 的 Rail Cap 依 SmolenskErrata"]
+      },
+      "inherits": "5",
+      "sharedSetupWith": ["5"],
+      "hasSetup": false,
+      "setupInfo": {},
+      "daggerRule": "带 † 的轴方师可在所列位置 1 格内初设（剧本 3、4、5、6、7）",
+      "variableExitRequired": true,
+      "counts": {},
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "8 Aug 41",
+        "sovietLive": [
+          "13.01",
+          "29.01",
+          "37.35",
+          "42.00",
+          "43.01",
+          "44.00",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "14.00",
+          "20.00",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [
+          {
+            "hexId": "20.35",
+            "hexIdUser": "20.35",
+            "date": "19 July",
+            "rule": "2.1a"
+          }
+        ],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）"
+      }
+    },
+    {
+      "id": "7",
+      "name": "3rd Counteroffensive",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：夺取五座城市的全部格，并取得 11 个目标格中至少 6 个",
+            "rule": "5.0a"
+          },
+          {
+            "text": "苏方：守住维亚济马与勒热夫，并取得至少 7 个目标格",
+            "rule": "5.0a"
+          }
+        ],
+        "victory": [
+          {
+            "text": "终局（第 5 回合末，8 Sep 41）：苏方控制维亚济马、勒热夫且至少 7 个目标格 ⇒ 苏方胜",
+            "rule": "5.0a"
+          },
+          {
+            "text": "轴方控制五座城市的全部格且至少 6 个目标格 ⇒ 轴方胜；两者都不满足为平局",
+            "rule": "5.0a"
+          },
+          {
+            "text": "8 月 19 日或以后任一回合开始时：苏方至少 9 个目标格 / 轴方至少 8 个目标格 ⇒ 决定性胜利",
+            "rule": "5.0b"
+          },
+          {
+            "text": "目标格 11 处同 5.0c 清单，控制＝格内有可攻击单位（空格取最后拥有者）",
+            "rule": "5.0c"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "带 † 的轴方师可在所列位置 1 格内初设",
+            "rule": "剧本 7"
+          },
+          {
+            "text": "轴方编内卡车全部空载初设",
+            "rule": "剧本 7"
+          },
+          {
+            "text": "掷可变撤离",
+            "rule": "3.3c / 剧本 7"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Rules_v1.1.txt Scenario 7: 3rd Counteroffensive；5.0a–5.0c"
+      },
+      "firstTurn": "26 Aug 41",
+      "lastTurn": "8 Sep 41",
+      "turns": 5,
+      "firstPlayer": "soviet",
+      "setupFirst": "axis",
+      "firstWeather": "normal",
+      "setup": {
+        "initialVictoryControl": {
+          "rule": "5.0c / 剧本7开局态势：五个城市及 Pochinok、Dukhovshchina、Roslavl、Yartsevo、Yeln'ya 属轴方；苏方持有其余六个所列目标，需再夺回一个达到5.0a胜利门槛（剧本7导言）。历史控制先于†自由初设落点，实际有可攻击单位的格再按5.0c更新。",
+          "axisOwned": [
+            "2.2",
+            "15.10",
+            "18.18",
+            "19.27",
+            "19.28",
+            "34.17",
+            "34.18",
+            "36.13",
+            "37.24",
+            "38.5",
+            "41.21",
+            "43.14"
+          ]
+        },
+        "railCap": {
+          "axis": 1,
+          "soviet": 3
+        },
+        "convertedAxisRails": {
+          "rule": "专规 1.2 剧本页 \"Converted Axis Rails: <A> to <B>\"：剧本页只给两个端点（端点处驻执行换轨的 RR Bn，4.1c），给的是那条铁路线；逐格清单由引擎沿铁路邻接图取唯一最短路径推导（engine/rules/rail.ts#convertedRailRun，歧义即失败）",
+          "runs": ["01.03 to 2.02", "01.19 to 34.18", "01.07 to 38.05", "15.10 to 18.18"],
+          "notes": "第四段 15.10 → 18.18 为北向支线，两营 RR Bn 驻 18.18"
+        },
+        "railheads": {
+          "rule": "专规 1.2 / 13.3d：剧本页 Converted Axis Rails 的 B 端＝初设标准轨东端终点（mk-38 所在格）；13.3f 推进时向东前移",
+          "hexes": ["2.02", "34.18", "38.05", "18.18"]
+        },
+        "reserveMarkers": {
+          "axis": 7,
+          "soviet": 6
+        },
+        "supplyCache": 2,
+        "constructionMarkers": 0,
+        "organicTrucks": {
+          "mode": "all_unloaded",
+          "raw": "德军全部空载"
+        },
+        "weatherFirstTurnRaw": "Normal Flight on 26 Aug",
+        "airSetup": {
+          "axis": {
+            "policy": "half_inactive_round_up",
+            "reducedTypes": ["Bf-109e", "He.111"],
+            "statedInRules": true,
+            "raw": "\"*\" = one unit begins reduced；Half of the counters of each plane type (Bf.109e, Ju.88, etc.) must begin Inactive. Round fractions up.（剧本 7 德军初设栏）"
+          },
+          "soviet": {
+            "policy": "all_active",
+            "reducedTypes": ["I.153", "LaGG.3", "Yak.1", "Pe.2", "SB.2"],
+            "statedInRules": false,
+            "raw": "\"*\" = one unit begins reduced（剧本 7 苏军初设栏仅标 `*`、未述激活态 ⇒ 按通规 IV-E 默认全 Active）"
+          }
+        },
+        "printedHedgehogOwners": {
+          "rule": "同剧本 1 的裁定口径；剧本 7（26 Aug 41 开局，德军推进最远）按推导：该格到剧本初设双方地面战斗单位的最近距离，严格更近德军者属德军，其余属苏军（无边界模糊格）。",
+          "axisOwned": [
+            "20.28",
+            "18.28",
+            "19.28",
+            "18.27",
+            "19.27",
+            "19.26",
+            "24.24",
+            "25.23",
+            "19.21",
+            "18.20",
+            "17.20",
+            "22.19",
+            "24.19",
+            "26.19",
+            "17.19",
+            "18.18",
+            "17.18",
+            "18.17",
+            "18.16",
+            "23.12",
+            "15.11",
+            "15.10",
+            "17.10",
+            "07.08",
+            "20.07",
+            "21.07",
+            "20.05",
+            "27.05",
+            "28.04",
+            "20.03",
+            "20.02"
+          ]
+        },
+        "options": {
+          "note": "须掷可变撤离"
+        },
+        "source": ["专规剧本页按栏提取（2026-09-10）；剧本 3/5/7 的 Rail Cap 依 SmolenskErrata"]
+      },
+      "inherits": "5",
+      "hasSetup": true,
+      "setupInfo": {
+        "axis": {
+          "Rail Cap": "",
+          "Reserve Markers": "7 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        },
+        "soviet": {
+          "Rail Cap": "",
+          "Reserve Markers": "6 available",
+          "Supply Cache Markers": "2 available",
+          "Reinforcements": "Per Order of Arrival",
+          "Variable Repls": "Per Repl Table"
+        }
+      },
+      "daggerRule": "带 † 的轴方师可在所列位置 1 格内初设（剧本 3、4、5、6、7）",
+      "variableExitRequired": true,
+      "counts": {
+        "axis": {
+          "groups": 33,
+          "entries": 78,
+          "formations": 6,
+          "subordinates": 19,
+          "units": 40,
+          "hq": 6,
+          "sp": 8,
+          "aircraft": 6,
+          "transport_point": 2
+        },
+        "soviet": {
+          "groups": 51,
+          "entries": 190,
+          "formations": 2,
+          "subordinates": 6,
+          "units": 127,
+          "hq": 12,
+          "sp": 13,
+          "aircraft": 18,
+          "transport_point": 14
+        }
+      },
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "26 Aug 41",
+        "sovietLive": [
+          "37.35",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [
+          {
+            "hexId": "13.1",
+            "hexIdUser": "13.01",
+            "date": "19 August",
+            "rule": "2.1a"
+          },
+          {
+            "hexId": "20.35",
+            "hexIdUser": "20.35",
+            "date": "19 July",
+            "rule": "2.1a"
+          },
+          {
+            "hexId": "29.1",
+            "hexIdUser": "29.01",
+            "date": "19 August",
+            "rule": "2.1a"
+          },
+          {
+            "hexId": "42.0",
+            "hexIdUser": "42.00",
+            "date": "19 August",
+            "rule": "2.1a"
+          },
+          {
+            "hexId": "43.1",
+            "hexIdUser": "43.01",
+            "date": "19 August",
+            "rule": "2.1a"
+          },
+          {
+            "hexId": "44.0",
+            "hexIdUser": "44.00",
+            "date": "19 August",
+            "rule": "2.1a"
+          },
+          {
+            "hexId": "14.0",
+            "hexIdUser": "14.00",
+            "date": "19 August",
+            "rule": "2.1a"
+          },
+          {
+            "hexId": "20.0",
+            "hexIdUser": "20.00",
+            "date": "19 August",
+            "rule": "2.1a"
+          }
+        ],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）"
+      }
+    },
+    {
+      "id": "Intro",
+      "name": "Vitebsk",
+      "briefing": {
+        "objectives": [
+          {
+            "text": "轴方：攻占维捷布斯克（控制两格）",
+            "rule": "剧本 Intro"
+          },
+          {
+            "text": "尽量少用 SP（剧本卡挑战目标）",
+            "rule": "剧本 Intro"
+          }
+        ],
+        "victory": [
+          {
+            "text": "夺取维捷布斯克两格 ⇒ 大胜（Major Victory）",
+            "rule": "剧本 Intro"
+          },
+          {
+            "text": "以轴方战斗单位在城周围形成实心墙 ⇒ 小胜（Minor Victory）",
+            "rule": "剧本 Intro"
+          },
+          {
+            "text": "两者均未达成 ⇒ 失败，重打",
+            "rule": "剧本 Intro"
+          }
+        ],
+        "restrictions": [
+          {
+            "text": "攻方在任何战斗中不得使用 Internals（部队储备）",
+            "rule": "剧本 Intro / 12.10"
+          }
+        ],
+        "source": "_pdf_text/Smolensk_Vitebsk_Scenario.txt Intro Scenario: Vitebsk（Special Scenario Rules）"
+      },
+      "firstTurn": "8 Jul 41",
+      "lastTurn": "8 Jul 41",
+      "turns": 1,
+      "singlePlayerTurn": true,
+      "firstPlayer": "axis",
+      "setupFirst": "soviet",
+      "firstWeather": "restricted",
+      "setup": {
+        "railCap": {
+          "axis": 0,
+          "soviet": 0
+        },
+        "reserveMarkers": {
+          "axis": 5,
+          "soviet": 0
+        },
+        "supplyCache": 2,
+        "constructionMarkers": 0,
+        "weatherFirstTurnRaw": "Limited Flight on 8 July",
+        "options": {
+          "note": "单人教学剧本：Reinforcements None；Variable Repls None；不引用任何 4.x 可选规则"
+        },
+        "source": [
+          "Smolensk_Vitebsk_Scenario.pdf 第 1 页（2026-11-15）；未列数值按 0 记（补给缓存除外：剧本卡未列，按通规 1.7「Both sides begin every scenario with two of Supply Cache markers」双方各 2）；编内卡车载荷按用户裁定为全部满载",
+          "苏方 reserveMarkers = 0：卡面苏方栏无 Reserve 行（只有轴方栏写 Reserve Markers Available: 5）⇒ 规则书读数即 0；教学模式要的 2 枚（反应段苏军坦克师释放预备→突袭轴方摩步→失败）改由 src/stores/tutorial.ts 的教学专用初设以会话覆盖给出（用户 2026-11-24 口径：教学模式是单独的初设，非教学模式的 Vitebsk 按规则书放置），不写进本剧本数据"
+        ],
+        "panzerGroupSpAssignment": false,
+        "optionalRulesForbidden": true,
+        "attackerInternalsForbidden": true,
+        "barrageSupplyDiscount": {
+          "side": "axis",
+          "t": 2
+        },
+        "organicTrucks": {
+          "mode": "all_loaded",
+          "raw": "德军全部满载"
+        }
+      },
+      "playArea": {
+        "rule": "用户 2026-11-15 裁定：活动范围＝玩家截图内可见的六角格（可见即算，含四条边的裁切格），范围外任何单位不得进入。逐行读数：row 23–30 = col 1–24；row 31 = col 1,3,5,7,9 + 11–24（偶数列被地图标题图压掉，图上无格）；row 32–35 = col 11–24（左上标题图区）。合计 267 格，全部为 map-layers 实有格；范围外地图数据不删、照旧渲染。",
+        "hexes": [
+          "1.23",
+          "2.23",
+          "3.23",
+          "4.23",
+          "5.23",
+          "6.23",
+          "7.23",
+          "8.23",
+          "9.23",
+          "10.23",
+          "11.23",
+          "12.23",
+          "13.23",
+          "14.23",
+          "15.23",
+          "16.23",
+          "17.23",
+          "18.23",
+          "19.23",
+          "20.23",
+          "21.23",
+          "22.23",
+          "23.23",
+          "24.23",
+          "1.24",
+          "2.24",
+          "3.24",
+          "4.24",
+          "5.24",
+          "6.24",
+          "7.24",
+          "8.24",
+          "9.24",
+          "10.24",
+          "11.24",
+          "12.24",
+          "13.24",
+          "14.24",
+          "15.24",
+          "16.24",
+          "17.24",
+          "18.24",
+          "19.24",
+          "20.24",
+          "21.24",
+          "22.24",
+          "23.24",
+          "24.24",
+          "1.25",
+          "2.25",
+          "3.25",
+          "4.25",
+          "5.25",
+          "6.25",
+          "7.25",
+          "8.25",
+          "9.25",
+          "10.25",
+          "11.25",
+          "12.25",
+          "13.25",
+          "14.25",
+          "15.25",
+          "16.25",
+          "17.25",
+          "18.25",
+          "19.25",
+          "20.25",
+          "21.25",
+          "22.25",
+          "23.25",
+          "24.25",
+          "1.26",
+          "2.26",
+          "3.26",
+          "4.26",
+          "5.26",
+          "6.26",
+          "7.26",
+          "8.26",
+          "9.26",
+          "10.26",
+          "11.26",
+          "12.26",
+          "13.26",
+          "14.26",
+          "15.26",
+          "16.26",
+          "17.26",
+          "18.26",
+          "19.26",
+          "20.26",
+          "21.26",
+          "22.26",
+          "23.26",
+          "24.26",
+          "1.27",
+          "2.27",
+          "3.27",
+          "4.27",
+          "5.27",
+          "6.27",
+          "7.27",
+          "8.27",
+          "9.27",
+          "10.27",
+          "11.27",
+          "12.27",
+          "13.27",
+          "14.27",
+          "15.27",
+          "16.27",
+          "17.27",
+          "18.27",
+          "19.27",
+          "20.27",
+          "21.27",
+          "22.27",
+          "23.27",
+          "24.27",
+          "1.28",
+          "2.28",
+          "3.28",
+          "4.28",
+          "5.28",
+          "6.28",
+          "7.28",
+          "8.28",
+          "9.28",
+          "10.28",
+          "11.28",
+          "12.28",
+          "13.28",
+          "14.28",
+          "15.28",
+          "16.28",
+          "17.28",
+          "18.28",
+          "19.28",
+          "20.28",
+          "21.28",
+          "22.28",
+          "23.28",
+          "24.28",
+          "1.29",
+          "2.29",
+          "3.29",
+          "4.29",
+          "5.29",
+          "6.29",
+          "7.29",
+          "8.29",
+          "9.29",
+          "10.29",
+          "11.29",
+          "12.29",
+          "13.29",
+          "14.29",
+          "15.29",
+          "16.29",
+          "17.29",
+          "18.29",
+          "19.29",
+          "20.29",
+          "21.29",
+          "22.29",
+          "23.29",
+          "24.29",
+          "1.30",
+          "2.30",
+          "3.30",
+          "4.30",
+          "5.30",
+          "6.30",
+          "7.30",
+          "8.30",
+          "9.30",
+          "10.30",
+          "11.30",
+          "12.30",
+          "13.30",
+          "14.30",
+          "15.30",
+          "16.30",
+          "17.30",
+          "18.30",
+          "19.30",
+          "20.30",
+          "21.30",
+          "22.30",
+          "23.30",
+          "24.30",
+          "1.31",
+          "3.31",
+          "5.31",
+          "7.31",
+          "9.31",
+          "11.31",
+          "12.31",
+          "13.31",
+          "14.31",
+          "15.31",
+          "16.31",
+          "17.31",
+          "18.31",
+          "19.31",
+          "20.31",
+          "21.31",
+          "22.31",
+          "23.31",
+          "24.31",
+          "11.32",
+          "12.32",
+          "13.32",
+          "14.32",
+          "15.32",
+          "16.32",
+          "17.32",
+          "18.32",
+          "19.32",
+          "20.32",
+          "21.32",
+          "22.32",
+          "23.32",
+          "24.32",
+          "11.33",
+          "12.33",
+          "13.33",
+          "14.33",
+          "15.33",
+          "16.33",
+          "17.33",
+          "18.33",
+          "19.33",
+          "20.33",
+          "21.33",
+          "22.33",
+          "23.33",
+          "24.33",
+          "11.34",
+          "12.34",
+          "13.34",
+          "14.34",
+          "15.34",
+          "16.34",
+          "17.34",
+          "18.34",
+          "19.34",
+          "20.34",
+          "21.34",
+          "22.34",
+          "23.34",
+          "24.34",
+          "11.35",
+          "12.35",
+          "13.35",
+          "14.35",
+          "15.35",
+          "16.35",
+          "17.35",
+          "18.35",
+          "19.35",
+          "20.35",
+          "21.35",
+          "22.35",
+          "23.35",
+          "24.35"
+        ]
+      },
+      "hasSetup": true,
+      "setupInfo": {
+        "axis": {
+          "Reserve Markers": "5 available",
+          "Arty Markers": "1 available",
+          "Reinforcements": "None",
+          "Variable Repls": "None"
+        },
+        "soviet": {
+          "Reserve Markers": "2 available（用户 2026-11-23 裁定：教学流程需苏军坦克师在反应阶段释放预备；卡面苏方栏无此行）"
+        }
+      },
+      "supplySources": {
+        "rule": "专规 2.1（苏）／3.1 + errata 5（德）；关闭按 2.1a",
+        "firstTurn": "8 Jul 41",
+        "sovietLive": [
+          "13.01",
+          "20.35",
+          "29.01",
+          "37.35",
+          "42.00",
+          "43.01",
+          "44.00",
+          "51.01",
+          "61.35",
+          "62.03",
+          "62.04",
+          "62.12",
+          "62.16",
+          "62.22",
+          "62.23",
+          "62.24",
+          "62.33",
+          "62.35",
+          "14.00",
+          "20.00",
+          "42.35",
+          "50.35",
+          "56.00",
+          "58.00",
+          "58.35",
+          "60.35",
+          "62.34"
+        ],
+        "sovietClosed": [],
+        "axisLive": ["1.03", "1.04", "1.07", "1.12", "1.19", "1.26", "4.00", "8.00"],
+        "axisClosed": [],
+        "enteringLoaded": "两类到达：来自 Repl Table 的掷骰结果与到达卡列出的单位；所有运输点均满载（带额外 SP）入场（2.1／3.1 首段）",
+        "placement": "Pax／Eq／特殊补员／突围返场：直接到能直接拖取追溯补给的指挥部（12.6a），或地图边缘补给源格；新造与重建飞机在处于追溯补给的空军基地以激活态出现",
+        "entrainOffMap": "增援与新增 SP 可在入场格登车（13.6b / 13.3b：其入场格须含铁路）；该格若同时满足 13.3c 可卸载与 13.3e 不在敌方 ZOC，即可铁路机动（用户 2026-09-13 第 1 条）",
+        "freeRailCap": {
+          "rule": "2.1/3.1 + 通规 13.3c",
+          "value": "每个可卸载城市格 1 SP（免费铁运），其余 SP 放图边补给源格",
+          "hexes": "detrainable_hexes.json → free_rail_cap_city=true"
+        },
+        "source": "按专规 2.1／2.1a／3.1 与 errata 5/6 从 supply_sources.json 派生（2026-09-13）；Intro 首回合 8 Jul 41，与剧本 1 同日对账"
+      }
+    }
+  ]
+}
