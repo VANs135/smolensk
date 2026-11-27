@@ -49,8 +49,9 @@ Godot（本项目）
 - **目标格动作**：候选自带六角格的族（建造标记 `造`、爆破补给堆 `爆`、突袭 `冲`，将来的炮击 `炮`/战斗 `战`）
   会在该格画一枚小徽标，**点该格即下发**对应候选 key；同格多条时先发第一条并在状态行注明条数。
 - 一键门禁：`--regress` 从 reset 跑到回合翻面，输出 `_captures/regress-T1_0.json`（同一 seed 两次必须逐字节一致）。
-- **地图落子**：左键点自己的算子 → 下发 `moveBegin`；引擎回 `move.reachableHexes` 后地图上把可达格染绿；
-  再点任一绿格 → 下发 `moveClick:<col>.<row>`；`Esc`（或面板里的 `moveFinish`）结束该单位移动。
+- **地图落子（逐格）**：左键点自己的算子 → 下发 `moveBegin`；引擎回 `move.reachableHexes` 后地图上把可达格染绿；
+  点一格 → `moveClick:<col>.<row>`，**引擎按该段路径扣 MP**，余量还在就把新的可达格重新染绿、可以继续点；
+  `Esc`（或面板里的 `moveFinish`）结束该单位移动。
 - 同格有多枚算子时，被引擎拒过（如 12.5a 未加油）的单位会被记住，**再点一次自动换下一枚**，不必猜是谁不能动。
 - **加油要在开拔之前**（实测）：`fuelPay` 先付 → 再点该格 → `moveBegin` 成功（本例 21 格可达）。
   反过来（先点被 12.5a 拒、再加油、再点）本段内救不回来——引擎 `move.triedUnits` 是策略层记账（`driver.ts` 每次 moveBegin 都记，含被拒），
@@ -75,8 +76,10 @@ remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备�
 ## 已知限制
 
 - 只接了"候选动作下发"这一层：回合/阶段推进靠候选里的 `advance`，还没有独立的阶段快捷键与提示流。
-- 移动是**目的地型单次落点**：引擎实测「点一次可达格 = 该单位本阶段移动结束」（315 格可达 → 点相邻格后余量归零、`hasStepped=true`）。
-  若将来引擎改成逐格续走，UI 逻辑无需改动（`reachableHexes` 非空就还能继续点）。
+- 移动依赖引擎侧的一处修复：`src/ai/driver.ts` 原本在第一步之后把 `reachableHexes` 清空（性能取舍），
+  导致客户端落一步就看不到 `moveClick` 候选，看起来像"一次落点即结束"。规则层 `reachableForMove`
+  一直按 `ma - spentMp` 过滤，本就支持逐格。修复在引擎仓库分支 `fix/training-reachable-after-step`（`f761da69`），
+  **改了 `driver.ts` 就必须重打 bundle**：`node scripts/build-training-bundle.mjs`；用旧 bundle 会退回旧行为。
 - 地图配色仅覆盖可达格与选中环；河流/道路/铁路线、控制标记、建造标记仍由扫描图本体表达。
 - 换剧本或种子只改 `bridge.config.json` 后重启。
 - 引擎随 Godot 一起起停；引擎侧崩溃会在底部状态栏报错，不自动重启。
@@ -91,6 +94,7 @@ remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备�
    所以暂不实现——等有接触的盘面再按源码契约接，避免写一段无法验证的交互。
 3. 移动路径线（web 版 `dragPath` / `dragPathBlocked`）：拖动预演路线，属锦上添花。
 4. 打包时把 node 运行时和 `.training-bundle` 一起带走，做成免装环境。
+
 
 
 

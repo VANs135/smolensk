@@ -212,6 +212,9 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 func _build_hex_actions() -> void:
 	hex_actions.clear()
 	for candidate in candidates:
+		# moveClick 是移动内部动作（已由绿格高亮表达），不做徽标，否则每格都多个"·"
+		if str(candidate.get("family", "")) == "moveClick":
+			continue
 		var hex := _hex_of_candidate(candidate)
 		if hex == Vector2i(-9999, -9999):
 			continue
@@ -680,32 +683,44 @@ func _capture_move_demo() -> void:
 	await _settle()
 	_save(dir.path_join("21_move_reachable.png"))
 
-	# 点一个可达格：moveClick
-	if not move_reachable.is_empty():
+	# 逐格落点：每次点"离当前位置最近"的可达格 —— 验证引擎按路径扣 MP 后仍能给下一批可达格
+	var seg := 0
+	while seg < 2 and move_active and not move_reachable.is_empty():
+		var current_point := cam.position
+		if layout.has_hex(selected):
+			current_point = layout.hex_centers[selected]
 		var target: Vector2i = move_reachable[0]
+		var best := INF
+		for h in move_reachable:
+			var d: float = (layout.hex_centers[h] - current_point).length()
+			if d < best:
+				best = d
+				target = h
 		var click_key := "moveClick:%d.%d" % [target.x, target.y]
-		if _has_candidate(click_key):
-			var v1 := obs_version
-			_click_hex(target)
-			await _await_version(v1, 1200)
-			print("[Demo] moveClick %s → 剩余可达 %d 格 · hasStepped=%s" % [
-				click_key, move_reachable.size(),
-				str(observation.get("state", {}).get("move", {}).get("hasStepped", "?")),
-			])
-			# 镜头跟着走
-			var mv_state: Dictionary = observation.get("state", {}).get("move", {})
-			var still_ids: Array = mv_state.get("selectedIds", [])
-			if not still_ids.is_empty():
-				for key2 in entities_by_hex:
-					for entity2 in entities_by_hex[key2]:
-						if str(entity2.get("id", "")) == str(still_ids[0]):
-							selected = key2
-			if layout.has_hex(selected):
-				cam.position = layout.hex_centers[selected]
-			_redraw_layers()
-			_refresh_panel()
-			await _settle()
-			_save(dir.path_join("22_after_move.png"))
+		if not _has_candidate(click_key):
+			print("[Demo] 候选里没有 %s，停止" % click_key)
+			break
+		var v1 := obs_version
+		_click_hex(target)
+		await _await_version(v1, 1500)
+		seg += 1
+		print("[Demo] 第 %d 格 moveClick %s → 剩余可达 %d 格" % [
+			seg, click_key, move_reachable.size(),
+		])
+		# 镜头跟着走
+		var mv_state: Dictionary = observation.get("state", {}).get("move", {})
+		var still_ids: Array = mv_state.get("selectedIds", [])
+		if not still_ids.is_empty():
+			for key2 in entities_by_hex:
+				for entity2 in entities_by_hex[key2]:
+					if str(entity2.get("id", "")) == str(still_ids[0]):
+						selected = key2
+		if layout.has_hex(selected):
+			cam.position = layout.hex_centers[selected]
+		_redraw_layers()
+		_refresh_panel()
+		await _settle()
+		_save(dir.path_join("22_after_move.png" if seg == 1 else "23_after_move_step2.png"))
 	# 收尾：结束移动
 	if _has_candidate("moveFinish"):
 		var v2 := obs_version
