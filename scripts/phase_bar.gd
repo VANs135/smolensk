@@ -9,6 +9,8 @@ const Palette = preload("res://scripts/palette.gd")
 signal advance_requested()
 signal refresh_requested()
 signal legend_requested()
+## 图层开关（照 web 的 `wb__mapbar` 那排小勾选）：扫描图 / 网格
+signal layer_toggled(key: String, on: bool)
 
 const PHASE_LABELS := {
 	"setup": "初设",
@@ -55,25 +57,32 @@ var _history: Array = []
 
 
 func _ready() -> void:
+	# 通栏：照 web 的 `wb__mapbar` —— 一整条浅纸底横贯窗口顶部，下缘 1px 分隔线
 	var bg := ColorRect.new()
-	bg.color = Color(Palette.PANEL, 0.92)
+	bg.color = Color(Palette.PANEL, 0.96)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	var line := ColorRect.new()
+	line.color = Palette.LINE
+	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	line.offset_top = -1
+	line.offset_bottom = 0
+	add_child(line)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side_edge in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side_edge, 10)
-	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 7)
 	margin.add_theme_constant_override("margin_bottom", 6)
 	add_child(margin)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 2)
+	column.add_theme_constant_override("separation", 3)
 	margin.add_child(column)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 12)
 	column.add_child(row)
 
 	var left := VBoxContainer.new()
@@ -85,6 +94,18 @@ func _ready() -> void:
 	left.add_child(_title)
 	_sub = _label(Palette.FS_XS, Palette.MUTED)
 	left.add_child(_sub)
+
+	# 图层开关（web 同一排小勾选；关掉扫描图只剩格网与格号，是排障时唯一参照）
+	for spec in [["image", "扫描图"], ["grid", "网格"]]:
+		var check := CheckBox.new()
+		check.text = str(spec[1])
+		check.button_pressed = true
+		check.add_theme_font_size_override("font_size", Palette.FS_SM)
+		check.add_theme_color_override("font_color", Palette.MUTED)
+		check.add_theme_color_override("font_hover_color", Palette.TEAL)
+		var layer_key := str(spec[0])
+		check.toggled.connect(func(on: bool) -> void: layer_toggled.emit(layer_key, on))
+		row.add_child(check)
 
 	_side = _label(Palette.FS_SM, Palette.HIGHLIGHT)
 	_side.custom_minimum_size = Vector2(56, 0)

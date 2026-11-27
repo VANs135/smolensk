@@ -559,6 +559,13 @@ func _candidate_text(candidate: Dictionary) -> String:
 		if open_name == "" and named != "":
 			open_name = named
 		return "点选 %s（打开右键菜单）" % open_name
+	if family == "unitOpen":
+		# 左键与右键分开：左键＝选中它并开它自己的动作会话（web `openUnitActionAt`）
+		var pick_id := str(action.get("unitId", ""))
+		var pick_name := str(_labels_by_id.get(pick_id, ""))
+		if pick_name == "" and named != "":
+			pick_name = named
+		return "选中 %s（开它的动作会话）" % pick_name
 	if family == "contextAct":
 		# 菜单项的措辞与分组原样取引擎（web `contextOptions` 同一份）；客户端不另写一份动作名
 		var menu_key := str(action.get("key", ""))

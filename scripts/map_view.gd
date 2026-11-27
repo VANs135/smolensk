@@ -12,6 +12,7 @@ var layout: MapLayout
 var cam: Camera2D
 var counters_layer: Node2D
 var grid_layer: Node2D
+var map_sprite: Sprite2D
 var facts_layer: Node2D
 var overlay_layer: Node2D
 var bridge: Node
@@ -95,7 +96,9 @@ var panel_steps_count := 0
 ## 会话类型 → 窗体位置/尺寸（web `persistKey` 同口径；只记内存，换类型回该类上次位置）
 var panel_layout_memory := {}
 var panel_kind_seen := ""
-const PANEL_HOME_POSITION := Vector2(1124, 6)
+const PANEL_HOME_POSITION := Vector2(1124, 82)
+## 顶栏高度（web 的 `wb__mapbar` 那条通栏）：底边以下是地图与面板的起点
+const UI_BAR_HEIGHT := 74
 
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
 var rejected_units: Array = []
@@ -129,7 +132,7 @@ func _ready() -> void:
 		push_error("[MapView] 地图数据未载入")
 		return
 
-	var map_sprite := Sprite2D.new()
+	map_sprite = Sprite2D.new()
 	map_sprite.texture = load(MAP_PATH)
 	map_sprite.centered = false
 	add_child(map_sprite)
@@ -210,9 +213,9 @@ func _capture_menu_demo() -> void:
 		print("[Menu] 本盘面没有可开菜单的设施，演示结束")
 		get_tree().quit()
 		return
-	# ① 与 web 一致：**左键点地图上的那一枚设施**＝打开它的动作菜单（不是点列表里的条目）
+	# ① 与 web 一致：**右键点地图上的那一枚设施**＝弹出它的动作菜单（左键只选中/开会话）
 	#    选一格"没有可开拔单位"的设施：混合堆叠按既有口径优先开拔（那枚设施仍可在右栏
-	#    "单位动作"里点到），这里取能一击就开出菜单的那一枚，好让演示只证明一条路。
+	#    "单位动作"里点到），这里取能一击就弹出菜单的那一枚，好让演示只证明一条路。
 	var fac: Dictionary = {}
 	var fhex := Vector2i(-9999, -9999)
 	for entry in facilities:
@@ -238,11 +241,11 @@ func _capture_menu_demo() -> void:
 	await _settle()
 	_save(dir.path_join("60a_facility_target.png"))
 	var v1 := obs_version
-	_click_hex(fhex)
+	_right_click_hex(fhex)
 	await _await_version(v1, 2400)
 	var menu_raw = observation.get("state", {}).get("contextMenu", null)
 	var menu: Dictionary = menu_raw if menu_raw is Dictionary else {}
-	print("[Menu] 点 %d.%d → 菜单目标「%s」· 项数 %d" % [
+	print("[Menu] 右键 %d.%d → 菜单目标「%s」· 项数 %d" % [
 		fhex.x,
 		fhex.y,
 		str(menu.get("targetLabel", "")),
@@ -266,6 +269,18 @@ func _capture_menu_demo() -> void:
 	])
 	await _settle()
 	_save(dir.path_join("61_context_action.png"))
+	# ③ 左键与右键分开：同一枚设施**左键点**＝选中并开它自己的动作会话（`unitOpen`），不弹菜单
+	var v3 := obs_version
+	_click_hex(fhex)
+	await _await_version(v3, 2400)
+	print("[Menu] 左键点同一格 → %s · 会话=%s「%s」· 菜单=%s" % [
+		last_status,
+		panel_kind,
+		panel_title,
+		"开着" if (observation.get("state", {}).get("contextMenu", null) is Dictionary) else "无",
+	])
+	await _settle()
+	_save(dir.path_join("62_left_click_session.png"))
 	print("[Menu] 完成")
 	get_tree().quit()
 
@@ -540,28 +555,54 @@ func _build_hud() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 
-	# 阶段条：回合/阶段/当前方 + 推进主按钮 + 最近三步日志
+	# 阶段条：通栏横贯顶部（web 的 `wb__mapbar` 口径）——回合/阶段/当前方 + 图层勾选 + 推进主按钮
 	phase_bar = preload("res://scripts/phase_bar.gd").new()
-	phase_bar.position = Vector2(8, 6)
-	phase_bar.size = Vector2(768, 84)
 	ui.add_child(phase_bar)
+	phase_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	phase_bar.offset_bottom = UI_BAR_HEIGHT
 	phase_bar.advance_requested.connect(_on_advance_pressed)
+	phase_bar.layer_toggled.connect(_on_layer_toggled)
 
-	# 悬停格小签（单独一条，避免和阶段条抢位置）
+	# 悬停格小签（单独一条，避免和阶段条抢位置）：顶栏下沿贴一张窄签
 	var chip := ColorRect.new()
-	chip.color = Color(Palette.PANEL, 0.88)
-	chip.position = Vector2(8, 94)
+	chip.color = Color(Palette.PANEL, 0.92)
+	chip.position = Vector2(0, 74)
 	chip.size = Vector2(228, 26)
 	ui.add_child(chip)
-	hover_label = _make_label(ui, Vector2(14, 96), 15, Color(Palette.INK))
+	hover_label = _make_label(ui, Vector2(12, 76), 15, Color(Palette.INK))
 	hover_label.text = "格 —"
 
-	bridge_label = _make_label(ui, Vector2(18, 856), 15, Color(0.25, 0.25, 0.25))
+	# 底部状态条：通栏浅纸底 + 上缘 1px 线（web 的 hint 行口径，不再用黑底白字）
+	var foot_bg := ColorRect.new()
+	foot_bg.color = Color(Palette.PANEL, 0.96)
+	foot_bg.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	foot_bg.offset_top = -28
+	ui.add_child(foot_bg)
+	var foot_line := ColorRect.new()
+	foot_line.color = Palette.LINE
+	foot_line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	foot_line.offset_top = -28
+	foot_line.offset_bottom = -27
+	ui.add_child(foot_line)
+	bridge_label = Label.new()
+	bridge_label.add_theme_font_size_override("font_size", 15)
+	bridge_label.add_theme_color_override("font_color", Palette.MUTED)
+	bridge_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bridge_label.offset_top = -26
+	bridge_label.offset_bottom = -2
+	bridge_label.offset_left = 14
+	bridge_label.offset_right = -14
+	bridge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bridge_label.text = "引擎：未连接"
+	ui.add_child(bridge_label)
 
 	panel = preload("res://scripts/action_panel.gd").new()
-	panel.position = Vector2(1124, 6)
-	panel.size = _default_panel_size("")
+	var panel_home := _default_panel_size("")
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_top = UI_BAR_HEIGHT + 8
+	panel.offset_left = -panel_home.x - 8
+	panel.offset_right = -8
+	panel.offset_bottom = UI_BAR_HEIGHT + 8 + panel_home.y
 	ui.add_child(panel)
 	panel.candidate_chosen.connect(_on_candidate_chosen)
 	panel.checkpoint_requested.connect(_on_checkpoint_requested)
@@ -584,6 +625,18 @@ func _on_legend_requested() -> void:
 	if legend_panel == null:
 		return
 	legend_panel.visible = not legend_panel.visible
+
+
+## 图层开关（与 web 同口径：扫描图 / 格网各一项，纯显示开关，不碰任何盘面状态）
+func _on_layer_toggled(key: String, on: bool) -> void:
+	match key:
+		"image":
+			if map_sprite != null:
+				map_sprite.visible = on
+		"grid":
+			if grid_layer != null:
+				grid_layer.visible = on
+	_redraw_layers()
 
 
 func _make_label(parent: Node, pos: Vector2, size_px: int, color: Color) -> Label:
@@ -780,7 +833,7 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 			elif panel_kind != "":
 				_place_panel_near_hex(_panel_anchor_hex())
 			else:
-				panel.position = PANEL_HOME_POSITION
+				panel.position = _panel_home_position()
 		panel_kind_seen = panel_kind
 	barrage_entry.clear()
 	barrage_state = {}
@@ -1101,13 +1154,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if button == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			zoom_at(get_global_mouse_position(), 1.0 / 1.12)
 			return
-		if button == MOUSE_BUTTON_MIDDLE or button == MOUSE_BUTTON_RIGHT:
+		if button == MOUSE_BUTTON_MIDDLE:
 			dragging = event.pressed
 			return
 		if button == MOUSE_BUTTON_LEFT and event.pressed:
 			var hit := layout.nearest_hex(get_global_mouse_position())
 			if hit["ok"]:
 				_click_hex(hit["hex"])
+		if button == MOUSE_BUTTON_RIGHT and event.pressed:
+			# 右键与左键分开（web：左键＝点选/开该算子的会话，右键＝弹动作菜单）
+			var hit_r := layout.nearest_hex(get_global_mouse_position())
+			if hit_r["ok"]:
+				_right_click_hex(hit_r["hex"])
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if dragging:
@@ -1152,6 +1210,29 @@ func _has_candidate(candidate_key: String) -> bool:
 	return false
 
 
+## 右键（与左键分开）：web 的 `MapActionPopover` —— 在点击的那一枚算子上弹动作菜单。
+## 训练态里"右键"只是客户端自己的输入语义，规则侧只看候选：这一格有哪一枚设施带
+## `contextOpen:<稳定id>` 就下发哪一枚；被拒的原因照旧走状态行。
+func _right_click_hex(hex: Vector2i) -> void:
+	if move_active:
+		last_status = "移动中：先落步（或 Esc 结束这次移动）再右键"
+		return
+	var stack: Array = entities_by_hex.get(hex, [])
+	for entity in stack:
+		var facility_id := str((entity as Dictionary).get("id", ""))
+		var menu_key := "contextOpen:" + facility_id
+		if not _has_candidate(menu_key):
+			continue
+		selected = hex
+		focus_entity = facility_id
+		selected_entity = facility_id
+		_build_hex_actions()
+		_send_step(menu_key)
+		_redraw_layers()
+		return
+	last_status = "右键：这一格没有可弹的动作菜单（%s）" % layout.label_of(hex)
+
+
 ## 地图点选的唯一下发入口（鼠标点击与自动化演示共用，避免两套逻辑走偏）
 func _click_hex(hex: Vector2i) -> void:
 	# 1) 移动中点到可达格 → moveClick
@@ -1179,8 +1260,8 @@ func _click_hex(hex: Vector2i) -> void:
 	#    同一格再点一次会换下一个单位：被 12.5a 拒过的先跳过，不用重复撞墙
 	var stack: Array = entities_by_hex.get(hex, [])
 	# 2.5-pre) 设施（SP / 运输点 / 编内卡车 / 延补队 / 空军基地 / 工事）：与 web 一致 ——
-	#      **左键点这一枚设施**就打开它自己的动作菜单（引擎候选 `contextOpen:<稳定id>`；
-	#      训练态没有"右键"这种指针语义，点击本身就是 web 的"点算子"）。
+	#      **左键点这一枚设施**＝选中它并开它自己的动作会话（引擎候选 `unitOpen:<稳定id>`，
+	#      web 的 `openUnitActionAt`）；**右键**才是动作菜单（`contextOpen` → `_right_click_hex`）。
 	#      仅当这一格里没有任何能开拔的单位时才走这条路：混合堆叠仍按"点格先开拔"处理，
 	#      与另一条候选（`facilityUnits` 清单）互不抢。
 	if not move_active:
@@ -1192,7 +1273,7 @@ func _click_hex(hex: Vector2i) -> void:
 		if not stack_has_move:
 			for entity in stack:
 				var facility_id := str(entity.get("id", ""))
-				var open_key := "contextOpen:" + facility_id
+				var open_key := "unitOpen:" + facility_id
 				if _has_candidate(open_key):
 					selected = hex
 					focus_entity = facility_id
@@ -1282,7 +1363,7 @@ func _place_panel_near_hex(hex: Vector2i) -> void:
 	if panel == null:
 		return
 	if hex.x < -9000:
-		panel.position = PANEL_HOME_POSITION
+		panel.position = _panel_home_position()
 		return
 	var view := get_viewport().get_visible_rect().size
 	var anchor := _world_to_screen(layout.hex_centers.get(hex, layout.center(hex.x, hex.y)))
@@ -1291,8 +1372,17 @@ func _place_panel_near_hex(hex: Vector2i) -> void:
 	if pos.x + panel.size.x > view.x - 8.0:
 		pos.x = anchor.x - panel.size.x - gap
 	pos.x = clampf(pos.x, 8.0, maxf(8.0, view.x - panel.size.x - 8.0))
-	pos.y = clampf(pos.y, 8.0, maxf(8.0, view.y - panel.size.y - 8.0))
+	pos.y = clampf(pos.y, UI_BAR_HEIGHT + 8.0, maxf(UI_BAR_HEIGHT + 8.0, view.y - panel.size.y - 8.0))
 	panel.position = pos
+
+
+## 右栏原位（顶栏以下、贴右边）：视口变了也跟着走，不写死像素
+func _panel_home_position() -> Vector2:
+	var view := Vector2(1600, 900)
+	if get_viewport() != null:
+		view = get_viewport().get_visible_rect().size
+	var w := panel.size.x if panel != null else 430.0
+	return Vector2(view.x - w - 8.0, UI_BAR_HEIGHT + 8.0)
 
 
 ## 会话框默认尺寸（web `WinShell` 三档：move=380 上限，战斗/轰炸/补给等=430，盒窗 720；高度按窗口可用高度）
@@ -1526,9 +1616,14 @@ func _refresh_panel() -> void:
 		# 付油（fuelPay）/ 开拔（moveBegin）是「选中算子才有的动作」（web 同口径：点算子出卡），
 		# 全局列表里刷 50～90 条会把战斗/炮击条目埋掉；
 		# combatSelect / barrageTarget 是「目标格」，地图上已有红圈/琥珀圈且点格即下发，也不再堆列表。
+		var menu_open := observation.get("state", {}).get("contextMenu", null) is Dictionary
 		var shown := candidates.filter(func(c: Dictionary) -> bool:
 			var key := str(c.get("key", ""))
 			var family := str(c.get("family", ""))
+			# 菜单开着时（web 的 `MapActionPopover`）列表就是那张菜单本身：只留菜单项 + 收起，
+			# 否则设施自己的会话条目和菜单项会叠成一坨（两套通道就分不开了）
+			if menu_open:
+				return family == "contextAct" or family == "contextClose"
 			return (
 				key != "advance"
 				and family != "fuelPay"
@@ -1538,6 +1633,7 @@ func _refresh_panel() -> void:
 				# F 阶段：设施入口照 web —— 是**点地图上的算子**（左键点它才开会话/菜单），
 				# 列表里不摆 20 条"点选 XXX"，否则真正要办的事会被埋掉
 				and family != "contextOpen"
+				and family != "unitOpen"
 			))
 		if move_active:
 			# 移动中的每个可达格都已变成 moveClick 候选，地图上直接点绿格更顺手，

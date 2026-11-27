@@ -158,6 +158,16 @@ func _init() -> void:
 		"收起右键菜单（Ge 10.Pz Truck）",
 		"contextClose 印菜单目标名"
 	)
+	# 左键与右键分开：左键那条（unitOpen）给的是"选中并开会话"，不是"打开菜单"
+	_ok(
+		panel._candidate_text({
+			"family": "unitOpen",
+			"key": "unitOpen:u:axis:ax-armor_pz-ge-10-pz-truck:1",
+			"action": {"kind": "unitOpen", "unitId": "u-mwyknc4j-39"},
+		}),
+		"选中 Ge 10.Pz Truck（开它的动作会话）",
+		"unitOpen 文案与右键菜单分开"
+	)
 
 	if _fails == 0:
 		print("全部通过")
