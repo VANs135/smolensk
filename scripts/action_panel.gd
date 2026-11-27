@@ -30,7 +30,10 @@ var _units: Label
 var _status: Label
 var _count: Label
 var _list: VBoxContainer
+var _focus_title: Label
+var _focus_list: VBoxContainer
 var _labels_by_id: Dictionary = {}
+var _names_by_library: Dictionary = {}
 
 
 func _ready() -> void:
@@ -61,6 +64,16 @@ func _ready() -> void:
 	_units.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_units.custom_minimum_size = Vector2(0, 40)
 	column.add_child(_units)
+
+	# 单位动作区（铁路运输/装载/卸载这类"动作对象是单位"的候选；没有就整块隐藏）
+	_focus_title = _label(13, Palette.MUTED)
+	_focus_title.text = ""
+	_focus_title.visible = false
+	column.add_child(_focus_title)
+	_focus_list = VBoxContainer.new()
+	_focus_list.add_theme_constant_override("separation", 3)
+	_focus_list.visible = false
+	column.add_child(_focus_list)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
@@ -141,6 +154,31 @@ func set_labels(labels: Dictionary) -> void:
 	_labels_by_id = labels
 
 
+func set_names(names: Dictionary) -> void:
+	_names_by_library = names
+
+
+## 单位动作区：entries = [{key, text}]；title 为空即整块隐藏
+func set_unit_actions(title: String, entries: Array) -> void:
+	for child in _focus_list.get_children():
+		child.queue_free()
+	if title == "" or entries.is_empty():
+		_focus_title.visible = false
+		_focus_list.visible = false
+		return
+	_focus_title.text = title
+	_focus_title.visible = true
+	_focus_list.visible = true
+	for entry in entries:
+		var button := _button(str((entry as Dictionary).get("text", "")))
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.tooltip_text = str((entry as Dictionary).get("key", ""))
+		var key := str((entry as Dictionary).get("key", ""))
+		button.pressed.connect(func() -> void: candidate_chosen.emit(key))
+		_focus_list.add_child(button)
+
+
 func refresh(title: String, unit_lines: PackedStringArray, candidates: Array, status: String) -> void:
 	_title.text = title
 	_units.text = "\n".join(unit_lines) if unit_lines.size() > 0 else "（此格无棋子）"
@@ -170,11 +208,28 @@ func _candidate_text(candidate: Dictionary) -> String:
 	var family := str(candidate.get("family", ""))
 	var action: Dictionary = candidate.get("action", {})
 	var kind := str(action.get("kind", ""))
-	var head := str(FAMILY_LABELS.get(family, FAMILY_LABELS.get(kind, family)))
 	var key := str(candidate.get("key", ""))
+	var parts := key.split(":")
+	# 单位族：key = <family>:u:<side>:<library>:<n>[:参数]，名字从单位库补，参数就是目的地/装载量
+	var named := ""
+	if parts.size() >= 5 and parts[1] == "u":
+		named = str(_names_by_library.get("%s|%s" % [parts[2], parts[3]], parts[3]))
+	if family == "railMove" or family == "railMoveSp":
+		var to_hex: Dictionary = action.get("toHex", {})
+		var dest := ""
+		if to_hex.has("col") and to_hex.has("row"):
+			dest = "%d.%d" % [int(to_hex["col"]), int(to_hex["row"])]
+		elif parts.size() >= 6:
+			dest = parts[5]
+		return "铁路运输 → %s · %s" % [dest, named]
+	if family == "transportLoad" or family == "transportUnload":
+		var word := "装载" if family == "transportLoad" else "卸载"
+		return "%s %d SP · %s" % [word, int(action.get("amount", 0)), named]
+	if family == "reserveRelease":
+		return "释放储备 · %s" % named
+	var head := str(FAMILY_LABELS.get(family, FAMILY_LABELS.get(kind, family)))
 	var label := ""
 	# key 形如 "fuelPay:u:axis:ax-...:1"，冒号之后就是引擎实体 id
-	var parts := key.split(":")
 	if parts.size() >= 2:
 		var entity_id := ":".join(parts.slice(1))
 		label = str(_labels_by_id.get(entity_id, ""))

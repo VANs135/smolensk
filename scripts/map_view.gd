@@ -44,6 +44,16 @@ var last_phase_key := ""
 var hex_actions := {}
 ## 实体 id -> 所在格（dump 类候选只给 dumpId，要靠它反查格子）
 var hex_by_entity := {}
+## 单位族候选：实体 id -> Array[候选]（铁路/装载/卸载/换模式/储备释放，动作对象是"某个单位"而不是格子）
+var unit_actions := {}
+## 找不到所属单位的单位族候选（例如仓库里的编队、离图运输点），统一挂在一处
+var loose_unit_actions: Array = []
+## "u:side:library:n"（候选 key 里的稳定 id）-> 引擎实体 id
+var entity_by_stable := {}
+## "side|libraryId" -> 单位名（候选 key 只给稳定 id，名字要从单位库补）
+var names_by_library := {}
+## 当前选中的单位（用于右栏"单位动作"区；点铁路单位不会自动开拔）
+var focus_entity := ""
 ## "side|libraryId" -> 正面算子图文件名
 var counter_files := {}
 ## 补给堆（无算子图，改画筹码）在 _draw 里绘制
@@ -97,6 +107,8 @@ func _ready() -> void:
 		_selftest_fuel.call_deferred()
 	if "--demo" in OS.get_cmdline_user_args():
 		_capture_move_demo.call_deferred()
+	if "--demo-unit" in OS.get_cmdline_user_args():
+		_capture_unit_demo.call_deferred()
 
 
 func _register_counters_layer() -> void:
@@ -171,12 +183,15 @@ func _load_counter_index() -> void:
 			var front = images.get("front", null)
 			if front != null:
 				counter_files["%s|%s" % [side, unit.get("id", "")]] = str(front)
+			# 候选 key 里只有稳定 id（u:axis:ax-armor_pz-ge-10-pz-90-arty:1），中式名靠这张表翻译
+			names_by_library["%s|%s" % [side, unit.get("id", "")]] = str(unit.get("vassalName", unit.get("id", "")))
 	var aircraft: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/aircraft.json"))
 	for entry in (aircraft.get("aircraft", []) as Array):
 		var images2: Dictionary = entry.get("images", {})
 		var front2 = images2.get("front", null)
 		if front2 != null:
 			counter_files["%s|%s" % [entry.get("side", ""), entry.get("aircraftId", "")]] = str(front2)
+		names_by_library["%s|%s" % [entry.get("side", ""), entry.get("aircraftId", "")]] = str(entry.get("vassalName", entry.get("aircraftId", "")))
 	print("[MapView] 算子图索引 %d 条" % counter_files.size())
 
 
@@ -200,6 +215,7 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 		last_phase_key = phase_key
 		rejected_units.clear()
 	_build_hex_actions()
+	_build_unit_actions()
 	_redraw_layers()
 	bridge_label.text = "引擎：已连接 pid=%d · 协议 ocs-train-stdio/1 · 候选 %d · 棋子 %d 枚（缺图 %d）" % [
 		bridge.proc_pid, candidates.size(), counter_count, missing_counters,
@@ -212,8 +228,13 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 func _build_hex_actions() -> void:
 	hex_actions.clear()
 	for candidate in candidates:
+		var family := str(candidate.get("family", ""))
 		# moveClick 是移动内部动作（已由绿格高亮表达），不做徽标，否则每格都多个"·"
-		if str(candidate.get("family", "")) == "moveClick":
+		if family == "moveClick":
+			continue
+		# 单位族（铁路/装载…）动作对象是单位，不是格子：只有选中的那个单位才画它的铁路目的地，
+		# 否则地图上到处是"铁"徽标，点一下还会把别人的部队运走
+		if UNIT_FAMILIES.has(family):
 			continue
 		var hex := _hex_of_candidate(candidate)
 		if hex == Vector2i(-9999, -9999):
@@ -221,6 +242,18 @@ func _build_hex_actions() -> void:
 		if not hex_actions.has(hex):
 			hex_actions[hex] = []
 		hex_actions[hex].append(candidate)
+	# 选中的单位若有铁路运输，把它的目的地格画成"铁"徽标（点该格就是运这个单位）
+	if focus_entity != "" and unit_actions.has(focus_entity):
+		for candidate2 in unit_actions[focus_entity]:
+			var fam2 := str((candidate2 as Dictionary).get("family", ""))
+			if fam2 != "railMove" and fam2 != "railMoveSp":
+				continue
+			var dest_hex := _hex_of_candidate(candidate2)
+			if dest_hex == Vector2i(-9999, -9999):
+				continue
+			if not hex_actions.has(dest_hex):
+				hex_actions[dest_hex] = []
+			hex_actions[dest_hex].append(candidate2)
 
 
 func _hex_of_candidate(candidate: Dictionary) -> Vector2i:
@@ -228,6 +261,10 @@ func _hex_of_candidate(candidate: Dictionary) -> Vector2i:
 	var raw_hex = action.get("hex", null)
 	if raw_hex is Dictionary:
 		return Vector2i(int(raw_hex.get("col", -9999)), int(raw_hex.get("row", -9999)))
+	# 铁路运输的目标格在 toHex 里（railMove:<稳定id>:<col>.<row>）
+	var raw_to = action.get("toHex", null)
+	if raw_to is Dictionary:
+		return Vector2i(int(raw_to.get("col", -9999)), int(raw_to.get("row", -9999)))
 	var kind := str(action.get("kind", str(candidate.get("family", ""))))
 	if kind == "dumpBlow":
 		# key 形如 "dumpBlow:d:axis:ground:2.2:1"，冒号后就是实体 id
@@ -237,6 +274,102 @@ func _hex_of_candidate(candidate: Dictionary) -> Vector2i:
 			if hex_by_entity.has(entity_id):
 				return hex_by_entity[entity_id]
 	return Vector2i(-9999, -9999)
+
+
+## 候选 key 的结构：<family>:u:<side>:<libraryId>:<序号>[:额外参数]
+## 只按这个结构取字段；结构对不上就返回空，不猜
+func parse_key(key: String) -> Dictionary:
+	var parts := key.split(":")
+	var out := {"family": parts[0], "stable": "", "side": "", "library": "", "index": "", "extra": ""}
+	if parts.size() >= 5 and parts[1] == "u":
+		out["side"] = parts[2]
+		out["library"] = parts[3]
+		out["index"] = parts[4]
+		out["stable"] = ":".join(parts.slice(1, 5))
+		out["extra"] = ":".join(parts.slice(5))
+	return out
+
+
+## 单位族的族名（动作对象是单位，不是格子）
+const UNIT_FAMILIES := ["railMove", "railMoveSp", "transportLoad", "transportUnload", "modeChange", "modeChangeTo", "reserveRelease"]
+
+
+## 单位族索引：先把"稳定 id ↔ 实体 id"的对照从 moveBegin/fuelPay 候选里建起来，
+## 再按单位归类；归不了类的挂到 loose 里（面板仍然列出来，不丢动作）
+func _build_unit_actions() -> void:
+	unit_actions.clear()
+	loose_unit_actions.clear()
+	entity_by_stable.clear()
+	for candidate in candidates:
+		var family := str(candidate.get("family", ""))
+		if family != "moveBegin" and family != "fuelPay":
+			continue
+		var parsed := parse_key(str(candidate.get("key", "")))
+		var unit_id := str((candidate.get("action", {}) as Dictionary).get("unitId", ""))
+		if str(parsed["stable"]) != "" and unit_id != "":
+			entity_by_stable[str(parsed["stable"])] = unit_id
+	for candidate2 in candidates:
+		var family2 := str(candidate2.get("family", ""))
+		if not UNIT_FAMILIES.has(family2):
+			continue
+		var parsed2 := parse_key(str(candidate2.get("key", "")))
+		var action2: Dictionary = candidate2.get("action", {})
+		# 实体 id 有两种风格：OB 单位直接用稳定 id（u:soviet:su-…:1），运行中生成的单位是 u-xxxx-N。
+		# 先按稳定 id 认（key 里就是它），再退回 action.unitId，都没有就算挂不上图
+		var owner_id := ""
+		var stable := str(parsed2["stable"])
+		if stable != "" and labels_by_id.has(stable):
+			owner_id = stable
+		elif str(action2.get("unitId", "")) != "" and labels_by_id.has(str(action2.get("unitId", ""))):
+			owner_id = str(action2.get("unitId", ""))
+		elif stable != "" and entity_by_stable.has(stable):
+			owner_id = str(entity_by_stable[stable])
+		if owner_id == "":
+			loose_unit_actions.append(candidate2)
+			continue
+		if not unit_actions.has(owner_id):
+			unit_actions[owner_id] = []
+		unit_actions[owner_id].append(candidate2)
+
+
+## 候选里的人读名字：稳定 id → 单位库名；查不到就用引擎实体标签；再查不到就报 id
+func unit_name_of_candidate(candidate: Dictionary) -> String:
+	var action: Dictionary = candidate.get("action", {})
+	var parsed := parse_key(str(candidate.get("key", "")))
+	var by_lib := str(names_by_library.get("%s|%s" % [str(parsed["side"]), str(parsed["library"])], ""))
+	if by_lib != "":
+		return by_lib
+	var unit_id := str(action.get("unitId", ""))
+	if unit_id == "":
+		unit_id = str(entity_by_stable.get(str(parsed["stable"]), ""))
+	if unit_id != "" and labels_by_id.has(unit_id):
+		return str(labels_by_id[unit_id])
+	return str(parsed["library"]) if str(parsed["library"]) != "" else ""
+
+
+## 单位族候选的一句话说明（只翻译 key 里已有的字段，不补规则）
+func unit_action_text(candidate: Dictionary) -> String:
+	var family := str(candidate.get("family", ""))
+	var parsed := parse_key(str(candidate.get("key", "")))
+	var name := unit_name_of_candidate(candidate)
+	var action: Dictionary = candidate.get("action", {})
+	var extra := str(parsed["extra"])
+	match family:
+		"railMove", "railMoveSp":
+			var to_hex: Dictionary = action.get("toHex", {})
+			var to := extra
+			if to_hex.has("col") and to_hex.has("row"):
+				to = "%d.%d" % [int(to_hex["col"]), int(to_hex["row"])]
+			return "铁路运输 → %s · %s" % [to, name]
+		"transportLoad":
+			return "装载 %d SP · %s" % [int(action.get("amount", 0)), name]
+		"transportUnload":
+			return "卸载 %d SP · %s" % [int(action.get("amount", 0)), name]
+		"modeChange", "modeChangeTo":
+			return "换模式 %s · %s" % [extra, name]
+		"reserveRelease":
+			return "释放储备 · %s" % name
+	return "%s · %s" % [family, name]
 
 
 ## 徽标上的动作缩写（单字，只为在图上认出"这格有动作"）
@@ -414,6 +547,8 @@ func _click_hex(hex: Vector2i) -> void:
 		var badge_list: Array = hex_actions[hex]
 		var badge_key := str((badge_list[0] as Dictionary).get("key", ""))
 		selected = hex
+		# 徽标格上若压着自己"有多种动作"的单位，顺手设成焦点：右栏仍能看到装载/铁路，不用取消选中
+		focus_entity = _focus_unit_at(hex)
 		if badge_list.size() > 1:
 			last_status = "该格有 %d 个目标格动作，已下发第一条：%s" % [badge_list.size(), badge_key]
 		_send_step(badge_key)
@@ -421,6 +556,21 @@ func _click_hex(hex: Vector2i) -> void:
 	# 2) 点到能开拔的单位 → moveBegin（加油/MP/规则一律交引擎判定）
 	#    同一格再点一次会换下一个单位：被 12.5a 拒过的先跳过，不用重复撞墙
 	var stack: Array = entities_by_hex.get(hex, [])
+	# 例外：有"单位族动作"（铁路运输/装载/卸载…）的单位先只选中，不替你开拔。
+	# 这类动作和常规移动是二选一，先开拔可能把选项吃掉；
+	# 选中后右栏"单位动作"区第一项就是"常规移动"，代价只多一次点击
+	if not move_active:
+		for entity in stack:
+			var multi_id := str(entity.get("id", ""))
+			if unit_actions.has(multi_id):
+				selected = hex
+				focus_entity = multi_id
+				_build_hex_actions()
+				last_status = "%s 有多种动作（见右栏'单位动作'）：要走路点'常规移动'，其余（铁路/装载等）直接点对应条目" % str(entity.get("label", ""))
+				_refresh_panel()
+				_redraw_layers()
+				return
+	focus_entity = ""
 	var tried_ids: Array = (observation.get("state", {}).get("move", {}) as Dictionary).get("triedUnits", [])
 	for entity in stack:
 		var entity_id := str(entity.get("id", ""))
@@ -450,6 +600,23 @@ func _send_step(candidate_key: String) -> void:
 	bridge.request({"type": "step", "key": candidate_key})
 	last_status = "下发 %s" % candidate_key
 	_refresh_panel()
+
+
+func _has_rail_action(entity_id: String) -> bool:
+	for candidate in unit_actions.get(entity_id, []):
+		var family := str((candidate as Dictionary).get("family", ""))
+		if family == "railMove" or family == "railMoveSp":
+			return true
+	return false
+
+
+## 该格上第一个"有单位族动作"的自己单位（用于把右栏单位动作区跟地图选中联动）
+func _focus_unit_at(hex: Vector2i) -> String:
+	for entity in entities_by_hex.get(hex, []):
+		var entity_id := str(entity.get("id", ""))
+		if unit_actions.has(entity_id):
+			return entity_id
+	return ""
 
 
 func zoom_at(anchor: Vector2, factor: float) -> void:
@@ -492,13 +659,55 @@ func _refresh_panel() -> void:
 			for badge in hex_actions[selected]:
 				kinds.append(str((badge as Dictionary).get("family", "")))
 			status += "  ⟂ 该格有动作：%s（点该格即下发）" % ", ".join(kinds)
+		# 有"单位族动作"的单位要点该单位才看得到清单，这里先报个数量，别让人以为没有
+		if focus_entity == "" and not move_active:
+			var on_map_units := 0
+			for unit_id in unit_actions:
+				if hex_by_entity.has(str(unit_id)):
+					on_map_units += 1
+			if on_map_units > 0:
+				status += "  ⟂ 另有 %d 个单位动作不同（铁路/装载，点该单位查看）" % on_map_units
 		panel.set_labels(labels_by_id)
+		panel.set_names(names_by_library)
+		_set_focus_actions()
 		panel.refresh(title, lines, shown, status)
 	if phase_bar != null:
 		phase_bar.sync(observation, candidates, last_status)
 
 
 ## 推进阶段：只在候选里真的存在 advance 时才下发（按钮禁用已挡住误点）
+## 右栏"单位动作"区：只列 unit_actions 里的候选（全是真候选，点一下就是 step）
+## 选中单位时先给"常规移动"入口，再列铁路/装载等；没有焦点单位就只列挂不到图上的那批
+func _set_focus_actions() -> void:
+	if panel == null:
+		return
+	var head := ""
+	var entries: Array = []
+	if focus_entity != "" and unit_actions.has(focus_entity):
+		head = "单位动作 · %s" % str(labels_by_id.get(focus_entity, focus_entity))
+		var begin_key := "moveBegin:" + focus_entity
+		if _has_candidate(begin_key):
+			entries.append({"key": begin_key, "text": "常规移动（逐格，点绿格走）"})
+		for candidate in unit_actions[focus_entity]:
+			entries.append({"key": str((candidate as Dictionary).get("key", "")), "text": unit_action_text(candidate)})
+	else:
+		# 没有选中单位时，把"有动作但不在图上"的单位（铁路入场编队、仓库里的运输点）也列出来，
+		# 否则这些候选只能在下方的原始候选列表里靠 key 认
+		for unit_id in unit_actions:
+			if hex_by_entity.has(str(unit_id)):
+				continue
+			for candidate3 in unit_actions[unit_id]:
+				entries.append({"key": str((candidate3 as Dictionary).get("key", "")), "text": unit_action_text(candidate3)})
+		for candidate2 in loose_unit_actions:
+			entries.append({"key": str((candidate2 as Dictionary).get("key", "")), "text": unit_action_text(candidate2)})
+		if not entries.is_empty():
+			head = "单位动作（单位不在图上：铁路入场/仓库/运输点）"
+	if entries.size() > 8:
+		head += "（共 %d 条，此处列前 8 条）" % entries.size()
+		entries = entries.slice(0, 8)
+	panel.set_unit_actions(head, entries)
+
+
 func _on_advance_pressed() -> void:
 	if _has_candidate("advance"):
 		_send_step("advance")
@@ -538,6 +747,9 @@ func _on_step_result(info: Dictionary, action_key: String) -> void:
 		var rejected_id := action_key.substr("moveBegin:".length())
 		if not rejected_units.has(rejected_id):
 			rejected_units.append(rejected_id)
+	if ok and action_key.begins_with("moveBegin:"):
+		# 从"单位动作"区点的常规移动，开拔成功后焦点单位交回地图上的绿格流程
+		focus_entity = ""
 	# 但"未加油不能动"是会被加油解开的：燃料/补给一有结果就清空这份记忆，
 	# 否则加完油的单位会被永久跳过（这是真实可复现的死锁）
 	if ok and (action_key.begins_with("fuelPay:") or action_key.begins_with("supply")):
@@ -926,6 +1138,141 @@ func _capture_b1_demo() -> void:
 		print("[B1] 点 %s 爆破 → %s" % [layout.label_of(dump_hex), last_status])
 	print("[B1] 完成")
 	get_tree().quit()
+
+
+## B1 单位族演示：装载（运输点）与铁路运输（苏军），全程只用候选 key
+func _capture_unit_demo() -> void:
+	await _await_version(0, 6000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+
+	for i in 6:
+		if str(observation.get("phase", "")) == "movement":
+			break
+		var v := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v, 2400)
+
+	# ── ① 装载：轴心运输点候选 —— 先点该运输单位（应只选中不开拔），右栏出"单位动作"
+	var load_key := ""
+	var load_owner := ""
+	for unit_id2 in unit_actions:
+		for candidate2 in unit_actions[unit_id2]:
+			if str((candidate2 as Dictionary).get("family", "")) == "transportLoad":
+				load_key = str((candidate2 as Dictionary).get("key", ""))
+				load_owner = str(unit_id2)
+				break
+		if load_key != "":
+			break
+	print("[UnitDemo] 阶段 %s / %s · 单位动作单位数 %d · 挂不上的 %d 条 · 铁路单位 %d" % [
+		str(observation.get("phase", "")), str(observation.get("segment", "")),
+		unit_actions.size(), loose_unit_actions.size(), _rail_unit_count()])
+	if load_key != "":
+		var load_hex := _hex_of_entity(load_owner)
+		# 这个运输单位正好压在 dumpBlow 徽标格上，点它会先下发爆破；这里直接选中该单位看"单位动作"区
+		focus_entity = load_owner
+		selected = load_hex if layout.has_hex(load_hex) else Vector2i(-9999, -9999)
+		if layout.has_hex(load_hex):
+			cam.zoom = Vector2(1.5, 1.5)
+			cam.position = layout.hex_centers[load_hex]
+		_redraw_layers()
+		_refresh_panel()
+		await _settle()
+		_save(dir.path_join("41_unit_action_load.png"))
+		var v_load := obs_version
+		_send_step(load_key)
+		await _await_version(v_load, 1500)
+		print("[UnitDemo] 装载 %s → %s" % [load_key, last_status])
+		await _settle()
+		_save(dir.path_join("42_unit_action_load_done.png"))
+	else:
+		print("[UnitDemo] 本段没有 transportLoad 候选，跳过装载")
+
+	# ── ② 铁路运输：推到苏军 movement，点该单位应"只选中不开拔"
+	var rail_key := ""
+	var rail_hex := Vector2i(-9999, -9999)
+	var rail_owner := ""
+	var guard := 0
+	while guard < 40:
+		if str(observation.get("phase", "")) == "movement" and str(observation.get("activeSide", "")) == "soviet":
+			break
+		if not _has_candidate("advance"):
+			break
+		var v2 := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v2, 2400)
+		guard += 1
+	print("[UnitDemo] 到 %s / %s · 走 %d 次 advance" % [
+		str(observation.get("activeSide", "")), str(observation.get("phase", "")), guard])
+	for unit_id in unit_actions:
+		if _has_rail_action(str(unit_id)):
+			rail_owner = str(unit_id)
+			rail_key = str((unit_actions[unit_id][0] as Dictionary).get("key", ""))
+			rail_hex = _hex_of_entity(rail_owner)
+			break
+	if layout.has_hex(rail_hex):
+		cam.zoom = Vector2(1.4, 1.4)
+		cam.position = layout.hex_centers[rail_hex]
+		var v3 := obs_version
+		_click_hex(rail_hex)
+		await _await_version(v3, 1200)
+		print("[UnitDemo] 点铁路单位（应只选中不开拔）：move_active=%s · focus=%s" % [str(move_active), focus_entity])
+		_redraw_layers()
+		_refresh_panel()
+		await _settle()
+		_save(dir.path_join("43_unit_action_rail.png"))
+	else:
+		print("[UnitDemo] 铁路单位 %s 不在图上（rail 入场），走'单位动作'区直接下发" % rail_owner)
+		focus_entity = ""
+		selected = Vector2i(-9999, -9999)
+		_refresh_panel()
+		await _settle()
+		_save(dir.path_join("43_unit_action_rail.png"))
+	if rail_key != "":
+		var v4 := obs_version
+		_send_step(rail_key)
+		await _await_version(v4, 1500)
+		print("[UnitDemo] 铁路 %s → %s" % [rail_key, last_status])
+		var moved_hex := _hex_of_entity(rail_owner)
+		print("[UnitDemo] 铁路后该单位在 %s（%s）" % [str(moved_hex), "图上" if layout.has_hex(moved_hex) else "仍不在图上"])
+		if layout.has_hex(moved_hex):
+			cam.zoom = Vector2(1.4, 1.4)
+			cam.position = layout.hex_centers[moved_hex]
+			selected = moved_hex
+		_redraw_layers()
+		_refresh_panel()
+		await _settle()
+		_save(dir.path_join("44_unit_action_rail_done.png"))
+	else:
+		print("[UnitDemo] 苏军本段没有 railMove 候选")
+	print("[UnitDemo] modeChange 候选 %d 条 · reserveRelease 候选 %d 条（无则按方案不实现）" % [
+		_count_family("modeChange"), _count_family("reserveRelease")])
+	print("[UnitDemo] 完成")
+	get_tree().quit()
+
+
+func _count_family(family: String) -> int:
+	var n := 0
+	for candidate in candidates:
+		if str(candidate.get("family", "")) == family:
+			n += 1
+	return n
+
+
+func _rail_unit_count() -> int:
+	var n := 0
+	for unit_id in unit_actions:
+		if _has_rail_action(str(unit_id)):
+			n += 1
+	return n
+
+
+func entities_by_hex_has_id(entity_id: String) -> bool:
+	return hex_by_entity.has(entity_id)
+
+
+func _hex_of_entity(entity_id: String) -> Vector2i:
+	return hex_by_entity.get(entity_id, Vector2i(-9999, -9999))
 
 
 func _await_version(version: int, max_frames: int) -> void:
