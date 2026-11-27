@@ -10,6 +10,7 @@ const Palette = preload("res://scripts/palette.gd")
 signal candidate_chosen(candidate_key: String)
 signal checkpoint_requested()
 signal restore_requested()
+signal move_finish_requested()
 
 const FAMILY_LABELS := {
 	"advance": "推进阶段",
@@ -32,6 +33,7 @@ var _count: Label
 var _list: VBoxContainer
 var _focus_title: Label
 var _focus_list: VBoxContainer
+var _btn_move_finish: Button
 var _labels_by_id: Dictionary = {}
 var _names_by_library: Dictionary = {}
 
@@ -85,6 +87,12 @@ func _ready() -> void:
 	var btn_restore := _button("回退 restore")
 	btn_restore.pressed.connect(func() -> void: restore_requested.emit())
 	buttons.add_child(btn_restore)
+
+	# web 版口径：「结束移动」收工，不用去候选列表里找 moveFinish
+	_btn_move_finish = _button("结束移动（moveFinish）")
+	_btn_move_finish.visible = false
+	_btn_move_finish.pressed.connect(func() -> void: move_finish_requested.emit())
+	column.add_child(_btn_move_finish)
 
 	_status = _label(13, Palette.HIGHLIGHT)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -156,6 +164,13 @@ func set_labels(labels: Dictionary) -> void:
 
 func set_names(names: Dictionary) -> void:
 	_names_by_library = names
+
+
+## 移动中才出「结束移动」按钮（引擎没给 moveFinish 候选时也不该按得动）
+func set_move_state(active: bool, can_finish: bool) -> void:
+	if _btn_move_finish != null:
+		_btn_move_finish.visible = active
+		_btn_move_finish.disabled = not can_finish
 
 
 ## 单位动作区：entries = [{key, text}]；title 为空即整块隐藏

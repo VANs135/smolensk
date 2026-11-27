@@ -47,6 +47,15 @@ func _draw_overlay() -> void:
 		reachable.append(reachable[0])
 		draw_polyline(reachable, Color(Palette.REACHABLE, 0.95), 2.2 / zoom, true)
 
+	# 圈内数字＝累计 MP（6.1a）：引擎给的原值，0.5 的半步也照写，不在本地做取整
+	for hex2 in view.move_reachable:
+		if not view.layout.has_hex(hex2) or not view.move_mp.has(hex2):
+			continue
+		var mp: float = float(view.move_mp[hex2])
+		var text := ("%d" % int(mp)) if is_equal_approx(mp, round(mp)) else ("%.1f" % mp)
+		var at: Vector2 = view.layout.hex_centers[hex2] + Vector2(-9.0, 17.0)
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Palette.INK, 0.85))
+
 	# 选中/悬停环（线宽按缩放补偿，保证屏幕上始终约 2–3 像素）
 	if view.layout.has_hex(view.selected):
 		var sel: PackedVector2Array = view.layout.corners(view.layout.hex_centers[view.selected])

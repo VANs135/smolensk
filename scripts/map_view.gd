@@ -21,6 +21,8 @@ var panel: Control
 var phase_bar: Control
 
 var selected := Vector2i(-9999, -9999)
+## 当前选中的算子实体 id（同格多枚时决定给谁出整张信息卡）
+var selected_entity := ""
 var hover := Vector2i(-9999, -9999)
 var dragging := false
 var obs_ready := false
@@ -33,7 +35,9 @@ var labels_by_id := {}
 var obs_version := 0
 var last_status := ""
 ## 引擎给的移动态：选中单位 + 可达格 + 敌方格（交互全部以引擎为准，不在本地推演）
+## 可达格除坐标外还带"走到这格的累计 MP"（web 版「圈内数字＝累计 MP」同口径）
 var move_reachable: Array = []
+var move_mp := {}
 var move_enemy: Array = []
 var move_active := false
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
@@ -163,6 +167,7 @@ func _build_hud() -> void:
 	panel.candidate_chosen.connect(_on_candidate_chosen)
 	panel.checkpoint_requested.connect(_on_checkpoint_requested)
 	panel.restore_requested.connect(_on_restore_requested)
+	panel.move_finish_requested.connect(_on_move_finish_requested)
 
 
 func _make_label(parent: Node, pos: Vector2, size_px: int, color: Color) -> Label:
@@ -203,8 +208,13 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	_place_counters(obs.get("entities", []))
 	var move_state: Dictionary = obs.get("state", {}).get("move", {})
 	move_reachable.clear()
+	move_mp.clear()
 	for hex in (move_state.get("reachableHexes", []) as Array):
-		move_reachable.append(Vector2i(int(hex["col"]), int(hex["row"])))
+		var key := Vector2i(int(hex.get("col", -9999)), int(hex.get("row", -9999)))
+		move_reachable.append(key)
+		# 引擎给的是"累计 MP"原值（可能带 .5），照录，不四舍五入、不本地累加
+		if hex.has("mp"):
+			move_mp[key] = float(hex["mp"])
 	move_enemy.clear()
 	for hex2 in (move_state.get("enemyHexes", []) as Array):
 		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
@@ -539,6 +549,9 @@ func _click_hex(hex: Vector2i) -> void:
 	# 1) 移动中点到可达格 → moveClick
 	if move_active and move_reachable.has(hex):
 		selected = hex
+		var sel_ids: Array = (observation.get("state", {}).get("move", {}) as Dictionary).get("selectedIds", [])
+		if not sel_ids.is_empty():
+			selected_entity = str(sel_ids[0])
 		_send_step("moveClick:%d.%d" % [hex.x, hex.y])
 		return
 	# 2) 该格有"目标格型动作"（建造/爆破/炮击/战斗落点）→ 点格即下发
@@ -549,6 +562,7 @@ func _click_hex(hex: Vector2i) -> void:
 		selected = hex
 		# 徽标格上若压着自己"有多种动作"的单位，顺手设成焦点：右栏仍能看到装载/铁路，不用取消选中
 		focus_entity = _focus_unit_at(hex)
+		selected_entity = focus_entity
 		if badge_list.size() > 1:
 			last_status = "该格有 %d 个目标格动作，已下发第一条：%s" % [badge_list.size(), badge_key]
 		_send_step(badge_key)
@@ -565,6 +579,7 @@ func _click_hex(hex: Vector2i) -> void:
 			if unit_actions.has(multi_id):
 				selected = hex
 				focus_entity = multi_id
+				selected_entity = multi_id
 				_build_hex_actions()
 				last_status = "%s 有多种动作（见右栏'单位动作'）：要走路点'常规移动'，其余（铁路/装载等）直接点对应条目" % str(entity.get("label", ""))
 				_refresh_panel()
@@ -579,6 +594,7 @@ func _click_hex(hex: Vector2i) -> void:
 		var begin_key := "moveBegin:" + entity_id
 		if _has_candidate(begin_key):
 			selected = hex
+			selected_entity = entity_id
 			_send_step(begin_key)
 			_redraw_layers()
 			return
@@ -627,21 +643,79 @@ func zoom_at(anchor: Vector2, factor: float) -> void:
 	_redraw_layers()
 
 
+## 单枚算子的信息卡：字段逐项对应 web「选中算子」卡，来源全部写在这里，不推断
+##   名字 @ 格      ← entities[].label / entities[].hex
+##   A/AR/MA·机动·RE·燃料 ← entities[].attack/ar/ma/mobility/re/fuelled（引擎按朝向面给）
+##   已耗 MP / MA·模式·步·移动结束 ← entities[].mpSpent/ma/mode/steps/movementEnded
+func _unit_card_lines(entity: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	var label := str(entity.get("label", ""))
+	var kind := str(entity.get("kind", ""))
+	var hex = entity.get("hex", null)
+	var at := "?"
+	if hex is Dictionary:
+		at = "%d.%d" % [int(hex.get("col", 0)), int(hex.get("row", 0))]
+	out.append("%s @ %s" % [label, at])
+	if kind == "ground":
+		var fuel := "已加注" if bool(entity.get("fuelled", false)) else "未加注"
+		var mobility := str(entity.get("mobility", "?"))
+		out.append("A%s AR%s MA%s · %s · %sRE · %s" % [
+			_fmt_num(entity.get("attack", "?")), _fmt_num(entity.get("ar", "?")), _fmt_num(entity.get("ma", "?")),
+			mobility, _fmt_num(entity.get("re", "?")), fuel,
+		])
+		var tail := "已耗 MP %s / MA %s（印值）· %s · 步 %s" % [
+			_fmt_num(entity.get("mpSpent", "?")), _fmt_num(entity.get("ma", "?")),
+			str(entity.get("mode", "")), _fmt_num(entity.get("steps", "?")),
+		]
+		if bool(entity.get("movementEnded", false)):
+			tail += " · 本轮移动已结束（4.5a-A/6.1c/6.2b）"
+		out.append(tail)
+	elif kind == "air":
+		out.append("步 %s · %s" % [_fmt_num(entity.get("steps", "?")), str(entity.get("airStatus", ""))])
+	else:
+		out.append("%s · %s" % [kind, "SP %s" % _fmt_num(entity.get("sp", "?")) if kind == "dump" else "等级 %s" % _fmt_num(entity.get("level", "?"))])
+	return out
+
+
+## 堆叠里非选中单位的压缩行：只留能一眼区分的三项，不重复整张卡
+func _unit_brief_line(entity: Dictionary) -> String:
+	var kind := str(entity.get("kind", ""))
+	if kind == "ground":
+		return "%s · A%s AR%s MA%s · %s · %sRE · %s" % [
+			str(entity.get("label", "")), _fmt_num(entity.get("attack", "?")), _fmt_num(entity.get("ar", "?")),
+			_fmt_num(entity.get("ma", "?")), str(entity.get("mobility", "?")), _fmt_num(entity.get("re", "?")),
+			str(entity.get("mode", "")),
+		]
+	return "%s · %s" % [str(entity.get("label", "")), kind]
+
+
+## 印值是整数就不要显示成 8.0（web 卡的 A4 AR5 MA8 口径）
+func _fmt_num(value) -> String:
+	if value is float or value is int:
+		var f := float(value)
+		if is_equal_approx(f, round(f)):
+			return str(int(round(f)))
+		return "%.1f" % f
+	return str(value)
+
+
 func _refresh_panel() -> void:
 	var lines := PackedStringArray()
 	var title := "未选择格"
 	if layout.has_hex(selected):
 		var stack: Array = entities_by_hex.get(selected, [])
 		title = "格 %s · %d 枚" % [layout.label_of(selected), stack.size()]
+		# 选中单位出整张卡（web「选中算子」卡），同格其它单位只给压缩行
+		var picked: Dictionary = {}
 		for entity in stack:
-			var extra := ""
-			if entity.get("steps", null) != null:
-				extra += "  步=%s" % str(entity["steps"])
-			if entity.get("mode", null) != null:
-				extra += "  %s" % str(entity["mode"])
-			if entity.get("airStatus", null) != null:
-				extra += "  %s" % str(entity["airStatus"])
-			lines.append("%s · %s%s" % [str(entity.get("kind", "")), str(entity.get("label", "")), extra])
+			if str(entity.get("id", "")) == selected_entity:
+				picked = entity
+		if not picked.is_empty():
+			lines.append_array(_unit_card_lines(picked))
+		for entity in stack:
+			if str(entity.get("id", "")) == selected_entity:
+				continue
+			lines.append(_unit_brief_line(entity))
 	if panel != null:
 		var status := last_status
 		# advance 已提升为阶段条主按钮，面板里一律不再重复列一条
@@ -650,7 +724,7 @@ func _refresh_panel() -> void:
 		if move_active:
 			# 移动中的每个可达格都已变成 moveClick 候选，地图上直接点绿格更顺手，
 			# 面板里就不再堆 20 个"moveClick"，只保留收尾动作
-			status += "  ⟂ 移动中：可达 %d 格，点绿格落子；Esc 结束移动" % move_reachable.size()
+			status += "  ⟂ 移动中：可达 %d 格（圈内数字＝累计 MP，6.1a），点范围内的格逐格移动、「结束移动」收工" % move_reachable.size()
 			shown = shown.filter(func(c: Dictionary) -> bool:
 				var family := str(c.get("family", ""))
 				return family != "moveClick" and family != "moveBegin")
@@ -669,6 +743,7 @@ func _refresh_panel() -> void:
 				status += "  ⟂ 另有 %d 个单位动作不同（铁路/装载，点该单位查看）" % on_map_units
 		panel.set_labels(labels_by_id)
 		panel.set_names(names_by_library)
+		panel.set_move_state(move_active, _has_candidate("moveFinish"))
 		_set_focus_actions()
 		panel.refresh(title, lines, shown, status)
 	if phase_bar != null:
@@ -729,6 +804,15 @@ func _on_checkpoint_requested() -> void:
 		return
 	bridge.request({"type": "checkpoint"})
 	last_status = "已写入存档点（引擎内存态）"
+
+
+## 收工按钮：只在候选里真有 moveFinish 时才下发（没有就如实说，不硬发 key）
+func _on_move_finish_requested() -> void:
+	if _has_candidate("moveFinish"):
+		_send_step("moveFinish")
+	else:
+		last_status = "引擎当前没有 moveFinish 候选（这一段移动已经结束或还没开始）"
+		_refresh_panel()
 
 
 func _on_restore_requested() -> void:
@@ -1292,6 +1376,7 @@ func _save(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(path)
 	print("[MapView] 保存 %s" % path)
+
 
 
 
