@@ -113,6 +113,52 @@ func _init() -> void:
 		"combatExtraLossTaker 用引擎 extraLoss 的 label"
 	)
 
+	# F 阶段：右键菜单三步
+	panel.set_labels({"u-mwyknc4j-39": "Ge 10.Pz Truck"})
+	panel.set_context_menu_labels(
+		{
+			"move.transportMerge": {"label": "合并 / 拆分运输点数", "rule": "13.2c", "group": "运输"},
+			"move.railTransport": {"label": "铁路运输", "rule": "13.3", "group": ""},
+		},
+		"Ge 10.Pz Truck"
+	)
+	_ok(
+		panel._candidate_text({
+			"family": "contextOpen",
+			"key": "contextOpen:u:axis:ax-armor_pz-ge-10-pz-truck:1",
+			"action": {"kind": "contextOpen", "unitId": "u-mwyknc4j-39"},
+		}),
+		"点选 Ge 10.Pz Truck（打开右键菜单）",
+		"contextOpen 用稳定 id 取单位名"
+	)
+	_ok(
+		panel._candidate_text({
+			"family": "contextAct",
+			"key": "contextAct:u:axis:ax-armor_pz-ge-10-pz-truck:1:move.transportMerge",
+			"action": {"kind": "contextAct", "targetId": "u-mwyknc4j-39", "key": "move.transportMerge"},
+		}),
+		"【运输】合并 / 拆分运输点数（13.2c）",
+		"contextAct 用引擎菜单项的 label/rule/group"
+	)
+	_ok(
+		panel._candidate_text({
+			"family": "contextAct",
+			"key": "contextAct:u:axis:ax-armor_pz-ge-10-pz-truck:1:move.railTransport",
+			"action": {"kind": "contextAct", "targetId": "u-mwyknc4j-39", "key": "move.railTransport"},
+		}),
+		"铁路运输（13.3）",
+		"contextAct 无分组时不印方括号"
+	)
+	_ok(
+		panel._candidate_text({
+			"family": "contextClose",
+			"key": "contextClose",
+			"action": {"kind": "contextClose"},
+		}),
+		"收起右键菜单（Ge 10.Pz Truck）",
+		"contextClose 印菜单目标名"
+	)
+
 	if _fails == 0:
 		print("全部通过")
 	else:

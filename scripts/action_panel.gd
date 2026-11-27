@@ -68,6 +68,9 @@ var _ar_labels: Dictionary = {}
 var _loss_labels: Dictionary = {}
 ## 9.12e 撤退额外损失：承受者 label（引擎给的，未选时的默认由 store 决定）
 var _extra_loss_labels: Dictionary = {}
+## F 阶段右键菜单：项 key → {label,rule,group}，以及菜单目标的显示名
+var _context_menu_labels: Dictionary = {}
+var _context_menu_target := ""
 var _names_by_library: Dictionary = {}
 var _collapsed := false
 var _dragging := false
@@ -354,6 +357,11 @@ func set_extra_loss_labels(labels: Dictionary) -> void:
 	_extra_loss_labels = labels
 
 
+func set_context_menu_labels(labels: Dictionary, target: String = "") -> void:
+	_context_menu_labels = labels
+	_context_menu_target = target
+
+
 func set_names(names: Dictionary) -> void:
 	_names_by_library = names
 
@@ -525,6 +533,29 @@ func _candidate_text(candidate: Dictionary) -> String:
 		if extra_name == "":
 			extra_name = str(_labels_by_id.get(extra_id2, extra_id2))
 		return "额外损失改由 %s 承受（9.12e）" % extra_name
+	if family == "contextOpen":
+		# F 阶段：与 web 一致 —— 点这一枚设施就是打开它的右键菜单（名字优先运行时标签，再退单位库）
+		var open_id := str(action.get("unitId", ""))
+		var open_name := str(_labels_by_id.get(open_id, ""))
+		if open_name == "" and named != "":
+			open_name = named
+		return "点选 %s（打开右键菜单）" % open_name
+	if family == "contextAct":
+		# 菜单项的措辞与分组原样取引擎（web `contextOptions` 同一份）；客户端不另写一份动作名
+		var menu_key := str(action.get("key", ""))
+		var item: Dictionary = _context_menu_labels.get(menu_key, {})
+		var body := str(item.get("label", menu_key))
+		var group := str(item.get("group", ""))
+		var rule := str(item.get("rule", ""))
+		var suffix := "" if rule == "" else "（%s）" % rule
+		# 引擎给的 label 常常自带条款号（「合并 / 拆分运输点数（13.2c）」）⇒ 不要印第二遍
+		if rule != "" and body.contains(rule):
+			suffix = ""
+		if group == "":
+			return "%s%s" % [body, suffix]
+		return "【%s】%s%s" % [group, body, suffix]
+	if family == "contextClose":
+		return "收起右键菜单（%s）" % (_context_menu_target if _context_menu_target != "" else "设施")
 	if family == "combatOptions":
 		return "选项：撤退 %d 格 / 损失 %d 点" % [int(action.get("retreatHexes", 0)), int(action.get("lossPoints", 0))]
 	if family == "barrageToggleUnit":

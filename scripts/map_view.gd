@@ -71,6 +71,9 @@ var loss_plan_ignored := 0
 var extra_loss_points := 0
 var extra_loss_labels: Dictionary = {}
 var extra_loss_selected := ""
+## F 阶段：右键菜单项（key → {label,rule,group}）与当前菜单目标的显示名
+var context_menu_labels: Dictionary = {}
+var context_menu_target := ""
 ## 10.0：可起炮击的目标格（引擎 barrageEntryEligible 判过，state 为空时也给了）
 var barrage_entry: Array = []
 var barrage_state: Dictionary = {}
@@ -179,6 +182,66 @@ func _ready() -> void:
 		_capture_combat_demo.call_deferred()
 	if "--demo-barrage" in OS.get_cmdline_user_args():
 		_capture_barrage_demo.call_deferred()
+	if "--demo-menu" in OS.get_cmdline_user_args():
+		_capture_menu_demo.call_deferred()
+
+
+## 右键菜单演示（F 阶段）：推进到有 `contextOpen` 候选的环节 → 点一枚设施开菜单 → 点首项 → 截图
+##
+## 这条链与 web 的 `MapActionPopover` 完全同源（`openUnitContext` → `openContextAction`），
+## 演示只负责"点哪一下"，不造句、不判合法性。
+func _capture_menu_demo() -> void:
+	await _await_version(0, 6000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+	# 设施动作的闸门多在移动段打开（A/B 段只有整备/重建），最多推 16 个环节去找
+	for i in 16:
+		if _candidate_key_of("contextOpen", "") != "":
+			break
+		if str(observation.get("segment", "")).contains("movement"):
+			# 已到移动段仍没有设施候选 ⇒ 本盘面确实没有可点的设施，别无限推
+			if i > 2 and _candidate_key_of("contextOpen", "") == "":
+				break
+		var v0 := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v0, 2400)
+	print("[Menu] 环节 %s · 设施候选 %d 条" % [
+		str(observation.get("segment", "")),
+		candidates.filter(func(c): return str((c as Dictionary).get("family", "")) == "contextOpen").size(),
+	])
+	var open_key := _candidate_key_of("contextOpen", "")
+	if open_key == "":
+		print("[Menu] 没有 contextOpen 候选，演示结束")
+		get_tree().quit()
+		return
+	var v1 := obs_version
+	_send_step(open_key)
+	await _await_version(v1, 2400)
+	var menu: Dictionary = observation.get("state", {}).get("contextMenu", {})
+	print("[Menu] 打开 %s → 菜单目标「%s」· 项数 %d" % [
+		open_key,
+		str(menu.get("targetLabel", "")),
+		(menu.get("items", []) as Array).size(),
+	])
+	await _settle()
+	_save(dir.path_join("60_context_menu.png"))
+	var act_key := _candidate_key_of("contextAct", "")
+	if act_key == "":
+		print("[Menu] 菜单里没有可执行项，停")
+		get_tree().quit()
+		return
+	var v2 := obs_version
+	_send_step(act_key)
+	await _await_version(v2, 2400)
+	print("[Menu] 点项 %s → %s · 会话=%s" % [
+		act_key,
+		last_status,
+		panel_kind,
+	])
+	await _settle()
+	_save(dir.path_join("61_context_action.png"))
+	print("[Menu] 完成")
+	get_tree().quit()
 
 
 ## 战斗演示（C 阶段）：推进到 combat.combat → 点红圈格（combatSelect）→ 宣布进攻 → 逐子步结算
@@ -637,6 +700,19 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 				extra_loss_labels[extra_id] = str(choice.get("label", ""))
 				if bool(choice.get("selected", false)):
 					extra_loss_selected = extra_id
+	# F 阶段：右键菜单（设施点选 → 菜单 → 点项）。菜单项文案原样来自引擎，别在客户端另拼
+	context_menu_labels.clear()
+	context_menu_target = ""
+	var menu_block = obs.get("state", {}).get("contextMenu", null)
+	if menu_block is Dictionary:
+		context_menu_target = str(menu_block.get("targetLabel", ""))
+		for item in (menu_block.get("items", []) as Array):
+			if item is Dictionary:
+				context_menu_labels[str(item.get("key", ""))] = {
+					"label": str(item.get("label", "")),
+					"rule": str(item.get("rule", "")),
+					"group": str(item.get("group", "")),
+				}
 	var req = combat_state_block.get("requirement", null)
 	if req is Dictionary:
 		combat_requirement = req
@@ -1395,6 +1471,7 @@ func _refresh_panel() -> void:
 		panel.set_ar_labels(ar_labels)
 		panel.set_loss_labels(loss_swap_labels)
 		panel.set_extra_loss_labels(extra_loss_labels)
+		panel.set_context_menu_labels(context_menu_labels, context_menu_target)
 		panel.set_names(names_by_library)
 		# 标题旁角标：优先 web 的规则号（`session.rule`）；没有会话就退回"阶段 / 环节"，只作只读指示
 		var meta := panel_rule
