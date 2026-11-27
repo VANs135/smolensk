@@ -31,6 +31,12 @@ var entities_by_hex := {}
 var labels_by_id := {}
 var obs_version := 0
 var last_status := ""
+## 引擎给的移动态：选中单位 + 可达格 + 敌方格（交互全部以引擎为准，不在本地推演）
+var move_reachable: Array = []
+var move_enemy: Array = []
+var move_active := false
+## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
+var rejected_units: Array = []
 ## "side|libraryId" -> 正面算子图文件名
 var counter_files := {}
 ## 补给堆（无算子图，改画筹码）在 _draw 里绘制
@@ -76,6 +82,8 @@ func _ready() -> void:
 		_capture.call_deferred()
 	if "--selftest" in OS.get_cmdline_user_args():
 		_selftest.call_deferred()
+	if "--demo" in OS.get_cmdline_user_args():
+		_capture_move_demo.call_deferred()
 
 
 func _register_counters_layer() -> void:
@@ -160,6 +168,15 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	obs_ready = true
 	obs_version += 1
 	_place_counters(obs.get("entities", []))
+	var move_state: Dictionary = obs.get("state", {}).get("move", {})
+	move_reachable.clear()
+	for hex in (move_state.get("reachableHexes", []) as Array):
+		move_reachable.append(Vector2i(int(hex["col"]), int(hex["row"])))
+	move_enemy.clear()
+	for hex2 in (move_state.get("enemyHexes", []) as Array):
+		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
+	move_active = not (move_state.get("selectedIds", []) as Array).is_empty()
+	_redraw_layers()
 	bridge_label.text = "引擎：已连接 pid=%d · 协议 ocs-train-stdio/1 · 候选 %d" % [bridge.proc_pid, candidates.size()]
 	status_label.text = "T%s · %s · %s · 当前方 %s · 棋子 %d 枚（缺图 %d）" % [
 		str(obs.get("turn", "?")), str(obs.get("phase", "?")), str(obs.get("segment", "")),
@@ -273,9 +290,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if button == MOUSE_BUTTON_LEFT and event.pressed:
 			var hit := layout.nearest_hex(get_global_mouse_position())
-			selected = hit["hex"] if hit["ok"] else Vector2i(-9999, -9999)
-			_refresh_panel()
-			_redraw_layers()
+			if hit["ok"]:
+				_click_hex(hit["hex"])
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if dragging:
@@ -289,8 +305,49 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if (event as InputEventKey).keycode == KEY_R and bridge != null:
+		var code := (event as InputEventKey).keycode
+		if code == KEY_R and bridge != null:
 			bridge.request({"type": "observe"})
+		elif code == KEY_ESCAPE and _has_candidate("moveFinish"):
+			_send_step("moveFinish")
+
+
+func _has_candidate(candidate_key: String) -> bool:
+	for candidate in candidates:
+		if str(candidate.get("key", "")) == candidate_key:
+			return true
+	return false
+
+
+## 地图点选的唯一下发入口（鼠标点击与自动化演示共用，避免两套逻辑走偏）
+func _click_hex(hex: Vector2i) -> void:
+	# 1) 移动中点到可达格 → moveClick
+	if move_active and move_reachable.has(hex):
+		selected = hex
+		_send_step("moveClick:%d.%d" % [hex.x, hex.y])
+		return
+	# 2) 点到能开拔的单位 → moveBegin（加油/MP/规则一律交引擎判定）
+	#    同一格再点一次会换下一个单位：被 12.5a 拒过的先跳过，不用重复撞墙
+	var stack: Array = entities_by_hex.get(hex, [])
+	for entity in stack:
+		var entity_id := str(entity.get("id", ""))
+		if rejected_units.has(entity_id):
+			continue
+		var begin_key := "moveBegin:" + entity_id
+		if _has_candidate(begin_key):
+			selected = hex
+			_send_step(begin_key)
+			_redraw_layers()
+			return
+	selected = hex
+	_refresh_panel()
+	_redraw_layers()
+
+
+func _send_step(candidate_key: String) -> void:
+	bridge.request({"type": "step", "key": candidate_key})
+	last_status = "下发 %s" % candidate_key
+	_refresh_panel()
 
 
 func zoom_at(anchor: Vector2, factor: float) -> void:
@@ -317,8 +374,17 @@ func _refresh_panel() -> void:
 				extra += "  %s" % str(entity["airStatus"])
 			lines.append("%s · %s%s" % [str(entity.get("kind", "")), str(entity.get("label", "")), extra])
 	if panel != null:
+		var status := last_status
+		var shown := candidates
+		if move_active:
+			# 移动中的每个可达格都已变成 moveClick 候选，地图上直接点绿格更顺手，
+			# 面板里就不再堆 20 个"moveClick"，只保留收尾动作
+			status += "  ⟂ 移动中：可达 %d 格，点绿格落子；Esc 结束移动" % move_reachable.size()
+			shown = candidates.filter(func(c: Dictionary) -> bool:
+				var family := str(c.get("family", ""))
+				return family != "moveClick" and family != "moveBegin")
 		panel.set_labels(labels_by_id)
-		panel.refresh(title, lines, candidates, last_status)
+		panel.refresh(title, lines, shown, status)
 
 
 func _on_candidate_chosen(candidate_key: String) -> void:
@@ -347,6 +413,11 @@ func _on_step_result(info: Dictionary, action_key: String) -> void:
 	var ok := bool(info.get("ok", true))
 	var rule = info.get("rule", null)
 	var reason = info.get("reason", null)
+	# 被拒的 moveBegin 记下来，同格再点就换下一个单位（提示原文照旧透传）
+	if not ok and action_key.begins_with("moveBegin:"):
+		var rejected_id := action_key.substr("moveBegin:".length())
+		if not rejected_units.has(rejected_id):
+			rejected_units.append(rejected_id)
 	last_status = "上一步 %s · %s%s" % [
 		action_key if action_key != "" else str(info.get("executedKey", "")),
 		"OK" if ok else "被拒",
@@ -431,6 +502,98 @@ func _selftest() -> void:
 	get_tree().quit()
 
 
+func _capture_move_demo() -> void:
+	await _await_version(0, 5000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+
+	# 推进到移动阶段：advance 走到 movement.movement
+	for i in 6:
+		if str(observation.get("phase", "")) == "movement":
+			break
+		var v := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v, 2400)
+	print("[Demo] 阶段 %s / %s · 候选 %d" % [
+		str(observation.get("phase", "?")), str(observation.get("segment", "")), candidates.size(),
+	])
+
+	# 用真实的点选入口挑一个能开拔的单位：先点名 90 Arty，被拒就让同格再点一次换下一个
+	var arty_id := "u:axis:ax-armor_pz-ge-10-pz-90-arty:1"
+	var arty_hex := Vector2i(-9999, -9999)
+	for key in entities_by_hex:
+		for entity in entities_by_hex[key]:
+			if str(entity.get("id", "")) == arty_id:
+				arty_hex = key
+	if layout.has_hex(arty_hex):
+		for attempt in 4:
+			var v0 := obs_version
+			_click_hex(arty_hex)
+			await _await_version(v0, 1200)
+			if move_active:
+				break
+			print("[Demo] 第 %d 次点击被拒：%s" % [attempt + 1, last_status])
+	print("[Demo] 选中 %s · 可达 %d 格" % [
+		str(observation.get("state", {}).get("move", {}).get("selectedIds", [])),
+		move_reachable.size(),
+	])
+
+	# 镜头对准被选中的单位
+	var sel_ids: Array = observation.get("state", {}).get("move", {}).get("selectedIds", [])
+	if not sel_ids.is_empty():
+		var entity_id := str(sel_ids[0])
+		for key in entities_by_hex:
+			for entity in entities_by_hex[key]:
+				if str(entity.get("id", "")) == entity_id:
+					selected = key
+	if selected == Vector2i(-9999, -9999) and not move_reachable.is_empty():
+		selected = move_reachable[0]
+	cam.zoom = Vector2(1.15, 1.15)
+	if layout.has_hex(selected):
+		cam.position = layout.hex_centers[selected]
+	_redraw_layers()
+	_refresh_panel()
+	await _settle()
+	_save(dir.path_join("21_move_reachable.png"))
+
+	# 点一个可达格：moveClick
+	if not move_reachable.is_empty():
+		var target: Vector2i = move_reachable[0]
+		var click_key := "moveClick:%d.%d" % [target.x, target.y]
+		if _has_candidate(click_key):
+			var v1 := obs_version
+			_click_hex(target)
+			await _await_version(v1, 1200)
+			print("[Demo] moveClick %s → 剩余可达 %d 格 · hasStepped=%s" % [
+				click_key, move_reachable.size(),
+				str(observation.get("state", {}).get("move", {}).get("hasStepped", "?")),
+			])
+			# 镜头跟着走
+			var mv_state: Dictionary = observation.get("state", {}).get("move", {})
+			var still_ids: Array = mv_state.get("selectedIds", [])
+			if not still_ids.is_empty():
+				for key2 in entities_by_hex:
+					for entity2 in entities_by_hex[key2]:
+						if str(entity2.get("id", "")) == str(still_ids[0]):
+							selected = key2
+			if layout.has_hex(selected):
+				cam.position = layout.hex_centers[selected]
+			_redraw_layers()
+			_refresh_panel()
+			await _settle()
+			_save(dir.path_join("22_after_move.png"))
+	# 收尾：结束移动
+	if _has_candidate("moveFinish"):
+		var v2 := obs_version
+		_send_step("moveFinish")
+		await _await_version(v2, 1200)
+		print("[Demo] moveFinish → 阶段 %s / %s · 候选 %d" % [
+			str(observation.get("phase", "?")), str(observation.get("segment", "")), candidates.size(),
+		])
+	print("[Demo] 完成")
+	get_tree().quit()
+
+
 func _await_version(version: int, max_frames: int) -> void:
 	var frames := 0
 	while obs_version <= version and frames < max_frames:
@@ -448,3 +611,4 @@ func _save(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(path)
 	print("[MapView] 保存 %s" % path)
+

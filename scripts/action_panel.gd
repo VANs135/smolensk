@@ -1,5 +1,7 @@
 extends Control
 
+const Palette = preload("res://scripts/palette.gd")
+
 ## 右侧操作面板：当前格单位清单 + 候选动作列表（点击下发 step）+ 存档/回退
 ## 候选动作来自引擎 observation 的 candidates（每条 = {key, action, family, source}），
 ## 点击即把 key 回传给 map_view → bridge 发 {"type":"step","key":...}
@@ -35,7 +37,7 @@ func _ready() -> void:
 	theme = _light_theme()
 
 	var bg := ColorRect.new()
-	bg.color = Color(1.0, 1.0, 1.0, 0.86)
+	bg.color = Color(Palette.PANEL, 0.94)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -51,11 +53,11 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 6)
 	margin.add_child(column)
 
-	_title = _label(20, Color(0.05, 0.05, 0.05))
+	_title = _label(20, Palette.INK)
 	_title.text = "未选择格"
 	column.add_child(_title)
 
-	_units = _label(14, Color(0.12, 0.12, 0.12))
+	_units = _label(14, Palette.INK)
 	_units.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_units.custom_minimum_size = Vector2(0, 40)
 	column.add_child(_units)
@@ -71,14 +73,14 @@ func _ready() -> void:
 	btn_restore.pressed.connect(func() -> void: restore_requested.emit())
 	buttons.add_child(btn_restore)
 
-	_status = _label(13, Color(0.42, 0.20, 0.04))
+	_status = _label(13, Palette.HIGHLIGHT)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_status)
 
 	var divider := HSeparator.new()
 	column.add_child(divider)
 
-	_count = _label(14, Color(0.10, 0.10, 0.10))
+	_count = _label(14, Palette.MUTED)
 	_count.text = "候选动作 0"
 	column.add_child(_count)
 
@@ -96,8 +98,8 @@ func _ready() -> void:
 func _light_theme() -> Theme:
 	var t := Theme.new()
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.97, 0.97, 0.96)
-	normal.border_color = Color(0.60, 0.60, 0.58)
+	normal.bg_color = Palette.RAISED
+	normal.border_color = Palette.LINE
 	normal.set_border_width_all(1)
 	normal.set_corner_radius_all(3)
 	normal.content_margin_left = 8
@@ -105,16 +107,16 @@ func _light_theme() -> Theme:
 	normal.content_margin_top = 3
 	normal.content_margin_bottom = 3
 	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = Color(0.89, 0.93, 0.98)
+	hover.bg_color = Color(Palette.TEAL, 0.18)
 	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = Color(0.80, 0.87, 0.95)
+	pressed.bg_color = Color(Palette.TEAL, 0.32)
 	t.set_stylebox("normal", "Button", normal)
 	t.set_stylebox("hover", "Button", hover)
 	t.set_stylebox("pressed", "Button", pressed)
 	t.set_stylebox("focus", "Button", pressed)
-	t.set_color("font_color", "Button", Color(0.08, 0.08, 0.08))
-	t.set_color("font_hover_color", "Button", Color(0.0, 0.0, 0.0))
-	t.set_color("font_pressed_color", "Button", Color(0.0, 0.0, 0.0))
+	t.set_color("font_color", "Button", Palette.INK)
+	t.set_color("font_hover_color", "Button", Palette.TEAL)
+	t.set_color("font_pressed_color", "Button", Palette.INK)
 	t.set_font_size("font_size", "Button", 12)
 	return t
 
@@ -148,7 +150,7 @@ func refresh(title: String, unit_lines: PackedStringArray, candidates: Array, st
 	for child in _list.get_children():
 		child.queue_free()
 	if candidates.is_empty():
-		var empty := _label(12, Color(0.35, 0.35, 0.35))
+		var empty := _label(12, Palette.MUTED)
 		empty.text = "当前阶段没有可下发的候选动作"
 		_list.add_child(empty)
 		return
@@ -176,6 +178,13 @@ func _candidate_text(candidate: Dictionary) -> String:
 	if parts.size() >= 2:
 		var entity_id := ":".join(parts.slice(1))
 		label = str(_labels_by_id.get(entity_id, ""))
+	if family == "moveClick" and parts.size() >= 2:
+		# moveClick 的参数是目标格 "col.row"，没有实体可查
+		label = "→ %s" % str(parts[1])
 	if label == "":
 		label = str(action.get("kind", kind))
 	return "%s · %s" % [head, label]
+
+
+
+
