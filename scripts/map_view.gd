@@ -772,8 +772,15 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 			panel_layout_memory[panel_kind_seen] = {"pos": panel.position, "size": panel.size}
 		if panel != null:
 			var memo: Dictionary = panel_layout_memory.get(panel_kind, {})
-			panel.position = memo.get("pos", PANEL_HOME_POSITION)
 			panel.size = memo.get("size", _default_panel_size(panel_kind))
+			# web 的会话框是**贴着那件事发生的那一格**弹的（`MapPopover` 口径）：
+			# 新开一次会话就挨着本次的格放；同一类会话再开则留在玩家拖过的位置
+			if memo.has("pos"):
+				panel.position = memo.get("pos")
+			elif panel_kind != "":
+				_place_panel_near_hex(_panel_anchor_hex())
+			else:
+				panel.position = PANEL_HOME_POSITION
 		panel_kind_seen = panel_kind
 	barrage_entry.clear()
 	barrage_state = {}
@@ -1248,6 +1255,44 @@ func _click_hex(hex: Vector2i) -> void:
 	selected = hex
 	_refresh_panel()
 	_redraw_layers()
+
+
+## 会话框的锚格：先取这次右键菜单的格（若开着），再取玩家点的格，最后取选中算子所在格
+func _panel_anchor_hex() -> Vector2i:
+	var menu_raw = observation.get("state", {}).get("contextMenu", null)
+	if menu_raw is Dictionary:
+		var mh: Dictionary = menu_raw.get("hex", {})
+		if mh.has("col") and mh.has("row"):
+			return Vector2i(int(mh["col"]), int(mh["row"]))
+	if selected.x > -9000:
+		return selected
+	if selected_entity != "" and hex_by_entity.has(selected_entity):
+		return hex_by_entity[selected_entity]
+	return Vector2i(-9999, -9999)
+
+
+## 世界坐标 → 屏幕坐标（Camera2D 默认 DRAG_CENTER：视口中心对准 `cam.position`）
+func _world_to_screen(world: Vector2) -> Vector2:
+	var view := get_viewport().get_visible_rect().size
+	return (world - cam.position) * cam.zoom + view * 0.5
+
+
+## 把会话框贴在锚格旁（web `MapPopover` 口径：优先放右侧，放不下翻到左侧，再整体钳进视口）
+func _place_panel_near_hex(hex: Vector2i) -> void:
+	if panel == null:
+		return
+	if hex.x < -9000:
+		panel.position = PANEL_HOME_POSITION
+		return
+	var view := get_viewport().get_visible_rect().size
+	var anchor := _world_to_screen(layout.hex_centers.get(hex, layout.center(hex.x, hex.y)))
+	var gap := 36.0
+	var pos := Vector2(anchor.x + gap, anchor.y - panel.size.y * 0.30)
+	if pos.x + panel.size.x > view.x - 8.0:
+		pos.x = anchor.x - panel.size.x - gap
+	pos.x = clampf(pos.x, 8.0, maxf(8.0, view.x - panel.size.x - 8.0))
+	pos.y = clampf(pos.y, 8.0, maxf(8.0, view.y - panel.size.y - 8.0))
+	panel.position = pos
 
 
 ## 会话框默认尺寸（web `WinShell` 三档：move=380 上限，战斗/轰炸/补给等=430，盒窗 720；高度按窗口可用高度）

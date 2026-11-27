@@ -78,6 +78,8 @@ var _drag_from := Vector2.ZERO
 var _resize_handle: Control
 var _resizing := false
 var _resize_from := Vector2.ZERO
+## 用户手动缩过窗 ⇒ 之后不再按内容自动定高（web 也是"你调过就按你的来"）
+var _user_sized := false
 const MIN_SIZE := Vector2(340, 320)
 
 
@@ -338,6 +340,7 @@ func _on_resize_input(event: InputEvent) -> void:
 		var delta := motion.global_position - _resize_from
 		_resize_from = motion.global_position
 		size = Vector2(maxf(size.x + delta.x, MIN_SIZE.x), maxf(size.y + delta.y, MIN_SIZE.y))
+		_user_sized = true
 		get_viewport().set_input_as_handled()
 
 
@@ -444,6 +447,8 @@ func refresh(title: String, unit_lines: PackedStringArray, candidates: Array, st
 		var empty := _label(Palette.FS_XS, Palette.MUTED)
 		empty.text = "当前阶段没有可下发的候选动作"
 		_list.add_child(empty)
+		if not _user_sized:
+			_fit_height.call_deferred()
 		return
 
 	for candidate in candidates:
@@ -455,6 +460,20 @@ func refresh(title: String, unit_lines: PackedStringArray, candidates: Array, st
 		var key := str(candidate.get("key", ""))
 		button.pressed.connect(func() -> void: candidate_chosen.emit(key))
 		_list.add_child(button)
+	# web 的会话框是**内容多高就多高**（不是右栏占满整高）：内容变了就重新量一次
+	if not _user_sized:
+		_fit_height.call_deferred()
+
+
+## 按内容定高（标题栏 + 分隔 + 内容；上限＝视口高 − 20，下限 240）
+func _fit_height() -> void:
+	if _collapsed or not is_inside_tree():
+		return
+	var need := _body.get_combined_minimum_size().y + 96.0
+	var view_h := 1080.0
+	if get_viewport() != null:
+		view_h = get_viewport().get_visible_rect().size.y
+	size = Vector2(size.x, clampf(need, 240.0, maxf(240.0, view_h - 20.0)))
 
 
 func _candidate_text(candidate: Dictionary) -> String:
