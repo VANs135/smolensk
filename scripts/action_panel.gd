@@ -62,6 +62,8 @@ var _btn_close: Button
 var _locked: Label
 var _btn_collapse: Button
 var _labels_by_id: Dictionary = {}
+## 9.6 行动值候选：运行时实例 id → 引擎标签（含 AR 值；候选 action.unitId 用同一套 id）
+var _ar_labels: Dictionary = {}
 var _names_by_library: Dictionary = {}
 var _collapsed := false
 var _dragging := false
@@ -336,6 +338,10 @@ func set_labels(labels: Dictionary) -> void:
 	_labels_by_id = labels
 
 
+func set_ar_labels(labels: Dictionary) -> void:
+	_ar_labels = labels
+
+
 func set_names(names: Dictionary) -> void:
 	_names_by_library = names
 
@@ -450,6 +456,13 @@ func _candidate_text(candidate: Dictionary) -> String:
 			to = parts[1]
 		var head0 := "选防御格" if family == "combatSelect" else "炮击目标"
 		return "%s → %s" % [head0, to]
+	if family == "combatArUnit":
+		# 9.6：点它只换预选（宣布仍是另一条）；名字用引擎给的「名字（ARx）」，别查运行时不稳定的 id
+		var run_id := str(action.get("unitId", ""))
+		var who := str(_ar_labels.get(run_id, ""))
+		if who == "":
+			who = str(_labels_by_id.get(run_id, run_id))
+		return "换成 %s 担任行动值（9.6）" % who
 	if family == "combatDeclareAr":
 		return "宣布行动值 · %s（9.6）" % ("攻方" if str(action.get("side", "")) == "attacker" else "守方")
 	if family == "combatSupply":

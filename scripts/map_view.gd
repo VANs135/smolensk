@@ -60,6 +60,8 @@ var combat_finished := false
 var combat_declared_ar := ""
 var combat_requirement: Dictionary = {}
 var combat_supply := {"attacker": false, "defender": false}
+## 9.6 行动值候选单位：运行时 id → 引擎给的标签（含 AR 值）
+var ar_labels: Dictionary = {}
 ## 10.0：可起炮击的目标格（引擎 barrageEntryEligible 判过，state 为空时也给了）
 var barrage_entry: Array = []
 var barrage_state: Dictionary = {}
@@ -581,6 +583,14 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 		combat_step = str(cstate.get("step", ""))
 		combat_finished = bool(cstate.get("finished", false))
 		combat_declared_ar = str(cstate.get("declaredAttackerArUnitId", ""))
+	# 9.6 行动值候选单位：label 由引擎给（含 AR 值），键是运行时实例 id（候选 action.unitId 用同一套）
+	ar_labels.clear()
+	var ar_block = combat_state_block.get("arOptions", null)
+	if ar_block is Dictionary:
+		for side_key in ["attacker", "defender"]:
+			for option in (ar_block.get(side_key, []) as Array):
+				if option is Dictionary:
+					ar_labels[str(option.get("unitId", ""))] = str(option.get("label", ""))
 	var req = combat_state_block.get("requirement", null)
 	if req is Dictionary:
 		combat_requirement = req
@@ -1317,6 +1327,7 @@ func _refresh_panel() -> void:
 			if on_map_units > 0:
 				status += "  ⟂ 另有 %d 个单位动作不同（铁路/装载，点该单位查看）" % on_map_units
 		panel.set_labels(labels_by_id)
+		panel.set_ar_labels(ar_labels)
 		panel.set_names(names_by_library)
 		# 标题旁角标：优先 web 的规则号（`session.rule`）；没有会话就退回"阶段 / 环节"，只作只读指示
 		var meta := panel_rule
