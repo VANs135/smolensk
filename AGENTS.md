@@ -103,6 +103,8 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
   - `mp` = 走到该格的累计 MP（原值，可能带 .5）；`path` = 引擎推荐路径（起点＝当前格、终点＝该格），**画线只能用它，别自己找路**。
 - `state.combat`：`{state{step,finished,declaredAttackerArUnitId?}, defenderHex, adjacentDefenderHexes, attackerSupplyConfirmed, defenderSupplyConfirmed, requirement{side,losses,options}, optionLadder, optionCapacity, retreatPlans}`
   —— `adjacentDefenderHexes` 只在 `combat.combat` 环节才有意义（`combat.barrage` 段只认炮兵），客户端据此画红圈。
+  —— `arOptions.{attacker,defender}[] = {unitId(运行时实例 id), label(「名字（ARx）」), selected}`：9.6 那一步的可选单位，
+     `selected` 是引擎跟 `combatInputs` 比对的结果；**文案用这个 label**，别自己拼「名字+AR」。`combatArUnit` 候选只列未选中的。
 - `state.barrage`：`{state{step,kind,targetHex,costT}, choices, selectedUnitIds, targetHex, supplyDumpIds, triedTargets, enemyHexes, entryHexes, lossTargets}`
   —— `entryHexes` 是本次给引擎补的「炮击入口格」（store `barrageEntryEligible` 判过）；`step ∈ supply|shifts|dice|outcome|done`。
 - `state.panel`：`{kind, step{id,title,why,decision,optional}, steps[]}` —— **会话框那几句话的唯一出处**。
@@ -120,6 +122,7 @@ fuelPay:<稳定id>                dumpBlow:<实体id>              overrun:<…>
 constructionMarker:<marker>:<col>.<row>                        barrageTarget:<col>.<row>
 combatSelect:<col>.<row>        combatBegin                    combatSkip
 combatSupply:<side>:<dump…>     combatDeclareAr:<attacker|defender>
+combatArUnit:<attacker|defender>:<稳定id>    ← 9.6 换行动值单位（只换预选，宣布仍是 combatDeclareAr）
 combatAutoResolve / combatLosses / combatOptions:<retreatHexes>/<lossPoints>
 combatRetreatPaths:<…> / combatAdvance
 barrageTarget:<col>.<row>       barrageToggleUnit:<稳定id>     barrageBegin / barrageCancel
