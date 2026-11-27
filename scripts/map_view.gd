@@ -40,6 +40,10 @@ var move_active := false
 var rejected_units: Array = []
 ## 上一次的阶段键（turn|segment|side）：换段就清空上面那份记忆，避免跨段误跳过
 var last_phase_key := ""
+## 目标格型候选：Vector2i -> Array[候选]（建造/爆破/炮击/战斗都会落进这里，点格子即下发）
+var hex_actions := {}
+## 实体 id -> 所在格（dump 类候选只给 dumpId，要靠它反查格子）
+var hex_by_entity := {}
 ## "side|libraryId" -> 正面算子图文件名
 var counter_files := {}
 ## 补给堆（无算子图，改画筹码）在 _draw 里绘制
@@ -85,6 +89,10 @@ func _ready() -> void:
 		_capture.call_deferred()
 	if "--selftest" in OS.get_cmdline_user_args():
 		_selftest.call_deferred()
+	if "--demo-b1" in OS.get_cmdline_user_args():
+		_capture_b1_demo.call_deferred()
+	if "--regress" in OS.get_cmdline_user_args():
+		_regress.call_deferred()
 	if "--selftest-fuel" in OS.get_cmdline_user_args():
 		_selftest_fuel.call_deferred()
 	if "--demo" in OS.get_cmdline_user_args():
@@ -191,11 +199,67 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	if phase_key != last_phase_key:
 		last_phase_key = phase_key
 		rejected_units.clear()
+	_build_hex_actions()
 	_redraw_layers()
 	bridge_label.text = "引擎：已连接 pid=%d · 协议 ocs-train-stdio/1 · 候选 %d · 棋子 %d 枚（缺图 %d）" % [
 		bridge.proc_pid, candidates.size(), counter_count, missing_counters,
 	]
 	_refresh_panel()
+
+
+## 目标格型候选索引：候选自带 hex 的直接用；只给 id 的（dumpBlow）用实体 id 反查所在格
+## 不自造目标、不猜范围——解析不出格子的候选就不上徽标（宁可看不见，也不误导）
+func _build_hex_actions() -> void:
+	hex_actions.clear()
+	for candidate in candidates:
+		var hex := _hex_of_candidate(candidate)
+		if hex == Vector2i(-9999, -9999):
+			continue
+		if not hex_actions.has(hex):
+			hex_actions[hex] = []
+		hex_actions[hex].append(candidate)
+
+
+func _hex_of_candidate(candidate: Dictionary) -> Vector2i:
+	var action: Dictionary = candidate.get("action", {})
+	var raw_hex = action.get("hex", null)
+	if raw_hex is Dictionary:
+		return Vector2i(int(raw_hex.get("col", -9999)), int(raw_hex.get("row", -9999)))
+	var kind := str(action.get("kind", str(candidate.get("family", ""))))
+	if kind == "dumpBlow":
+		# key 形如 "dumpBlow:d:axis:ground:2.2:1"，冒号后就是实体 id
+		var key := str(candidate.get("key", ""))
+		if key.begins_with("dumpBlow:"):
+			var entity_id := key.substr("dumpBlow:".length())
+			if hex_by_entity.has(entity_id):
+				return hex_by_entity[entity_id]
+	return Vector2i(-9999, -9999)
+
+
+## 徽标上的动作缩写（单字，只为在图上认出"这格有动作"）
+func action_badge_text(kind: String) -> String:
+	match kind:
+		"constructionMarker":
+			return "造"
+		"dumpBlow":
+			return "爆"
+		"overrun":
+			return "冲"
+		"barrageTarget":
+			return "炮"
+		"combatSelect":
+			return "战"
+		"supplyArrivalPick", "supplyTrainPlace":
+			return "补"
+		"railMove", "railMoveSp":
+			return "铁"
+		"transportLoad":
+			return "装"
+		"transportUnload":
+			return "卸"
+		"reserveRelease":
+			return "备"
+	return "·"
 
 
 func _place_counters(entities: Array) -> void:
@@ -204,6 +268,7 @@ func _place_counters(entities: Array) -> void:
 	entities_by_hex.clear()
 	dump_chips.clear()
 	labels_by_id.clear()
+	hex_by_entity.clear()
 	counter_count = 0
 	missing_counters = 0
 	for entity in entities:
@@ -211,6 +276,7 @@ func _place_counters(entities: Array) -> void:
 		if entity.get("hex", null) == null:
 			continue
 		var key := Vector2i(int(entity["hex"]["col"]), int(entity["hex"]["row"]))
+		hex_by_entity[str(entity.get("id", ""))] = key
 		if not entities_by_hex.has(key):
 			entities_by_hex[key] = []
 		entities_by_hex[key].append(entity)
@@ -339,6 +405,16 @@ func _click_hex(hex: Vector2i) -> void:
 		selected = hex
 		_send_step("moveClick:%d.%d" % [hex.x, hex.y])
 		return
+	# 2) 该格有"目标格型动作"（建造/爆破/炮击/战斗落点）→ 点格即下发
+	#    多条时先下发第一条，其余仍在面板/候选里可选，避免"点了没反应"
+	if hex_actions.has(hex):
+		var badge_list: Array = hex_actions[hex]
+		var badge_key := str((badge_list[0] as Dictionary).get("key", ""))
+		selected = hex
+		if badge_list.size() > 1:
+			last_status = "该格有 %d 个目标格动作，已下发第一条：%s" % [badge_list.size(), badge_key]
+		_send_step(badge_key)
+		return
 	# 2) 点到能开拔的单位 → moveBegin（加油/MP/规则一律交引擎判定）
 	#    同一格再点一次会换下一个单位：被 12.5a 拒过的先跳过，不用重复撞墙
 	var stack: Array = entities_by_hex.get(hex, [])
@@ -408,6 +484,11 @@ func _refresh_panel() -> void:
 			shown = shown.filter(func(c: Dictionary) -> bool:
 				var family := str(c.get("family", ""))
 				return family != "moveClick" and family != "moveBegin")
+		if hex_actions.has(selected):
+			var kinds := PackedStringArray()
+			for badge in hex_actions[selected]:
+				kinds.append(str((badge as Dictionary).get("family", "")))
+			status += "  ⟂ 该格有动作：%s（点该格即下发）" % ", ".join(kinds)
 		panel.set_labels(labels_by_id)
 		panel.refresh(title, lines, shown, status)
 	if phase_bar != null:
@@ -714,6 +795,124 @@ func _selftest_fuel() -> void:
 	get_tree().quit()
 
 
+## 整回合回归门禁：从 reset 起连续 advance 到回合翻面，逐段记录 phase/segment/候选数
+## 产出 _captures/regress-turnN.json；同一 seed 两次输出必须逐字节一致（方案 B2 验收）
+func _regress() -> void :
+	await _await_version(0, 6000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+
+	var start_turn = observation.get("turn", null)
+	var turn_text := str(start_turn)
+	var rows: Array = []
+	var guard := 0
+	var stopped := ""
+	while guard < 90:
+		var v := obs_version
+		if not _has_candidate("advance"):
+			# 引擎没给 advance：本段还有盘面动作没处理，记下来就停，绝不硬推
+			stopped = "no-advance"
+			break
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v, 2600)
+		if obs_version <= v:
+			stopped = "timeout"
+			break
+		guard += 1
+		rows.append({
+			"i": rows.size(),
+			"turn": str(observation.get("turn", "")),
+			"phase": str(observation.get("phase", "")),
+			"segment": str(observation.get("segment", "")),
+			"side": str(observation.get("activeSide", "")),
+			"candidates": candidates.size(),
+			"entities": entities_by_hex.size(),
+		})
+		if str(observation.get("turn", "")) != turn_text:
+			stopped = "turn-rolled"
+			break
+
+	var payload := {
+		"scenario": str((bridge.config as Dictionary).get("scenario", "")) if bridge != null else "",
+		"seed": int((bridge.config as Dictionary).get("seed", 0)) if bridge != null else 0,
+		"start_turn": turn_text,
+		"end_turn": str(observation.get("turn", "")),
+		"advances": rows.size(),
+		"stopped": stopped,
+		"rows": rows,
+	}
+	var path := dir.path_join("regress-T%s.json" % turn_text.replace(".", "_"))
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(payload, "  ", false))
+	file.close()
+
+	print("[Regress] T%s → T%s · %d 次 advance · 停止原因 %s" % [
+		turn_text, str(observation.get("turn", "")), rows.size(), stopped])
+	for row in rows:
+		print("[Regress]   %2d  %-16s %-30s %-7s 候选 %d  占格 %d" % [
+			int(row["i"]), str(row["phase"]), str(row["segment"]), str(row["side"]),
+			int(row["candidates"]), int(row["entities"])])
+	print("[Regress] 基准写入 %s" % path)
+	get_tree().quit()
+
+
+## B1 演示：目标格徽标 → 点格下发（建造标记、爆破补给堆），全程只用候选 key
+func _capture_b1_demo() -> void:
+	await _await_version(0, 6000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for i in 6:
+		if str(observation.get("phase", "")) == "movement":
+			break
+		var v := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v, 2400)
+
+	print("[B1] 阶段 %s / %s · 目标格候选 %d 格" % [
+		str(observation.get("phase", "")), str(observation.get("segment", "")), hex_actions.size()])
+	for key in hex_actions:
+		var names := PackedStringArray()
+		for badge in hex_actions[key]:
+			names.append(str((badge as Dictionary).get("key", "")))
+		print("[B1]   格 %s → %s" % [layout.label_of(key), ", ".join(names)])
+
+	# ① 建造标记（例：bridge @ 1.19）
+	var build_hex := Vector2i(1, 19)
+	if hex_actions.has(build_hex):
+		cam.zoom = Vector2(1.5, 1.5)
+		cam.position = layout.hex_centers[build_hex]
+		selected = build_hex
+		_redraw_layers()
+		_refresh_panel()
+		await _settle()
+		_save(dir.path_join("31_b1_badge_build.png"))
+		var v := obs_version
+		_click_hex(build_hex)
+		await _await_version(v, 1500)
+		print("[B1] 点 1.19 建造 → %s" % last_status)
+
+	# ② 爆破补给堆（dump 候选只给 dumpId，靠实体反查格子）
+	var dump_hex := Vector2i(-9999, -9999)
+	for key in hex_actions:
+		for badge in hex_actions[key]:
+			if str((badge as Dictionary).get("family", "")) == "dumpBlow":
+				dump_hex = key
+	if layout.has_hex(dump_hex):
+		cam.zoom = Vector2(1.6, 1.6)
+		cam.position = layout.hex_centers[dump_hex]
+		selected = dump_hex
+		_redraw_layers()
+		_refresh_panel()
+		await _settle()
+		_save(dir.path_join("32_b1_badge_dump.png"))
+		var v2 := obs_version
+		_click_hex(dump_hex)
+		await _await_version(v2, 1500)
+		print("[B1] 点 %s 爆破 → %s" % [layout.label_of(dump_hex), last_status])
+	print("[B1] 完成")
+	get_tree().quit()
+
+
 func _await_version(version: int, max_frames: int) -> void:
 	var frames := 0
 	while obs_version <= version and frames < max_frames:
@@ -731,6 +930,8 @@ func _save(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(path)
 	print("[MapView] 保存 %s" % path)
+
+
 
 
 

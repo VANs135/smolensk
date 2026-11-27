@@ -57,6 +57,25 @@ func _draw_overlay() -> void:
 		hov.append(hov[0])
 		draw_polyline(hov, Color(0.95, 0.78, 0.35, 0.9), 2.0 / zoom, true)
 
+	# 目标格动作徽标：候选自带六角格（建造/爆破/炮击/战斗/补给的落点），点该格即下发
+	for key in view.hex_actions:
+		var badge_hex: Vector2i = key
+		if not view.layout.has_hex(badge_hex):
+			continue
+		var badge_list: Array = view.hex_actions[key]
+		var badge_center: Vector2 = view.layout.hex_centers[badge_hex]
+		var box_radius := 13.0 / zoom
+		var box_center := badge_center + Vector2(0.0, -box_radius * 1.3)
+		var rect := Rect2(box_center - Vector2(box_radius, box_radius), Vector2(box_radius * 2.0, box_radius * 2.0))
+		draw_rect(rect, Color(Palette.PANEL, 0.92))
+		draw_rect(rect, Color(Palette.HIGHLIGHT, 0.95), false, 1.4 / zoom)
+		var kind := str((badge_list[0] as Dictionary).get("family", ""))
+		var text: String = view.action_badge_text(kind)
+		if badge_list.size() > 1:
+			text += str(badge_list.size())
+		draw_string(font, box_center + Vector2(-box_radius, box_radius * 0.42), text,
+			HORIZONTAL_ALIGNMENT_CENTER, box_radius * 2.0, 15, Palette.HIGHLIGHT)
+
 	# 堆叠角标：同格超过 2 枚时标出总数，否则只看得到最上面一枚
 	for key in view.entities_by_hex:
 		var count: int = view.entities_by_hex[key].size()
