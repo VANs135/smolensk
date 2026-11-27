@@ -84,7 +84,8 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
 
 - `observation.turn`（浮点，整数回合）、`phase` / `segment` / `activeSide` / `advanceAvailable` / `awaitingPrompt` / `awaitingOptionIds`
 - `observation.entities[]`：`{id, kind, side, libraryId, label, hex{col,row}, steps, mode, re, attack, ar, ma, mobility, mpSpent, fuelled, movementEnded, sp, level, airStatus}`
-- `observation.state.move`：`{active, hasStepped, selectedIds, reachableHexes[{col,row,mp}], enemyHexes, candidates, triedUnits, triedTargets}`
+- `observation.state.move`：`{active, hasStepped, selectedIds, reachableHexes[{col,row,mp,path?}], enemyHexes, candidates, triedUnits, triedTargets}`
+  - `mp` = 走到该格的累计 MP（原值，可能带 .5）；`path` = 引擎推荐路径（起点＝当前格、终点＝该格），**画线只能用它，别自己找路**。
 - `state.combat` / `state.barrage` / `state.branch` / `state.fuel` / `state.rein` / `state.supply` 等族状态，见 `docs/迁移方案.md`。
 
 ## 候选 key 形态（`parse_key()` 解析后 `family/u/side/library/index/extra`）
