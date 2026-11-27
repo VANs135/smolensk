@@ -80,6 +80,27 @@ func _init() -> void:
 		"combatOptions 撤退与损失两个数"
 	)
 
+	# 9.11a/c 损失分担：改派 / 回到规范分配
+	panel.set_loss_labels({"u-abc-40": "Ge 43 Pioneer Bn（AR5）"})
+	_ok(
+		panel._candidate_text({
+			"family": "combatLossTaker",
+			"key": "combatLossTaker:canonical",
+			"action": {"kind": "combatLossTaker", "unitId": null},
+		}),
+		"回到规范分配（9.11a）",
+		"combatLossTaker 空 id ⇒ 回到规范分配"
+	)
+	_ok(
+		panel._candidate_text({
+			"family": "combatLossTaker",
+			"key": "combatLossTaker:u:axis:ground:43pio:1",
+			"action": {"kind": "combatLossTaker", "unitId": "u-abc-40"},
+		}),
+		"多受的那一点改派给 Ge 43 Pioneer Bn（AR5）（9.11a）",
+		"combatLossTaker 用引擎 swapChoices 的 label"
+	)
+
 	if _fails == 0:
 		print("全部通过")
 	else:

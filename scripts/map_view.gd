@@ -62,6 +62,11 @@ var combat_requirement: Dictionary = {}
 var combat_supply := {"attacker": false, "defender": false}
 ## 9.6 行动值候选单位：运行时 id → 引擎给的标签（含 AR 值）
 var ar_labels: Dictionary = {}
+## 9.11a/c 损失分担：规范分配（`[{unitId,steps}]`）与可改派单位的 label（引擎给，含 AR）
+var loss_plan_canonical: Array = []
+var loss_swap_labels: Dictionary = {}
+## 9.11b：需求里超出可承受军力、被忽略的点数（引擎按 store 两个数相减后投影）
+var loss_plan_ignored := 0
 ## 10.0：可起炮击的目标格（引擎 barrageEntryEligible 判过，state 为空时也给了）
 var barrage_entry: Array = []
 var barrage_state: Dictionary = {}
@@ -246,6 +251,14 @@ func _capture_combat_demo() -> void:
 		_send_step(key)
 		await _await_version(v3, 2400)
 		print("[Combat] %s → %s" % [key, last_status])
+		# 9.11 损失屏：把「规范分配」那一行留证据（分配由 store 算，界面只翻译）
+		if combat_step == "losses":
+			await _settle()
+			_save(dir.path_join("59_combat_loss_plan.png"))
+			var plan_bits := PackedStringArray()
+			for item in loss_plan_canonical:
+				plan_bits.append("%s −%d" % [_name_of_entity(str(item.get("unitId", ""))), int(item.get("steps", 0))])
+			print("[Combat] 损失屏：规范分配 %s · 可改派 %d 枚" % ["、".join(plan_bits), loss_swap_labels.size()])
 		# 会话框进入「已提交不可关」的那一拍留证据（web `closePolicy = refused` 的同口径）
 		if panel_close_policy == "refused" and not refused_shot:
 			refused_shot = true
@@ -591,6 +604,22 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 			for option in (ar_block.get(side_key, []) as Array):
 				if option is Dictionary:
 					ar_labels[str(option.get("unitId", ""))] = str(option.get("label", ""))
+	# 9.11a/c 损失分担：canonical 是 store 的规范分配，swap 是可改派的候选（label 已含 AR）
+	loss_plan_canonical.clear()
+	loss_swap_labels.clear()
+	loss_plan_ignored = 0
+	var loss_block = combat_state_block.get("lossPlan", null)
+	if loss_block is Dictionary:
+		loss_plan_ignored = int(loss_block.get("ignored", 0))
+		for item in (loss_block.get("canonical", []) as Array):
+			if item is Dictionary:
+				loss_plan_canonical.append({
+					"unitId": str(item.get("unitId", "")),
+					"steps": int(item.get("steps", 0)),
+				})
+		for choice in (loss_block.get("swapChoices", []) as Array):
+			if choice is Dictionary:
+				loss_swap_labels[str(choice.get("unitId", ""))] = str(choice.get("label", ""))
 	var req = combat_state_block.get("requirement", null)
 	if req is Dictionary:
 		combat_requirement = req
@@ -1243,6 +1272,16 @@ func _session_detail() -> String:
 				"守方" if req_side == "defender" else "攻方",
 				_fmt_num(combat_requirement.get("losses", "?")), _fmt_num(combat_requirement.get("options", "?")),
 			])
+		if not loss_plan_canonical.is_empty():
+			# 9.11c 规范分配：由 store 的 allocateBattleLosses 唯一确定，这里只翻译名字（不重算分配）
+			var bits := PackedStringArray()
+			for item in loss_plan_canonical:
+				bits.append("%s −%d" % [_name_of_entity(str(item.get("unitId", ""))), int(item.get("steps", 0))])
+			out.append("   规范分配（9.11c）：%s" % "、".join(bits))
+			if loss_plan_ignored > 0:
+				out.append("   超出可承受军力：忽略 %d 点（9.11b）" % loss_plan_ignored)
+			if not loss_swap_labels.is_empty():
+				out.append("   可改派：%s（9.11a 拥有人选择）" % "、".join(PackedStringArray(loss_swap_labels.values())))
 		if combat_step == "combatSupply":
 			out.append("   补给确认：攻方 %s · 守方 %s" % [
 				"已确认" if bool(combat_supply["attacker"]) else "未确认",
@@ -1332,6 +1371,7 @@ func _refresh_panel() -> void:
 				status += "  ⟂ 另有 %d 个单位动作不同（铁路/装载，点该单位查看）" % on_map_units
 		panel.set_labels(labels_by_id)
 		panel.set_ar_labels(ar_labels)
+		panel.set_loss_labels(loss_swap_labels)
 		panel.set_names(names_by_library)
 		# 标题旁角标：优先 web 的规则号（`session.rule`）；没有会话就退回"阶段 / 环节"，只作只读指示
 		var meta := panel_rule

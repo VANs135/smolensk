@@ -64,6 +64,8 @@ var _btn_collapse: Button
 var _labels_by_id: Dictionary = {}
 ## 9.6 行动值候选：运行时实例 id → 引擎标签（含 AR 值；候选 action.unitId 用同一套 id）
 var _ar_labels: Dictionary = {}
+## 9.11a/c 损失分担：可改派单位同样用引擎标签（含 AR）
+var _loss_labels: Dictionary = {}
 var _names_by_library: Dictionary = {}
 var _collapsed := false
 var _dragging := false
@@ -342,6 +344,10 @@ func set_ar_labels(labels: Dictionary) -> void:
 	_ar_labels = labels
 
 
+func set_loss_labels(labels: Dictionary) -> void:
+	_loss_labels = labels
+
+
 func set_names(names: Dictionary) -> void:
 	_names_by_library = names
 
@@ -496,6 +502,16 @@ func _candidate_text(candidate: Dictionary) -> String:
 		if bits.is_empty():
 			return str(COMBAT_FAMILY_TEXT[family])
 		return "撤退：%s（9.10a）" % "；".join(bits)
+	if family == "combatLossTaker":
+		# 9.11a/c：unitId 为空＝回到规范分配（web 的「规范分配」按钮就是置 null）
+		var taker: Variant = action.get("unitId", null)
+		if taker == null:
+			return "回到规范分配（9.11a）"
+		var taker_id: String = str(taker)
+		var taker_name := str(_loss_labels.get(taker_id, ""))
+		if taker_name == "":
+			taker_name = str(_labels_by_id.get(taker_id, taker_id))
+		return "多受的那一点改派给 %s（9.11a）" % taker_name
 	if family == "combatOptions":
 		return "选项：撤退 %d 格 / 损失 %d 点" % [int(action.get("retreatHexes", 0)), int(action.get("lossPoints", 0))]
 	if family == "barrageToggleUnit":
