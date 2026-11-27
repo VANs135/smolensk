@@ -113,6 +113,8 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
 
 - `state.facilities`（F 阶段）：`[{unitId, label, hex}]` —— 此刻可开右键菜单的本方设施
   （判据＝web `mapView.unitActionOptions(id)` 非空，已含 本方 + 本环节闸门 + 动作族 三层过滤）。
+  每枚设施在候选里给**两条通道**（`unitOpen` 左键、`contextOpen` 右键），客户端各接各的输入，
+  **不许**把两条合并成一个按钮（合并了就分不出左键/右键）。
 - `state.contextMenu`（F 阶段）：`null` 或 `{hex, targetId, targetLabel, items:[{key,label,rule,group,disabled}]}` ——
   原样取 web `mapView.contextOptions` 的单目标支。**项文案用 `label`，别自己拼动作名**；`disabled === true` 的项不列（不置灰）。
 - `state.barrage`：`{state{step,kind,targetHex,costT}, choices, selectedUnitIds, targetHex, supplyDumpIds, triedTargets, enemyHexes, entryHexes, lossTargets}`
@@ -136,7 +138,8 @@ combatSupply:<side>:<dump…>     combatDeclareAr:<attacker|defender>
 combatArUnit:<attacker|defender>:<稳定id>    ← 9.6 换行动值单位（只换预选，宣布仍是 combatDeclareAr）
 combatLossTaker:<稳定id|canonical>           ← 9.11a 损失改派（canonical＝回到规范分配）
 combatExtraLossTaker:<稳定id>                ← 9.12e 撤退额外损失的承受者（池子取自 extraLoss.choices）
-contextOpen:<稳定id>                         ← F 阶段：点这一枚设施＝打开它的右键菜单（web 左键点设施）
+contextOpen:<稳定id>                         ← F 阶段：**右键**这一枚设施＝弹它的动作菜单（web `openUnitContext`）
+unitOpen:<稳定id>                            ← F 阶段：**左键**这一枚设施＝选中并开它自己的动作会话（web `openUnitActionAt`）
 contextAct:<稳定id>:<菜单key>                ← F 阶段：点菜单里的某一项（web `openContextAction`）；key 原样取 contextMenu.items[].key
 contextClose                                 ← F 阶段：收起右键菜单
 combatAutoResolve / combatLosses / combatOptions:<retreatHexes>/<lossPoints>
