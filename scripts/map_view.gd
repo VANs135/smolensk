@@ -1446,9 +1446,16 @@ func _has_rail_action(entity_id: String) -> bool:
 
 
 ## 该单位是否有"与常规移动互斥"的动作（铁路/装载/换模式），有就先只选中
+## 注意：`unit_actions` 的键可能是运行中实体 id（`u-mwyknc4j-39`），而地图点下来的是稳定 id
+## （`u:soviet:su-…:1`）——两套 id 不能混着查，所以查不到时按候选 key 里的稳定 id 再扫一遍
 func _has_multi_action(entity_id: String) -> bool:
 	for candidate in unit_actions.get(entity_id, []):
 		if MULTI_ACTION_FAMILIES.has(str((candidate as Dictionary).get("family", ""))):
+			return true
+	for candidate in candidates:
+		if not MULTI_ACTION_FAMILIES.has(str(candidate.get("family", ""))):
+			continue
+		if str(parse_key(str(candidate.get("key", "")))["stable"]) == entity_id:
 			return true
 	return false
 
@@ -2349,8 +2356,16 @@ func _capture_unit_demo() -> void:
 		await _settle()
 		_save(dir.path_join("43_unit_action_rail.png"))
 	if rail_key != "":
+		# 与 web 同一条路：选中单位后，**点地图上的目的地格**（那格有"铁"徽标）才下发 railMove；
+		# 不直接扔 key，免得"地图上点不动、只能从右栏点条目"这种偏差被掩盖
+		var dest := _hex_of_candidate(unit_actions[rail_owner][0] as Dictionary)
 		var v4 := obs_version
-		_send_step(rail_key)
+		if layout.has_hex(dest):
+			print("[UnitDemo] 点目的地格 %d.%d（铁徽标）" % [dest.x, dest.y])
+			_click_hex(dest)
+		else:
+			print("[UnitDemo] 目的地格不在图上，退回直接下发 %s" % rail_key)
+			_send_step(rail_key)
 		await _await_version(v4, 1500)
 		print("[UnitDemo] 铁路 %s → %s" % [rail_key, last_status])
 		var moved_hex := _hex_of_entity(rail_owner)
