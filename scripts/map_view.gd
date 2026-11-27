@@ -75,6 +75,9 @@ var extra_loss_selected := ""
 ## F 阶段：右键菜单项（key → {label,rule,group}）与当前菜单目标的显示名
 var context_menu_labels: Dictionary = {}
 var context_menu_target := ""
+## 右键菜单小浮窗（web `MapActionPopover`）：贴点击处，不占右栏
+var menu_popover: Control
+var menu_anchor_screen := Vector2.ZERO
 ## 10.0：可起炮击的目标格（引擎 barrageEntryEligible 判过，state 为空时也给了）
 var barrage_entry: Array = []
 var barrage_state: Dictionary = {}
@@ -242,30 +245,34 @@ func _capture_menu_demo() -> void:
 	_save(dir.path_join("60a_facility_target.png"))
 	var v1 := obs_version
 	_right_click_hex(fhex)
+	menu_anchor_screen = _world_to_screen(layout.hex_centers[fhex])
 	await _await_version(v1, 2400)
 	var menu_raw = observation.get("state", {}).get("contextMenu", null)
 	var menu: Dictionary = menu_raw if menu_raw is Dictionary else {}
-	print("[Menu] 右键 %d.%d → 菜单目标「%s」· 项数 %d" % [
+	var items: Array = menu.get("items", []) as Array
+	print("[Menu] 右键 %d.%d → 小浮窗「%s」· 项数 %d · 尺寸 %s" % [
 		fhex.x,
 		fhex.y,
 		str(menu.get("targetLabel", "")),
-		(menu.get("items", []) as Array).size(),
+		items.size(),
+		str(menu_popover.size) if menu_popover != null else "-",
 	])
 	await _settle()
 	_save(dir.path_join("60_context_menu.png"))
-	var act_key := _candidate_key_of("contextAct", "")
-	if act_key == "":
+	if items.is_empty():
 		print("[Menu] 菜单里没有可执行项，停")
 		get_tree().quit()
 		return
+	var first_key := str((items[0] as Dictionary).get("key", ""))
 	var v2 := obs_version
-	_send_step(act_key)
+	_on_menu_item_chosen(first_key)
 	await _await_version(v2, 2400)
-	print("[Menu] 点项 %s → %s · 会话=%s「%s」" % [
-		act_key,
+	print("[Menu] 点浮窗首项 %s → %s · 会话=%s「%s」· 浮窗=%s" % [
+		first_key,
 		last_status,
 		panel_kind,
 		panel_title,
+		"开着" if menu_popover != null and menu_popover.visible else "已收起",
 	])
 	await _settle()
 	_save(dir.path_join("61_context_action.png"))
@@ -618,6 +625,27 @@ func _build_hud() -> void:
 	ui.add_child(legend_panel)
 	legend_panel.close_requested.connect(func() -> void: legend_panel.visible = false)
 	phase_bar.legend_requested.connect(_on_legend_requested)
+
+	# 右键菜单小浮窗：与 web 的 `MapActionPopover` 同形态 —— 贴在点击处，点完一项就收起
+	menu_popover = preload("res://scripts/map_menu.gd").new()
+	menu_popover.visible = false
+	ui.add_child(menu_popover)
+	menu_popover.item_chosen.connect(_on_menu_item_chosen)
+	menu_popover.closed.connect(func() -> void:
+		if _has_candidate("contextClose"):
+			_send_step("contextClose"))
+
+
+## 小浮窗里点了一项：把 key 换成引擎候选里那一条（不自己拼 key，候选是唯一真源）
+func _on_menu_item_chosen(menu_key: String) -> void:
+	for candidate in candidates:
+		if str(candidate.get("family", "")) != "contextAct":
+			continue
+		var action: Dictionary = candidate.get("action", {})
+		if str(action.get("key", "")) == menu_key:
+			_send_step(str(candidate.get("key", "")))
+			return
+	last_status = "菜单项 %s 没有对应候选（引擎没给这条）" % menu_key
 
 
 ## 图例开关：只切可见性，不动盘面
@@ -1217,6 +1245,10 @@ func _right_click_hex(hex: Vector2i) -> void:
 	if move_active:
 		last_status = "移动中：先落步（或 Esc 结束这次移动）再右键"
 		return
+	# 小浮窗贴在鼠标落点（硬点给"格中心"），不铺右栏
+	menu_anchor_screen = get_global_mouse_position()
+	if not layout.has_hex(hex):
+		return
 	var stack: Array = entities_by_hex.get(hex, [])
 	for entity in stack:
 		var facility_id := str((entity as Dictionary).get("id", ""))
@@ -1620,10 +1652,10 @@ func _refresh_panel() -> void:
 		var shown := candidates.filter(func(c: Dictionary) -> bool:
 			var key := str(c.get("key", ""))
 			var family := str(c.get("family", ""))
-			# 菜单开着时（web 的 `MapActionPopover`）列表就是那张菜单本身：只留菜单项 + 收起，
-			# 否则设施自己的会话条目和菜单项会叠成一坨（两套通道就分不开了）
+			# 菜单开着时（web 的 `MapActionPopover`）：菜单项**只**出现在贴点击处的小浮窗里，
+			# 右栏这块大面板整块收起来 —— 小的才不挡屏幕，两套通道也就不会混
 			if menu_open:
-				return family == "contextAct" or family == "contextClose"
+				return false
 			return (
 				key != "advance"
 				and family != "fuelPay"
@@ -1682,8 +1714,25 @@ func _refresh_panel() -> void:
 		if detail != "":
 			status += "\n" + detail
 		panel.refresh(title, lines, shown, status)
+		# 右键菜单开着 ⇒ 右栏整块收起，只留贴点击处的小浮窗（web 的 `MapActionPopover`）
+		panel.visible = not menu_open
+		_sync_menu_popover(menu_open)
 	if phase_bar != null:
 		phase_bar.sync(observation, candidates, last_status)
+
+
+## 小浮窗与引擎菜单同步：开着就按 `state.contextMenu` 重建并贴在点击处，关了就藏起来
+func _sync_menu_popover(menu_open: bool) -> void:
+	if menu_popover == null:
+		return
+	if not menu_open:
+		menu_popover.visible = false
+		return
+	var menu_block: Dictionary = observation.get("state", {}).get("contextMenu", {})
+	var items: Array = menu_block.get("items", []) as Array
+	if menu_popover.item_count() == 0 or menu_popover.visible == false:
+		menu_popover.show_menu(str(menu_block.get("targetLabel", "")), items)
+	menu_popover.place_at(menu_anchor_screen, UI_BAR_HEIGHT, 28.0)
 
 
 ## 推进阶段：只在候选里真的存在 advance 时才下发（按钮禁用已挡住误点）
