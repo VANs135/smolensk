@@ -39,7 +39,7 @@
       "phase": "movement",
       "segment": "movement.modeAndMovement",
       "side": "axis",
-      "candidates": 145,
+      "candidates": 164,
       "entities": 83
     },
     {
@@ -75,7 +75,7 @@
       "phase": "reaction",
       "segment": "reaction.movement",
       "side": "axis",
-      "candidates": 57,
+      "candidates": 80,
       "entities": 83
     },
     {
@@ -111,7 +111,7 @@
       "phase": "exploitation",
       "segment": "exploitation.movement",
       "side": "axis",
-      "candidates": 59,
+      "candidates": 78,
       "entities": 83
     },
     {
@@ -174,7 +174,7 @@
       "phase": "movement",
       "segment": "movement.modeAndMovement",
       "side": "soviet",
-      "candidates": 168,
+      "candidates": 191,
       "entities": 83
     },
     {
@@ -210,7 +210,7 @@
       "phase": "reaction",
       "segment": "reaction.movement",
       "side": "soviet",
-      "candidates": 59,
+      "candidates": 78,
       "entities": 83
     },
     {
@@ -246,7 +246,7 @@
       "phase": "exploitation",
       "segment": "exploitation.movement",
       "side": "soviet",
-      "candidates": 57,
+      "candidates": 80,
       "entities": 83
     },
     {
