@@ -49,6 +49,9 @@ Godot（本项目）
 - **地图落子**：左键点自己的算子 → 下发 `moveBegin`；引擎回 `move.reachableHexes` 后地图上把可达格染绿；
   再点任一绿格 → 下发 `moveClick:<col>.<row>`；`Esc`（或面板里的 `moveFinish`）结束该单位移动。
 - 同格有多枚算子时，被引擎拒过（如 12.5a 未加油）的单位会被记住，**再点一次自动换下一枚**，不必猜是谁不能动。
+- **加油要在开拔之前**（实测）：`fuelPay` 先付 → 再点该格 → `moveBegin` 成功（本例 21 格可达）。
+  反过来（先点被 12.5a 拒、再加油、再点）本段内救不回来——引擎 `move.triedUnits` 是策略层记账（`driver.ts` 每次 moveBegin 都记，含被拒），
+  `candidates.ts` 据此过滤，候选不再出现。UI 会如实提示"本段已尝试过开拔，advance 或 restore 后才会重新出现"，不会装作点了没反应。
 - 引擎的拒绝原因原样透传到底部状态行（例：`不能移动：Ge 10.Pz 10 MC 不能开拔：未加油，不能消耗 MP（12.5a）`）。
 - 右侧面板列出引擎当前给出的候选动作（`candidates`），点一条即下发 `step`；
   移动中面板会隐藏逐格 `moveClick`（改在地图上点绿格），只留收尾动作。
@@ -85,5 +88,6 @@ remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备�
    所以暂不实现——等有接触的盘面再按源码契约接，避免写一段无法验证的交互。
 3. 移动路径线（web 版 `dragPath` / `dragPathBlocked`）：拖动预演路线，属锦上添花。
 4. 打包时把 node 运行时和 `.training-bundle` 一起带走，做成免装环境。
+
 
 

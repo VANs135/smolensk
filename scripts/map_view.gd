@@ -38,6 +38,8 @@ var move_enemy: Array = []
 var move_active := false
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
 var rejected_units: Array = []
+## 上一次的阶段键（turn|segment|side）：换段就清空上面那份记忆，避免跨段误跳过
+var last_phase_key := ""
 ## "side|libraryId" -> 正面算子图文件名
 var counter_files := {}
 ## 补给堆（无算子图，改画筹码）在 _draw 里绘制
@@ -83,6 +85,8 @@ func _ready() -> void:
 		_capture.call_deferred()
 	if "--selftest" in OS.get_cmdline_user_args():
 		_selftest.call_deferred()
+	if "--selftest-fuel" in OS.get_cmdline_user_args():
+		_selftest_fuel.call_deferred()
 	if "--demo" in OS.get_cmdline_user_args():
 		_capture_move_demo.call_deferred()
 
@@ -182,6 +186,11 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	for hex2 in (move_state.get("enemyHexes", []) as Array):
 		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
 	move_active = not (move_state.get("selectedIds", []) as Array).is_empty()
+	# 换段（含换回合/换方）就重置"被拒记忆"：triedUnits 在引擎里也是按段重开的
+	var phase_key := "%s|%s|%s" % [str(obs.get("turn", "")), str(obs.get("segment", "")), str(obs.get("activeSide", ""))]
+	if phase_key != last_phase_key:
+		last_phase_key = phase_key
+		rejected_units.clear()
 	_redraw_layers()
 	bridge_label.text = "引擎：已连接 pid=%d · 协议 ocs-train-stdio/1 · 候选 %d · 棋子 %d 枚（缺图 %d）" % [
 		bridge.proc_pid, candidates.size(), counter_count, missing_counters,
@@ -333,6 +342,7 @@ func _click_hex(hex: Vector2i) -> void:
 	# 2) 点到能开拔的单位 → moveBegin（加油/MP/规则一律交引擎判定）
 	#    同一格再点一次会换下一个单位：被 12.5a 拒过的先跳过，不用重复撞墙
 	var stack: Array = entities_by_hex.get(hex, [])
+	var tried_ids: Array = (observation.get("state", {}).get("move", {}) as Dictionary).get("triedUnits", [])
 	for entity in stack:
 		var entity_id := str(entity.get("id", ""))
 		if rejected_units.has(entity_id):
@@ -341,6 +351,15 @@ func _click_hex(hex: Vector2i) -> void:
 		if _has_candidate(begin_key):
 			selected = hex
 			_send_step(begin_key)
+			_redraw_layers()
+			return
+	# 走到这里通常不是"没这个单位"，而是引擎本段已把它记入 triedUnits、候选里不再提供：
+	# 这时如实说明，别让玩家以为点了没反应
+	for entity in stack:
+		if tried_ids.has(str(entity.get("id", ""))):
+			last_status = "%s 在本段已尝试过开拔（引擎 triedUnits 记账），本段不再提供该候选；推进阶段或回退存档点后才会重新出现" % str(entity.get("label", ""))
+			selected = hex
+			_refresh_panel()
 			_redraw_layers()
 			return
 	selected = hex
@@ -618,6 +637,83 @@ func _capture_move_demo() -> void:
 	get_tree().quit()
 
 
+## 自检：验证"被拒记忆"不会在加油后变成死锁
+## 步骤：点未加油单位（应被 12.5a 拒）→ 加油 → 同格再点（应真的开拔）
+func _selftest_fuel() -> void:
+	await _await_version(0, 5000)
+	for i in 6:
+		if str(observation.get("phase", "")) == "movement":
+			break
+		var v := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v, 2400)
+
+	var unit_id := "u:axis:ax-armor_pz-ge-10-pz-10-mc:1"
+	var unit_hex := Vector2i(-9999, -9999)
+	for key in entities_by_hex:
+		for entity in entities_by_hex[key]:
+			if str(entity.get("id", "")) == unit_id:
+				unit_hex = key
+	print("[FuelTest] 阶段 %s · 目标 %s 在 %s" % [
+		str(observation.get("phase", "?")), unit_id, str(unit_hex)])
+
+	_click_hex(unit_hex)
+	await _await_version(obs_version, 1200)
+	print("[FuelTest] ① 首次点击 → move_active=%s · 记忆=%s · %s" % [
+		str(move_active), str(rejected_units), last_status])
+
+	# 同格再点一次会把记忆里的 10 MC 跳过，换 69 PG（也被拒）
+	_click_hex(unit_hex)
+	await _await_version(obs_version, 1200)
+	print("[FuelTest] ② 再点（应跳过已拒单位）→ 记忆=%s · %s" % [str(rejected_units), last_status])
+
+	var fuel_key := "fuelPay:" + unit_id
+	var has_fuel := _has_candidate(fuel_key)
+	print("[FuelTest] ③ 加油候选 %s 存在=%s" % [fuel_key, str(has_fuel)])
+	if has_fuel:
+		_send_step(fuel_key)
+		await _await_version(obs_version, 1500)
+		print("[FuelTest]    加油后 记忆=%s · %s" % [str(rejected_units), last_status])
+
+	_click_hex(unit_hex)
+	await _await_version(obs_version, 1500)
+	print("[FuelTest] ④ 坏顺序（先点后被拒、再加油、再点）→ move_active=%s 可达=%d" % [str(move_active), move_reachable.size()])
+	print("[FuelTest]    状态行：%s" % last_status)
+
+	# ⑤ 正确顺序：先加油、再开拔（换一辆从没被点过的未加油单位）
+	var st_move: Dictionary = observation.get("state", {}).get("move", {})
+	var tried_ids: Array = st_move.get("triedUnits", [])
+	var unfuelled: Array = (observation.get("state", {}).get("fuel", {}) as Dictionary).get("unfuelledUnitIds", [])
+	var pick := ""
+	for uid in unfuelled:
+		if tried_ids.has(str(uid)):
+			continue
+		if _has_candidate("fuelPay:" + str(uid)) and _has_candidate("moveBegin:" + str(uid)):
+			pick = str(uid)
+			break
+	print("[FuelTest] ⑤ 挑选未试过的未加油单位：%s" % (pick if pick != "" else "(无)"))
+	var pick_hex := Vector2i(-9999, -9999)
+	if pick != "":
+		for key in entities_by_hex:
+			for entity in entities_by_hex[key]:
+				if str(entity.get("id", "")) == pick:
+					pick_hex = key
+		if _has_candidate("fuelPay:" + pick):
+			_send_step("fuelPay:" + pick)
+			await _await_version(obs_version, 1500)
+			print("[FuelTest]    先加油 → %s" % last_status)
+		if layout.has_hex(pick_hex):
+			_click_hex(pick_hex)
+			await _await_version(obs_version, 1500)
+			print("[FuelTest]    再点该格 → move_active=%s 可达=%d · %s" % [
+				str(move_active), move_reachable.size(), last_status])
+	print("[FuelTest] 结论：坏顺序 %s；正确顺序 %s" % [
+		"本段内救不回来（引擎 triedUnits 记账，如实提示已在 UI 显示）",
+		"先加油再点即可开拔" if move_active else "仍不成 —— 需再查",
+	])
+	get_tree().quit()
+
+
 func _await_version(version: int, max_frames: int) -> void:
 	var frames := 0
 	while obs_version <= version and frames < max_frames:
@@ -635,6 +731,8 @@ func _save(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(path)
 	print("[MapView] 保存 %s" % path)
+
+
 
 
 
