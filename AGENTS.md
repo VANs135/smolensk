@@ -118,6 +118,7 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
 
 ```
 moveBegin:<稳定id>              moveClick:<col>.<row>          moveFinish
+moveUndo / moveCancel          ← 6.1 回退（撤销一步 / 取消整次移动），只在 hasStepped 时给
 fuelPay:<稳定id>                dumpBlow:<实体id>              overrun:<…>
 constructionMarker:<marker>:<col>.<row>                        barrageTarget:<col>.<row>
 combatSelect:<col>.<row>        combatBegin                    combatSkip
