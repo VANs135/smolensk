@@ -58,6 +58,8 @@ var _list: VBoxContainer
 var _focus_title: Label
 var _focus_list: VBoxContainer
 var _btn_move_finish: Button
+var _btn_close: Button
+var _locked: Label
 var _btn_collapse: Button
 var _labels_by_id: Dictionary = {}
 var _names_by_library: Dictionary = {}
@@ -126,9 +128,17 @@ func _ready() -> void:
 	_btn_collapse.pressed.connect(_toggle_body)
 	head.add_child(_btn_collapse)
 
-	var btn_close := _icon_button("✕", "关闭本次会话（清空选择）")
-	btn_close.pressed.connect(func() -> void: close_requested.emit())
-	head.add_child(btn_close)
+	_btn_close = _icon_button("✕", "关闭本次会话（清空选择）")
+	_btn_close.pressed.connect(func() -> void: close_requested.emit())
+	head.add_child(_btn_close)
+
+	# refused（域已提交/待结算）：按 web 约定**不给关闭路径**，这里换成不可点的「▣」
+	_locked = _label(Palette.FS_SM, Palette.MUTED)
+	_locked.text = "▣"
+	_locked.tooltip_text = "暂不可关闭"
+	_locked.visible = false
+	_locked.mouse_filter = Control.MOUSE_FILTER_STOP
+	head.add_child(_locked)
 
 	var divider := HSeparator.new()
 	column.add_child(divider)
@@ -323,6 +333,17 @@ func set_engine_step(kind: String, step: Dictionary) -> void:
 	if str(step.get("decision", "")) != "":
 		detail += ("\n" if detail != "" else "") + "▸ " + str(step.get("decision", ""))
 	_step_detail.text = detail
+
+
+## 关闭语义（引擎 `state.panel.close`，与 web `closePolicyOf` 同口径）
+## refused：真的没有关闭路径（✕ 藏掉改「▣」），Esc 也要在 map_view 里吞掉；不许用 disabled 装样子。
+func set_close_policy(policy: String, reason: String) -> void:
+	var refused := policy == "refused"
+	if _btn_close != null:
+		_btn_close.visible = not refused
+	if _locked != null:
+		_locked.visible = refused
+		_locked.tooltip_text = "暂不可关闭" if reason == "" else "暂不可关闭：%s" % reason
 
 
 ## 移动中才出「结束移动」按钮（引擎没给 moveFinish 候选时按钮禁用）

@@ -70,6 +70,13 @@ var barrage_cost_t := 0.0
 ## 会话框当前这一步（引擎 `state.panel` 投影：kind + {id,title,why,decision,optional}）
 var panel_kind := ""
 var panel_step: Dictionary = {}
+## 关闭语义（`state.panel.close`：cancel / collapse / refused）与原因
+var panel_close_policy := "cancel"
+var panel_close_reason := ""
+## 会话类型 → 窗体位置（web `persistKey` 同口径；只记内存，换类型回该类上次位置）
+var panel_positions := {}
+var panel_kind_seen := ""
+const PANEL_HOME_POSITION := Vector2(1124, 6)
 
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
 var rejected_units: Array = []
@@ -164,6 +171,7 @@ func _capture_combat_demo() -> void:
 	await _await_version(0, 6000)
 	var dir := ProjectSettings.globalize_path("res://_captures")
 	DirAccess.make_dir_recursive_absolute(dir)
+	var refused_shot := false
 	for i in 14:
 		if str(observation.get("segment", "")) == "combat.combat":
 			break
@@ -231,6 +239,12 @@ func _capture_combat_demo() -> void:
 		_send_step(key)
 		await _await_version(v3, 2400)
 		print("[Combat] %s → %s" % [key, last_status])
+		# 会话框进入「已提交不可关」的那一拍留证据（web `closePolicy = refused` 的同口径）
+		if panel_close_policy == "refused" and not refused_shot:
+			refused_shot = true
+			await _settle()
+			_save(dir.path_join("58_combat_refused_close.png"))
+			print("[Combat] refused 关窗：%s" % panel_close_reason)
 	await _settle()
 	_save(dir.path_join("54_combat_resolved.png"))
 	print("[Combat] 完成：step=%s finished=%s" % [combat_step, str(combat_finished)])
@@ -578,6 +592,19 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	var panel_one = panel_block.get("step", null)
 	if panel_one is Dictionary:
 		panel_step = panel_one
+	panel_close_policy = "cancel"
+	panel_close_reason = ""
+	var panel_close = panel_block.get("close", null)
+	if panel_close is Dictionary:
+		panel_close_policy = str(panel_close.get("policy", "cancel"))
+		panel_close_reason = str(panel_close.get("reason", ""))
+	# 会话类型换了：把上一类的窗体位置存起来，再回到这一类的上次位置（web `persistKey` 同口径）
+	if panel_kind != panel_kind_seen:
+		if panel_kind_seen != "" and panel != null:
+			panel_positions[panel_kind_seen] = panel.position
+		if panel != null:
+			panel.position = panel_positions.get(panel_kind, PANEL_HOME_POSITION)
+		panel_kind_seen = panel_kind
 	barrage_entry.clear()
 	barrage_state = {}
 	barrage_target = Vector2i(-9999, -9999)
@@ -933,6 +960,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			bridge.request({"type": "observe"})
 		elif code == KEY_ESCAPE and _has_candidate("moveFinish"):
 			_send_step("moveFinish")
+		elif code == KEY_ESCAPE and panel_kind != "":
+			# web：Esc 与 ✕ 同一条路（都落到"关这次会话"）；refused 时在函数里被吞
+			_on_session_close_requested()
 
 
 func _has_candidate(candidate_key: String) -> bool:
@@ -1262,6 +1292,7 @@ func _refresh_panel() -> void:
 		panel.set_session_meta("%s / %s" % [str(observation.get("phase", "")), str(observation.get("segment", ""))])
 		panel.set_move_state(move_active, _has_candidate("moveFinish"))
 		panel.set_engine_step(panel_kind, panel_step)
+		panel.set_close_policy(panel_close_policy, panel_close_reason)
 		_set_focus_actions()
 		var detail := _session_detail()
 		if detail != "":
@@ -1330,6 +1361,11 @@ func _on_checkpoint_requested() -> void:
 ## 收工按钮：只在候选里真有 moveFinish 时才下发（没有就如实说，不硬发 key）
 ## 会话框右上角 ✕：不是"取消动作"，只是收起这次选中（web 的 cancelSession 在没有对应候选时不假装取消）
 func _on_session_close_requested() -> void:
+	# refused：域已提交/待结算，web 约定是**不给关闭路径**（连 Esc 也吞），只报原因
+	if panel_close_policy == "refused":
+		last_status = "暂不可关闭" if panel_close_reason == "" else "暂不可关闭：%s" % panel_close_reason
+		_refresh_panel()
+		return
 	selected = Vector2i(-9999, -9999)
 	selected_entity = ""
 	focus_entity = ""
