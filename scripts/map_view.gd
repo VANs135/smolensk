@@ -74,6 +74,8 @@ func _ready() -> void:
 	_redraw_layers()
 	if "--capture" in OS.get_cmdline_user_args():
 		_capture.call_deferred()
+	if "--selftest" in OS.get_cmdline_user_args():
+		_selftest.call_deferred()
 
 
 func _register_counters_layer() -> void:
@@ -408,6 +410,32 @@ func _capture() -> void:
 
 	print("[MapView] 截图完成 · 棋子 %d 枚 · 缺图 %d" % [counter_count, missing_counters])
 	get_tree().quit()
+
+
+func _selftest() -> void:
+	await _await_version(0, 4000)
+	var phase_before := str(observation.get("phase", "?"))
+	var seg_before := str(observation.get("segment", ""))
+	bridge.request({"type": "checkpoint"})
+	bridge.request({"type": "step", "key": "advance"})
+	await _await_version(obs_version, 2400)
+	var phase_after := str(observation.get("phase", "?"))
+	bridge.request({"type": "restore"})
+	await _await_version(obs_version, 1200)
+	var phase_restored := str(observation.get("phase", "?"))
+	var seg_restored := str(observation.get("segment", ""))
+	print("[Selftest] 初始 %s / %s → step 后 %s → restore 后 %s / %s" % [
+		phase_before, seg_before, phase_after, phase_restored, seg_restored,
+	])
+	print("[Selftest] 回退一致：%s" % str(phase_before == phase_restored and seg_before == seg_restored))
+	get_tree().quit()
+
+
+func _await_version(version: int, max_frames: int) -> void:
+	var frames := 0
+	while obs_version <= version and frames < max_frames:
+		await get_tree().process_frame
+		frames += 1
 
 
 func _settle() -> void:
