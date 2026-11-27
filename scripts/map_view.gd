@@ -67,6 +67,10 @@ var barrage_target := Vector2i(-9999, -9999)
 var barrage_units: Array = []
 var barrage_cost_t := 0.0
 
+## 会话框当前这一步（引擎 `state.panel` 投影：kind + {id,title,why,decision,optional}）
+var panel_kind := ""
+var panel_step: Dictionary = {}
+
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
 var rejected_units: Array = []
 ## 上一次的阶段键（turn|segment|side）：换段就清空上面那份记忆，避免跨段误跳过
@@ -565,6 +569,15 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 		"attacker": bool(combat_state_block.get("attackerSupplyConfirmed", false)),
 		"defender": bool(combat_state_block.get("defenderSupplyConfirmed", false)),
 	}
+	# ── 会话框「这一步要办什么」：文字由引擎投影（`state.panel`，复用 web 版 planSessionSteps）
+	#    客户端只渲染，不造句——这样 web 改文案，这里跟着变，不会两份真相。
+	panel_kind = ""
+	panel_step = {}
+	var panel_block: Dictionary = obs.get("state", {}).get("panel", {})
+	panel_kind = str(panel_block.get("kind", "")) if panel_block.get("kind", null) != null else ""
+	var panel_one = panel_block.get("step", null)
+	if panel_one is Dictionary:
+		panel_step = panel_one
 	barrage_entry.clear()
 	barrage_state = {}
 	barrage_target = Vector2i(-9999, -9999)
@@ -1145,12 +1158,15 @@ const BARRAGE_STEP_LABELS := {
 func _session_detail() -> String:
 	var out := PackedStringArray()
 	if combat_step != "":
-		var step_label := str(COMBAT_STEP_LABELS.get(combat_step, combat_step))
-		var head := "⚔ 战斗：%s" % step_label
+		# 步骤的中文名与其"要办什么"已由引擎 `state.panel` 给（复用 web 文案）；
+		# 这里只补面板没涵盖的事实：防御格 / 需求点数 / 补给确认 / 已宣布的行动值单位。
+		var head := "⚔ 战斗"
 		if combat_defender_hex != Vector2i(-9999, -9999):
 			head += " · 防御格 %s" % layout.label_of(combat_defender_hex)
 		if combat_finished:
 			head += "（已结算，可继续选下一格或推进阶段）"
+		if panel_step.is_empty():
+			head += " · %s" % str(COMBAT_STEP_LABELS.get(combat_step, combat_step))
 		out.append(head)
 		if not combat_requirement.is_empty():
 			var req_side := str(combat_requirement.get("side", ""))
@@ -1164,7 +1180,9 @@ func _session_detail() -> String:
 				"已确认" if bool(combat_supply["defender"]) else "未确认"])
 		else:
 			# 9.5b 的这一步过了就进 declareAr：再显示两侧"未确认"会误导（那些标记只对补助步有意义）
-			out.append("   战斗补给：已过 9.5b 补给步（当前 %s）" % str(COMBAT_STEP_LABELS.get(combat_step, combat_step)))
+			# 进一步：这条提示只在面板没拿到引擎步骤文字时补，避免和 `state.panel` 的 "why" 说两遍
+			if panel_step.is_empty():
+				out.append("   战斗补给：已过 9.5b 补给步（当前 %s）" % str(COMBAT_STEP_LABELS.get(combat_step, combat_step)))
 		if combat_declared_ar != "":
 			out.append("   攻方行动值单位：%s（9.6 守方后宣布）" % _name_of_entity(combat_declared_ar))
 	if not barrage_state.is_empty():
@@ -1241,6 +1259,7 @@ func _refresh_panel() -> void:
 		panel.set_names(names_by_library)
 		panel.set_session_meta("%s / %s" % [str(observation.get("phase", "")), str(observation.get("segment", ""))])
 		panel.set_move_state(move_active, _has_candidate("moveFinish"))
+		panel.set_engine_step(panel_kind, panel_step)
 		_set_focus_actions()
 		var detail := _session_detail()
 		if detail != "":

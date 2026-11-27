@@ -50,6 +50,8 @@ var _title: Label
 var _rule_tag: Label
 var _body: VBoxContainer
 var _units: Label
+var _step_title: Label
+var _step_detail: Label
 var _status: Label
 var _count: Label
 var _list: VBoxContainer
@@ -147,6 +149,17 @@ func _ready() -> void:
 	_units.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_units.custom_minimum_size = Vector2(0, 36)
 	_body.add_child(_units)
+
+	# ①-b 引擎给的「本步要办什么」（`state.panel`：文字复用 web 版 session-steps，本端不造句）
+	_step_title = _label(Palette.FS_BASE, Palette.INK)
+	_step_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_step_title.visible = false
+	_body.add_child(_step_title)
+
+	_step_detail = _label(Palette.FS_XS, Palette.MUTED)
+	_step_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_step_detail.visible = false
+	_body.add_child(_step_detail)
 
 	# ② 单位动作区（铁路运输/装载这类"动作对象是单位"的候选）
 	_focus_title = _label(Palette.FS_XS, Palette.MUTED)
@@ -290,9 +303,30 @@ func set_session_meta(rule_text: String) -> void:
 		_rule_tag.text = rule_text
 
 
+## 会话框「这一步要办什么」：文字整段由引擎投影（web 版 session-steps 复用而来）
+## kind / step 为空＝本环节没有待决事项，整块隐藏（与 web「无待决就不渲染」同口径）
+func set_engine_step(kind: String, step: Dictionary) -> void:
+	var has_step := kind != "" and not step.is_empty() and str(step.get("title", "")) != ""
+	_step_title.visible = has_step
+	_step_detail.visible = has_step
+	if not has_step:
+		_step_title.text = ""
+		_step_detail.text = ""
+		return
+	var title := str(step.get("title", ""))
+	if bool(step.get("optional", false)):
+		title += "（选做）"
+	_step_title.text = title
+	var detail := ""
+	if str(step.get("why", "")) != "":
+		detail = str(step.get("why", ""))
+	if str(step.get("decision", "")) != "":
+		detail += ("\n" if detail != "" else "") + "▸ " + str(step.get("decision", ""))
+	_step_detail.text = detail
+
+
 ## 移动中才出「结束移动」按钮（引擎没给 moveFinish 候选时按钮禁用）
-func set_move_state(active: bool, can_finish: bool) -> void:
-	if _btn_move_finish != null:
+func set_move_state(active: bool, can_finish: bool) -> void:	if _btn_move_finish != null:
 		_btn_move_finish.visible = active
 		_btn_move_finish.disabled = not can_finish
 

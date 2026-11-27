@@ -105,6 +105,11 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
   —— `adjacentDefenderHexes` 只在 `combat.combat` 环节才有意义（`combat.barrage` 段只认炮兵），客户端据此画红圈。
 - `state.barrage`：`{state{step,kind,targetHex,costT}, choices, selectedUnitIds, targetHex, supplyDumpIds, triedTargets, enemyHexes, entryHexes, lossTargets}`
   —— `entryHexes` 是本次给引擎补的「炮击入口格」（store `barrageEntryEligible` 判过）；`step ∈ supply|shifts|dice|outcome|done`。
+- `state.panel`：`{kind, step{id,title,why,decision,optional}, steps[]}` —— **会话框那几句话的唯一出处**。
+  引擎 `src/ai/training/panel-steps.ts` 直接调 web 版 `src/stores/session-steps.ts::planSessionSteps`（提交 `152d69f1`），
+  所以 `title / why / decision` 与 web 逐字同源；`kind ∈ combat|barrage|supply|move|null`（`null`＝本环节无待决，整块隐藏）。
+  **客户端不许自己造句**：`action_panel.gd::set_engine_step(kind, step)` 只往 label 里填；改文案去改引擎/web，别改 GDScript。
+  `id` 形如 `combat:supply` / `combat:ar:attacker` / `combat:terrain` / `combat:losses` / `barrage:declare` …
 - `state.branch` / `state.fuel` / `state.rein` / `state.supply` 等族状态，见 `docs/迁移方案.md`。
 
 ## 候选 key 形态（`parse_key()` 解析后 `family/u/side/library/index/extra`）
