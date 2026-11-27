@@ -68,6 +68,8 @@ Godot（本项目）
 - 引擎的拒绝原因原样透传到底部状态行（例：`不能移动：Ge 10.Pz 10 MC 不能开拔：未加油，不能消耗 MP（12.5a）`）。
 - 右侧面板列出引擎当前给出的候选动作（`candidates`），点一条即下发 `step`；
   移动中面板会隐藏逐格 `moveClick`（改在地图上点绿格），只留收尾动作。
+- **控制标记（专规 5.0c）**：胜利格归谁由引擎投出（`state.mapFacts.controlMarkers`），地图上画 `Neutral_Control_Marker_B/F.png`（轴心 B、苏军 F），
+  尺寸按 web 的 `0.28 × 六角半径`；它是地图事实——不可选中、不占候选、算子压在它上面。核对用 `--demo-facts`。
 - 「存档点 / 回退」对应 `checkpoint` / `restore`。
 - **图例**（左上阶段条上的「图例」按钮）：dock 面板，内容取 `data/charts-tec.json` 的 `tec.legend`（TEC 表自带的四条符号说明），
   数据读不到会如实报错；地形数值仍以 `tec.features` 为准，面板不重写数值。

@@ -13,10 +13,13 @@ var mode := "grid"
 func _draw() -> void:
 	if view == null or view.layout == null:
 		return
-	if mode == "grid":
-		_draw_grid()
-	else:
-		_draw_overlay()
+	match mode:
+		"grid":
+			_draw_grid()
+		"facts":
+			_draw_control_markers()
+		_:
+			_draw_overlay()
 
 
 func _draw_grid() -> void:
@@ -25,6 +28,28 @@ func _draw_grid() -> void:
 		var points: PackedVector2Array = view.layout.corners(view.layout.hex_centers[key])
 		points.append(points[0])
 		draw_polyline(points, grid_color, 1.0, true)
+
+
+## 专规 5.0c 胜利格归属：地图事实层，画在格网之上、算子之下（web 版同族：不可选中、不进命中测试）
+## 尺寸取 web 的 HEX_CHIP_SIZE_RATIO = 0.28（相对六角格外接圆半径），居中压在该格
+func _draw_control_markers() -> void:
+	if view.control_markers.is_empty():
+		return
+	var side_px: float = view.layout.radius * 0.28
+	for marker in view.control_markers:
+		var hex: Vector2i = marker.get("hex", Vector2i(-9999, -9999))
+		if not view.layout.has_hex(hex):
+			continue
+		var side := str(marker.get("side", ""))
+		var texture = view.control_textures.get(side, null)
+		var center: Vector2 = view.layout.hex_centers[hex]
+		if texture is Texture2D:
+			draw_texture_rect(texture, Rect2(center - Vector2(side_px, side_px) / 2.0, Vector2(side_px, side_px)), false)
+		else:
+			# 没贴图时退成色块（web 版同样有这个兜底），不静默丢标记
+			var fill := Palette.BLOCKED if side == "soviet" else Palette.TEAL
+			draw_rect(Rect2(center - Vector2(side_px, side_px) / 2.0, Vector2(side_px, side_px)), fill)
+			draw_rect(Rect2(center - Vector2(side_px, side_px) / 2.0, Vector2(side_px, side_px)), Color.WHITE, false, 1.0)
 
 
 func _draw_overlay() -> void:

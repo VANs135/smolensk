@@ -12,6 +12,7 @@ var layout: MapLayout
 var cam: Camera2D
 var counters_layer: Node2D
 var grid_layer: Node2D
+var facts_layer: Node2D
 var overlay_layer: Node2D
 var bridge: Node
 
@@ -43,6 +44,10 @@ var move_mp := {}
 var move_paths := {}
 ## 当前悬停的预演路径（空＝不画）
 var path_preview: Array = []
+## 专规 5.0c 胜利格归属（地图事实）：[{hex: Vector2i, side: String}]，由引擎 mapFacts 投出
+var control_markers: Array = []
+## side -> 控制标记贴图（web 版：轴心 _B、苏军 _F）
+var control_textures := {}
 var move_enemy: Array = []
 var move_active := false
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
@@ -82,6 +87,11 @@ func _ready() -> void:
 	map_sprite.centered = false
 	add_child(map_sprite)
 
+	# 地图事实层（专规 5.0c 胜利格归属）：必须在扫描地图之上、算子之下。
+	# 注意：grid 层是 z=-2，会被扫描图整个盖住（图上那些白格线是扫描图自带的，不是我们画的），
+	# 所以"压在图上"的标记不能放进 grid 层，要单独一层同 z 但更早入树。
+	facts_layer = _make_layer("facts", 0)
+
 	# 三层：格网（最下）→ 算子（中）→ 覆盖层（环/角标/筹码，最上）
 	grid_layer = _make_layer("grid", -2)
 	counters_layer = Node2D.new()
@@ -95,6 +105,7 @@ func _ready() -> void:
 
 	_build_hud()
 	_load_counter_index()
+	_load_control_markers()
 
 	bridge = preload("res://scripts/engine_bridge.gd").new()
 	add_child(bridge)
@@ -118,6 +129,43 @@ func _ready() -> void:
 		_capture_move_demo.call_deferred()
 	if "--demo-unit" in OS.get_cmdline_user_args():
 		_capture_unit_demo.call_deferred()
+	if "--demo-facts" in OS.get_cmdline_user_args():
+		_capture_facts_demo.call_deferred()
+
+
+## 地图事实演示（专规 5.0c 胜利格归属）：整盘取景，拍一张带控制标记的图
+func _capture_facts_demo() -> void:
+	await _await_version(0, 5000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+	fit_board()
+	_redraw_layers()
+	await _settle()
+	_save(dir.path_join("26_control_markers.png"))
+	# 再拉近看一枚：整盘图看不清 0.28 半径的小标记
+	if not control_markers.is_empty():
+		# 挑一枚"格内没有算子"的，免得棋子压住标记看不清
+		var near: Vector2i = control_markers[0].get("hex", Vector2i(-9999, -9999))
+		for marker in control_markers:
+			var candidate: Vector2i = marker.get("hex", Vector2i(-9999, -9999))
+			if not entities_by_hex.has(candidate):
+				near = candidate
+				break
+		if layout.has_hex(near):
+			cam.zoom = Vector2(3.2, 3.2)
+			cam.position = layout.hex_centers[near]
+			_redraw_layers()
+			await _settle()
+			_save(dir.path_join("27_control_marker_close.png"))
+	var sides := {}
+	for marker in control_markers:
+		var key := str(marker.get("side", ""))
+		sides[key] = int(sides.get(key, 0)) + 1
+	print("[Facts] 控制标记 %d 枚（%s）· 贴图 %d/2 · 阶段 %s / %s" % [
+		control_markers.size(), str(sides), control_textures.size(),
+		str(observation.get("phase", "?")), str(observation.get("segment", "")),
+	])
+	get_tree().quit()
 
 
 func _register_counters_layer() -> void:
@@ -138,6 +186,8 @@ func _make_layer(layer_mode: String, z: int) -> Node2D:
 func _redraw_layers() -> void:
 	if grid_layer != null:
 		grid_layer.queue_redraw()
+	if facts_layer != null:
+		facts_layer.queue_redraw()
 	if overlay_layer != null:
 		overlay_layer.queue_redraw()
 
@@ -222,6 +272,23 @@ func _load_counter_index() -> void:
 	print("[MapView] 算子图索引 %d 条" % counter_files.size())
 
 
+## 控制标记贴图（web 版 token-images 的同一对文件：轴心 _B、苏军 _F）
+func _load_control_markers() -> void:
+	var files := {
+		"axis": "res://assets/counters/markers/Neutral_Control_Marker_B.png",
+		"soviet": "res://assets/counters/markers/Neutral_Control_Marker_F.png",
+	}
+	for side in files:
+		var path: String = files[side]
+		if not ResourceLoader.exists(path):
+			push_warning("[MapView] 缺控制标记贴图：%s（会退成色块）" % path)
+			continue
+		var texture = load(path)
+		if texture is Texture2D:
+			control_textures[side] = texture
+	print("[MapView] 控制标记贴图 %d/2" % control_textures.size())
+
+
 func _on_observation(obs: Dictionary, cand: Array) -> void:
 	observation = obs
 	candidates = cand
@@ -248,6 +315,14 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	move_enemy.clear()
 	# 可达格换了，旧预演路径立刻作废（等下一次悬停重算）
 	path_preview.clear()
+	# 专规 5.0c：胜利格归属（引擎 mapFacts；缺字段就按"没有标记"处理，不自己算）
+	control_markers.clear()
+	var facts: Dictionary = obs.get("state", {}).get("mapFacts", {})
+	for marker in (facts.get("controlMarkers", []) as Array):
+		control_markers.append({
+			"hex": Vector2i(int(marker.get("col", -9999)), int(marker.get("row", -9999))),
+			"side": str(marker.get("side", "")),
+		})
 	for hex2 in (move_state.get("enemyHexes", []) as Array):
 		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
 	move_active = not (move_state.get("selectedIds", []) as Array).is_empty()
