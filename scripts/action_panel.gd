@@ -470,6 +470,10 @@ func _candidate_text(candidate: Dictionary) -> String:
 		if side_name == "advance":
 			return "两侧补给已确认 → 进入行动值（9.6）"
 		return "战斗补给确认 · %s（9.5b）" % ("攻方" if side_name == "attacker" else "守方")
+	if family == "moveUndo":
+		return "撤销上一步（6.1 · 还原该步快照）"
+	if family == "moveCancel":
+		return "取消整次移动（6.1 · 回到开拔前）"
 	if family == "combatRetreatPaths":
 		# 9.10a：一条候选＝「每个要撤的单位各选一条安全路线」的一份组合，只印单位和落点，
 		# 不把整条路径摊开（路径线上的事归地图层，列表里要能一眼分辨组合）

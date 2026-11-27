@@ -980,6 +980,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		var code := (event as InputEventKey).keycode
 		if code == KEY_R and bridge != null:
 			bridge.request({"type": "observe"})
+		elif code == KEY_BACKSPACE and _has_candidate("moveUndo"):
+			# web 的 Backspace＝撤销上一步（6.1 C5）；这里只照发候选，被拒的原因照旧走状态行
+			_send_step("moveUndo")
 		elif code == KEY_ESCAPE and _has_candidate("moveFinish"):
 			_send_step("moveFinish")
 		elif code == KEY_ESCAPE and panel_kind != "":
@@ -1307,7 +1310,8 @@ func _refresh_panel() -> void:
 			status += "  ⟂ 移动中：可达 %d 格（圈内数字＝累计 MP，6.1a），点范围内的格逐格移动、「结束移动」收工" % move_reachable.size()
 			shown = shown.filter(func(c: Dictionary) -> bool:
 				var family := str(c.get("family", ""))
-				return family != "moveClick" and family != "moveBegin")
+				# moveFinish 已在上方作为主按钮（web 也是按钮不是条目）；回退两族留在列表里
+				return family != "moveClick" and family != "moveBegin" and family != "moveFinish")
 		if hex_actions.has(selected):
 			var kinds := PackedStringArray()
 			for badge in hex_actions[selected]:
