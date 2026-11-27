@@ -110,6 +110,11 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
      `ignored` 是 9.11b 超出可承受军力被忽略的点数。状态行照抄这三个数，**不要自己减**。
   —— `extraLoss`（只在 `step === 'retreat'` 且 store 预演非 null）`= {points, choices:[{unitId,label,selected}]}`：
      9.12e 撤退要额外付的损失由谁承受；`choices` 为空即"没得改派"。预演依赖撤退落点选齐，落点没选齐时整块不出现。
+
+- `state.facilities`（F 阶段）：`[{unitId, label, hex}]` —— 此刻可开右键菜单的本方设施
+  （判据＝web `mapView.unitActionOptions(id)` 非空，已含 本方 + 本环节闸门 + 动作族 三层过滤）。
+- `state.contextMenu`（F 阶段）：`null` 或 `{hex, targetId, targetLabel, items:[{key,label,rule,group,disabled}]}` ——
+  原样取 web `mapView.contextOptions` 的单目标支。**项文案用 `label`，别自己拼动作名**；`disabled === true` 的项不列（不置灰）。
 - `state.barrage`：`{state{step,kind,targetHex,costT}, choices, selectedUnitIds, targetHex, supplyDumpIds, triedTargets, enemyHexes, entryHexes, lossTargets}`
   —— `entryHexes` 是本次给引擎补的「炮击入口格」（store `barrageEntryEligible` 判过）；`step ∈ supply|shifts|dice|outcome|done`。
 - `state.panel`：`{kind, step{id,title,why,decision,optional}, steps[]}` —— **会话框那几句话的唯一出处**。
@@ -131,6 +136,9 @@ combatSupply:<side>:<dump…>     combatDeclareAr:<attacker|defender>
 combatArUnit:<attacker|defender>:<稳定id>    ← 9.6 换行动值单位（只换预选，宣布仍是 combatDeclareAr）
 combatLossTaker:<稳定id|canonical>           ← 9.11a 损失改派（canonical＝回到规范分配）
 combatExtraLossTaker:<稳定id>                ← 9.12e 撤退额外损失的承受者（池子取自 extraLoss.choices）
+contextOpen:<稳定id>                         ← F 阶段：点这一枚设施＝打开它的右键菜单（web 左键点设施）
+contextAct:<稳定id>:<菜单key>                ← F 阶段：点菜单里的某一项（web `openContextAction`）；key 原样取 contextMenu.items[].key
+contextClose                                 ← F 阶段：收起右键菜单
 combatAutoResolve / combatLosses / combatOptions:<retreatHexes>/<lossPoints>
 combatRetreatPaths:<…> / combatAdvance
 barrageTarget:<col>.<row>       barrageToggleUnit:<稳定id>     barrageBegin / barrageCancel
