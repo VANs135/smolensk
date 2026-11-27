@@ -39,6 +39,10 @@ var last_status := ""
 ## 可达格除坐标外还带"走到这格的累计 MP"（web 版「圈内数字＝累计 MP」同口径）
 var move_reachable: Array = []
 var move_mp := {}
+## 可达格 -> 引擎推荐路径（起点＝当前格、终点＝该格）；只有悬停时才画
+var move_paths := {}
+## 当前悬停的预演路径（空＝不画）
+var path_preview: Array = []
 var move_enemy: Array = []
 var move_active := false
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
@@ -227,13 +231,23 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	var move_state: Dictionary = obs.get("state", {}).get("move", {})
 	move_reachable.clear()
 	move_mp.clear()
+	move_paths.clear()
 	for hex in (move_state.get("reachableHexes", []) as Array):
 		var key := Vector2i(int(hex.get("col", -9999)), int(hex.get("row", -9999)))
 		move_reachable.append(key)
 		# 引擎给的是"累计 MP"原值（可能带 .5），照录，不四舍五入、不本地累加
 		if hex.has("mp"):
 			move_mp[key] = float(hex["mp"])
+		# 引擎自带的推荐路径（起点＝当前格，终点＝该格）：悬停画线用，不在地图端重算
+		if hex.has("path"):
+			var steps: Array = []
+			for step in (hex["path"] as Array):
+				steps.append(Vector2i(int(step.get("col", 0)), int(step.get("row", 0))))
+			if steps.size() >= 2:
+				move_paths[key] = steps
 	move_enemy.clear()
+	# 可达格换了，旧预演路径立刻作废（等下一次悬停重算）
+	path_preview.clear()
 	for hex2 in (move_state.get("enemyHexes", []) as Array):
 		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
 	move_active = not (move_state.get("selectedIds", []) as Array).is_empty()
@@ -543,7 +557,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			var hit2 := layout.nearest_hex(get_global_mouse_position())
 			hover = hit2["hex"] if hit2["ok"] else Vector2i(-9999, -9999)
 			hover_label.text = ("格 %s" % layout.label_of(hover)) if layout.has_hex(hover) else "格 —（图外/留白）"
+			_update_path_preview()
 			_redraw_layers()
+
+
+## 悬停预演：只用引擎给的路径（move_paths）；移动没开或悬停格不在可达集里就清空
+func _update_path_preview() -> void:
+	path_preview.clear()
+	if not move_active:
+		return
+	var steps = move_paths.get(hover, null)
+	if steps is Array:
+		path_preview = steps
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1015,6 +1040,27 @@ func _capture_move_demo() -> void:
 		await _settle()
 		_save(dir.path_join("24_legend.png"))
 		legend_panel.visible = false
+
+	# 悬停预演（引擎给的路径）：挑路径最长的一格悬停，拍一张
+	if not move_paths.is_empty():
+		var hover_target: Vector2i = move_reachable[0]
+		var best_len := 0
+		for h in move_paths:
+			var steps: Array = move_paths[h]
+			if steps.size() > best_len:
+				best_len = steps.size()
+				hover_target = h
+		hover = hover_target
+		_update_path_preview()
+		_redraw_layers()
+		await _settle()
+		_save(dir.path_join("25_path_preview.png"))
+		print("[Demo] 悬停预演：格 %s · 路径 %d 步（引擎 move.reachableHexes[].path）" % [
+			layout.label_of(hover), path_preview.size(),
+		])
+		hover = Vector2i(-9999, -9999)
+		_update_path_preview()
+		_redraw_layers()
 
 	# 逐格落点：每次点"离当前位置最近"的可达格 —— 验证引擎按路径扣 MP 后仍能给下一批可达格
 	var seg := 0

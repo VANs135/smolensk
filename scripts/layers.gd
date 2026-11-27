@@ -56,6 +56,17 @@ func _draw_overlay() -> void:
 		var at: Vector2 = view.layout.hex_centers[hex2] + Vector2(-9.0, 17.0)
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Palette.INK, 0.85))
 
+	# 悬停预演路径（引擎给的推荐路线，web 版 dragPath 同口径）：绿线 + 终点小圆
+	if view.path_preview.size() >= 2:
+		var points := PackedVector2Array()
+		for step in view.path_preview:
+			if view.layout.has_hex(step):
+				points.append(view.layout.hex_centers[step])
+		if points.size() >= 2:
+			draw_polyline(points, Color(Palette.REACHABLE, 0.95), 2.6 / zoom, true)
+			draw_circle(points[points.size() - 1], 5.0 / zoom, Color(Palette.REACHABLE, 0.95))
+			draw_circle(points[points.size() - 1], 8.0 / zoom, Color(Palette.REACHABLE, 0.3))
+
 	# 选中/悬停环（线宽按缩放补偿，保证屏幕上始终约 2–3 像素）
 	if view.layout.has_hex(view.selected):
 		var sel: PackedVector2Array = view.layout.corners(view.layout.hex_centers[view.selected])
