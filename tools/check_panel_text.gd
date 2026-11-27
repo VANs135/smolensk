@@ -1,0 +1,87 @@
+extends SceneTree
+## 面板文案拼装的离线自检（Godot 侧没有测试框架，这个脚本替它跑几条纯格式化断言）
+##
+## 运行：Godot_v4.7.2-stable_win64_console.exe --headless --script res://tools/check_panel_text.gd --path E:\godot\Smolensk
+## 只校验「把引擎给的 action 摊成人话」这一步，不校验规则（规则由引擎候选与单测守）。
+
+var _fails := 0
+
+
+func _ok(actual: String, expected: String, label: String) -> void:
+	if actual == expected:
+		print("✓ ", label)
+	else:
+		_fails += 1
+		print("✗ ", label, "\n   实际: ", actual, "\n   期望: ", expected)
+
+
+func _init() -> void:
+	var PanelScript = load("res://scripts/action_panel.gd")
+	var panel = PanelScript.new()
+	panel.set_labels({"u-abc-39": "Ru 186 Rifle Div", "u-abc-40": "Ge 43 Pioneer Bn"})
+
+	# 9.6 换行动值单位：名字取引擎标签（含 AR），查不到退回运行时 id
+	_ok(
+		panel._candidate_text({
+			"family": "combatArUnit",
+			"key": "combatArUnit:attacker:u:axis:ground:43pio:1",
+			"action": {"kind": "combatArUnit", "side": "attacker", "unitId": "u-abc-40"},
+		}),
+		"换成 Ge 43 Pioneer Bn 担任行动值（9.6）",
+		"combatArUnit 文案用运行时 id 查标签"
+	)
+	panel.set_ar_labels({"u-abc-40": "Ge 43 Pioneer Bn（AR5）"})
+	_ok(
+		panel._candidate_text({
+			"family": "combatArUnit",
+			"key": "combatArUnit:attacker:u:axis:ground:43pio:1",
+			"action": {"kind": "combatArUnit", "unitId": "u-abc-40"},
+		}),
+		"换成 Ge 43 Pioneer Bn（AR5） 担任行动值（9.6）",
+		"combatArUnit 优先用引擎 arOptions 的 label"
+	)
+
+	# 9.10a 撤退组合：两个单位各一条路线 ⇒ 单位名 + 落点
+	_ok(
+		panel._candidate_text({
+			"family": "combatRetreatPaths",
+			"key": "combatRetreatPaths:u:soviet:1:10.20|u:axis:2:11.21",
+			"action": {
+				"kind": "combatRetreatPaths",
+				"paths": [
+					{"unitId": "u-abc-39", "path": [{"col": 12, "row": 31}, {"col": 11, "row": 30}, {"col": 10, "row": 20}]},
+					{"unitId": "u-abc-40", "path": [{"col": 12, "row": 31}, {"col": 11, "row": 21}]},
+				],
+			},
+		}),
+		"撤退：Ru 186 Rifle Div → 10.20；Ge 43 Pioneer Bn → 11.21（9.10a）",
+		"combatRetreatPaths 按候选组合印单位与落点"
+	)
+
+	# 路径为空 ⇒ 不印箭头，至少不崩
+	_ok(
+		panel._candidate_text({
+			"family": "combatRetreatPaths",
+			"key": "combatRetreatPaths:u:soviet:1:10.20",
+			"action": {"kind": "combatRetreatPaths", "paths": [{"unitId": "u-abc-39", "path": []}]},
+		}),
+		"撤退：Ru 186 Rifle Div（9.10a）",
+		"combatRetreatPaths 空路径不印箭头"
+	)
+
+	# 9.10 选项切分：撤退格 / 损失点
+	_ok(
+		panel._candidate_text({
+			"family": "combatOptions",
+			"key": "combatOptions:2/1",
+			"action": {"kind": "combatOptions", "retreatHexes": 2, "lossPoints": 1},
+		}),
+		"选项：撤退 2 格 / 损失 1 点",
+		"combatOptions 撤退与损失两个数"
+	)
+
+	if _fails == 0:
+		print("全部通过")
+	else:
+		print("失败 %d 条" % _fails)
+	quit(0 if _fails == 0 else 1)

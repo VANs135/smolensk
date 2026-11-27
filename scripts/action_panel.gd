@@ -470,6 +470,28 @@ func _candidate_text(candidate: Dictionary) -> String:
 		if side_name == "advance":
 			return "两侧补给已确认 → 进入行动值（9.6）"
 		return "战斗补给确认 · %s（9.5b）" % ("攻方" if side_name == "attacker" else "守方")
+	if family == "combatRetreatPaths":
+		# 9.10a：一条候选＝「每个要撤的单位各选一条安全路线」的一份组合，只印单位和落点，
+		# 不把整条路径摊开（路径线上的事归地图层，列表里要能一眼分辨组合）
+		var entries: Array = action.get("paths", [])
+		var bits := PackedStringArray()
+		for entry in entries:
+			if not (entry is Dictionary):
+				continue
+			var uid := str(entry.get("unitId", ""))
+			var who2 := str(_labels_by_id.get(uid, ""))
+			if who2 == "":
+				who2 = uid
+			var route: Array = entry.get("path", [])
+			var dest := ""
+			if route.size() > 0 and route[route.size() - 1] is Dictionary:
+				var last: Dictionary = route[route.size() - 1]
+				if last.has("col") and last.has("row"):
+					dest = "%d.%d" % [int(last["col"]), int(last["row"])]
+			bits.append("%s → %s" % [who2, dest] if dest != "" else who2)
+		if bits.is_empty():
+			return str(COMBAT_FAMILY_TEXT[family])
+		return "撤退：%s（9.10a）" % "；".join(bits)
 	if family == "combatOptions":
 		return "选项：撤退 %d 格 / 损失 %d 点" % [int(action.get("retreatHexes", 0)), int(action.get("lossPoints", 0))]
 	if family == "barrageToggleUnit":
