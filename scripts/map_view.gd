@@ -1105,6 +1105,20 @@ func _fmt_num(value) -> String:
 	return str(value)
 
 
+## 单位名解析：图上实体 → 稳定 id（u:side:library:n）按单位库补 → 都没有就原样报 id
+## （战损掉的单位已经不在 entities 里，只能靠稳定 id 拆 side/library 再查单位库）
+func _name_of_entity(entity_id: String) -> String:
+	if labels_by_id.has(entity_id):
+		return str(labels_by_id[entity_id])
+	var parts := entity_id.split(":")
+	if parts.size() >= 4 and parts[0] == "u":
+		var by_lib := str(names_by_library.get("%s|%s" % [parts[1], parts[2]], ""))
+		if by_lib != "":
+			return by_lib
+		return str(parts[2])
+	return entity_id
+
+
 ## 战斗 / 炮击步骤的中文名（只做显示，步骤顺序由引擎的 state.step 说话）
 const COMBAT_STEP_LABELS := {
 	"combatSupply": "战斗补给（9.5b）",
@@ -1144,9 +1158,15 @@ func _session_detail() -> String:
 				"守方" if req_side == "defender" else "攻方",
 				_fmt_num(combat_requirement.get("losses", "?")), _fmt_num(combat_requirement.get("options", "?")),
 			])
-		out.append("   补给确认：攻方 %s · 守方 %s" % ["已确认" if bool(combat_supply["attacker"]) else "未确认", "已确认" if bool(combat_supply["defender"]) else "未确认"])
+		if combat_step == "combatSupply":
+			out.append("   补给确认：攻方 %s · 守方 %s" % [
+				"已确认" if bool(combat_supply["attacker"]) else "未确认",
+				"已确认" if bool(combat_supply["defender"]) else "未确认"])
+		else:
+			# 9.5b 的这一步过了就进 declareAr：再显示两侧"未确认"会误导（那些标记只对补助步有意义）
+			out.append("   战斗补给：已过 9.5b 补给步（当前 %s）" % str(COMBAT_STEP_LABELS.get(combat_step, combat_step)))
 		if combat_declared_ar != "":
-			out.append("   攻方行动值单位：%s（9.6 守方后宣布）" % str(labels_by_id.get(combat_declared_ar, combat_declared_ar)))
+			out.append("   攻方行动值单位：%s（9.6 守方后宣布）" % _name_of_entity(combat_declared_ar))
 	if not barrage_state.is_empty():
 		var bstep := str(barrage_state.get("step", ""))
 		var line := "💣 炮击：%s" % str(BARRAGE_STEP_LABELS.get(bstep, bstep))
