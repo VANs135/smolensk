@@ -1187,7 +1187,9 @@ func _session_detail() -> String:
 			out.append("   攻方行动值单位：%s（9.6 守方后宣布）" % _name_of_entity(combat_declared_ar))
 	if not barrage_state.is_empty():
 		var bstep := str(barrage_state.get("step", ""))
-		var line := "💣 炮击：%s" % str(BARRAGE_STEP_LABELS.get(bstep, bstep))
+		var line := "💣 炮击"
+		if panel_step.is_empty():
+			line += "：%s" % str(BARRAGE_STEP_LABELS.get(bstep, bstep))
 		if barrage_target != Vector2i(-9999, -9999):
 			line += " · 目标 %s" % layout.label_of(barrage_target)
 		line += " · 成本 %sT · 参炸 %d 门" % [_fmt_num(barrage_cost_t), barrage_units.size()]
