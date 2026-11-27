@@ -196,30 +196,55 @@ func _capture_menu_demo() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	# 设施动作的闸门多在移动段打开（A/B 段只有整备/重建），最多推 16 个环节去找
 	for i in 16:
-		if _candidate_key_of("contextOpen", "") != "":
+		if not (observation.get("state", {}).get("facilities", []) as Array).is_empty():
 			break
-		if str(observation.get("segment", "")).contains("movement"):
-			# 已到移动段仍没有设施候选 ⇒ 本盘面确实没有可点的设施，别无限推
-			if i > 2 and _candidate_key_of("contextOpen", "") == "":
-				break
 		var v0 := obs_version
 		bridge.request({"type": "step", "key": "advance"})
 		await _await_version(v0, 2400)
-	print("[Menu] 环节 %s · 设施候选 %d 条" % [
+	var facilities: Array = (observation.get("state", {}) as Dictionary).get("facilities", [])
+	print("[Menu] 环节 %s · 设施可点 %d 枚（列表里不摆，要点地图上的算子）" % [
 		str(observation.get("segment", "")),
-		candidates.filter(func(c): return str((c as Dictionary).get("family", "")) == "contextOpen").size(),
+		facilities.size(),
 	])
-	var open_key := _candidate_key_of("contextOpen", "")
-	if open_key == "":
-		print("[Menu] 没有 contextOpen 候选，演示结束")
+	if facilities.is_empty():
+		print("[Menu] 本盘面没有可开菜单的设施，演示结束")
 		get_tree().quit()
 		return
+	# ① 与 web 一致：**左键点地图上的那一枚设施**＝打开它的动作菜单（不是点列表里的条目）
+	#    选一格"没有可开拔单位"的设施：混合堆叠按既有口径优先开拔（那枚设施仍可在右栏
+	#    "单位动作"里点到），这里取能一击就开出菜单的那一枚，好让演示只证明一条路。
+	var fac: Dictionary = {}
+	var fhex := Vector2i(-9999, -9999)
+	for entry in facilities:
+		var h: Dictionary = (entry as Dictionary).get("hex", {})
+		var candidate_hex := Vector2i(int(h.get("col", 0)), int(h.get("row", 0)))
+		var has_move := false
+		for unit in entities_by_hex.get(candidate_hex, []):
+			if _has_candidate("moveBegin:" + str((unit as Dictionary).get("id", ""))):
+				has_move = true
+				break
+		if not has_move:
+			fac = entry
+			fhex = candidate_hex
+			break
+	if fac.is_empty():
+		print("[Menu] 设施都压在可开拔的堆叠里，本演示不带混合堆叠，结束")
+		get_tree().quit()
+		return
+	cam.zoom = Vector2(2.0, 2.0)
+	cam.position = layout.hex_centers[fhex]
+	_redraw_layers()
+	_refresh_panel()
+	await _settle()
+	_save(dir.path_join("60a_facility_target.png"))
 	var v1 := obs_version
-	_send_step(open_key)
+	_click_hex(fhex)
 	await _await_version(v1, 2400)
-	var menu: Dictionary = observation.get("state", {}).get("contextMenu", {})
-	print("[Menu] 打开 %s → 菜单目标「%s」· 项数 %d" % [
-		open_key,
+	var menu_raw = observation.get("state", {}).get("contextMenu", null)
+	var menu: Dictionary = menu_raw if menu_raw is Dictionary else {}
+	print("[Menu] 点 %d.%d → 菜单目标「%s」· 项数 %d" % [
+		fhex.x,
+		fhex.y,
 		str(menu.get("targetLabel", "")),
 		(menu.get("items", []) as Array).size(),
 	])
@@ -233,10 +258,11 @@ func _capture_menu_demo() -> void:
 	var v2 := obs_version
 	_send_step(act_key)
 	await _await_version(v2, 2400)
-	print("[Menu] 点项 %s → %s · 会话=%s" % [
+	print("[Menu] 点项 %s → %s · 会话=%s「%s」" % [
 		act_key,
 		last_status,
 		panel_kind,
+		panel_title,
 	])
 	await _settle()
 	_save(dir.path_join("61_context_action.png"))
@@ -1145,6 +1171,29 @@ func _click_hex(hex: Vector2i) -> void:
 	# 2) 点到能开拔的单位 → moveBegin（加油/MP/规则一律交引擎判定）
 	#    同一格再点一次会换下一个单位：被 12.5a 拒过的先跳过，不用重复撞墙
 	var stack: Array = entities_by_hex.get(hex, [])
+	# 2.5-pre) 设施（SP / 运输点 / 编内卡车 / 延补队 / 空军基地 / 工事）：与 web 一致 ——
+	#      **左键点这一枚设施**就打开它自己的动作菜单（引擎候选 `contextOpen:<稳定id>`；
+	#      训练态没有"右键"这种指针语义，点击本身就是 web 的"点算子"）。
+	#      仅当这一格里没有任何能开拔的单位时才走这条路：混合堆叠仍按"点格先开拔"处理，
+	#      与另一条候选（`facilityUnits` 清单）互不抢。
+	if not move_active:
+		var stack_has_move := false
+		for entity in stack:
+			if _has_candidate("moveBegin:" + str(entity.get("id", ""))):
+				stack_has_move = true
+				break
+		if not stack_has_move:
+			for entity in stack:
+				var facility_id := str(entity.get("id", ""))
+				var open_key := "contextOpen:" + facility_id
+				if _has_candidate(open_key):
+					selected = hex
+					focus_entity = facility_id
+					selected_entity = facility_id
+					_build_hex_actions()
+					_send_step(open_key)
+					_redraw_layers()
+					return
 	# 例外：有"单位族动作"（铁路运输/装载/卸载…）的单位先只选中，不替你开拔。
 	# 这类动作和常规移动是二选一，先开拔可能把选项吃掉；
 	# 选中后右栏"单位动作"区第一项就是"常规移动"，代价只多一次点击
@@ -1173,6 +1222,7 @@ func _click_hex(hex: Vector2i) -> void:
 			_send_step(begin_key)
 			_redraw_layers()
 			return
+	# 2.5) 设施见上面的 2.5-pre（同一格已有开拔候选时不来这里，避免抢走移动）
 	# 没开拔候选但**有付油候选**：先把焦点落到这个单位，右栏就出「付油」
 	# （付油是要花油料的决定，不替你扣；也不猜"没候选就是不能动"）
 	for entity in stack:
@@ -1440,6 +1490,9 @@ func _refresh_panel() -> void:
 				and family != "moveBegin"
 				and family != "combatSelect"
 				and family != "barrageTarget"
+				# F 阶段：设施入口照 web —— 是**点地图上的算子**（左键点它才开会话/菜单），
+				# 列表里不摆 20 条"点选 XXX"，否则真正要办的事会被埋掉
+				and family != "contextOpen"
 			))
 		if move_active:
 			# 移动中的每个可达格都已变成 moveClick 候选，地图上直接点绿格更顺手，

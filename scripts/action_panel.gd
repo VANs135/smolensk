@@ -436,7 +436,7 @@ func refresh(title: String, unit_lines: PackedStringArray, candidates: Array, st
 	_title.text = title
 	_units.text = "\n".join(unit_lines) if unit_lines.size() > 0 else "（此格无棋子）"
 	_status.text = status
-	_count.text = "候选动作 %d（点击下发 step）" % candidates.size()
+	_count.text = "可选动作 %d（点击下发 step）" % candidates.size()
 
 	for child in _list.get_children():
 		child.queue_free()
@@ -556,6 +556,36 @@ func _candidate_text(candidate: Dictionary) -> String:
 		return "【%s】%s%s" % [group, body, suffix]
 	if family == "contextClose":
 		return "收起右键菜单（%s）" % (_context_menu_target if _context_menu_target != "" else "设施")
+	if family == "constructionMarker":
+		# 专规 3.5：key 里带用途与格（`constructionMarker:bridge:8.12`），文案照 web 的菜单项措辞
+		var use_kind := str(action.get("marker", ""))
+		var m_hex: Dictionary = action.get("hex", {})
+		var m_to := "-"
+		if m_hex.has("col") and m_hex.has("row"):
+			m_to = "%d.%d" % [int(m_hex["col"]), int(m_hex["row"])]
+		var use_word := "桥" if use_kind == "bridge" else "简易机场"
+		return "建造标记：%s → 格 %s（专规 3.5）" % [use_word, m_to]
+	if family == "dumpBlow":
+		# 12.11a：销毁补给站全部 SP（名单与持有量由引擎按 id 给，客户端不猜）
+		var raw_dump := str(action.get("dumpId", ""))
+		var dump_name := str(_labels_by_id.get(raw_dump, ""))
+		if dump_name == "":
+			# 补给站的稳定 id 就是 `sp:<格号>`（如 sp:2.02）⇒ 退回"格 2.2 的补给站"
+			dump_name = ("格 %s 的补给站" % raw_dump.substr(3)) if raw_dump.begins_with("sp:") else raw_dump
+		return "销毁 %s 的全部 SP（12.11a）" % dump_name
+	if family == "supplyPlan":
+		return "加载补给计划（12.0）"
+	if family == "supplyRecovery":
+		return "补给恢复（12.10e）"
+	if family == "supplyFeeding":
+		return "补给喂送 / 断补结算（12.6）"
+	if family == "fuelPay":
+		return "付 1T 燃料 · %s（12.5c）" % named
+	if family == "modeChange" or family == "modeChangeTo":
+		var to_mode := str(action.get("mode", ""))
+		if to_mode == "":
+			return "改变模式 · %s（5.4）" % named
+		return "%s · %s（5.4）" % ["转入战斗模式" if to_mode == "combat" else "转入移动模式", named]
 	if family == "combatOptions":
 		return "选项：撤退 %d 格 / 损失 %d 点" % [int(action.get("retreatHexes", 0)), int(action.get("lossPoints", 0))]
 	if family == "barrageToggleUnit":
