@@ -50,6 +50,23 @@ var control_markers: Array = []
 var control_textures := {}
 var move_enemy: Array = []
 var move_active := false
+
+## ── C 阶段：战斗 / 炮击会话（全部取自引擎 state.combat / state.barrage，本端不算规则）
+## 9.1b：可选防御格（只在该段由引擎给出；combatSelect 候选键就落在这里）
+var combat_adjacent: Array = []
+var combat_defender_hex := Vector2i(-9999, -9999)
+var combat_step := ""
+var combat_finished := false
+var combat_declared_ar := ""
+var combat_requirement: Dictionary = {}
+var combat_supply := {"attacker": false, "defender": false}
+## 10.0：可起炮击的目标格（引擎 barrageEntryEligible 判过，state 为空时也给了）
+var barrage_entry: Array = []
+var barrage_state: Dictionary = {}
+var barrage_target := Vector2i(-9999, -9999)
+var barrage_units: Array = []
+var barrage_cost_t := 0.0
+
 ## 被引擎拒过开拔的单位 id（同格再点时跳过，避免重复撞同一条规则）
 var rejected_units: Array = []
 ## 上一次的阶段键（turn|segment|side）：换段就清空上面那份记忆，避免跨段误跳过
@@ -131,6 +148,202 @@ func _ready() -> void:
 		_capture_unit_demo.call_deferred()
 	if "--demo-facts" in OS.get_cmdline_user_args():
 		_capture_facts_demo.call_deferred()
+	if "--demo-combat" in OS.get_cmdline_user_args():
+		_capture_combat_demo.call_deferred()
+	if "--demo-barrage" in OS.get_cmdline_user_args():
+		_capture_barrage_demo.call_deferred()
+
+
+## 战斗演示（C 阶段）：推进到 combat.combat → 点红圈格（combatSelect）→ 宣布进攻 → 逐子步结算
+## 全程只用候选 key；每一步都打印引擎原话（被拒也照录，不回退成"本地判定"）
+func _capture_combat_demo() -> void:
+	await _await_version(0, 6000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for i in 14:
+		if str(observation.get("segment", "")) == "combat.combat":
+			break
+		var v0 := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v0, 2400)
+	print("[Combat] 段 %s · 可选防御格 %s" % [str(observation.get("segment", "")), str(combat_adjacent)])
+	if combat_adjacent.is_empty():
+		print("[Combat] 本盘面没有与敌相邻的可攻击单位（9.1a），演示结束")
+		get_tree().quit()
+		return
+	var target: Vector2i = combat_adjacent[0]
+	cam.zoom = Vector2(2.0, 2.0)
+	cam.position = layout.hex_centers[target]
+	selected = target
+	_redraw_layers()
+	_refresh_panel()
+	await _settle()
+	_save(dir.path_join("51_combat_targets.png"))
+	# ① 点防御格 = combatSelect（点格即下发，和地图上其它目标格动作同一条通道）
+	var v1 := obs_version
+	_click_hex(target)
+	await _await_version(v1, 2400)
+	print("[Combat] 点 %s → %s" % [layout.label_of(target), last_status])
+	await _settle()
+	_save(dir.path_join("52_combat_selected.png"))
+	# ② 宣布进攻
+	var begin := _candidate_key_of("combatBegin", "")
+	if begin == "":
+		print("[Combat] 没有 combatBegin 候选，停")
+		get_tree().quit()
+		return
+	var v2 := obs_version
+	_send_step(begin)
+	await _await_version(v2, 2400)
+	print("[Combat] combatBegin → %s · step=%s" % [last_status, combat_step])
+	await _settle()
+	_save(dir.path_join("53_combat_begin.png"))
+	# ③ 逐子步：只按引擎 state.step 选对应候选，一步一拍
+	for i in 24:
+		if combat_step == "" or combat_finished:
+			print("[Combat] 结算收束：step=%s finished=%s" % [combat_step, str(combat_finished)])
+			break
+		var want := ""
+		match combat_step:
+			"combatSupply":
+				want = "combatSupply"
+			"declareAr":
+				want = "combatDeclareAr"
+			"declareTerrain", "surprise", "battleDice":
+				want = "combatAutoResolve"
+			"losses":
+				want = "combatLosses"
+			"options":
+				want = "combatOptions"
+			"retreat", "advance":
+				want = "combatAdvance"
+			_:
+				want = ""
+		var key := _candidate_key_of(want, "")
+		if key == "":
+			print("[Combat] %s 步没有 %s 候选，停（候选族 %s）" % [combat_step, want, _family_census()])
+			break
+		var v3 := obs_version
+		_send_step(key)
+		await _await_version(v3, 2400)
+		print("[Combat] %s → %s" % [key, last_status])
+	await _settle()
+	_save(dir.path_join("54_combat_resolved.png"))
+	print("[Combat] 完成：step=%s finished=%s" % [combat_step, str(combat_finished)])
+	get_tree().quit()
+
+
+## 炮击演示（C 阶段）：在炮击段点琥珀圈格 → 选一门炮 → 开炮 → 补给/横移/骰/结果
+func _capture_barrage_demo() -> void:
+	await _await_version(0, 6000)
+	var dir := ProjectSettings.globalize_path("res://_captures")
+	DirAccess.make_dir_recursive_absolute(dir)
+	# 移动段的炮击只认低空扫射的空军（10.0e-D：地面炮兵只在炮击环节），所以这里直奔 combat.barrage
+	for i in 16:
+		if str(observation.get("segment", "")) == "combat.barrage":
+			break
+		var v0 := obs_version
+		bridge.request({"type": "step", "key": "advance"})
+		await _await_version(v0, 2400)
+	print("[Barrage] 段 %s · 入口格 %s · 现有 state=%s" % [
+		str(observation.get("segment", "")), str(barrage_entry), str(not barrage_state.is_empty())])
+	if barrage_entry.is_empty():
+		print("[Barrage] 本段没有可起炮击的目标格（10.0e / 10.1a / 10.1b 全不过），演示结束")
+		get_tree().quit()
+		return
+	var target: Vector2i = barrage_entry[0]
+	cam.zoom = Vector2(1.9, 1.9)
+	cam.position = layout.hex_centers[target]
+	selected = target
+	_redraw_layers()
+	_refresh_panel()
+	await _settle()
+	_save(dir.path_join("55_barrage_targets.png"))
+	var v1 := obs_version
+	_click_hex(target)
+	await _await_version(v1, 2400)
+	print("[Barrage] 点 %s → %s" % [layout.label_of(target), last_status])
+	# 选一门炮（引擎给的第一条 barrageToggleUnit）
+	var toggle := _candidate_key_of("barrageToggleUnit", "")
+	if toggle != "":
+		var v2 := obs_version
+		_send_step(toggle)
+		await _await_version(v2, 2400)
+		print("[Barrage] 选炮 → %s（参炸 %d 门）" % [last_status, barrage_units.size()])
+	var v3 := obs_version
+	_send_step("barrageBegin")
+	await _await_version(v3, 2400)
+	print("[Barrage] 开炮 → %s · state=%s" % [last_status, str(barrage_state)])
+	# 损失目标 id ↔ 图上的名字：对不上就说明实体与候选不是同一套 id（会印成裸 id，得查清楚）
+	var loss_targets: Array = (observation.get("state", {}).get("barrage", {}) as Dictionary).get("lossTargets", [])
+	for row in loss_targets:
+		var uid := str((row as Dictionary).get("unitId", ""))
+		print("[Barrage]   损失目标 %s → 标签 %s（labels_by_id 有 %d 条）" % [
+			uid, str(labels_by_id.get(uid, "（查不到）")), labels_by_id.size()])
+	# 候选里的 id 与 entities 里的 id 是不是同一套（对不上就会在面板上印裸 id）
+	for candidate in candidates:
+		if str(candidate.get("family", "")) != "barrageOutcome":
+			continue
+		for row2 in ((candidate.get("action", {}) as Dictionary).get("losses", []) as Array):
+			var uid2 := str((row2 as Dictionary).get("unitId", ""))
+			print("[Barrage]   候选 %s · 损失 id %s → 标签 %s" % [
+				str(candidate.get("key", "")), uid2, str(labels_by_id.get(uid2, "（查不到）"))])
+	await _settle()
+	_save(dir.path_join("56_barrage_begin.png"))
+	for i in 12:
+		if barrage_state.is_empty():
+			break
+		var step := str(barrage_state.get("step", ""))
+		var want := ""
+		match step:
+			"supply":
+				want = "barrageSupply"
+			"shifts":
+				want = "barrageShifts"
+			"dice":
+				want = "barrageDice"
+			"outcome":
+				want = "barrageOutcome"
+			"done":
+				want = "barrageCancel"
+			_:
+				want = ""
+		var key := _candidate_key_of(want, "")
+		if key == "":
+			print("[Barrage] %s 步没有 %s 候选，停（候选族 %s）" % [step, want, _family_census()])
+			break
+		var v4 := obs_version
+		_send_step(key)
+		await _await_version(v4, 2400)
+		print("[Barrage] %s → %s" % [key, last_status])
+		if step == "done":
+			break
+	await _settle()
+	_save(dir.path_join("57_barrage_done.png"))
+	print("[Barrage] 完成")
+	get_tree().quit()
+
+
+## 候选族普查（"这步到底有没有候选"的唯一依据，别靠猜）
+func _family_census() -> String:
+	var fams := PackedStringArray()
+	for candidate in candidates:
+		var family := str(candidate.get("family", ""))
+		if not fams.has(family):
+			fams.append(family)
+	return ", ".join(fams)
+
+
+## 取指定族的第一个候选 key；prefix 非空时要求 key 以其开头（用于 combatSupply:advance 这类）
+func _candidate_key_of(family: String, prefix: String) -> String:
+	for candidate in candidates:
+		if str(candidate.get("family", "")) != family:
+			continue
+		var key := str(candidate.get("key", ""))
+		if prefix != "" and not key.begins_with(prefix):
+			continue
+		return key
+	return ""
 
 
 ## 地图事实演示（专规 5.0c 胜利格归属）：整盘取景，拍一张带控制标记的图
@@ -326,6 +539,53 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	for hex2 in (move_state.get("enemyHexes", []) as Array):
 		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
 	move_active = not (move_state.get("selectedIds", []) as Array).is_empty()
+	# ── 战斗 / 炮击会话（C 阶段）：字段逐项照 engine driver 的投影，不在这里推规则
+	combat_adjacent.clear()
+	combat_defender_hex = Vector2i(-9999, -9999)
+	combat_step = ""
+	combat_finished = false
+	combat_declared_ar = ""
+	combat_requirement = {}
+	combat_supply = {"attacker": false, "defender": false}
+	var combat_state_block: Dictionary = obs.get("state", {}).get("combat", {})
+	for hex3 in (combat_state_block.get("adjacentDefenderHexes", []) as Array):
+		combat_adjacent.append(Vector2i(int(hex3.get("col", -9999)), int(hex3.get("row", -9999))))
+	var def_hex = combat_state_block.get("defenderHex", null)
+	if def_hex is Dictionary:
+		combat_defender_hex = Vector2i(int(def_hex.get("col", -9999)), int(def_hex.get("row", -9999)))
+	var cstate = combat_state_block.get("state", null)
+	if cstate is Dictionary:
+		combat_step = str(cstate.get("step", ""))
+		combat_finished = bool(cstate.get("finished", false))
+		combat_declared_ar = str(cstate.get("declaredAttackerArUnitId", ""))
+	var req = combat_state_block.get("requirement", null)
+	if req is Dictionary:
+		combat_requirement = req
+	combat_supply = {
+		"attacker": bool(combat_state_block.get("attackerSupplyConfirmed", false)),
+		"defender": bool(combat_state_block.get("defenderSupplyConfirmed", false)),
+	}
+	barrage_entry.clear()
+	barrage_state = {}
+	barrage_target = Vector2i(-9999, -9999)
+	barrage_units.clear()
+	barrage_cost_t = 0.0
+	var barrage_block: Dictionary = obs.get("state", {}).get("barrage", {})
+	for hex4 in (barrage_block.get("entryHexes", []) as Array):
+		barrage_entry.append(Vector2i(int(hex4.get("col", -9999)), int(hex4.get("row", -9999))))
+	var bstate = barrage_block.get("state", null)
+	if bstate is Dictionary:
+		barrage_state = bstate
+		barrage_cost_t = float(bstate.get("costT", 0))
+		var btarget = bstate.get("targetHex", null)
+		if btarget is Dictionary:
+			barrage_target = Vector2i(int(btarget.get("col", -9999)), int(btarget.get("row", -9999)))
+	else:
+		var btarget2 = barrage_block.get("targetHex", null)
+		if btarget2 is Dictionary:
+			barrage_target = Vector2i(int(btarget2.get("col", -9999)), int(btarget2.get("row", -9999)))
+	for unit_id in (barrage_block.get("selectedUnitIds", []) as Array):
+		barrage_units.append(str(unit_id))
 	# 换段（含换回合/换方）就重置"被拒记忆"：triedUnits 在引擎里也是按段重开的
 	var phase_key := "%s|%s|%s" % [str(obs.get("turn", "")), str(obs.get("segment", "")), str(obs.get("activeSide", ""))]
 	if phase_key != last_phase_key:
@@ -408,7 +668,11 @@ func parse_key(key: String) -> Dictionary:
 
 
 ## 单位族的族名（动作对象是单位，不是格子）
-const UNIT_FAMILIES := ["railMove", "railMoveSp", "transportLoad", "transportUnload", "modeChange", "modeChangeTo", "reserveRelease"]
+const UNIT_FAMILIES := ["railMove", "railMoveSp", "transportLoad", "transportUnload", "modeChange", "modeChangeTo", "reserveRelease", "fuelPay"]
+
+## 与"常规移动"互斥的单位动作（点这种单位先只选中，不替你开拔）
+## fuelPay 不在此列：付油是开拔的前置，挡在开拔前面会让"点算子→走路"这条主路径失效
+const MULTI_ACTION_FAMILIES := ["railMove", "railMoveSp", "transportLoad", "transportUnload", "modeChange", "modeChangeTo", "reserveRelease"]
 
 
 ## 单位族索引：先把"稳定 id ↔ 实体 id"的对照从 moveBegin/fuelPay 候选里建起来，
@@ -486,6 +750,9 @@ func unit_action_text(candidate: Dictionary) -> String:
 			return "换模式 %s · %s" % [extra, name]
 		"reserveRelease":
 			return "释放储备 · %s" % name
+		"fuelPay":
+			# 4.5/6.8：油料是开拔的前置（付不起就没 MA），金额由引擎扣，这里只写动作名
+			return "付油（4.5 油料）· %s" % name
 	return "%s · %s" % [family, name]
 
 
@@ -694,7 +961,7 @@ func _click_hex(hex: Vector2i) -> void:
 	if not move_active:
 		for entity in stack:
 			var multi_id := str(entity.get("id", ""))
-			if unit_actions.has(multi_id):
+			if _has_multi_action(multi_id):
 				selected = hex
 				focus_entity = multi_id
 				selected_entity = multi_id
@@ -714,6 +981,19 @@ func _click_hex(hex: Vector2i) -> void:
 			selected = hex
 			selected_entity = entity_id
 			_send_step(begin_key)
+			_redraw_layers()
+			return
+	# 没开拔候选但**有付油候选**：先把焦点落到这个单位，右栏就出「付油」
+	# （付油是要花油料的决定，不替你扣；也不猜"没候选就是不能动"）
+	for entity in stack:
+		var fuel_id := str(entity.get("id", ""))
+		if _has_candidate("fuelPay:" + fuel_id):
+			selected = hex
+			focus_entity = fuel_id
+			selected_entity = fuel_id
+			last_status = "%s 还没付油（4.5）：右栏「单位动作」里有「付油」，付完再点它开拔" % str(entity.get("label", ""))
+			_build_hex_actions()
+			_refresh_panel()
 			_redraw_layers()
 			return
 	# 走到这里通常不是"没这个单位"，而是引擎本段已把它记入 triedUnits、候选里不再提供：
@@ -744,11 +1024,19 @@ func _has_rail_action(entity_id: String) -> bool:
 	return false
 
 
-## 该格上第一个"有单位族动作"的自己单位（用于把右栏单位动作区跟地图选中联动）
+## 该单位是否有"与常规移动互斥"的动作（铁路/装载/换模式），有就先只选中
+func _has_multi_action(entity_id: String) -> bool:
+	for candidate in unit_actions.get(entity_id, []):
+		if MULTI_ACTION_FAMILIES.has(str((candidate as Dictionary).get("family", ""))):
+			return true
+	return false
+
+
+## 该格上第一个"有互斥单位动作"的自己单位（用于把右栏单位动作区跟地图选中联动）
 func _focus_unit_at(hex: Vector2i) -> String:
 	for entity in entities_by_hex.get(hex, []):
 		var entity_id := str(entity.get("id", ""))
-		if unit_actions.has(entity_id):
+		if _has_multi_action(entity_id):
 			return entity_id
 	return ""
 
@@ -817,6 +1105,60 @@ func _fmt_num(value) -> String:
 	return str(value)
 
 
+## 战斗 / 炮击步骤的中文名（只做显示，步骤顺序由引擎的 state.step 说话）
+const COMBAT_STEP_LABELS := {
+	"combatSupply": "战斗补给（9.5b）",
+	"declareAr": "宣布行动值（9.6）",
+	"declareTerrain": "宣布地形（9.9）",
+	"surprise": "突袭判定（8.x）",
+	"battleDice": "掷骰（9.11）",
+	"losses": "损失（9.12）",
+	"options": "选项（9.10a）",
+	"retreat": "撤退 / 推进（9.12b）",
+	"advance": "推进（9.12b）",
+	"done": "已结算",
+}
+const BARRAGE_STEP_LABELS := {
+	"supply": "补给来源（10.1b）",
+	"shifts": "横移（10.1c）",
+	"dice": "掷骰（10.2）",
+	"outcome": "结果（10.0a）",
+	"done": "已结算（可收工）",
+}
+
+
+## 右栏"会话状态"里战斗/炮击那几行：字段全部来自引擎投影，缺字段就不写那一行
+func _session_detail() -> String:
+	var out := PackedStringArray()
+	if combat_step != "":
+		var step_label := str(COMBAT_STEP_LABELS.get(combat_step, combat_step))
+		var head := "⚔ 战斗：%s" % step_label
+		if combat_defender_hex != Vector2i(-9999, -9999):
+			head += " · 防御格 %s" % layout.label_of(combat_defender_hex)
+		if combat_finished:
+			head += "（已结算，可继续选下一格或推进阶段）"
+		out.append(head)
+		if not combat_requirement.is_empty():
+			var req_side := str(combat_requirement.get("side", ""))
+			out.append("   需求：%s · 损失 %s 步 / 选项 %s" % [
+				"守方" if req_side == "defender" else "攻方",
+				_fmt_num(combat_requirement.get("losses", "?")), _fmt_num(combat_requirement.get("options", "?")),
+			])
+		out.append("   补给确认：攻方 %s · 守方 %s" % ["已确认" if bool(combat_supply["attacker"]) else "未确认", "已确认" if bool(combat_supply["defender"]) else "未确认"])
+		if combat_declared_ar != "":
+			out.append("   攻方行动值单位：%s（9.6 守方后宣布）" % str(labels_by_id.get(combat_declared_ar, combat_declared_ar)))
+	if not barrage_state.is_empty():
+		var bstep := str(barrage_state.get("step", ""))
+		var line := "💣 炮击：%s" % str(BARRAGE_STEP_LABELS.get(bstep, bstep))
+		if barrage_target != Vector2i(-9999, -9999):
+			line += " · 目标 %s" % layout.label_of(barrage_target)
+		line += " · 成本 %sT · 参炸 %d 门" % [_fmt_num(barrage_cost_t), barrage_units.size()]
+		out.append(line)
+	elif not barrage_entry.is_empty():
+		out.append("💣 炮击：可起炮击的目标 %d 格（琥珀圈＝引擎判过 10.0e/10.1b；点格选目标 → 选炮 → 开炮）" % barrage_entry.size())
+	return "\n".join(out)
+
+
 func _refresh_panel() -> void:
 	var lines := PackedStringArray()
 	var title := "未选择格"
@@ -836,9 +1178,20 @@ func _refresh_panel() -> void:
 			lines.append(_unit_brief_line(entity))
 	if panel != null:
 		var status := last_status
-		# advance 已提升为阶段条主按钮，面板里一律不再重复列一条
+		# advance 已提升为阶段条主按钮，面板里一律不再重复列一条；
+		# 付油（fuelPay）/ 开拔（moveBegin）是「选中算子才有的动作」（web 同口径：点算子出卡），
+		# 全局列表里刷 50～90 条会把战斗/炮击条目埋掉；
+		# combatSelect / barrageTarget 是「目标格」，地图上已有红圈/琥珀圈且点格即下发，也不再堆列表。
 		var shown := candidates.filter(func(c: Dictionary) -> bool:
-			return str(c.get("key", "")) != "advance")
+			var key := str(c.get("key", ""))
+			var family := str(c.get("family", ""))
+			return (
+				key != "advance"
+				and family != "fuelPay"
+				and family != "moveBegin"
+				and family != "combatSelect"
+				and family != "barrageTarget"
+			))
 		if move_active:
 			# 移动中的每个可达格都已变成 moveClick 候选，地图上直接点绿格更顺手，
 			# 面板里就不再堆 20 个"moveClick"，只保留收尾动作
@@ -851,11 +1204,16 @@ func _refresh_panel() -> void:
 			for badge in hex_actions[selected]:
 				kinds.append(str((badge as Dictionary).get("family", "")))
 			status += "  ⟂ 该格有动作：%s（点该格即下发）" % ", ".join(kinds)
+		# 地图上的目标圈数量：红圈＝9.1b 可打防御格（只在 combat.combat 段有效），琥珀圈＝10.0 可起炮击格
+		if str(observation.get("segment", "")) == "combat.combat" and not combat_adjacent.is_empty():
+			status += "  ⟂ 红圈＝可打防御格 %d 格（点格→选防御格→宣布进攻）" % combat_adjacent.size()
+		if not barrage_entry.is_empty():
+			status += "  ⟂ 琥珀圈＝可起炮击格 %d 格（点格→选炮→开炮）" % barrage_entry.size()
 		# 有"单位族动作"的单位要点该单位才看得到清单，这里先报个数量，别让人以为没有
 		if focus_entity == "" and not move_active:
 			var on_map_units := 0
 			for unit_id in unit_actions:
-				if hex_by_entity.has(str(unit_id)):
+				if hex_by_entity.has(str(unit_id)) and _has_multi_action(str(unit_id)):
 					on_map_units += 1
 			if on_map_units > 0:
 				status += "  ⟂ 另有 %d 个单位动作不同（铁路/装载，点该单位查看）" % on_map_units
@@ -864,6 +1222,9 @@ func _refresh_panel() -> void:
 		panel.set_session_meta("%s / %s" % [str(observation.get("phase", "")), str(observation.get("segment", ""))])
 		panel.set_move_state(move_active, _has_candidate("moveFinish"))
 		_set_focus_actions()
+		var detail := _session_detail()
+		if detail != "":
+			status += "\n" + detail
 		panel.refresh(title, lines, shown, status)
 	if phase_bar != null:
 		phase_bar.sync(observation, candidates, last_status)
@@ -968,6 +1329,12 @@ func _on_step_result(info: Dictionary, action_key: String) -> void:
 	# 否则加完油的单位会被永久跳过（这是真实可复现的死锁）
 	if ok and (action_key.begins_with("fuelPay:") or action_key.begins_with("supply")):
 		rejected_units.clear()
+	# 开拔被拒（最常见：未付油）时把焦点落在这个单位上，右栏"单位动作"区就会出「付油」，
+	# 不至于让玩家只能看着候选列表里的 fuelPay 一堆 key 猜
+	if not ok and action_key.begins_with("moveBegin:"):
+		var unit_id := action_key.substr("moveBegin:".length())
+		if unit_actions.has(unit_id):
+			focus_entity = unit_id
 	last_status = "上一步 %s · %s%s" % [
 		action_key if action_key != "" else str(info.get("executedKey", "")),
 		"OK" if ok else "被拒",

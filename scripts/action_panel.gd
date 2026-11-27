@@ -29,6 +29,23 @@ const FAMILY_LABELS := {
 	"repair": "修复",
 }
 
+## C 阶段（战斗 / 炮击）候选的固定文案：只用引擎回包里已有的字段拼，不写规则判断
+const COMBAT_FAMILY_TEXT := {
+	"combatBegin": "宣布进攻（9.1b）",
+	"combatSkip": "放弃本场战斗",
+	"combatAutoResolve": "结算地形 / 突袭 / 骰（combatAutoResolve）",
+	"combatLosses": "确认损失（combatLosses）",
+	"combatAdvance": "战后推进（9.12b）",
+	"combatRetreatPaths": "撤退路径（9.10a）",
+	"barrageBegin": "开炮（宣布炮击，10.0）",
+	"barrageCancel": "取消炮击 / 收工",
+	"barrageShifts": "确认横移（10.1c）",
+	"barrageDice": "掷骰（10.2）",
+	"supplyPlan": "补给阶段：加载补给计划（12.0）",
+	"supplyRecovery": "补给恢复（12.10e）",
+	"supplyFeeding": "补给喂送 / 断补结算（12.6）",
+}
+
 var _title: Label
 var _rule_tag: Label
 var _body: VBoxContainer
@@ -200,6 +217,18 @@ func _light_theme() -> Theme:
 	return t
 
 
+## 数值显示：引擎给的可能是 1.0 / 1.5，去掉整数尾巴，别印成 "-1.0"
+func _fmt_num(value) -> String:
+	if value == null:
+		return "?"
+	if value is int:
+		return str(value)
+	if value is float:
+		var f: float = value
+		return str(int(f)) if is_equal_approx(f, round(f)) else "%.1f" % f
+	return str(value)
+
+
 func _label(size_px: int, color: Color) -> Label:
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", size_px)
@@ -320,10 +349,50 @@ func _candidate_text(candidate: Dictionary) -> String:
 	var kind := str(action.get("kind", ""))
 	var key := str(candidate.get("key", ""))
 	var parts := key.split(":")
-	# 单位族：key = <family>:u:<side>:<library>:<n>[:参数]，名字从单位库补，参数就是目的地/装载量
 	var named := ""
 	if parts.size() >= 5 and parts[1] == "u":
 		named = str(_names_by_library.get("%s|%s" % [parts[2], parts[3]], parts[3]))
+	# ── C 阶段：战斗 / 炮击（key 形态复杂，逐族给能读的文案）
+	if family == "combatSelect" or family == "barrageTarget":
+		var hex_field: Dictionary = action.get("hex", {})
+		var to := ""
+		if hex_field.has("col") and hex_field.has("row"):
+			to = "%d.%d" % [int(hex_field["col"]), int(hex_field["row"])]
+		elif parts.size() == 2:
+			to = parts[1]
+		var head0 := "选防御格" if family == "combatSelect" else "炮击目标"
+		return "%s → %s" % [head0, to]
+	if family == "combatDeclareAr":
+		return "宣布行动值 · %s（9.6）" % ("攻方" if str(action.get("side", "")) == "attacker" else "守方")
+	if family == "combatSupply":
+		var side_name := str(action.get("side", ""))
+		if side_name == "advance":
+			return "两侧补给已确认 → 进入行动值（9.6）"
+		return "战斗补给确认 · %s（9.5b）" % ("攻方" if side_name == "attacker" else "守方")
+	if family == "combatOptions":
+		return "选项：撤退 %d 格 / 损失 %d 点" % [int(action.get("retreatHexes", 0)), int(action.get("lossPoints", 0))]
+	if family == "barrageToggleUnit":
+		# 候选 action 里的 unitId 是运行时实例 id（u-mwyk…），key 里才是稳定 id（u:soviet:…）
+		# ⇒ 名字必须从 key 取，别拿 action 去查（查不到就印裸运行时 id）
+		return "参炸 · %s" % str(_labels_by_id.get(":".join(parts.slice(1)), ":".join(parts.slice(1))))
+	if family == "barrageSupply":
+		var dump = action.get("dumpId", null)
+		if dump == null:
+			return "补给来源：不付（0T）"
+		var dump_key := ":".join(parts.slice(1))
+		var dump_name := str(_labels_by_id.get(dump_key, ""))
+		if dump_name == "":
+			dump_name = str(_labels_by_id.get(str(dump), str(dump)))
+		return "补给来源 · %s" % dump_name
+	if family == "barrageOutcome":
+		var losses: Array = action.get("losses", [])
+		if losses.is_empty():
+			return "确认结果 · 无损失（10.0a）"
+		# 分配方案本身由引擎候选给定；这里只报"给几个单位分配"，不把它翻译成名单
+		# （名单要另查 lossTargets，key 与 action 各是一套 id，混用必错）
+		return "确认结果 · 按候选分配损失（%d 个单位 · 各 1 步）" % losses.size()
+	if COMBAT_FAMILY_TEXT.has(family):
+		return str(COMBAT_FAMILY_TEXT[family])
 	if family == "railMove" or family == "railMoveSp":
 		var to_hex: Dictionary = action.get("toHex", {})
 		var dest := ""

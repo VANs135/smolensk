@@ -55,17 +55,28 @@ Godot 4.7 客户端（本仓库，分支 godot）
 # 语法检查
 & 'E:\godot\Godot_v4.7.2-stable_win64_console.exe' --headless --check-only --script res://scripts/map_view.gd
 # 门禁
-... --path <proj> -- --selftest     # checkpoint/restore 回退一致
-... --path <proj> -- --demo         # 逐格移动 20 → 5 → 3
-... --path <proj> -- --demo-unit    # 单位族（铁路 / 装载）
-... --path <proj> -- --demo-b1      # 目标格徽标
-... --path <proj> -- --regress      # 整回合 T1→T2，写 docs/regress/
+... --path <proj> -- --selftest      # checkpoint/restore 回退一致
+... --path <proj> -- --demo          # 逐格移动 20 → 5 → 3
+... --path <proj> -- --demo-unit     # 单位族（铁路 / 装载）
+... --path <proj> -- --demo-b1       # 目标格徽标（建造 / 爆破）
+... --path <proj> -- --demo-facts    # 控制标记（整盘 + 近景）
+... --path <proj> -- --demo-combat   # C：选防御格 → 宣布进攻 → 子步结算
+... --path <proj> -- --demo-barrage  # C：炮击入口 → 选炮 → 开炮 → 补给/横移/骰/结果
+... --path <proj> -- --regress       # 整回合 T1→T2，写 docs/regress/
 ```
 
 `--` 之后的参数才是本项目的；Godot 自己的参数在 `--` 之前。
 
-**要截图的入口（`--demo` / `--demo-unit` / `--demo-b1`）必须窗口模式跑**：`_settle()` 等 `RenderingServer.frame_post_draw`，
+**要截图的入口（`--demo` / `--demo-unit` / `--demo-b1` / `--demo-facts` / `--demo-combat` / `--demo-barrage`）必须窗口模式跑**：`_settle()` 等 `RenderingServer.frame_post_draw`，
 `--headless` 下等不到，会卡在"可达 N 格"之后再无输出（不是死锁，是等一帧渲染）。`--selftest` / `--regress` 可以 headless。
+
+## 引擎档位（`--profile`）
+
+`engine_bridge.gd` 启动 node 时固定带 `--profile=<bridge.config.json 的 profile，默认 full>`。
+
+理由：引擎的 `attackPlanRelevant = aiProfile === 'full' && (phase === combat|exploitation)`，而档位按剧本给（只有 `Intro` 是 `full`）。
+客户端**不是 AI**，但借的是同一套候选面：传 `baseline` 会让 `state.combat.adjacentDefenderHexes` 在战役剧本里恒空，
+结果是地图上根本选不到防御格、也打不了仗。`full` 只影响投影丰富度，规则的裁决仍在 `runAiStep` → store 那一层。
 
 ## 引擎路径解析（`engine_bridge.gd::_resolve_runtime`）
 
@@ -90,7 +101,11 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
   尺寸 `layout.radius * 0.28`（web `HEX_CHIP_SIZE_RATIO`），贴图 `assets/counters/markers/Neutral_Control_Marker_{B,F}.png`。
 - `observation.state.move`：`{active, hasStepped, selectedIds, reachableHexes[{col,row,mp,path?}], enemyHexes, candidates, triedUnits, triedTargets}`
   - `mp` = 走到该格的累计 MP（原值，可能带 .5）；`path` = 引擎推荐路径（起点＝当前格、终点＝该格），**画线只能用它，别自己找路**。
-- `state.combat` / `state.barrage` / `state.branch` / `state.fuel` / `state.rein` / `state.supply` 等族状态，见 `docs/迁移方案.md`。
+- `state.combat`：`{state{step,finished,declaredAttackerArUnitId?}, defenderHex, adjacentDefenderHexes, attackerSupplyConfirmed, defenderSupplyConfirmed, requirement{side,losses,options}, optionLadder, optionCapacity, retreatPlans}`
+  —— `adjacentDefenderHexes` 只在 `combat.combat` 环节才有意义（`combat.barrage` 段只认炮兵），客户端据此画红圈。
+- `state.barrage`：`{state{step,kind,targetHex,costT}, choices, selectedUnitIds, targetHex, supplyDumpIds, triedTargets, enemyHexes, entryHexes, lossTargets}`
+  —— `entryHexes` 是本次给引擎补的「炮击入口格」（store `barrageEntryEligible` 判过）；`step ∈ supply|shifts|dice|outcome|done`。
+- `state.branch` / `state.fuel` / `state.rein` / `state.supply` 等族状态，见 `docs/迁移方案.md`。
 
 ## 候选 key 形态（`parse_key()` 解析后 `family/u/side/library/index/extra`）
 
@@ -98,12 +113,19 @@ node E:\godot\Smolensk\tools\build-engine-portable.mjs # 便携用（必须重�
 moveBegin:<稳定id>              moveClick:<col>.<row>          moveFinish
 fuelPay:<稳定id>                dumpBlow:<实体id>              overrun:<…>
 constructionMarker:<marker>:<col>.<row>                        barrageTarget:<col>.<row>
+combatSelect:<col>.<row>        combatBegin                    combatSkip
+combatSupply:<side>:<dump…>     combatDeclareAr:<attacker|defender>
+combatAutoResolve / combatLosses / combatOptions:<retreatHexes>/<lossPoints>
+combatRetreatPaths:<…> / combatAdvance
+barrageTarget:<col>.<row>       barrageToggleUnit:<稳定id>     barrageBegin / barrageCancel
+barrageSupply:<稳定id|none>     barrageShifts / barrageDice / barrageOutcome:[损失分配]
 railMove:<稳定id>:<col>.<row>   transportLoad:<稳定id>:<amount> transportUnload:<…>
 modeChange / reserveRelease / advance / supplyPlan / supplyRecovery / supplyFeeding
 ```
 
 单位 id 有两种风格：编制单位是稳定 id `u:soviet:su-xxx:1`；运行中生成的单位是 `u-mwyg…-N`。
-候选归属先按 key 里的稳定 id 认，认不出再退回 `action.unitId`。
+**候选 `key` 里是稳定 id，候选 `action.unitId` 里常是运行时实例 id**（同一个单位两套写法）：
+显示名字一律从 key 取（`labels_by_id` 只有稳定 id），`action.unitId` 只当下发参数用（而实际下发用的是 key，所以别混）。
 
 ## 已踩过的坑（省几小时）
 
@@ -111,6 +133,11 @@ modeChange / reserveRelease / advance / supplyPlan / supplyRecovery / supplyFeed
 - `class_name` 在 headless 无编辑器扫描时可能解析不到 → 用 `const Palette = preload("res://scripts/palette.gd")`，且必须写在 `extends` 之后。
 - `Dictionary.get()` 返回 Variant；`hex.col` 是 float，直接拼字符串会出 `13.0.5.0`，必须 `int()`。
 - 引擎 bundle 默认把 `pinia/vue/zod` externalize，脱仓库跑不起来 → 用 `tools/build-engine-portable.mjs`。
+- C 阶段两个**引擎侧自锁**（客户端怎么点都不会有反应，先查引擎再查 UI）：
+  1) `candidates.ts` 把 `barrageTarget/barrageBegin` 压在 `barrage.state !== null` 里，而 state 只有 `barrageBegin` 之后才建；
+  2) 战役剧本 `aiProfile = baseline` ⇒ `state.combat.adjacentDefenderHexes` 恒空。两者已在引擎 `438a5989` 修掉（`entryHexes` + `--profile`）。
+- `barrageOutcome` 必须两条都给（零损失 / 按目标分配）：10.0a 对 `noLossExpected` 的目标会拒「硬塞损失」那条。
+- `declareAr` 是**两步**（9.6 守方后宣布）：重复点攻方会 `info.ok=true` 但 `state.step` 不动，看着像死循环。
 - GitHub 直连下载卡死时走 `gh-proxy.com` 镜像。
 
 ## 交付形态

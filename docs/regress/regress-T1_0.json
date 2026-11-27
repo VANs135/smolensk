@@ -93,7 +93,7 @@
       "phase": "combat",
       "segment": "combat.barrage",
       "side": "axis",
-      "candidates": 52,
+      "candidates": 76,
       "entities": 83
     },
     {
@@ -102,7 +102,7 @@
       "phase": "combat",
       "segment": "combat.combat",
       "side": "axis",
-      "candidates": 96,
+      "candidates": 97,
       "entities": 83
     },
     {
@@ -237,7 +237,7 @@
       "phase": "combat",
       "segment": "combat.combat",
       "side": "soviet",
-      "candidates": 104,
+      "candidates": 105,
       "entities": 83
     },
     {

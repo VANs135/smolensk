@@ -92,6 +92,10 @@ func _worker() -> void:
 		"--bundle=" + engine_dir.path_join(str(config["bundle"])),
 		"--scenario=" + str(config["scenario"]),
 		"--seed=" + str(config["seed"]),
+		# 客户端只借候选面驱动（不跑 AI 决策），但引擎按剧本给 AI 档位：
+		# baseline 会让「战斗段可选防御格 / 炮击入口」等纯投影整块消失 ⇒ 战役剧本里根本打不了仗。
+		# 因此客户端固定请求 full 档位（bridge.config.json 的 profile 可覆盖）。
+		"--profile=" + str(config.get("profile", "full")),
 	])
 	var result := OS.execute_with_pipe(node_path, args, true)
 	if result.is_empty() or int(result.get("pid", -1)) <= 0:

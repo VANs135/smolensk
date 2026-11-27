@@ -102,6 +102,26 @@ func _draw_overlay() -> void:
 		hov.append(hov[0])
 		draw_polyline(hov, Color(0.95, 0.78, 0.35, 0.9), 2.0 / zoom, true)
 
+	# C 阶段目标圈：9.1b 可选防御格（红，只在 combat.combat 段有效）/ 10.0 可起炮击的目标格（琥珀）
+	# 两者都是引擎投出的"这一格现在能点"，本端只画圈，判不判得成由 step 回包说了算
+	if str(view.observation.get("segment", "")) == "combat.combat":
+		for hex_t in view.combat_adjacent:
+			if not view.layout.has_hex(hex_t):
+				continue
+			var ring: PackedVector2Array = view.layout.corners(view.layout.hex_centers[hex_t])
+			ring.append(ring[0])
+			draw_polyline(ring, Color(Palette.BLOCKED, 0.95), 2.6 / zoom, true)
+	for hex_b in view.barrage_entry:
+		if not view.layout.has_hex(hex_b):
+			continue
+		var ring2: PackedVector2Array = view.layout.corners(view.layout.hex_centers[hex_b])
+		ring2.append(ring2[0])
+		draw_polyline(ring2, Color(Palette.HIGHLIGHT, 0.75), 2.0 / zoom, true)
+	if view.layout.has_hex(view.barrage_target):
+		var ring3: PackedVector2Array = view.layout.corners(view.layout.hex_centers[view.barrage_target])
+		ring3.append(ring3[0])
+		draw_polyline(ring3, Color(Palette.HIGHLIGHT, 0.95), 3.2 / zoom, true)
+
 	# 目标格动作徽标：候选自带六角格（建造/爆破/炮击/战斗/补给的落点），点该格即下发
 	for key in view.hex_actions:
 		var badge_hex: Vector2i = key
