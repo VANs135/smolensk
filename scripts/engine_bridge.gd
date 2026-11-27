@@ -31,9 +31,33 @@ func _ready() -> void:
 	if config.is_empty():
 		bridge_failed.emit("bridge.config.json 读取失败")
 		return
+	config = _resolve_runtime(config)
 	_thread = Thread.new()
 	request({"type": "reset"})
 	_thread.start(_worker)
+
+
+## 运行时路径解析：**便携包优先**
+##
+## 项目里带齐 `bin/node.exe` + `engine/train-stdio.mjs` + `engine/training-runner.mjs` 时，
+## 一切从项目内取（换台没装 node 的机器也能双击跑，D 阶段验收）；缺任何一件就退回
+## `bridge.config.json` 里的开发路径（D:\OCS\smolensk + D:\war game 的 node）。
+func _resolve_runtime(base: Dictionary) -> Dictionary:
+	var out := base.duplicate()
+	var portable := (
+		FileAccess.file_exists("res://bin/node.exe")
+		and FileAccess.file_exists("res://engine/train-stdio.mjs")
+		and FileAccess.file_exists("res://engine/training-runner.mjs")
+	)
+	if portable:
+		out["node_path"] = ProjectSettings.globalize_path("res://bin/node.exe")
+		out["engine_dir"] = ProjectSettings.globalize_path("res://engine")
+		out["stdio_script"] = "train-stdio.mjs"
+		out["bundle"] = "training-runner.mjs"
+		out["portable"] = true
+	else:
+		out["portable"] = false
+	return out
 
 
 func _exit_tree() -> void:
@@ -62,6 +86,7 @@ func request(command: Dictionary) -> int:
 func _worker() -> void:
 	var node_path := str(config["node_path"])
 	var engine_dir := str(config["engine_dir"])
+	call_deferred("_emit_log", "引擎：%s · node=%s" % ["便携包（项目内 bin+engine）" if bool(config.get("portable", false)) else "开发路径（bridge.config.json）", node_path])
 	var args := PackedStringArray([
 		engine_dir.path_join(str(config["stdio_script"])),
 		"--bundle=" + engine_dir.path_join(str(config["bundle"])),

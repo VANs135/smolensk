@@ -1,3 +1,8 @@
 .godot/
 _captures/
 *.tmp
+
+# 便携运行件（体积大、可再生）：bin/node.exe 79MB，engine/training-runner.mjs 8.7MB
+bin/
+dist/
+engine/training-runner.mjs

@@ -61,8 +61,8 @@ Godot（本项目）
   `Esc`（或面板里的 `moveFinish`）结束该单位移动。
 - 同格有多枚算子时，被引擎拒过（如 12.5a 未加油）的单位会被记住，**再点一次自动换下一枚**，不必猜是谁不能动。
 - **加油要在开拔之前**（实测）：`fuelPay` 先付 → 再点该格 → `moveBegin` 成功（本例 21 格可达）。
-  反过来（先点被 12.5a 拒、再加油、再点）本段内救不回来——引擎 `move.triedUnits` 是策略层记账（`driver.ts` 每次 moveBegin 都记，含被拒），
-  `candidates.ts` 据此过滤，候选不再出现。UI 会如实提示"本段已尝试过开拔，advance 或 restore 后才会重新出现"，不会装作点了没反应。
+  反过来（先点被 12.5a 拒、再加油、再点）现在也能救回来：`fuelPay` 成功会把该单位从 `triedUnits` 解冻，
+  实测 `tried 1 → 加油 → tried 0、moveBegin 回到候选 → 再开拔 47 格可达`（与 web 版一致）。
 - 引擎的拒绝原因原样透传到底部状态行（例：`不能移动：Ge 10.Pz 10 MC 不能开拔：未加油，不能消耗 MP（12.5a）`）。
 - 右侧面板列出引擎当前给出的候选动作（`candidates`），点一条即下发 `step`；
   移动中面板会隐藏逐格 `moveClick`（改在地图上点绿格），只留收尾动作。
@@ -80,6 +80,28 @@ Godot（本项目）
 remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备份）
 ```
 
+## 免装交付（D 阶段）
+
+```powershell
+# 1) 重打便携引擎（引擎仓库改了 driver/policy 就必须重打，否则客户端还在跑旧 bundle）
+cd D:\OCS\smolensk
+node E:\godot\Smolensk\tools\build-engine-portable.mjs
+# 2) 出免安装文件夹
+powershell -File E:\godot\Smolensk\tools\make-dist.ps1
+```
+
+产物 `dist\smolensk-godot\`（约 298MB）：
+
+```
+Godot_v4.7.2-stable_win64.exe / _console.exe   启动器（导出模板缺失，所以直接带引擎二进制）
+project\                                        项目本体（含 bin\node.exe + engine\ 便携引擎 + .godot\imported）
+启动.bat                                        双击即跑（GUI） 
+启动-日志.bat                                   带控制台日志，排障用
+```
+
+目标机只需要 Windows x64：不装 Node、不装 Godot、不需要 `D:\OCS`。
+引擎路径解析在 `scripts/engine_bridge.gd::_resolve_runtime`：项目内三件齐 → 全走项目内；缺件才退回 `bridge.config.json`。
+
 ## 已知限制
 
 - 只接了"候选动作下发"这一层：回合/阶段推进靠候选里的 `advance`，还没有独立的阶段快捷键与提示流。
@@ -90,7 +112,8 @@ remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备�
 - 地图配色仅覆盖可达格与选中环；河流/道路/铁路线、控制标记、建造标记仍由扫描图本体表达。
 - 换剧本或种子只改 `bridge.config.json` 后重启。
 - 引擎随 Godot 一起起停；引擎侧崩溃会在底部状态栏报错，不自动重启。
-- Node 依赖：本项目用 `D:\war game\node-v22.12.0-win-x64\node.exe`，路径写在 `bridge.config.json`。
+- Node 运行时：优先用项目内 `bin\node.exe`（便携包）；只有缺件时才用 `bridge.config.json` 里的 `D:\war game\node-v22.12.0-win-x64\node.exe`。
+- `--demo*` 这类要截图的入口**必须窗口模式**跑：`_settle()` 等 `RenderingServer.frame_post_draw`，`--headless` 下等不到会卡住。
 
 ## 下一步（按需）
 
@@ -100,7 +123,8 @@ remote upstream → D:\OCS\smolensk（push 已置为 DISABLED，避免误写备�
    但 scenario 1 / T1 实测 `combat.barrage` 与 `combat.combat` 段**没有射程内目标、无相邻守方**，一条相关候选都没出，
    所以暂不实现——等有接触的盘面再按源码契约接，避免写一段无法验证的交互。
 3. 移动路径线（web 版 `dragPath` / `dragPathBlocked`）：拖动预演路线，属锦上添花。
-4. 打包时把 node 运行时和 `.training-bundle` 一起带走，做成免装环境。
+4. ~~打包时把 node 运行时和 `.training-bundle` 一起带走，做成免装环境~~ → 已完成（见上「免装交付」）。
+5. 存档文件化：`checkpoint` 目前只在内存里留一份，落盘/命名存档还是候选动作之外的东西（引擎没给对应命令）。
 
 
 
