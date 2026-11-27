@@ -78,8 +78,8 @@ var panel_title := ""
 var panel_rule := ""
 var panel_step_index := -1
 var panel_steps_count := 0
-## 会话类型 → 窗体位置（web `persistKey` 同口径；只记内存，换类型回该类上次位置）
-var panel_positions := {}
+## 会话类型 → 窗体位置/尺寸（web `persistKey` 同口径；只记内存，换类型回该类上次位置）
+var panel_layout_memory := {}
 var panel_kind_seen := ""
 const PANEL_HOME_POSITION := Vector2(1124, 6)
 
@@ -453,7 +453,7 @@ func _build_hud() -> void:
 
 	panel = preload("res://scripts/action_panel.gd").new()
 	panel.position = Vector2(1124, 6)
-	panel.size = Vector2(468, 860)
+	panel.size = _default_panel_size("")
 	ui.add_child(panel)
 	panel.candidate_chosen.connect(_on_candidate_chosen)
 	panel.checkpoint_requested.connect(_on_checkpoint_requested)
@@ -608,12 +608,14 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	if panel_close is Dictionary:
 		panel_close_policy = str(panel_close.get("policy", "cancel"))
 		panel_close_reason = str(panel_close.get("reason", ""))
-	# 会话类型换了：把上一类的窗体位置存起来，再回到这一类的上次位置（web `persistKey` 同口径）
+	# 会话类型换了：把上一类的窗体位置与尺寸存起来，再回到这一类的上次位置（web `persistKey` 同口径）
 	if panel_kind != panel_kind_seen:
 		if panel_kind_seen != "" and panel != null:
-			panel_positions[panel_kind_seen] = panel.position
+			panel_layout_memory[panel_kind_seen] = {"pos": panel.position, "size": panel.size}
 		if panel != null:
-			panel.position = panel_positions.get(panel_kind, PANEL_HOME_POSITION)
+			var memo: Dictionary = panel_layout_memory.get(panel_kind, {})
+			panel.position = memo.get("pos", PANEL_HOME_POSITION)
+			panel.size = memo.get("size", _default_panel_size(panel_kind))
 		panel_kind_seen = panel_kind
 	barrage_entry.clear()
 	barrage_state = {}
@@ -1061,6 +1063,15 @@ func _click_hex(hex: Vector2i) -> void:
 	selected = hex
 	_refresh_panel()
 	_redraw_layers()
+
+
+## 会话框默认尺寸（web `WinShell` 三档：move=380 上限，战斗/轰炸/补给等=430，盒窗 720；高度按窗口可用高度）
+func _default_panel_size(kind: String) -> Vector2:
+	var width := 380.0 if kind == "move" else 430.0
+	var view_h := 1080.0
+	if get_viewport() != null:
+		view_h = get_viewport().get_visible_rect().size.y
+	return Vector2(width, minf(860.0, view_h - 20.0))
 
 
 ## 动作族名（候选 key 的第一段）：状态行只报族名，别再把人读不懂的长参数 key 糊上去

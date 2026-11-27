@@ -66,6 +66,10 @@ var _names_by_library: Dictionary = {}
 var _collapsed := false
 var _dragging := false
 var _drag_from := Vector2.ZERO
+var _resize_handle: Control
+var _resizing := false
+var _resize_from := Vector2.ZERO
+const MIN_SIZE := Vector2(340, 320)
 
 
 func _ready() -> void:
@@ -87,12 +91,26 @@ func _ready() -> void:
 	add_child(bg)
 
 	# 强调色条（与面板顶边框同色，单独画一层保证不会被内容压住）
+	# 宽度跟窗体走（可 resize），所以用锚定而不是写死 428
 	var accent := ColorRect.new()
 	accent.color = Palette.HIGHLIGHT
-	accent.position = Vector2(1, 1)
-	accent.size = Vector2(428, 3)
+	accent.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	accent.offset_left = 1
+	accent.offset_right = -1
+	accent.offset_top = 1
+	accent.offset_bottom = 4
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(accent)
+
+	# 右下角缩放把手（web `WinShell` 的 resize；只改窗体尺寸，不动任何状态）
+	_resize_handle = Control.new()
+	_resize_handle.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_resize_handle.offset_left = -16
+	_resize_handle.offset_top = -16
+	_resize_handle.mouse_filter = Control.MOUSE_FILTER_STOP
+	_resize_handle.tooltip_text = "拖动缩放窗体"
+	_resize_handle.gui_input.connect(_on_resize_input)
+	add_child(_resize_handle)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -296,6 +314,21 @@ func _on_head_input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		position += motion.global_position - _drag_from
 		_drag_from = motion.global_position
+		get_viewport().set_input_as_handled()
+
+
+func _on_resize_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			_resizing = mouse.pressed
+			_resize_from = mouse.global_position
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _resizing:
+		var motion := event as InputEventMouseMotion
+		var delta := motion.global_position - _resize_from
+		_resize_from = motion.global_position
+		size = Vector2(maxf(size.x + delta.x, MIN_SIZE.x), maxf(size.y + delta.y, MIN_SIZE.y))
 		get_viewport().set_input_as_handled()
 
 
