@@ -66,6 +66,8 @@ var _labels_by_id: Dictionary = {}
 var _ar_labels: Dictionary = {}
 ## 9.11a/c 损失分担：可改派单位同样用引擎标签（含 AR）
 var _loss_labels: Dictionary = {}
+## 9.12e 撤退额外损失：承受者 label（引擎给的，未选时的默认由 store 决定）
+var _extra_loss_labels: Dictionary = {}
 var _names_by_library: Dictionary = {}
 var _collapsed := false
 var _dragging := false
@@ -348,6 +350,10 @@ func set_loss_labels(labels: Dictionary) -> void:
 	_loss_labels = labels
 
 
+func set_extra_loss_labels(labels: Dictionary) -> void:
+	_extra_loss_labels = labels
+
+
 func set_names(names: Dictionary) -> void:
 	_names_by_library = names
 
@@ -512,6 +518,13 @@ func _candidate_text(candidate: Dictionary) -> String:
 		if taker_name == "":
 			taker_name = str(_labels_by_id.get(taker_id, taker_id))
 		return "多受的那一点改派给 %s（9.11a）" % taker_name
+	if family == "combatExtraLossTaker":
+		# 9.12e：候选池由 store 的撤退预演给（落点选齐才成立），label 直接用引擎给的
+		var extra_id2 := str(action.get("unitId", ""))
+		var extra_name := str(_extra_loss_labels.get(extra_id2, ""))
+		if extra_name == "":
+			extra_name = str(_labels_by_id.get(extra_id2, extra_id2))
+		return "额外损失改由 %s 承受（9.12e）" % extra_name
 	if family == "combatOptions":
 		return "选项：撤退 %d 格 / 损失 %d 点" % [int(action.get("retreatHexes", 0)), int(action.get("lossPoints", 0))]
 	if family == "barrageToggleUnit":

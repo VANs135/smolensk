@@ -67,6 +67,10 @@ var loss_plan_canonical: Array = []
 var loss_swap_labels: Dictionary = {}
 ## 9.11b：需求里超出可承受军力、被忽略的点数（引擎按 store 两个数相减后投影）
 var loss_plan_ignored := 0
+## 9.12e：撤退步额外损失的点数 / 承受者 label / 当前被选中的运行时 id
+var extra_loss_points := 0
+var extra_loss_labels: Dictionary = {}
+var extra_loss_selected := ""
 ## 10.0：可起炮击的目标格（引擎 barrageEntryEligible 判过，state 为空时也给了）
 var barrage_entry: Array = []
 var barrage_state: Dictionary = {}
@@ -620,6 +624,19 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 		for choice in (loss_block.get("swapChoices", []) as Array):
 			if choice is Dictionary:
 				loss_swap_labels[str(choice.get("unitId", ""))] = str(choice.get("label", ""))
+	# 9.12e 撤退步的额外损失承受者（预演算出来的候选；落点没选齐时引擎不给这一块）
+	extra_loss_points = 0
+	extra_loss_labels.clear()
+	extra_loss_selected = ""
+	var extra_block = combat_state_block.get("extraLoss", null)
+	if extra_block is Dictionary:
+		extra_loss_points = int(extra_block.get("points", 0))
+		for choice in (extra_block.get("choices", []) as Array):
+			if choice is Dictionary:
+				var extra_id := str(choice.get("unitId", ""))
+				extra_loss_labels[extra_id] = str(choice.get("label", ""))
+				if bool(choice.get("selected", false)):
+					extra_loss_selected = extra_id
 	var req = combat_state_block.get("requirement", null)
 	if req is Dictionary:
 		combat_requirement = req
@@ -1280,6 +1297,11 @@ func _session_detail() -> String:
 			out.append("   规范分配（9.11c）：%s" % "、".join(bits))
 			if loss_plan_ignored > 0:
 				out.append("   超出可承受军力：忽略 %d 点（9.11b）" % loss_plan_ignored)
+		if extra_loss_points > 0 and not extra_loss_labels.is_empty():
+			# 9.12e：承受者是 store 预演给的候选，未选时它自己退到第一枚 ⇒ 这里照它说的显示
+			var taker_name2 := str(extra_loss_labels.get(extra_loss_selected, "（未定）"))
+			out.append("   额外 %d 点损失：由 %s 承受（可改派 %d 枚，9.12e）" % [
+				extra_loss_points, taker_name2, extra_loss_labels.size()])
 			if not loss_swap_labels.is_empty():
 				out.append("   可改派：%s（9.11a 拥有人选择）" % "、".join(PackedStringArray(loss_swap_labels.values())))
 		if combat_step == "combatSupply":
@@ -1372,6 +1394,7 @@ func _refresh_panel() -> void:
 		panel.set_labels(labels_by_id)
 		panel.set_ar_labels(ar_labels)
 		panel.set_loss_labels(loss_swap_labels)
+		panel.set_extra_loss_labels(extra_loss_labels)
 		panel.set_names(names_by_library)
 		# 标题旁角标：优先 web 的规则号（`session.rule`）；没有会话就退回"阶段 / 环节"，只作只读指示
 		var meta := panel_rule

@@ -101,6 +101,18 @@ func _init() -> void:
 		"combatLossTaker 用引擎 swapChoices 的 label"
 	)
 
+	# 9.12e 撤退额外损失承受者
+	panel.set_extra_loss_labels({"u-abc-39": "Ru 186 Rifle Div"})
+	_ok(
+		panel._candidate_text({
+			"family": "combatExtraLossTaker",
+			"key": "combatExtraLossTaker:u:soviet:1",
+			"action": {"kind": "combatExtraLossTaker", "unitId": "u-abc-39"},
+		}),
+		"额外损失改由 Ru 186 Rifle Div 承受（9.12e）",
+		"combatExtraLossTaker 用引擎 extraLoss 的 label"
+	)
+
 	if _fails == 0:
 		print("全部通过")
 	else:
