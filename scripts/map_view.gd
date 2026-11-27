@@ -799,8 +799,8 @@ func _selftest_fuel() -> void:
 ## 产出 _captures/regress-turnN.json；同一 seed 两次输出必须逐字节一致（方案 B2 验收）
 func _regress() -> void :
 	await _await_version(0, 6000)
-	var dir := ProjectSettings.globalize_path("res://_captures")
-	DirAccess.make_dir_recursive_absolute(dir)
+	var dir_base := ProjectSettings.globalize_path("res://docs/regress")
+	DirAccess.make_dir_recursive_absolute(dir_base)
 
 	var start_turn = observation.get("turn", null)
 	var turn_text := str(start_turn)
@@ -841,7 +841,7 @@ func _regress() -> void :
 		"stopped": stopped,
 		"rows": rows,
 	}
-	var path := dir.path_join("regress-T%s.json" % turn_text.replace(".", "_"))
+	var path := dir_base.path_join("regress-T%s.json" % turn_text.replace(".", "_"))
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(payload, "  ", false))
 	file.close()
@@ -930,6 +930,8 @@ func _save(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	image.save_png(path)
 	print("[MapView] 保存 %s" % path)
+
+
 
 
 

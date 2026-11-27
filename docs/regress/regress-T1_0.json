@@ -1,0 +1,280 @@
+{
+  "scenario": "1",
+  "seed": 20261126,
+  "start_turn": "1.0",
+  "end_turn": "2.0",
+  "advances": 30,
+  "stopped": "turn-rolled",
+  "rows": [
+    {
+      "i": 0,
+      "turn": "1.0",
+      "phase": "reinforcement",
+      "segment": "reinforcement.arrival",
+      "side": "axis",
+      "candidates": 39,
+      "entities": 83
+    },
+    {
+      "i": 1,
+      "turn": "1.0",
+      "phase": "reinforcement",
+      "segment": "reinforcement.replRoll",
+      "side": "axis",
+      "candidates": 41,
+      "entities": 83
+    },
+    {
+      "i": 2,
+      "turn": "1.0",
+      "phase": "reinforcement",
+      "segment": "reinforcement.rebuild",
+      "side": "axis",
+      "candidates": 39,
+      "entities": 83
+    },
+    {
+      "i": 3,
+      "turn": "1.0",
+      "phase": "movement",
+      "segment": "movement.modeAndMovement",
+      "side": "axis",
+      "candidates": 126,
+      "entities": 83
+    },
+    {
+      "i": 4,
+      "turn": "1.0",
+      "phase": "movement",
+      "segment": "movement.barrage",
+      "side": "axis",
+      "candidates": 39,
+      "entities": 83
+    },
+    {
+      "i": 5,
+      "turn": "1.0",
+      "phase": "supply",
+      "segment": "supply.recovery",
+      "side": "axis",
+      "candidates": 134,
+      "entities": 83
+    },
+    {
+      "i": 6,
+      "turn": "1.0",
+      "phase": "supply",
+      "segment": "supply.check",
+      "side": "axis",
+      "candidates": 132,
+      "entities": 83
+    },
+    {
+      "i": 7,
+      "turn": "1.0",
+      "phase": "reaction",
+      "segment": "reaction.movement",
+      "side": "axis",
+      "candidates": 34,
+      "entities": 83
+    },
+    {
+      "i": 8,
+      "turn": "1.0",
+      "phase": "reaction",
+      "segment": "reaction.barrage",
+      "side": "axis",
+      "candidates": 33,
+      "entities": 83
+    },
+    {
+      "i": 9,
+      "turn": "1.0",
+      "phase": "combat",
+      "segment": "combat.barrage",
+      "side": "axis",
+      "candidates": 52,
+      "entities": 83
+    },
+    {
+      "i": 10,
+      "turn": "1.0",
+      "phase": "combat",
+      "segment": "combat.combat",
+      "side": "axis",
+      "candidates": 96,
+      "entities": 83
+    },
+    {
+      "i": 11,
+      "turn": "1.0",
+      "phase": "exploitation",
+      "segment": "exploitation.movement",
+      "side": "axis",
+      "candidates": 40,
+      "entities": 83
+    },
+    {
+      "i": 12,
+      "turn": "1.0",
+      "phase": "exploitation",
+      "segment": "exploitation.barrage",
+      "side": "axis",
+      "candidates": 39,
+      "entities": 83
+    },
+    {
+      "i": 13,
+      "turn": "1.0",
+      "phase": "exploitation",
+      "segment": "exploitation.combat",
+      "side": "axis",
+      "candidates": 39,
+      "entities": 83
+    },
+    {
+      "i": 14,
+      "turn": "1.0",
+      "phase": "aircraftRefit",
+      "segment": "aircraftRefit.refit",
+      "side": "soviet",
+      "candidates": 43,
+      "entities": 83
+    },
+    {
+      "i": 15,
+      "turn": "1.0",
+      "phase": "reinforcement",
+      "segment": "reinforcement.arrival",
+      "side": "soviet",
+      "candidates": 33,
+      "entities": 83
+    },
+    {
+      "i": 16,
+      "turn": "1.0",
+      "phase": "reinforcement",
+      "segment": "reinforcement.replRoll",
+      "side": "soviet",
+      "candidates": 42,
+      "entities": 83
+    },
+    {
+      "i": 17,
+      "turn": "1.0",
+      "phase": "reinforcement",
+      "segment": "reinforcement.rebuild",
+      "side": "soviet",
+      "candidates": 33,
+      "entities": 83
+    },
+    {
+      "i": 18,
+      "turn": "1.0",
+      "phase": "movement",
+      "segment": "movement.modeAndMovement",
+      "side": "soviet",
+      "candidates": 145,
+      "entities": 83
+    },
+    {
+      "i": 19,
+      "turn": "1.0",
+      "phase": "movement",
+      "segment": "movement.barrage",
+      "side": "soviet",
+      "candidates": 33,
+      "entities": 83
+    },
+    {
+      "i": 20,
+      "turn": "1.0",
+      "phase": "supply",
+      "segment": "supply.recovery",
+      "side": "soviet",
+      "candidates": 172,
+      "entities": 83
+    },
+    {
+      "i": 21,
+      "turn": "1.0",
+      "phase": "supply",
+      "segment": "supply.check",
+      "side": "soviet",
+      "candidates": 170,
+      "entities": 83
+    },
+    {
+      "i": 22,
+      "turn": "1.0",
+      "phase": "reaction",
+      "segment": "reaction.movement",
+      "side": "soviet",
+      "candidates": 40,
+      "entities": 83
+    },
+    {
+      "i": 23,
+      "turn": "1.0",
+      "phase": "reaction",
+      "segment": "reaction.barrage",
+      "side": "soviet",
+      "candidates": 39,
+      "entities": 83
+    },
+    {
+      "i": 24,
+      "turn": "1.0",
+      "phase": "combat",
+      "segment": "combat.barrage",
+      "side": "soviet",
+      "candidates": 47,
+      "entities": 83
+    },
+    {
+      "i": 25,
+      "turn": "1.0",
+      "phase": "combat",
+      "segment": "combat.combat",
+      "side": "soviet",
+      "candidates": 104,
+      "entities": 83
+    },
+    {
+      "i": 26,
+      "turn": "1.0",
+      "phase": "exploitation",
+      "segment": "exploitation.movement",
+      "side": "soviet",
+      "candidates": 34,
+      "entities": 83
+    },
+    {
+      "i": 27,
+      "turn": "1.0",
+      "phase": "exploitation",
+      "segment": "exploitation.barrage",
+      "side": "soviet",
+      "candidates": 33,
+      "entities": 83
+    },
+    {
+      "i": 28,
+      "turn": "1.0",
+      "phase": "exploitation",
+      "segment": "exploitation.combat",
+      "side": "soviet",
+      "candidates": 33,
+      "entities": 83
+    },
+    {
+      "i": 29,
+      "turn": "2.0",
+      "phase": "preTurn",
+      "segment": "",
+      "side": "axis",
+      "candidates": 42,
+      "entities": 83
+    }
+  ]
+}
