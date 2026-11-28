@@ -268,7 +268,11 @@ function onConfirmBriefing(): void {
       </header>
 
       <div class="scenario__cols">
-        <section class="scenario__sheet" aria-labelledby="scenario-choice-title">
+        <section
+          v-if="!onlineActive || online.host"
+          class="scenario__sheet"
+          aria-labelledby="scenario-choice-title"
+        >
           <header class="scenario__heading">
             <h3 id="scenario-choice-title">选择剧本</h3>
             <span class="num">{{ choices.length }} 个剧本</span>
@@ -313,7 +317,7 @@ function onConfirmBriefing(): void {
               <h4>常规剧本</h4>
               <span class="muted">
                 {{ normalChoices.length }} 个 ·
-                {{ onlineActive ? '联机 PVP 可用（不含单回合教学）' : '全部可正常 PvE 打' }}
+                {{ onlineActive ? '联机可用' : '全部可正常 PvE 打' }}
               </span>
             </header>
             <ul class="scenario__list">
@@ -343,10 +347,33 @@ function onConfirmBriefing(): void {
           </section>
         </section>
 
+        <section v-if="onlineActive && !online.host" class="scenario__sheet scenario__waiting">
+          <header class="scenario__heading">
+            <h3>剧本</h3>
+            <span class="num">房主选择</span>
+          </header>
+          <p v-if="selected === null" class="scenario__waiting-line">
+            等待房主选择剧本并进入初设。
+          </p>
+          <template v-else>
+            <p class="scenario__waiting-line">
+              <strong>{{ selected.name }}</strong>
+            </p>
+            <p class="scenario__waiting-line num">
+              {{ selected.firstTurn }} – {{ selected.lastTurn }} · {{ selected.turns }} 回合
+            </p>
+            <p class="scenario__waiting-line">房主进入初设后，你会自动进入棋桌布设本方。</p>
+          </template>
+        </section>
+
         <div class="scenario__side">
           <OnlineRoomPanel v-if="onlineActive" variant="scenario" />
           <!-- 用户 2026-11-19：选择剧本界面不放地图（预览块已撤） -->
-          <section v-if="selected !== null" class="scenario__sheet" aria-labelledby="mode-title">
+          <section
+            v-if="selected !== null && !onlineActive"
+            class="scenario__sheet"
+            aria-labelledby="mode-title"
+          >
             <header class="scenario__heading">
               <h3 id="mode-title">对局设置</h3>
               <span class="num">剧本 {{ selected.id }}</span>
@@ -469,7 +496,10 @@ function onConfirmBriefing(): void {
           </section>
 
           <!-- 4.0：只在**选剧本之前**可勾定；开局后冻结，整块不再出现（不允许局内改） -->
-          <details v-if="!gameSession.agreedLocked" class="scenario__sheet scenario__consensus">
+          <details
+            v-if="!gameSession.agreedLocked && (!onlineActive || online.host)"
+            class="scenario__sheet scenario__consensus"
+          >
             <summary class="scenario__heading" title="4.0">
               <span>开局共识</span>
               <span class="num">{{ gameSession.agreedCheckedCount }} 项</span>
@@ -582,6 +612,18 @@ function onConfirmBriefing(): void {
   border: 1px solid var(--color-command-line);
   border-radius: var(--radius-lg);
   background: var(--color-command-panel);
+}
+
+.scenario__waiting-line {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-command-ink);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.scenario__waiting-line:last-child {
+  padding-bottom: var(--space-3);
 }
 
 .scenario__heading {

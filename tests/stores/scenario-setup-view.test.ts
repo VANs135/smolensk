@@ -261,7 +261,7 @@ describe('选剧本页：教学模式单列成栏（2026-11-23 第 6 批，源�
     expect(view).toContain('const normalChoices = computed(')
     expect(view).toContain('!onlineActive.value || !isTeachingScenario(item.id)')
     // 联机 PVP 才过滤掉单回合教学剧本；非联机走 `choices.value` 全集。
-    expect(view).toContain("onlineActive ? '联机 PVP 可用（不含单回合教学）'")
+    expect(view).toContain("onlineActive ? '联机可用'")
     // 常规卡的点击**不带** teaching 标记（同一剧本按正常 PvE 开局，不启动引导）
     expect(view).toContain('@click="chooseScenarioCard(item.id)"')
     // 教学卡带教学标记

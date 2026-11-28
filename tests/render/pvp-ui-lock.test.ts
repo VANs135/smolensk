@@ -16,6 +16,10 @@ const mapView = readFileSync('src/stores/map-view.ts', 'utf8')
 const scenario = readFileSync('src/views/ScenarioSetupView.vue', 'utf8')
 const app = readFileSync('src/App.vue', 'utf8')
 const questionPrompt = readFileSync('src/components/session/QuestionPrompt.vue', 'utf8')
+const roomPanel = readFileSync('src/components/online/OnlineRoomPanel.vue', 'utf8')
+const lobby = readFileSync('src/views/OnlineLobbyView.vue', 'utf8')
+const boxCard = readFileSync('src/components/game/BoxCard.vue', 'utf8')
+const boxFace = readFileSync('src/components/game/BoxCardFace.vue', 'utf8')
 
 describe('PVP 操作与 UI 零泄露', () => {
   it('对局台把“只读观察”作为独立投影，并在地图小窗上传 readOnly', () => {
@@ -27,10 +31,11 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(isolation).toContain('ui.closeSaveDialog()')
   })
 
-  it('只读时收起盒组、盒卡、撤销与存读档，悬停提示和右键菜单不再出现', () => {
-    expect(isolation).toContain('if (onlineSpectating.value) return []')
-    expect(table).toContain('v-for="chip in onlineSpectating ? [] : quickBoxes"')
-    expect(table).toContain('v-if="androidUi && quickBoxCard !== null && !onlineSpectating"')
+  it('只读时收起会改盘面的按钮，但本方信息仍按阵营保留', () => {
+    expect(isolation).toContain("group.key === hotseat.viewerSide || group.key === 'shared'")
+    expect(isolation).not.toContain('if (onlineSpectating.value) return []')
+    expect(table).toContain('v-for="chip in quickBoxes"')
+    expect(table).toContain('v-if="boxAnchorCards.length > 0"')
     expect(table).toContain(
       'v-if="!onlineSpectating"\n            type="button"\n            class="gt__rail-button gt__rail-undo"',
     )
@@ -41,6 +46,27 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(table).toContain(':overlay="onlineSpectating ? null : mapView.overlay"')
     expect(table).toContain(':hint="onlineSpectating ? null : workbench.mapHint"')
     expect(table).toContain(':edge-bands="onlineSpectating ? [] : mapView.edgeBands"')
+  })
+
+  it('等待席看本方盒只读：盒内算子选中/右键/整备/拆分动作全封', () => {
+    expect(boxCard).toContain('const online = useOnlineStore()')
+    expect(boxCard).toContain('props.readOnly === true || (online.active && !online.canWrite)')
+    expect(boxCard).toContain(':read-only="viewerReadOnly"')
+    expect(boxFace).toContain('readOnly?: boolean')
+    expect(boxFace).toContain('if (props.readOnly === true) return')
+    expect(boxFace).toContain(':disabled="readOnly"')
+    expect(boxFace).toContain("region.kind === 'breakdown_pool'")
+    expect(boxFace).toContain('&& !readOnly')
+  })
+
+  it('房间面板给所有玩家同一份成员名单，满员后不再堆邀请信息', () => {
+    expect(roomPanel).toContain('aria-label="房间成员"')
+    expect(roomPanel).toContain('v-for="row in rosterRows"')
+    expect(roomPanel).toContain('ONLINE_SEAT_META')
+    expect(roomPanel).toContain('v-if="!roomFull"')
+    expect(lobby).toContain('const roomFull = computed')
+    expect(lobby).toContain('v-if="!roomFull"')
+    expect(lobby).toContain('· 房主')
   })
 
   it('只读小窗只保留图面：芯片不可点，特殊战斗/整备/转场段不渲染', () => {
@@ -72,6 +98,9 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(scenario).toContain('if (online.active && !online.host) return')
     expect(scenario).toContain(':disabled="onlineActive && !online.host"')
     expect(scenario).toContain('v-if="selected !== null && (!onlineActive || online.host)"')
+    expect(scenario).toContain('v-if="selected !== null && !onlineActive"')
+    expect(scenario).toContain('v-if="onlineActive && !online.host"')
+    expect(scenario).toContain('(!onlineActive || online.host)')
     expect(app).toContain('v-if="currentView !== \'game\' && !online.active"')
   })
 })
