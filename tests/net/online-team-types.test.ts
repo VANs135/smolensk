@@ -323,7 +323,7 @@ describe('online 2v2 seat helpers', () => {
     expect(teamCombatRetreatComplete(units, [])).toBe(false)
   })
 
-  it('战斗主步骤仍按发起席/目标席切换，守方选项暂留目标席', () => {
+  it('战斗主步骤仍按发起席/目标席切换，守方选项按损失拥有席逐席确认', () => {
     expect(
       teamCombatActiveSeat(
         { step: 'declareTerrain', resolution: { stage: 'none' } },
@@ -364,5 +364,41 @@ describe('online 2v2 seat helpers', () => {
         },
       ),
     ).toBe('soviet-western')
+    // 目标主守席没有选项损失时，先交给真正要掉军的从席。
+    expect(
+      teamCombatActiveSeat(
+        { step: 'options', resolution: { stage: 'defenderOptions' } },
+        'axis-hoth',
+        'soviet-western',
+        {
+          defenderSeatIds: ['soviet-western', 'soviet-reserve'],
+          optionLossSeatIds: ['soviet-reserve'],
+        },
+      ),
+    ).toBe('soviet-reserve')
+    // 主席自己也承担选项损失时，主席先确认本席，再交从席。
+    expect(
+      teamCombatActiveSeat(
+        { step: 'options', resolution: { stage: 'defenderOptions' } },
+        'axis-hoth',
+        'soviet-western',
+        {
+          defenderSeatIds: ['soviet-western', 'soviet-reserve'],
+          optionLossSeatIds: ['soviet-western', 'soviet-reserve'],
+        },
+      ),
+    ).toBe('soviet-western')
+    expect(
+      teamCombatActiveSeat(
+        { step: 'options', resolution: { stage: 'defenderOptions' } },
+        'axis-hoth',
+        'soviet-western',
+        {
+          defenderSeatIds: ['soviet-western', 'soviet-reserve'],
+          optionLossSeatIds: ['soviet-western', 'soviet-reserve'],
+          confirmedSeatIds: ['soviet-western'],
+        },
+      ),
+    ).toBe('soviet-reserve')
   })
 })

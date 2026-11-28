@@ -201,6 +201,14 @@ const teamLossRows = computed(() => {
     .filter((item) => item.steps > 0 && subwindow.unitIds.includes(item.unitId))
     .map((item) => ({ unitId: item.unitId, label: nameOf(item.unitId), steps: item.steps }))
 })
+/** 本席在混编选项损失窗里负责的单位与点数（规范分配，逐席只读确认）。 */
+const teamOptionRows = computed(() => {
+  const subwindow = teamSubwindow.value
+  if (subwindow === null || subwindow.step !== 'options') return []
+  return online.combatOptionLossAllocation
+    .filter((item) => item.steps > 0 && subwindow.unitIds.includes(item.unitId))
+    .map((item) => ({ unitId: item.unitId, label: nameOf(item.unitId), steps: item.steps }))
+})
 /** 撤退窗里只显示本席单位；没有子窗口时保留整方名单。 */
 const retreatRows = computed(() => {
   const plan = retreatPlan.value
@@ -744,76 +752,144 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
           <span v-if="settledAttacker.ignored" class="num">忽略选项</span>
         </div>
         <template v-if="canActResolver">
-          <p class="num">
-            {{
-              roleName(state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender')
-            }}结算<span v-if="resolverNotation !== ''"> · {{ resolverNotation }}</span> · 还剩
-            {{ workbench.optionDraftRemaining }} 点
-            <RuleTip rule="9.10a / 9.11c">
-              第一点必须由 AR 单位承受；各单位各受一点后才能有单位受第二点。
-              <br />
-              撤退格数与损失军力可任意组合，满点才能提交。
-            </RuleTip>
-          </p>
-          <!--
+          <template v-if="teamSubwindow !== null && teamSubwindow.step === 'options'">
+            <p class="num">
+              混编守方逐席确认 · {{ teamSubwindow.seatLabel }}：本席
+              {{ teamOptionRows.length }} 个单位需承受
+              {{ teamOptionRows.reduce((sum, row) => sum + row.steps, 0) }} 点选项损失
+              <RuleTip rule="9.10a / 9.11a">
+                目标主守席只定“多少点走损失、多少格撤退”；具体由哪个单位承受，由单位拥有席确认。
+                本切片先按规范分配锁定，不开放跨席改派。
+              </RuleTip>
+            </p>
+            <p class="muted num">
+              {{ teamOptionRows.map((row) => `${row.label} −${row.steps}`).join('、') || '无' }}
+            </p>
+            <p class="muted num">本席确认后交回目标主守席；全部拥有席确认后才提交引擎。</p>
+            <div class="row">
+              <BaseButton variant="primary" size="sm" @click="online.confirmTeamCombatSubwindow()">
+                确认本方选项损失
+              </BaseButton>
+            </div>
+          </template>
+          <template v-else>
+            <p class="num">
+              {{
+                roleName(state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender')
+              }}结算<span v-if="resolverNotation !== ''"> · {{ resolverNotation }}</span> · 还剩
+              {{ workbench.optionDraftRemaining }} 点
+              <RuleTip rule="9.10a / 9.11c">
+                第一点必须由 AR 单位承受；各单位各受一点后才能有单位受第二点。
+                <br />
+                撤退格数与损失军力可任意组合，满点才能提交。
+              </RuleTip>
+            </p>
+            <!--
             ★ 条 15/16（批 F·F1）+ 用户 2026-11-18 第 3 条：
             选项一律在**战果窗口里点单位**——「受损」按 9.11c 选人，「撤退」点任一参战单位
             即整方各撤 1 格；不再先点地图上「单位后面的格子」。
           -->
-          <CounterPicker
-            v-if="optionLossItems.length > 0"
-            title="受损"
-            :items="optionLossItems"
-            :size="40"
-            @pick="workbench.applyOptionDraftLoss($event)"
-            @hover="hoverUnit"
-          />
-          <CounterPicker
-            v-if="optionRetreatItems.length > 0"
-            :title="`撤退（点任一单位，全体各 1 格 · 已分配 ${workbench.combatInputs.optionRetreatHexes} 格）`"
-            :items="optionRetreatItems"
-            :size="40"
-            @pick="workbench.applyOptionDraftRetreatFor($event)"
-            @hover="hoverUnit"
-          />
-          <!-- 9.12（C1）：按当前撤退格数**将被消灭**的单位（一行状态；解释进 ?） -->
-          <p v-if="retreatWipeLabels !== ''" class="warn num">
-            将被消灭：{{ retreatWipeLabels }}
-            <RuleTip rule="9.12">
-              排除战斗开始时敌方格后无合法落点、或只有必被消灭的落点（9.12b / 5.8a）⇒
-              确认撤退时该单位被消灭。
-            </RuleTip>
-          </p>
-          <div class="row">
-            <!-- 9.10c 唯一出口：可用且尚未分配点数时替掉「提交选项」（两者互斥） -->
-            <BaseButton
-              v-if="workbench.optionIgnoreAvailableNow && workbench.optionDraftUsed === 0"
-              variant="primary"
-              size="sm"
-              title="9.10c"
-              @click="workbench.confirmCombatIgnoreOptions()"
+            <CounterPicker
+              v-if="optionLossItems.length > 0 && !online.teamCombatMixedDefender"
+              title="受损"
+              :items="optionLossItems"
+              :size="40"
+              @pick="workbench.applyOptionDraftLoss($event)"
+              @hover="hoverUnit"
+            />
+            <!-- 混编守方：主席只定“损失点数”，不点具体单位；单位由拥有席确认。 -->
+            <div
+              v-if="online.teamCombatMixedDefender && online.combatOptionLossPoints <= 0"
+              class="row"
             >
-              忽略选项
-            </BaseButton>
-            <!-- 9.10a：点数分配完才出现提交（未分完不置灰，直接不出现，剩余点数留在上方） -->
-            <BaseButton
-              v-else-if="workbench.optionDraftRemaining === 0"
-              variant="primary"
-              size="sm"
-              title="9.10"
-              @click="workbench.confirmCombatOptions()"
-            >
-              提交选项
-            </BaseButton>
-            <BaseButton
-              v-if="workbench.optionDraftEntries.length > 0"
-              variant="ghost"
-              size="sm"
-              @click="workbench.undoOptionDraftLast()"
-            >
-              撤销上一次
-            </BaseButton>
-          </div>
+              <span class="muted num">
+                混编守方选项损失：{{ workbench.combatInputs.optionLossPoints }} 点（由各拥有席分配）
+              </span>
+              <BaseButton
+                v-if="workbench.combatInputs.optionLossPoints > 0"
+                variant="ghost"
+                size="sm"
+                @click="online.adjustTeamCombatOptionLossPoint(-1)"
+              >
+                −1
+              </BaseButton>
+              <BaseButton
+                v-if="workbench.optionDraftRemaining > 0"
+                variant="secondary"
+                size="sm"
+                @click="online.adjustTeamCombatOptionLossPoint(1)"
+              >
+                +1
+              </BaseButton>
+            </div>
+            <p v-else-if="online.teamCombatMixedDefender" class="muted num">
+              选项损失点数已锁：{{ online.combatOptionLossPoints }} 点，各拥有席按规范分配逐席确认。
+            </p>
+            <CounterPicker
+              v-if="optionRetreatItems.length > 0"
+              :title="`撤退（点任一单位，全体各 1 格 · 已分配 ${workbench.combatInputs.optionRetreatHexes} 格）`"
+              :items="optionRetreatItems"
+              :size="40"
+              @pick="workbench.applyOptionDraftRetreatFor($event)"
+              @hover="hoverUnit"
+            />
+            <!-- 9.12（C1）：按当前撤退格数**将被消灭**的单位（一行状态；解释进 ?） -->
+            <p v-if="retreatWipeLabels !== ''" class="warn num">
+              将被消灭：{{ retreatWipeLabels }}
+              <RuleTip rule="9.12">
+                排除战斗开始时敌方格后无合法落点、或只有必被消灭的落点（9.12b / 5.8a）⇒
+                确认撤退时该单位被消灭。
+              </RuleTip>
+            </p>
+            <div class="row">
+              <!-- 9.10c 唯一出口：可用且尚未分配点数时替掉「提交选项」（两者互斥） -->
+              <BaseButton
+                v-if="workbench.optionIgnoreAvailableNow && workbench.optionDraftUsed === 0"
+                variant="primary"
+                size="sm"
+                title="9.10c"
+                @click="workbench.confirmCombatIgnoreOptions()"
+              >
+                忽略选项
+              </BaseButton>
+              <!-- 9.10a：点数分配完才出现提交（未分完不置灰，直接不出现，剩余点数留在上方） -->
+              <BaseButton
+                v-else-if="
+                  workbench.optionDraftRemaining === 0 &&
+                  online.teamCombatMixedDefender &&
+                  workbench.combatInputs.optionLossPoints > 0 &&
+                  online.combatOptionLossPoints <= 0
+                "
+                variant="primary"
+                size="sm"
+                title="9.10a"
+                @click="online.confirmTeamCombatOptionMix()"
+              >
+                交各拥有席分配损失
+              </BaseButton>
+              <BaseButton
+                v-else-if="workbench.optionDraftRemaining === 0"
+                variant="primary"
+                size="sm"
+                title="9.10"
+                @click="
+                  online.teamCombatMixedDefender
+                    ? online.confirmTeamCombatOptionFinal()
+                    : workbench.confirmCombatOptions()
+                "
+              >
+                提交选项
+              </BaseButton>
+              <BaseButton
+                v-if="workbench.optionDraftEntries.length > 0"
+                variant="ghost"
+                size="sm"
+                @click="workbench.undoOptionDraftLast()"
+              >
+                撤销上一次
+              </BaseButton>
+            </div>
+          </template>
         </template>
         <p v-else class="muted">对方正在分配选项…</p>
       </SessionStep>

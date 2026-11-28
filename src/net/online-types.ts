@@ -230,6 +230,8 @@ export interface TeamCombatSeatContext {
   defenderSeatIds?: readonly OnlineSeatId[]
   lossSeatIds?: readonly OnlineSeatId[]
   retreatSeatIds?: readonly OnlineSeatId[]
+  /** 选项损失分配里确实要承受至少 1 点的拥有席（9.10a/9.11a）。 */
+  optionLossSeatIds?: readonly OnlineSeatId[]
   confirmedSeatIds?: readonly OnlineSeatId[]
   retreatSide?: 'attacker' | 'defender' | null
 }
@@ -265,9 +267,9 @@ function firstUnconfirmedCombatSeat(
 /**
  * 2v2 战斗的当前应答席。
  *
- * 主窗口仍按发起席/目标主守席切；混编守方的强制损失与撤退改成**逐席确认**：
- * 只有仍有未确认损失/撤退单位的拥有席依次拿写权，全部确认后回到目标主守席做
- * 最后一次引擎提交。守方选项仍由目标主守席处理，留给后续切片。
+ * 主窗口仍按发起席/目标主守席切；混编守方的强制损失、选项损失与撤退改成**逐席确认**：
+ * 只有仍有未确认损失/选项损失/撤退单位的拥有席依次拿写权，全部确认后回到目标主守席做
+ * 最后一次引擎提交。
  */
 export function teamCombatActiveSeat(
   state: TeamCombatSeatState,
@@ -299,7 +301,18 @@ export function teamCombatActiveSeat(
     }
     return targetSeatId
   }
-  if (stage === 'defenderOptions') return targetSeatId
+  if (stage === 'defenderOptions') {
+    const optionSeats = context.optionLossSeatIds ?? []
+    if (mixedDefender && optionSeats.length > 0) {
+      return firstUnconfirmedCombatSeat(
+        targetSeatId,
+        context.defenderSeatIds ?? [],
+        optionSeats,
+        context.confirmedSeatIds ?? [],
+      )
+    }
+    return targetSeatId
+  }
   if (state.step === 'retreat') {
     if (context.retreatSide === 'attacker') return initiatorSeatId
     const retreatSeats = context.retreatSeatIds ?? []
@@ -343,6 +356,12 @@ export interface OnlineTeamWindowState {
    */
   combatConfirmStep?: string
   combatConfirmedSeatIds?: OnlineSeatId[]
+  /**
+   * 混编守方选项草稿：目标主守席先定“选项里有多少点走损失”，再交各拥有席
+   * 按规范分配逐席确认。只对 `combatConfirmStep === 'options'` 的当前战斗有效。
+   */
+  combatOptionLossPoints?: number
+  combatOptionRetreatHexes?: number
   /** 已完成、供顶栏横幅续显的上一次拦截（不参与写权判定） */
   lastInteraction?: OnlineTeamInteraction
 }

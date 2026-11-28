@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import { DATA_VERSION } from '@/data'
+import { allocateBattleLosses } from '@/engine/rules'
 import { resolveRoomTransport } from '@/net'
 import { hashOnlineState } from '@/net/hash'
 import {
@@ -236,6 +237,16 @@ export const useOnlineStore = defineStore('online', () => {
     seatIds: OnlineSeatId[]
   } | null>(null)
 
+  /**
+   * 混编守方选项草稿：目标主守席先写“损失点数/撤退格数”，再由各拥有席确认。
+   * 与确认草稿分开，避免把“点数分配”和“已确认席”混成同一个生命周期。
+   */
+  const combatOptionDraft = ref<{
+    step: string
+    lossPoints: number
+    retreatHexes: number
+  } | null>(null)
+
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let publishTimer: ReturnType<typeof setTimeout> | null = null
   let publishing = false
@@ -310,13 +321,56 @@ export const useOnlineStore = defineStore('online', () => {
     return combatSeatsForUnits(combat.composition.defenderIds).length > 1
   })
   /**
+   * 混编守方选项：目标主守席选出的“损失点数/撤退格数”。
+   *
+   * 本机草稿优先，其次读房间根；只认当前 `combat.step === 'options'`，
+   * 避免上一场/下一步的旧数值把新选项窗顶掉。
+   */
+  const combatOptionLossPoints = computed<number>(() => {
+    const combat = workbench.combatState
+    if (!isTeamRoom.value || combat === null || combat.step !== 'options') return 0
+    const draft = combatOptionDraft.value
+    if (draft !== null && draft.step === combat.step) return Math.max(0, draft.lossPoints)
+    const state = room.value?.state
+    const team = state !== undefined && 'team' in state ? state.team : undefined
+    if (team?.combatConfirmStep !== combat.step) return 0
+    return Math.max(0, team.combatOptionLossPoints ?? 0)
+  })
+  const combatOptionRetreatHexes = computed<number>(() => {
+    const combat = workbench.combatState
+    if (!isTeamRoom.value || combat === null || combat.step !== 'options') return 0
+    const draft = combatOptionDraft.value
+    if (draft !== null && draft.step === combat.step) return Math.max(0, draft.retreatHexes)
+    const state = room.value?.state
+    const team = state !== undefined && 'team' in state ? state.team : undefined
+    if (team?.combatConfirmStep !== combat.step) return 0
+    return Math.max(0, team.combatOptionRetreatHexes ?? 0)
+  })
+  /** 选项损失按 9.11c 规范分配（AR 先受第一点，之后均匀展开）。 */
+  const combatOptionLossAllocation = computed<{ unitId: string; steps: number }[]>(() => {
+    const points = combatOptionLossPoints.value
+    const combat = workbench.combatState
+    if (points <= 0 || combat === null || combat.step !== 'options') return []
+    return allocateBattleLosses({
+      required: points,
+      units: workbench.combatDefenderViews.map((unit) => ({ id: unit.id, steps: unit.steps })),
+      ...(combat.ar?.defenderUnitId === undefined ? {} : { arUnitId: combat.ar.defenderUnitId }),
+    }).allocation
+  })
+  /** 选项损失分配里实际会掉军的拥有席；全规范分配为空时没有子窗口。 */
+  const combatOptionLossSeatIds = computed<OnlineSeatId[]>(() =>
+    combatSeatsForUnits(
+      combatOptionLossAllocation.value.filter((item) => item.steps > 0).map((item) => item.unitId),
+    ),
+  )
+  /**
    * 混编守方的逐单位子窗口。
    *
    * 只在强制损失/撤退两步、且当前应答席仍有一个未确认的拥有席时出现；全部确认后
    * 返回 null，界面回到目标主守席的正常“确认损失/确认撤退”入口。
    */
   const teamCombatSubwindow = computed<{
-    step: 'losses' | 'retreat'
+    step: 'losses' | 'options' | 'retreat'
     seatId: OnlineSeatId
     seatLabel: string
     unitIds: string[]
@@ -334,15 +388,19 @@ export const useOnlineStore = defineStore('online', () => {
       return null
     }
     const step = combat.step
-    if (step !== 'losses' && step !== 'retreat') return null
+    if (step !== 'losses' && step !== 'options' && step !== 'retreat') return null
     const defenderSeatIds = combatSeatsForUnits(combat.composition.defenderIds)
     if (defenderSeatIds.length <= 1) return null
     const relevantSeatIds =
       step === 'losses'
         ? combatLossSeatIds()
-        : mapView.retreatSidePlan?.side === 'defender'
-          ? combatRetreatSeatIds()
-          : []
+        : step === 'options'
+          ? combat.resolution.stage === 'defenderOptions'
+            ? combatOptionLossSeatIds.value
+            : []
+          : mapView.retreatSidePlan?.side === 'defender'
+            ? combatRetreatSeatIds()
+            : []
     if (relevantSeatIds.length === 0) return null
     const confirmedSeatIds = teamCombatConfirmedSeatIds.value
     const pendingSeatIds = relevantSeatIds.filter((seatId) => !confirmedSeatIds.includes(seatId))
@@ -354,9 +412,13 @@ export const useOnlineStore = defineStore('online', () => {
         ? workbench.combatCanonicalLosses
             .filter((item) => item.steps > 0 && workbench.teamUnitSeat(item.unitId) === seatId)
             .map((item) => item.unitId)
-        : (combatDefenderRetreatPlan()?.units ?? [])
-            .filter((unit) => workbench.teamUnitSeat(unit.unitId) === seatId)
-            .map((unit) => unit.unitId)
+        : step === 'options'
+          ? combatOptionLossAllocation.value
+              .filter((item) => item.steps > 0 && workbench.teamUnitSeat(item.unitId) === seatId)
+              .map((item) => item.unitId)
+          : (combatDefenderRetreatPlan()?.units ?? [])
+              .filter((unit) => workbench.teamUnitSeat(unit.unitId) === seatId)
+              .map((unit) => unit.unitId)
     if (unitIds.length === 0) return null
     return {
       step,
@@ -701,6 +763,7 @@ export const useOnlineStore = defineStore('online', () => {
     if (hash === lastHash.value) {
       teamInteractionDraft.value = null
       combatConfirmationDraft.value = null
+      combatOptionDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
       return
     }
@@ -727,6 +790,7 @@ export const useOnlineStore = defineStore('online', () => {
       error.value = null
       teamInteractionDraft.value = null
       combatConfirmationDraft.value = null
+      combatOptionDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
     } catch (cause) {
       if (!isSameRoom(current.code, epoch)) return
@@ -741,6 +805,7 @@ export const useOnlineStore = defineStore('online', () => {
           status.value = 'synced'
           teamInteractionDraft.value = null
           combatConfirmationDraft.value = null
+          combatOptionDraft.value = null
           if (finishingSetup) pendingSetupWriteSide.value = null
         } else {
           try {
@@ -1054,6 +1119,7 @@ export const useOnlineStore = defineStore('online', () => {
     return teamCombatActiveSeat(combat, initiator, target, {
       defenderSeatIds: combatSeatsForUnits(combat.composition.defenderIds),
       lossSeatIds: combatLossSeatIds(),
+      optionLossSeatIds: combatOptionLossSeatIds.value,
       retreatSeatIds: combatRetreatSeatIds(),
       confirmedSeatIds,
       retreatSide: mapView.retreatSidePlan?.side ?? null,
@@ -1304,6 +1370,8 @@ export const useOnlineStore = defineStore('online', () => {
         ...existing,
         combatConfirmStep: undefined,
         combatConfirmedSeatIds: [],
+        combatOptionLossPoints: undefined,
+        combatOptionRetreatHexes: undefined,
         setupSeatId: explicitSetupSeatId ?? seatOf(side, 'north'),
       }
     }
@@ -1335,8 +1403,25 @@ export const useOnlineStore = defineStore('online', () => {
                 interaction.participantSeatIds === undefined ||
                 interaction.participantSeatIds.includes(seatId),
             ),
+            combatOptionLossPoints:
+              combat.step === 'options' && combatOptionDraft.value?.step === combat.step
+                ? combatOptionDraft.value.lossPoints
+                : combat.step === 'options'
+                  ? stored.combatOptionLossPoints
+                  : undefined,
+            combatOptionRetreatHexes:
+              combat.step === 'options' && combatOptionDraft.value?.step === combat.step
+                ? combatOptionDraft.value.retreatHexes
+                : combat.step === 'options'
+                  ? stored.combatOptionRetreatHexes
+                  : undefined,
           }
-        : { combatConfirmStep: undefined, combatConfirmedSeatIds: [] }
+        : {
+            combatConfirmStep: undefined,
+            combatConfirmedSeatIds: [],
+            combatOptionLossPoints: undefined,
+            combatOptionRetreatHexes: undefined,
+          }
     /** 拦截刚收束时把最后一帧留在 `lastInteraction`，房间栏据此续显实际拦截席。 */
     const endedInterception =
       existing.interaction?.kind === 'interception' && interaction === undefined
@@ -1493,6 +1578,117 @@ export const useOnlineStore = defineStore('online', () => {
       interactionId: interaction.id,
       seatIds: [...confirmed, seatId],
     }
+    clearError()
+    await publishNow()
+    return error.value === null
+  }
+
+  /**
+   * 混编守方选项：目标主守席先选“损失点数/撤退格数”。损失点数只记总数，
+   * 不在这里指定单位——具体单位由拥有席在子窗口里按规范分配确认。
+   */
+  function adjustTeamCombatOptionLossPoint(delta: number): boolean {
+    const combat = workbench.combatState
+    if (
+      !isTeamRoom.value ||
+      combat === null ||
+      combat.step !== 'options' ||
+      combat.resolution.stage !== 'defenderOptions' ||
+      !teamCombatMixedDefender.value ||
+      combatOptionLossPoints.value > 0
+    ) {
+      return false
+    }
+    if (delta > 0 && workbench.optionDraftRemaining <= 0) return false
+    const capacity = workbench.combatDefenderViews.reduce(
+      (sum, unit) => sum + Math.max(0, unit.steps),
+      0,
+    )
+    if (delta > 0 && workbench.combatInputs.optionLossPoints >= capacity) return false
+    workbench.combatInputs.optionLossPoints = Math.max(
+      0,
+      workbench.combatInputs.optionLossPoints + Math.trunc(delta),
+    )
+    return true
+  }
+
+  /** 目标主守席把选项损失点数交给各拥有席；确认完再回来做最终提交。 */
+  async function confirmTeamCombatOptionMix(): Promise<boolean> {
+    const interaction = teamInteraction.value
+    const combat = workbench.combatState
+    const seatId = mySeatId.value
+    if (
+      !isTeamRoom.value ||
+      interaction === null ||
+      interaction.kind !== 'combat' ||
+      combat === null ||
+      seatId === null ||
+      interaction.activeSeatId !== seatId ||
+      interaction.targetSeatId !== seatId ||
+      combat.step !== 'options' ||
+      combat.resolution.stage !== 'defenderOptions' ||
+      !teamCombatMixedDefender.value ||
+      combatOptionLossPoints.value > 0 ||
+      workbench.combatInputs.optionLossPoints <= 0 ||
+      workbench.optionDraftRemaining > 0 ||
+      workbench.combatInputs.ignoreOptions
+    ) {
+      return false
+    }
+    combatOptionDraft.value = {
+      step: combat.step,
+      lossPoints: workbench.combatInputs.optionLossPoints,
+      retreatHexes: workbench.combatInputs.optionRetreatHexes,
+    }
+    combatConfirmationDraft.value = {
+      step: combat.step,
+      interactionId: interaction.id,
+      seatIds: [],
+    }
+    clearError()
+    await publishNow()
+    return error.value === null
+  }
+
+  /**
+   * 目标主守席最终提交选项：套用各席已确认的规范损失分配，再调用引擎。
+   *
+   * 这一步只发生在所有选项损失拥有席都确认之后；没有损失点数的普通选项
+   * 仍走原来的 `confirmCombatOptions`。
+   */
+  async function confirmTeamCombatOptionFinal(): Promise<boolean> {
+    const interaction = teamInteraction.value
+    const combat = workbench.combatState
+    const seatId = mySeatId.value
+    if (
+      !isTeamRoom.value ||
+      interaction === null ||
+      interaction.kind !== 'combat' ||
+      combat === null ||
+      seatId === null ||
+      interaction.activeSeatId !== seatId ||
+      interaction.targetSeatId !== seatId ||
+      combat.step !== 'options' ||
+      combat.resolution.stage !== 'defenderOptions' ||
+      !teamCombatMixedDefender.value
+    ) {
+      return false
+    }
+    const optionSeats = combatOptionLossSeatIds.value
+    const confirmed = teamCombatConfirmedSeatIds.value
+    if (optionSeats.some((optionSeatId) => !confirmed.includes(optionSeatId))) {
+      return failTeamInteraction('各拥有席尚未确认选项损失')
+    }
+    const lossPoints = combatOptionLossPoints.value
+    if (lossPoints > 0) {
+      workbench.combatInputs.optionLossPoints = lossPoints
+      workbench.combatInputs.optionRetreatHexes = combatOptionRetreatHexes.value
+      workbench.combatInputs.optionLossAllocation = Object.fromEntries(
+        combatOptionLossAllocation.value.map((item) => [item.unitId, item.steps]),
+      )
+    }
+    if (!workbench.confirmCombatOptions()) return false
+    combatOptionDraft.value = null
     clearError()
     await publishNow()
     return error.value === null
@@ -1789,6 +1985,8 @@ export const useOnlineStore = defineStore('online', () => {
     teamCombatMixedDefender,
     teamCombatSubwindow,
     teamCombatOwnRetreatComplete,
+    combatOptionLossPoints,
+    combatOptionLossAllocation,
     isWindowSeat,
     isInteractionSeat,
     isSetupSeat,
@@ -1822,6 +2020,9 @@ export const useOnlineStore = defineStore('online', () => {
     advanceTeamWindow,
     completeTeamReinforcement,
     confirmTeamCombatSubwindow,
+    adjustTeamCombatOptionLossPoint,
+    confirmTeamCombatOptionMix,
+    confirmTeamCombatOptionFinal,
     respondTeamInterception,
     chooseTeamInterceptor,
     finalizeTeamInterception,
