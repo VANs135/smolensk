@@ -309,6 +309,58 @@ describe('online store team room projection', () => {
     expect(online.teamLastInteraction?.interceptorUnitId).toBe('F-2')
   })
 
+  it('拦截收束发布时把最后一帧留在 lastInteraction', async () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord('soviet-western')
+    record.playerCount = 4
+    record.joinable = false
+    record.seats = (record.seats ?? []).map((seat) =>
+      seat.seatId === 'soviet-reserve' ? { ...seat, playerId: '南预备' } : seat,
+    )
+    record.state = {
+      ...record.state,
+      team: {
+        setupSeatId: 'soviet-western',
+        interaction: {
+          id: 'interception:1',
+          kind: 'interception',
+          initiatorSeatId: 'axis-hoth',
+          targetSeatId: 'soviet-western',
+          activeSeatId: 'soviet-western',
+          step: 'done',
+          participantSeatIds: ['axis-hoth', 'soviet-western', 'soviet-reserve'],
+          interceptorSeatId: 'soviet-reserve',
+          interceptorUnitId: 'F-2',
+        },
+      },
+    } as unknown as OnlineRoomRecord['state']
+    online.setPlayerId('北霍特')
+    online.room = record
+    online.mySide = 'axis'
+    online.seq = record.seq
+    localStorage.setItem(
+      'smolensk-online-room:TEAM',
+      JSON.stringify({ ...record, password: 'pass1234', hostSecret: 'hs', guestSecret: null }),
+    )
+    stores.workbench.setScenarioId('1')
+    stores.setup.$patch({
+      applied: true,
+      finished: true,
+      setupSideCursor: null,
+      setupSideConfirmed: { axis: true, soviet: true },
+    })
+    expect(stores.session.startGame(stores.workbench.seed)).toBe(true)
+
+    await online.publishNow()
+
+    const state = online.room?.state
+    if (state?.stage !== 'game') throw new Error('expected game state')
+    expect(state.team?.interaction).toBeUndefined()
+    expect(state.team?.lastInteraction?.interceptorSeatId).toBe('soviet-reserve')
+    expect(state.team?.lastInteraction?.interceptorUnitId).toBe('F-2')
+  })
+
   it('★ 房主在本机建立 session 后，即使不是初设/首窗席也能发布 game 首包', async () => {
     const stores = freshStores()
     const online = stores.online
