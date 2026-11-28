@@ -19,6 +19,7 @@ const questionPrompt = readFileSync('src/components/session/QuestionPrompt.vue',
 const roomPanel = readFileSync('src/components/online/OnlineRoomPanel.vue', 'utf8')
 const lobby = readFileSync('src/views/OnlineLobbyView.vue', 'utf8')
 const combatPanel = readFileSync('src/components/combat/CombatPanel.vue', 'utf8')
+const onlineStore = readFileSync('src/stores/online.ts', 'utf8')
 const pvpGate = readFileSync('src/stores/pvp-gate.ts', 'utf8')
 const boxCard = readFileSync('src/components/game/BoxCard.vue', 'utf8')
 const boxFace = readFileSync('src/components/game/BoxCardFace.vue', 'utf8')
@@ -100,17 +101,20 @@ describe('PVP 操作与 UI 零泄露', () => {
     )
   })
 
-  it('混编守方损失/撤退只给 active 席确认，目标席收束时撤退路径只读', () => {
-    expect(combatPanel).toContain(
-      'const teamSubwindow = computed(() => online.teamCombatSubwindow)',
-    )
-    expect(combatPanel).toContain('确认本方损失')
-    expect(combatPanel).toContain('确认本方撤退')
-    expect(combatPanel).toContain('online.teamCombatMixedDefender')
-    expect(combatPanel).toContain('canEditRetreatPlan')
+  it('混编战斗不再拆逐席子窗口：每方参战单位多者统一处理损失/选项/撤退', () => {
+    expect(combatPanel).toContain('确认强制损失')
+    expect(combatPanel).toContain('提交选项')
+    expect(combatPanel).toContain('确认撤退')
     expect(combatPanel).toContain('pickRetreatUnit(row.unitId)')
-    expect(pvpGate).toContain('pvpRetreatLocked')
-    expect(mapView).toContain('pvpRetreatLocked.value')
+    expect(combatPanel).not.toContain('confirmTeamCombatSubwindow')
+    expect(combatPanel).not.toContain('teamCombatSubwindow')
+    expect(combatPanel).not.toContain('teamCombatMixedDefender')
+    expect(onlineStore).toContain('combatUnitSeatIds')
+    expect(onlineStore).toContain('teamCombatDominantSeat')
+    expect(onlineStore).not.toContain('confirmTeamCombatSubwindow')
+    expect(onlineStore).not.toContain('combatOptionDraft')
+    expect(pvpGate).not.toContain('pvpRetreatLocked')
+    expect(mapView).not.toContain('pvpRetreatLocked.value')
   })
 
   it('联机客人不能在选剧本页改选/进入初设，也不能打开全局存档窗', () => {

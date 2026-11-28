@@ -225,51 +225,47 @@ export interface TeamCombatSeatState {
   }
 }
 
-/** 混编守方逐席子窗口的上下文；空数组表示没有该步骤的单位。 */
+/**
+ * 战斗主导席的上下文。
+ *
+ * `attackerSeatIds` / `defenderSeatIds` 是**按参战单位逐个列出**的席位（同一席会重复出现），
+ * 主导席按单位数量判定；空数组表示该方没有参战单位，退回主位席。
+ */
 export interface TeamCombatSeatContext {
+  attackerSeatIds?: readonly OnlineSeatId[]
   defenderSeatIds?: readonly OnlineSeatId[]
-  lossSeatIds?: readonly OnlineSeatId[]
-  retreatSeatIds?: readonly OnlineSeatId[]
-  /** 选项损失分配里确实要承受至少 1 点的拥有席（9.10a/9.11a）。 */
-  optionLossSeatIds?: readonly OnlineSeatId[]
-  confirmedSeatIds?: readonly OnlineSeatId[]
   retreatSide?: 'attacker' | 'defender' | null
 }
 
 /**
- * 本席撤退是否已选齐。
+ * 一方参战单位更多的席主导该方全部战果；只有单位数相同时才由主位席处理。
  *
- * 子窗口只让拥有席确认自己的单位；只要本席还有单位未选落点、且不是 9.12
- * 「无合法落点、确认即消灭」的单位，就不能提前交棒给下一席。
+ * 平局时若主位席本身在并列最多席里，就归主位；主位席不在并列最多席里（例如主位席没有
+ * 参战单位）则按固定四席顺序取第一个最多席，避免把写权交给一个零单位席。
  */
-export function teamCombatRetreatComplete(
-  units: readonly { unitId: string; chosen: object | null; noLanding?: boolean }[],
-  ownUnitIds: readonly string[],
-): boolean {
-  const rows = units.filter((unit) => ownUnitIds.includes(unit.unitId))
-  return rows.length > 0 && rows.every((unit) => unit.chosen !== null || unit.noLanding === true)
-}
-
-function firstUnconfirmedCombatSeat(
-  targetSeatId: OnlineSeatId,
-  defenderSeatIds: readonly OnlineSeatId[],
-  relevantSeatIds: readonly OnlineSeatId[],
-  confirmedSeatIds: readonly OnlineSeatId[],
+export function teamCombatDominantSeat(
+  seatIds: readonly OnlineSeatId[],
+  mainSeatId: OnlineSeatId,
 ): OnlineSeatId {
-  const order = [targetSeatId, ...defenderSeatIds.filter((seatId) => seatId !== targetSeatId)]
-  return (
-    order.find(
-      (seatId) => relevantSeatIds.includes(seatId) && !confirmedSeatIds.includes(seatId),
-    ) ?? targetSeatId
-  )
+  if (seatIds.length === 0) return mainSeatId
+  const counts = new Map<OnlineSeatId, number>()
+  for (const seatId of seatIds) counts.set(seatId, (counts.get(seatId) ?? 0) + 1)
+  let max = 0
+  for (const count of counts.values()) max = Math.max(max, count)
+  const leaders = [...counts.entries()]
+    .filter(([, count]) => count === max)
+    .map(([seatId]) => seatId)
+  if (leaders.length === 1) return leaders[0]!
+  if (leaders.includes(mainSeatId)) return mainSeatId
+  return ONLINE_SEATS.find((seatId) => leaders.includes(seatId)) ?? mainSeatId
 }
 
 /**
  * 2v2 战斗的当前应答席。
  *
- * 主窗口仍按发起席/目标主守席切；混编守方的强制损失、选项损失与撤退改成**逐席确认**：
- * 只有仍有未确认损失/选项损失/撤退单位的拥有席依次拿写权，全部确认后回到目标主守席做
- * 最后一次引擎提交。
+ * 9.2 与 10.0a 同口径：每方由**该方参战单位更多的玩家**统一处理该方全部战果
+ * （强制损失、选项损失、撤退、推进），不按单位拥有席拆子窗口；只有双方各自单位数量
+ * 相同时才由该方主位席处理。`initiatorSeatId` / `targetSeatId` 只作为两方的主位兜底。
  */
 export function teamCombatActiveSeat(
   state: TeamCombatSeatState,
@@ -277,57 +273,25 @@ export function teamCombatActiveSeat(
   targetSeatId: OnlineSeatId,
   context: TeamCombatSeatContext = {},
 ): OnlineSeatId {
-  if (state.step === 'declareTerrain') return targetSeatId
+  const attackerSeatId = teamCombatDominantSeat(context.attackerSeatIds ?? [], initiatorSeatId)
+  const defenderSeatId = teamCombatDominantSeat(context.defenderSeatIds ?? [], targetSeatId)
+  if (state.step === 'declareTerrain') return defenderSeatId
   if (state.step === 'combatSupply') {
     const attackerDone =
       state.supply !== undefined &&
       (state.supply.attacker.paid || state.supply.attacker.requiredT === 0)
-    return attackerDone ? targetSeatId : initiatorSeatId
+    return attackerDone ? defenderSeatId : attackerSeatId
   }
   if (state.step === 'declareAr') {
-    return state.declaredAttackerArUnitId === undefined ? initiatorSeatId : targetSeatId
+    return state.declaredAttackerArUnitId === undefined ? attackerSeatId : defenderSeatId
   }
-  const mixedDefender = (context.defenderSeatIds?.length ?? 0) > 1
   const stage = state.resolution.stage
-  if (stage === 'defenderLosses') {
-    const lossSeats = context.lossSeatIds ?? []
-    if (mixedDefender && lossSeats.length > 0) {
-      return firstUnconfirmedCombatSeat(
-        targetSeatId,
-        context.defenderSeatIds ?? [],
-        lossSeats,
-        context.confirmedSeatIds ?? [],
-      )
-    }
-    return targetSeatId
-  }
-  if (stage === 'defenderOptions') {
-    const optionSeats = context.optionLossSeatIds ?? []
-    if (mixedDefender && optionSeats.length > 0) {
-      return firstUnconfirmedCombatSeat(
-        targetSeatId,
-        context.defenderSeatIds ?? [],
-        optionSeats,
-        context.confirmedSeatIds ?? [],
-      )
-    }
-    return targetSeatId
-  }
+  if (stage === 'attackerLosses' || stage === 'attackerOptions') return attackerSeatId
+  if (stage === 'defenderLosses' || stage === 'defenderOptions') return defenderSeatId
   if (state.step === 'retreat') {
-    if (context.retreatSide === 'attacker') return initiatorSeatId
-    const retreatSeats = context.retreatSeatIds ?? []
-    if (mixedDefender && retreatSeats.length > 0) {
-      return firstUnconfirmedCombatSeat(
-        targetSeatId,
-        context.defenderSeatIds ?? [],
-        retreatSeats,
-        context.confirmedSeatIds ?? [],
-      )
-    }
-    // 9.12：守方撤退由守方自己选；单席守方也回目标主守席，不再落到发起席。
-    return targetSeatId
+    return context.retreatSide === 'defender' ? defenderSeatId : attackerSeatId
   }
-  return initiatorSeatId
+  return attackerSeatId
 }
 
 /** 2v2 对局状态里的窗口指针；服务端只读它做写房闸门。 */
@@ -348,20 +312,6 @@ export interface OnlineTeamWindowState {
   setupReadySides?: Partial<Record<OnlineSide, boolean>>
   /** 叠加在当前主窗口上的交互 */
   interaction?: OnlineTeamInteraction
-  /**
-   * 混编守方逐席子窗口：确认进度只对当前战斗步骤有效。
-   *
-   * 存在房间状态根上，服务端按不透明 JSON 原样转发；客户端在 `step` 变化时清空，
-   * 防止上一步的确认把下一步的拥有席跳过。
-   */
-  combatConfirmStep?: string
-  combatConfirmedSeatIds?: OnlineSeatId[]
-  /**
-   * 混编守方选项草稿：目标主守席先定“选项里有多少点走损失”，再交各拥有席
-   * 按规范分配逐席确认。只对 `combatConfirmStep === 'options'` 的当前战斗有效。
-   */
-  combatOptionLossPoints?: number
-  combatOptionRetreatHexes?: number
   /** 已完成、供顶栏横幅续显的上一次拦截（不参与写权判定） */
   lastInteraction?: OnlineTeamInteraction
 }

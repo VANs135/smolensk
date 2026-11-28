@@ -18,19 +18,11 @@ import { ref } from 'vue'
  */
 
 const locked = ref(false)
-const retreatLocked = ref(false)
 
 /** 当前联机客户端是否处于“只读观察”（非本机写权窗口） */
 export const pvpViewerLocked = locked
-/** 混编守方撤退在目标主守席收束时锁住地图落点改写（确认按钮仍可用） */
-export const pvpRetreatLocked = retreatLocked
 
 /** 由 `online` 在 `active && !canWrite` 时置 true；离开房间 / 单机恢复 false */
 export function setPvpViewerLocked(next: boolean): void {
   locked.value = next
-}
-
-/** 由 `online` 在混编守方各席已确认、只剩目标主守席收束时置 true */
-export function setPvpRetreatLocked(next: boolean): void {
-  retreatLocked.value = next
 }
