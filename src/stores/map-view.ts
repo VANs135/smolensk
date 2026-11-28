@@ -1547,6 +1547,22 @@ export const useMapViewStore = defineStore('mapView', () => {
       : (workbench.segmentGateQuery.side ?? workbench.activeSide),
   )
 
+  /**
+   * 联机视角在移动环节只能查看，不能选中/开拔/走格。
+   *
+   * 每台联机客户端虽然持有完整盘面，但只有当前环节的行动方可以写动作；
+   * 修前地图点击只问 `actingSide`，非行动方也能选中并移动对方算子（用户实盘：
+   * 德军移动时，苏军视角可以移动德军选中的单位）。这里按**联机锁定**的 `viewerSide`
+   * 收口；本机热座/单人没有 `viewerLockedTo`，仍按原口径由行动方操作。
+   */
+  const viewerMovementReadOnly = computed<boolean>(
+    () =>
+      setup.finished &&
+      workbench.movementStepNow &&
+      hotseat.viewerLockedTo !== null &&
+      hotseat.viewerSide !== actingSide.value,
+  )
+
   function ownCounterAt(hex: HexRef, instanceId: string): ConsoleUnit | undefined {
     return workbench.units.find(
       (unit) =>
@@ -1675,6 +1691,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 本函数只调既有入口，不新写规则判定。
    */
   function onHexDoubleClick(hex: HexRef, world: { x: number; y: number }, scale: number): boolean {
+    if (viewerMovementReadOnly.value) return false
     const interaction = workbench.moveInteraction
     if (interaction === null && !isIdleForStack()) return false
     const token = hitHexToken({
@@ -2107,6 +2124,8 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 有取子清单的格同步回引擎（6.1f），战斗/炮击环节同步参与者 —— 三处仍是同一口径。
    */
   function selectStackChip(id: string): boolean {
+    // 联机非行动视角只读：堆叠窗可查看，但不能把对方算子加入任务/选择集。
+    if (viewerMovementReadOnly.value) return false
     const state = popup.value
     if (state === null) return false
     /*
@@ -3714,6 +3733,8 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 命中与绘制同源（`hitHexToken`）；本函数只读，不写任何状态。
    */
   function counterForMoveDragAt(hex: HexRef, world: { x: number; y: number }, scale: number) {
+    // 联机非行动视角只读：不提供拖动源，避免把对方移动中的算子拖走。
+    if (viewerMovementReadOnly.value) return null
     const token = hitHexToken({
       hex,
       group: stackTokensAt(hex),
@@ -3766,6 +3787,8 @@ export const useMapViewStore = defineStore('mapView', () => {
     anchor?: { x: number; y: number },
     path?: readonly HexRef[],
   ): boolean {
+    // 联机非行动视角只读：拖放落子同样不得越过行动方。
+    if (viewerMovementReadOnly.value) return false
     // 初设 †：拖动松手＝一次散开；多选时整组一起落位（拒绝原因写在 lastAction）
     if (!setup.finished) {
       const selected = setup.dispersableIdsAmong(stackSelection.value)
@@ -5215,6 +5238,17 @@ export const useMapViewStore = defineStore('mapView', () => {
       (expandedStack.value.hex.col !== hex.col || expandedStack.value.hex.row !== hex.row)
     )
       expandedStack.value = null
+    /*
+     * PVP/热座视角闸门：移动环节只有行动视角能选中、开拔、走格。
+     * 非行动视角仍可点开只读堆叠窗查看，但不能把对方已选中的单位继续移动。
+     */
+    if (viewerMovementReadOnly.value) {
+      const observerStack = stackTokensAt(hex).filter((token) => token.hiddenStack !== true)
+      if (anchor !== undefined && observerStack.length > 0)
+        openPopup(hex, anchor.x, anchor.y, 'content')
+      else closePopup()
+      return
+    }
     /*
      * ⓪ 已摊开 ⇒ 展开态优先，且**不落到下面的既有分派**
      *
