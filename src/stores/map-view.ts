@@ -2260,8 +2260,15 @@ export const useMapViewStore = defineStore('mapView', () => {
     /*
      * 2v2 席位闸门：同方另一席的算子可查看，但不能由本席选中移动/战斗。
      * 只读查看走堆叠小窗；不改 `stackSelection`，避免后续动作误把别席算子当成本席选中。
+     *
+     * 战斗例外（§M3 跨席联合进攻）：9.1 选攻方与 9.5b 改参战名单期间，同方另一席的算子
+     * 允许进入金框选择集；它只作为加入攻方参与本次战斗，战斗仍由当前窗口席发起和结算。
      */
-    if (token.side === workbench.activeSide && !workbench.canControlUnit(token.id)) {
+    if (
+      token.side === workbench.activeSide &&
+      !workbench.canControlUnit(token.id) &&
+      !combatSelectionLive.value
+    ) {
       workbench.pushLog(
         'warning',
         `${token.name ?? token.label} 归同方另一席指挥，本席只读（2v2 分区）`,

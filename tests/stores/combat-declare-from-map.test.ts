@@ -133,6 +133,19 @@ describe('9.1b：战斗环节从地图发起常规战斗（不切工具）', () 
     expect(stores.workbench.combatAttackerIds).toContain('a1')
   })
 
+  it('2v2：战斗环节里同方另一席的算子仍可加入攻方（跨席联合进攻）', () => {
+    setupCombatPhase()
+    const { workbench, mapView } = stores
+    workbench.setTeamModeActive(true)
+    workbench.commitTeamAssignment()
+    const assigned = workbench.teamUnitSeat('a1')
+    if (assigned === null) throw new Error('初设归属没给 a1 落席')
+    workbench.setTeamMySeatId(assigned === 'axis-hoth' ? 'axis-guderian' : 'axis-hoth')
+    expect(workbench.canControlUnit('a1')).toBe(false)
+    clickAt(mapView, ATTACKER_HEX)
+    expect(workbench.combatAttackerIds).toContain('a1')
+  })
+
   it('再点敌方格面 ⇒ 定防御格并直接进 9.2 第 1 步（combatSupply）', () => {
     setupCombatPhase()
     clickAt(stores.mapView, ATTACKER_HEX)
