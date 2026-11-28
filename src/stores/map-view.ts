@@ -32,7 +32,7 @@ import {
 import { useSetupStore } from './setup'
 import { useContainersStore } from './containers'
 import { useUiStore } from './ui'
-import { pvpViewerLocked } from './pvp-gate'
+import { pvpRetreatLocked, pvpViewerLocked } from './pvp-gate'
 import {
   hitHexToken,
   isFacilityToken,
@@ -5460,7 +5460,13 @@ export const useMapViewStore = defineStore('mapView', () => {
       workbench.overrunNow(hex)
       consumed = true
     }
-    if (!consumed && combatLive && retreatDestinationAt(hex) && retreatUnit.value !== null) {
+    if (
+      !consumed &&
+      combatLive &&
+      !pvpRetreatLocked.value &&
+      retreatDestinationAt(hex) &&
+      retreatUnit.value !== null
+    ) {
       workbench.setRetreatDestinationNow(retreatUnit.value.unitId, hex)
       retreatUnitId.value = null
       consumed = true

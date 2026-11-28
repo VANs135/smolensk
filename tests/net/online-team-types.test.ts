@@ -6,6 +6,7 @@ import {
   onlineSeatOfPlayer,
   onlineTeamWindowSeatId,
   teamBarrageActiveSeat,
+  teamCombatActiveSeat,
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
@@ -227,5 +228,129 @@ describe('online 2v2 seat helpers', () => {
     expect(teamBarrageActiveSeat('shifts', 'axis-hoth', 'soviet-western')).toBe('soviet-western')
     expect(teamBarrageActiveSeat('outcome', 'axis-hoth', 'soviet-western')).toBe('soviet-western')
     expect(teamBarrageActiveSeat('done', 'axis-hoth', 'soviet-western')).toBe('soviet-western')
+  })
+
+  it('混编守方逐单位损失：目标席先确认，未确认的从席接手，全部确认后回目标席收束', () => {
+    const losses = {
+      step: 'losses',
+      resolution: { stage: 'defenderLosses' },
+    }
+    const context = {
+      defenderSeatIds: ['soviet-western', 'soviet-reserve'] as const,
+      lossSeatIds: ['soviet-western', 'soviet-reserve'] as const,
+      retreatSeatIds: [] as const,
+      retreatSide: null,
+    }
+    expect(teamCombatActiveSeat(losses, 'axis-hoth', 'soviet-western', context)).toBe(
+      'soviet-western',
+    )
+    expect(
+      teamCombatActiveSeat(losses, 'axis-hoth', 'soviet-western', {
+        ...context,
+        confirmedSeatIds: ['soviet-western'],
+      }),
+    ).toBe('soviet-reserve')
+    expect(
+      teamCombatActiveSeat(losses, 'axis-hoth', 'soviet-western', {
+        ...context,
+        confirmedSeatIds: ['soviet-western', 'soviet-reserve'],
+      }),
+    ).toBe('soviet-western')
+    // 只有从席有损失时不让目标席空等，从席确认后由目标席收束。
+    expect(
+      teamCombatActiveSeat(losses, 'axis-hoth', 'soviet-western', {
+        ...context,
+        lossSeatIds: ['soviet-reserve'],
+      }),
+    ).toBe('soviet-reserve')
+    expect(
+      teamCombatActiveSeat(losses, 'axis-hoth', 'soviet-western', {
+        ...context,
+        lossSeatIds: ['soviet-reserve'],
+        confirmedSeatIds: ['soviet-reserve'],
+      }),
+    ).toBe('soviet-western')
+  })
+
+  it('守方撤退按拥有席轮转；单席守方与攻方撤退不误落到发起席', () => {
+    const retreat = { step: 'retreat', resolution: { stage: 'done' } }
+    const context = {
+      defenderSeatIds: ['soviet-western', 'soviet-reserve'] as const,
+      lossSeatIds: [] as const,
+      retreatSeatIds: ['soviet-western', 'soviet-reserve'] as const,
+      retreatSide: 'defender' as const,
+    }
+    expect(teamCombatActiveSeat(retreat, 'axis-hoth', 'soviet-western', context)).toBe(
+      'soviet-western',
+    )
+    expect(
+      teamCombatActiveSeat(retreat, 'axis-hoth', 'soviet-western', {
+        ...context,
+        confirmedSeatIds: ['soviet-western'],
+      }),
+    ).toBe('soviet-reserve')
+    expect(
+      teamCombatActiveSeat(retreat, 'axis-hoth', 'soviet-western', {
+        ...context,
+        confirmedSeatIds: ['soviet-western', 'soviet-reserve'],
+      }),
+    ).toBe('soviet-western')
+    // 攻方撤退必须先回发起席；守方单席也不该由发起席代选。
+    expect(
+      teamCombatActiveSeat(retreat, 'axis-hoth', 'soviet-western', {
+        ...context,
+        retreatSide: 'attacker',
+      }),
+    ).toBe('axis-hoth')
+    expect(
+      teamCombatActiveSeat(retreat, 'axis-hoth', 'soviet-western', {
+        ...context,
+        defenderSeatIds: ['soviet-western'],
+        retreatSeatIds: ['soviet-western'],
+      }),
+    ).toBe('soviet-western')
+  })
+
+  it('战斗主步骤仍按发起席/目标席切换，守方选项暂留目标席', () => {
+    expect(
+      teamCombatActiveSeat(
+        { step: 'declareTerrain', resolution: { stage: 'none' } },
+        'axis-hoth',
+        'soviet-western',
+      ),
+    ).toBe('soviet-western')
+    expect(
+      teamCombatActiveSeat(
+        {
+          step: 'combatSupply',
+          supply: { attacker: { paid: false, requiredT: 1 } },
+          resolution: { stage: 'none' },
+        },
+        'axis-hoth',
+        'soviet-western',
+      ),
+    ).toBe('axis-hoth')
+    expect(
+      teamCombatActiveSeat(
+        {
+          step: 'combatSupply',
+          supply: { attacker: { paid: true, requiredT: 1 } },
+          resolution: { stage: 'none' },
+        },
+        'axis-hoth',
+        'soviet-western',
+      ),
+    ).toBe('soviet-western')
+    expect(
+      teamCombatActiveSeat(
+        { step: 'options', resolution: { stage: 'defenderOptions' } },
+        'axis-hoth',
+        'soviet-western',
+        {
+          defenderSeatIds: ['soviet-western', 'soviet-reserve'],
+          lossSeatIds: ['soviet-reserve'],
+        },
+      ),
+    ).toBe('soviet-western')
   })
 })

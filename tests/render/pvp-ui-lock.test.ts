@@ -18,6 +18,8 @@ const app = readFileSync('src/App.vue', 'utf8')
 const questionPrompt = readFileSync('src/components/session/QuestionPrompt.vue', 'utf8')
 const roomPanel = readFileSync('src/components/online/OnlineRoomPanel.vue', 'utf8')
 const lobby = readFileSync('src/views/OnlineLobbyView.vue', 'utf8')
+const combatPanel = readFileSync('src/components/combat/CombatPanel.vue', 'utf8')
+const pvpGate = readFileSync('src/stores/pvp-gate.ts', 'utf8')
 const boxCard = readFileSync('src/components/game/BoxCard.vue', 'utf8')
 const boxFace = readFileSync('src/components/game/BoxCardFace.vue', 'utf8')
 
@@ -96,6 +98,19 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(questionPrompt).toContain(
       'online.canWrite && online.mySide === question.value.responder',
     )
+  })
+
+  it('混编守方损失/撤退只给 active 席确认，目标席收束时撤退路径只读', () => {
+    expect(combatPanel).toContain(
+      'const teamSubwindow = computed(() => online.teamCombatSubwindow)',
+    )
+    expect(combatPanel).toContain('确认本方损失')
+    expect(combatPanel).toContain('确认本方撤退')
+    expect(combatPanel).toContain('online.teamCombatMixedDefender')
+    expect(combatPanel).toContain('canEditRetreatPlan')
+    expect(combatPanel).toContain('pickRetreatUnit(row.unitId)')
+    expect(pvpGate).toContain('pvpRetreatLocked')
+    expect(mapView).toContain('pvpRetreatLocked.value')
   })
 
   it('联机客人不能在选剧本页改选/进入初设，也不能打开全局存档窗', () => {

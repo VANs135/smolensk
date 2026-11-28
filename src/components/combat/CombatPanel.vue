@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 
 import { BaseButton, BasePanel, BaseTag, RuleTip } from '@/components/base'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
@@ -8,6 +8,7 @@ import {
   counterImageUrlOf,
   hexLabel,
   useMapViewStore,
+  useOnlineStore,
   useWorkbenchStore,
   type ConsoleUnit,
 } from '@/stores'
@@ -118,7 +119,22 @@ const advanceHexLabel = computed(() => {
 })
 
 /** 9.12e：撤退堆叠的额外损失由谁承受（候选＝撤退中的 DG 单位，与引擎确认同源） */
-const extraLossPreview = computed(() => workbench.combatExtraLossPreview)
+const extraLossPreview = computed(() => {
+  const preview = workbench.combatExtraLossPreview
+  const subwindow = teamSubwindow.value
+  if (preview === null || subwindow === null || subwindow.step !== 'retreat') return preview
+  return {
+    ...preview,
+    choices: preview.choices.filter((choice) => subwindow.unitIds.includes(choice.unit.instanceId)),
+  }
+})
+/** 9.12d 跟随单位候选；混编守方窗里只给本席单位。 */
+const tagalongCandidates = computed(() => {
+  const candidates = workbench.combatTagalongCandidates
+  const subwindow = teamSubwindow.value
+  if (subwindow === null || subwindow.step !== 'retreat') return candidates
+  return candidates.filter((item) => subwindow.unitIds.includes(item.unit.instanceId))
+})
 
 /** 9.12：按当前撤退格数将被消灭的单位（只报名字；解释进 `?`） */
 const retreatWipeLabels = computed(() =>
@@ -132,6 +148,14 @@ const retreatWipeLabels = computed(() =>
  * 本面板只显示"选了几枚 / 可推几枚"与确认按钮，不再摆逐单位名字按钮。
  */
 
+/** 9.11a 拥有者决定损失：混编守方锁规范分配，提交前清掉任何跨席改派残留。 */
+function confirmLosses(): void {
+  if (online.teamCombatMixedDefender && state.value?.resolution.stage === 'defenderLosses') {
+    workbench.combatInputs.lossTakerId = null
+  }
+  workbench.confirmCombatLosses()
+}
+
 /* ── 9.12 撤退：落点由**在地图上点格**选定（用户口径 2026-09-16） ──
  *
  * 修前这里是逐单位一个 `列.行,列.行` 文本框 —— 玩家得手抄坐标，而且和地图上的三色高亮
@@ -143,6 +167,7 @@ const retreatWipeLabels = computed(() =>
  */
 
 const mapView = useMapViewStore()
+const online = useOnlineStore()
 
 /*
  * 2026-11-18 用户实盘返修（战斗支付串方）：面板上的「攻方补给 / 守方补给」控件只能给
@@ -150,16 +175,81 @@ const mapView = useMapViewStore()
  * PVP 只当前视角方）；验证页 `stepwise` 保留全量，供裁判逐步核对。
  */
 function canActCombatRole(role: 'attacker' | 'defender'): boolean {
-  return props.stepwise || mapView.canActCombatRole(role)
+  if (props.stepwise) return true
+  if (online.active) return online.canWrite && mapView.canActCombatRole(role)
+  return mapView.canActCombatRole(role)
 }
 const canActAnyCombatRole = computed(() => props.stepwise || mapView.viewerCombatRoles.length > 0)
 /** 当前结算方是否归视角方（9.10b 攻先守后；验证页保留全量） */
-const canActResolver = computed(() => props.stepwise || mapView.canActResolver)
+const canActResolver = computed(() => {
+  if (props.stepwise) return true
+  if (online.active) return online.canWrite && mapView.canActResolver
+  return mapView.canActResolver
+})
 
 /** 正在选落点的一方（与地图高亮**同一份**计划；修前面板读的是"永远先攻方"的那份） */
 const retreatPlan = computed(() => mapView.retreatSidePlan)
 /** 正在选落点的那一枚（点行即切换；地图点格后自动跳到下一枚未选的） */
 const retreatUnit = computed(() => mapView.retreatUnit)
+/** 混编守方当前子窗口；null＝没有逐席确认，走原来的整方入口。 */
+const teamSubwindow = computed(() => online.teamCombatSubwindow)
+/** 本席在混编损失窗里负责的单位与点数（只读共享状态，不在这里改派）。 */
+const teamLossRows = computed(() => {
+  const subwindow = teamSubwindow.value
+  if (subwindow === null || subwindow.step !== 'losses') return []
+  return workbench.combatCanonicalLosses
+    .filter((item) => item.steps > 0 && subwindow.unitIds.includes(item.unitId))
+    .map((item) => ({ unitId: item.unitId, label: nameOf(item.unitId), steps: item.steps }))
+})
+/** 撤退窗里只显示本席单位；没有子窗口时保留整方名单。 */
+const retreatRows = computed(() => {
+  const plan = retreatPlan.value
+  if (plan === null) return []
+  const subwindow = teamSubwindow.value
+  if (subwindow === null || subwindow.step !== 'retreat') return plan.units
+  return plan.units.filter((unit) => subwindow.unitIds.includes(unit.unitId))
+})
+/** 本席负责的撤退单位是否已全部选好（含 9.12 无落点、确认即消灭的单位）。 */
+const ownRetreatComplete = computed(
+  () =>
+    retreatRows.value.length > 0 &&
+    retreatRows.value.every((unit) => unit.chosen !== null || unit.noLanding === true),
+)
+/**
+ * 撤退落点是否可改：混编守方各拥有席确认完后，目标主守席只剩合并提交，
+ * 不能再改从席路径；单席/攻方撤退保持可改。
+ */
+const canEditRetreatPlan = computed(() => {
+  const plan = retreatPlan.value
+  if (props.stepwise) return true
+  if (plan === null || !canActCombatRole(plan.side)) return false
+  return !(
+    online.teamCombatMixedDefender &&
+    plan.side === 'defender' &&
+    teamSubwindow.value === null
+  )
+})
+
+function pickRetreatUnit(unitId: string): void {
+  if (!canEditRetreatPlan.value) return
+  mapView.setRetreatUnit(unitId)
+}
+/**
+ * 混编守方切到下一席时，地图上的“现在给谁选”必须跟着切到本席单位；
+ * 否则地图点格会把上一席/从席的路径写掉。
+ */
+watch(
+  () => [teamSubwindow.value?.step, teamSubwindow.value?.seatId, retreatPlan.value?.side] as const,
+  () => {
+    if (teamSubwindow.value?.step !== 'retreat') return
+    const rows = retreatRows.value
+    const current = retreatUnit.value
+    if (current !== null && rows.some((row) => row.unitId === current.unitId)) return
+    const next = rows.find((row) => row.chosen === null) ?? rows[0]
+    if (next !== undefined) mapView.setRetreatUnit(next.unitId)
+  },
+  { immediate: true },
+)
 
 /*
  * 9.12g 推进候选勾选：**入口是地图推进格**（点它即按规则预选），勾选动作在 store
@@ -561,59 +651,87 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
           <span v-if="settledAttacker.ignored" class="num">忽略选项</span>
         </div>
         <template v-if="canActResolver">
-          <p class="num">
-            {{
-              roleName(state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender')
-            }}结算<template v-if="resolverNotation !== ''"> · {{ resolverNotation }}</template
-            >：需承受 {{ workbench.combatRequirement?.losses ?? 0 }} 点
-            <RuleTip rule="9.11b / 9.11c">
-              AR 单位先受第一点，之后每人各受一点；超出承受范围的损失忽略。
-            </RuleTip>
-          </p>
-          <p class="muted num">
-            规范分配：
-            {{
-              workbench.combatCanonicalLosses
-                .map((item) => `${nameOf(item.unitId)} −${item.steps}`)
-                .join('、') || '无'
-            }}
-          </p>
-          <!--
-              ★ 批 F 切片 2（9.11a 原文「在 9.11c 的限制范围内，由**拥有者玩家**决定由哪个或哪些单位
-                承受军力损失」）：当规范分配里**某单位受 2 点**而**另有单位只受 1 点**时，玩家可以把
-                那一点**改派**给另一枚（两枚互换点数，仍满足 9.11c 的"均匀展开"）。
-              修前引擎要求提交的分配与规范分配**逐单位一致** ⇒ 这种合法选择会被误判违规。
-          -->
-          <div v-if="workbench.combatLossSwapChoices.length > 0" class="row">
-            <span class="muted"
-              >多受的那一点改派给
-              <RuleTip rule="9.11a">在 9.11c 的限制内由拥有者决定由哪些单位承受。</RuleTip>
-            </span>
-            <BaseButton
-              v-if="workbench.combatInputs.lossTakerId !== null"
-              variant="ghost"
-              size="sm"
-              @click="workbench.combatInputs.lossTakerId = null"
+          <template v-if="teamSubwindow !== null && teamSubwindow.step === 'losses'">
+            <p class="num">
+              混编守方逐席确认 · {{ teamSubwindow.seatLabel }}：本席
+              {{ teamLossRows.length }} 个单位需承受
+              {{ teamLossRows.reduce((sum, row) => sum + row.steps, 0) }} 点
+              <RuleTip rule="9.11a / 9.11c">
+                规范分配按 AR 单位先受第一点、之后每人各受一点；混编守方由单位拥有席逐席确认，
+                主席不替从席单位吃损失。
+              </RuleTip>
+            </p>
+            <p class="muted num">
+              {{ teamLossRows.map((row) => `${row.label} −${row.steps}`).join('、') || '无' }}
+            </p>
+            <p class="muted num">本席确认后交回目标主守席；全部拥有席确认后才落盘。</p>
+            <div class="row">
+              <BaseButton variant="primary" size="sm" @click="online.confirmTeamCombatSubwindow()">
+                确认本方损失
+              </BaseButton>
+            </div>
+          </template>
+          <template v-else>
+            <p class="num">
+              {{
+                roleName(state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender')
+              }}结算<template v-if="resolverNotation !== ''"> · {{ resolverNotation }}</template
+              >：需承受 {{ workbench.combatRequirement?.losses ?? 0 }} 点
+              <RuleTip rule="9.11b / 9.11c">
+                AR 单位先受第一点，之后每人各受一点；超出承受范围的损失忽略。
+              </RuleTip>
+            </p>
+            <p class="muted num">
+              规范分配：
+              {{
+                workbench.combatCanonicalLosses
+                  .map((item) => `${nameOf(item.unitId)} −${item.steps}`)
+                  .join('、') || '无'
+              }}
+            </p>
+            <!--
+                ★ 批 F 切片 2（9.11a 原文「在 9.11c 的限制范围内，由**拥有者玩家**决定由哪个或哪些单位
+                  承受军力损失」）：当规范分配里**某单位受 2 点**而**另有单位只受 1 点**时，玩家可以把
+                  那一点**改派**给另一枚（两枚互换点数，仍满足 9.11c 的"均匀展开"）。
+                混编守方先按规范分配逐席确认；跨席改派会改到从席单位的损失，留到后续专门裁定。
+            -->
+            <div
+              v-if="online.teamCombatMixedDefender && state.resolution.stage === 'defenderLosses'"
+              class="muted num"
             >
-              规范分配
-            </BaseButton>
-            <BaseButton
-              v-for="choice in workbench.combatLossSwapChoices"
-              :key="choice.unitId"
-              :variant="
-                workbench.combatInputs.lossTakerId === choice.unitId ? 'primary' : 'secondary'
-              "
-              size="sm"
-              @click="workbench.combatInputs.lossTakerId = choice.unitId"
-            >
-              {{ choice.label }}
-            </BaseButton>
-          </div>
-          <div class="row">
-            <BaseButton variant="primary" size="sm" @click="workbench.confirmCombatLosses()">
-              确认强制损失
-            </BaseButton>
-          </div>
+              混编守方按规范分配锁定，不开放跨席改派。
+            </div>
+            <div v-else-if="workbench.combatLossSwapChoices.length > 0" class="row">
+              <span class="muted"
+                >多受的那一点改派给
+                <RuleTip rule="9.11a">在 9.11c 的限制内由拥有者决定由哪些单位承受。</RuleTip>
+              </span>
+              <BaseButton
+                v-if="workbench.combatInputs.lossTakerId !== null"
+                variant="ghost"
+                size="sm"
+                @click="workbench.combatInputs.lossTakerId = null"
+              >
+                规范分配
+              </BaseButton>
+              <BaseButton
+                v-for="choice in workbench.combatLossSwapChoices"
+                :key="choice.unitId"
+                :variant="
+                  workbench.combatInputs.lossTakerId === choice.unitId ? 'primary' : 'secondary'
+                "
+                size="sm"
+                @click="workbench.combatInputs.lossTakerId = choice.unitId"
+              >
+                {{ choice.label }}
+              </BaseButton>
+            </div>
+            <div class="row">
+              <BaseButton variant="primary" size="sm" @click="confirmLosses()">
+                确认强制损失
+              </BaseButton>
+            </div>
+          </template>
         </template>
         <p v-else class="muted">对方正在分配强制损失…</p>
       </SessionStep>
@@ -733,20 +851,34 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
         <template v-if="retreatPlan !== null">
           <p class="num">
             {{ retreatPlan.side === 'attacker' ? '攻方' : '守方' }}落点：{{
-              retreatPlan.complete
-                ? retreatPlan.units.some((unit) => unit.noLanding === true)
-                  ? '已齐（含将被消灭的单位）'
-                  : '已选齐'
-                : '待选'
+              teamSubwindow !== null && teamSubwindow.step === 'retreat'
+                ? ownRetreatComplete
+                  ? '本方已齐'
+                  : '本方待选'
+                : retreatPlan.complete
+                  ? retreatPlan.units.some((unit) => unit.noLanding === true)
+                    ? '已齐（含将被消灭的单位）'
+                    : '已选齐'
+                  : '待选'
             }}
           </p>
+          <p v-if="teamSubwindow !== null && teamSubwindow.step === 'retreat'" class="muted num">
+            混编守方逐席撤退 · {{ teamSubwindow.seatLabel }}：只列本席
+            {{ retreatRows.length }} 个单位；确认后交回目标主守席。
+          </p>
+          <p
+            v-else-if="canActCombatRole(retreatPlan.side) && !canEditRetreatPlan"
+            class="muted num"
+          >
+            各拥有席已确认本方落点；目标主守席只做合并提交，不能再改路径。
+          </p>
           <template v-if="canActCombatRole(retreatPlan.side)">
-            <div v-for="row in retreatPlan.units" :key="row.unitId" class="row">
+            <div v-for="row in retreatRows" :key="row.unitId" class="row">
               <!-- 点这一行＝切换"现在给谁选"（与地图点击的同一个 `retreatUnit`） -->
               <BaseButton
                 :variant="retreatUnit?.unitId === row.unitId ? 'primary' : 'secondary'"
                 size="sm"
-                @click="mapView.setRetreatUnit(row.unitId)"
+                @click="pickRetreatUnit(row.unitId)"
               >
                 {{ row.label }} @ {{ hexLabel(row.from) }}
               </BaseButton>
@@ -768,7 +900,7 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
               </span>
             </div>
             <!-- 9.12e：撤退堆叠在进入敌方 ZOC 前已有 DG ⇒ 额外 1 点损失的承受者由拥有者选 -->
-            <div v-if="extraLossPreview !== null" class="row">
+            <div v-if="canEditRetreatPlan && extraLossPreview !== null" class="row">
               <span class="warn num">
                 额外损失 {{ extraLossPreview.points }} 点：由谁承受
                 <RuleTip rule="9.12e">
@@ -787,9 +919,9 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
               </BaseButton>
             </div>
             <!-- 9.12d：跟随者并入候选按钮（已选的显示 ✓），不再另起一份只读名单 -->
-            <div v-if="workbench.combatTagalongCandidates.length > 0" class="row">
+            <div v-if="canEditRetreatPlan && tagalongCandidates.length > 0" class="row">
               <BaseButton
-                v-for="item in workbench.combatTagalongCandidates"
+                v-for="item in tagalongCandidates"
                 :key="item.unit.instanceId"
                 variant="secondary"
                 size="sm"
@@ -805,7 +937,21 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
         <div class="row">
           <BaseButton
             v-if="
-              retreatPlan === null || (retreatPlan.complete && canActCombatRole(retreatPlan.side))
+              teamSubwindow !== null &&
+              teamSubwindow.step === 'retreat' &&
+              ownRetreatComplete &&
+              canActCombatRole(retreatPlan?.side ?? 'defender')
+            "
+            variant="primary"
+            size="sm"
+            @click="online.confirmTeamCombatSubwindow()"
+          >
+            确认本方撤退
+          </BaseButton>
+          <BaseButton
+            v-else-if="
+              teamSubwindow === null &&
+              (retreatPlan === null || (retreatPlan.complete && canActCombatRole(retreatPlan.side)))
             "
             variant="primary"
             size="sm"
@@ -813,6 +959,12 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
           >
             确认撤退
           </BaseButton>
+          <span
+            v-if="teamSubwindow !== null && teamSubwindow.step === 'retreat' && !ownRetreatComplete"
+            class="muted"
+          >
+            本席单位落点未选齐；选齐后再确认。
+          </span>
         </div>
       </SessionStep>
 

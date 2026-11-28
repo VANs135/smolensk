@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import { DATA_VERSION } from '@/data'
-import type { CombatInteractionState } from '@/engine/rules'
 import { resolveRoomTransport } from '@/net'
 import { hashOnlineState } from '@/net/hash'
 import {
@@ -18,6 +17,7 @@ import {
   onlineTeamWindowSeatId,
   otherOnlineSide,
   teamBarrageActiveSeat,
+  teamCombatActiveSeat,
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
@@ -41,7 +41,7 @@ import { useMapViewStore } from './map-view'
 import { useSetupStore } from './setup'
 import { useWorkbenchStore } from './workbench'
 import { applyOnlineState, captureOnlineState } from './online-snapshot'
-import { setPvpViewerLocked } from './pvp-gate'
+import { setPvpRetreatLocked, setPvpViewerLocked } from './pvp-gate'
 
 const PLAYER_ID_KEY = 'smolensk-online-player-id'
 const HOST_SECRET_PREFIX = 'smolensk-online-host-secret:'
@@ -223,6 +223,17 @@ export const useOnlineStore = defineStore('online', () => {
    * 提前把任务推进到 flak。
    */
   const teamInteractionDraft = ref<OnlineTeamInteraction | null>(null)
+  /**
+   * 混编守方逐席确认草稿；只覆盖当前战斗步骤，成功后由房间回包接管。
+   *
+   * 与 `teamInteractionDraft` 分开：确认不改变交互步骤/应答席，只把“这一席已经看过
+   * 并接受本方损失/撤退”写进共享状态，待所有拥有席确认后才允许目标主守席提交引擎。
+   */
+  const combatConfirmationDraft = ref<{
+    step: string
+    interactionId?: string
+    seatIds: OnlineSeatId[]
+  } | null>(null)
 
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let publishTimer: ReturnType<typeof setTimeout> | null = null
@@ -279,6 +290,79 @@ export const useOnlineStore = defineStore('online', () => {
     if (!isTeamRoom.value) return true
     const interaction = teamInteraction.value
     return interaction === null || interaction.activeSeatId === mySeatId.value
+  })
+  /** 当前战斗步骤已确认的混编守方席；步骤变化时旧确认自动作废。 */
+  const teamCombatConfirmedSeatIds = computed<readonly OnlineSeatId[]>(() => {
+    const combat = workbench.combatState
+    if (combat === null) return []
+    const draft = combatConfirmationDraft.value
+    if (draft !== null && draft.step === combat.step) return draft.seatIds
+    const state = room.value?.state
+    const team = state !== undefined && 'team' in state ? state.team : undefined
+    if (team?.combatConfirmStep !== combat.step) return []
+    return team.combatConfirmedSeatIds ?? []
+  })
+  /** 目标格守方是否由两个席混编；界面据此锁掉整方改派。 */
+  const teamCombatMixedDefender = computed<boolean>(() => {
+    const combat = workbench.combatState
+    if (!isTeamRoom.value || combat === null) return false
+    return combatSeatsForUnits(combat.composition.defenderIds).length > 1
+  })
+  /**
+   * 混编守方的逐单位子窗口。
+   *
+   * 只在强制损失/撤退两步、且当前应答席仍有一个未确认的拥有席时出现；全部确认后
+   * 返回 null，界面回到目标主守席的正常“确认损失/确认撤退”入口。
+   */
+  const teamCombatSubwindow = computed<{
+    step: 'losses' | 'retreat'
+    seatId: OnlineSeatId
+    seatLabel: string
+    unitIds: string[]
+  } | null>(() => {
+    const combat = workbench.combatState
+    const interaction = teamInteraction.value
+    if (
+      !isTeamRoom.value ||
+      stage.value !== 'game' ||
+      combat === null ||
+      combat.finished ||
+      interaction === null ||
+      interaction.kind !== 'combat'
+    ) {
+      return null
+    }
+    const step = combat.step
+    if (step !== 'losses' && step !== 'retreat') return null
+    const defenderSeatIds = combatSeatsForUnits(combat.composition.defenderIds)
+    if (defenderSeatIds.length <= 1) return null
+    const relevantSeatIds =
+      step === 'losses'
+        ? combatLossSeatIds()
+        : mapView.retreatSidePlan?.side === 'defender'
+          ? combatRetreatSeatIds()
+          : []
+    if (relevantSeatIds.length === 0) return null
+    const confirmedSeatIds = teamCombatConfirmedSeatIds.value
+    const pendingSeatIds = relevantSeatIds.filter((seatId) => !confirmedSeatIds.includes(seatId))
+    if (pendingSeatIds.length === 0) return null
+    const seatId = interaction.activeSeatId
+    if (!pendingSeatIds.includes(seatId)) return null
+    const unitIds =
+      step === 'losses'
+        ? workbench.combatCanonicalLosses
+            .filter((item) => item.steps > 0 && workbench.teamUnitSeat(item.unitId) === seatId)
+            .map((item) => item.unitId)
+        : (combatDefenderRetreatPlan()?.units ?? [])
+            .filter((unit) => workbench.teamUnitSeat(unit.unitId) === seatId)
+            .map((unit) => unit.unitId)
+    if (unitIds.length === 0) return null
+    return {
+      step,
+      seatId,
+      seatLabel: ONLINE_SEAT_META[seatId].label,
+      unitIds,
+    }
   })
   const isSetupSeat = computed<boolean>(() => {
     if (!isTeamRoom.value) return true
@@ -607,6 +691,7 @@ export const useOnlineStore = defineStore('online', () => {
     if (!isSameRoom(current.code, epoch)) return
     if (hash === lastHash.value) {
       teamInteractionDraft.value = null
+      combatConfirmationDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
       return
     }
@@ -632,6 +717,7 @@ export const useOnlineStore = defineStore('online', () => {
       status.value = 'synced'
       error.value = null
       teamInteractionDraft.value = null
+      combatConfirmationDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
     } catch (cause) {
       if (!isSameRoom(current.code, epoch)) return
@@ -644,6 +730,8 @@ export const useOnlineStore = defineStore('online', () => {
           seq.value = latest.seq
           lastHash.value = latestHash
           status.value = 'synced'
+          teamInteractionDraft.value = null
+          combatConfirmationDraft.value = null
           if (finishingSetup) pendingSetupWriteSide.value = null
         } else {
           try {
@@ -943,25 +1031,24 @@ export const useOnlineStore = defineStore('online', () => {
     hotseat.adoptOnlineShell(side)
   }
 
-  /** 战斗 9.2 的当前应答方：发起席或目标主守席。 */
+  /**
+   * 战斗 9.2 的当前应答方：发起席、目标主守席，或混编守方的逐单位确认席。
+   *
+   * `teamCombatActiveSeat` 是纯投影；本函数只补当前战斗的拥有席/确认上下文。
+   */
   function combatActiveSeat(
-    state: CombatInteractionState,
+    combat: NonNullable<typeof workbench.combatState>,
     initiator: OnlineSeatId,
     target: OnlineSeatId,
+    confirmedSeatIds: readonly OnlineSeatId[],
   ): OnlineSeatId {
-    if (state.step === 'declareTerrain') return target
-    if (state.step === 'combatSupply') {
-      const attackerDone =
-        state.supply !== undefined &&
-        (state.supply.attacker.paid || state.supply.attacker.requiredT === 0)
-      return attackerDone ? target : initiator
-    }
-    if (state.step === 'declareAr') {
-      return state.declaredAttackerArUnitId === undefined ? initiator : target
-    }
-    const stage = state.resolution.stage
-    if (stage === 'defenderLosses' || stage === 'defenderOptions') return target
-    return initiator
+    return teamCombatActiveSeat(combat, initiator, target, {
+      defenderSeatIds: combatSeatsForUnits(combat.composition.defenderIds),
+      lossSeatIds: combatLossSeatIds(),
+      retreatSeatIds: combatRetreatSeatIds(),
+      confirmedSeatIds,
+      retreatSide: mapView.retreatSidePlan?.side ?? null,
+    })
   }
 
   /** 战斗单位的归属席；读档缺归属时略过，不把空席写进参与者。 */
@@ -974,6 +1061,24 @@ export const useOnlineStore = defineStore('online', () => {
     return [...seats]
   }
 
+  /** 规范分配里确实要承受至少 1 点损失的单位所属席。 */
+  function combatLossSeatIds(): OnlineSeatId[] {
+    return combatSeatsForUnits(
+      workbench.combatCanonicalLosses.filter((item) => item.steps > 0).map((item) => item.unitId),
+    )
+  }
+
+  /** 守方撤退计划；没有计划或尚未进入守方撤退时返回 null。 */
+  function combatDefenderRetreatPlan() {
+    return workbench.combatRetreatPlans.find((plan) => plan.side === 'defender') ?? null
+  }
+
+  /** 守方撤退计划里需要选落点的单位所属席。 */
+  function combatRetreatSeatIds(): OnlineSeatId[] {
+    const plan = combatDefenderRetreatPlan()
+    return plan === null ? [] : combatSeatsForUnits(plan.units.map((unit) => unit.unitId))
+  }
+
   /**
    * 2v2 战斗交互指针：战斗一开始就固定目标主守席，之后只按 9.2 步骤切换当前应答席。
    *
@@ -982,6 +1087,7 @@ export const useOnlineStore = defineStore('online', () => {
    */
   function combatInteractionFor(
     existing: OnlineTeamWindowState,
+    confirmedSeatIds: readonly OnlineSeatId[],
   ): OnlineTeamInteraction | undefined {
     const combat = workbench.combatState
     if (stage.value !== 'game' || combat === null || combat.finished) {
@@ -1010,7 +1116,7 @@ export const useOnlineStore = defineStore('online', () => {
       kind: 'combat',
       initiatorSeatId: initiator,
       targetSeatId: target,
-      activeSeatId: combatActiveSeat(combat, initiator, target),
+      activeSeatId: combatActiveSeat(combat, initiator, target, confirmedSeatIds),
       step: combat.step,
       participantSeatIds: participants,
       ...(attackerSeatIds.length === 0 ? {} : { attackerSeatIds }),
@@ -1033,6 +1139,16 @@ export const useOnlineStore = defineStore('online', () => {
       teamInteractionDraft.value === null
         ? stored
         : { ...stored, interaction: teamInteractionDraft.value }
+    const combat = workbench.combatState
+    const confirmationDraft = combatConfirmationDraft.value
+    const confirmedSeatIds: readonly OnlineSeatId[] =
+      combat === null
+        ? []
+        : confirmationDraft !== null && confirmationDraft.step === combat.step
+          ? confirmationDraft.seatIds
+          : stored.combatConfirmStep === combat.step
+            ? (stored.combatConfirmedSeatIds ?? [])
+            : []
     const seats = room.value?.seats ?? []
     const occupiedSeatIds = new Set(
       seats.filter((seat) => typeof seat.playerId === 'string').map((seat) => seat.seatId),
@@ -1177,6 +1293,8 @@ export const useOnlineStore = defineStore('online', () => {
       const side = setup.setupSideCursor ?? mySide.value ?? 'axis'
       return {
         ...existing,
+        combatConfirmStep: undefined,
+        combatConfirmedSeatIds: [],
         setupSeatId: explicitSetupSeatId ?? seatOf(side, 'north'),
       }
     }
@@ -1194,7 +1312,22 @@ export const useOnlineStore = defineStore('online', () => {
         ? airInteractionFor(existing)
         : existing.interaction?.kind === 'barrage' || barrageStep
           ? barrageInteractionFor(existing)
-          : combatInteractionFor(existing)
+          : combatInteractionFor(existing, confirmedSeatIds)
+    /**
+     * 逐席确认只对当前战斗步骤有效；交互消失或步骤切换时显式清空，
+     * 避免房间根上的旧数组在下一场/下一步被当成“已确认”。
+     */
+    const combatConfirmState =
+      interaction?.kind === 'combat' && combat !== null
+        ? {
+            combatConfirmStep: combat.step,
+            combatConfirmedSeatIds: confirmedSeatIds.filter(
+              (seatId) =>
+                interaction.participantSeatIds === undefined ||
+                interaction.participantSeatIds.includes(seatId),
+            ),
+          }
+        : { combatConfirmStep: undefined, combatConfirmedSeatIds: [] }
     /** 拦截刚收束时把最后一帧留在 `lastInteraction`，房间栏据此续显实际拦截席。 */
     const endedInterception =
       existing.interaction?.kind === 'interception' && interaction === undefined
@@ -1207,6 +1340,7 @@ export const useOnlineStore = defineStore('online', () => {
       return {
         ...existing,
         interaction,
+        ...combatConfirmState,
         ...carriedLastInteraction,
         reinforcementSeatId: seatOf(side, 'north'),
         turnSeatId: null,
@@ -1216,7 +1350,13 @@ export const useOnlineStore = defineStore('online', () => {
     }
     const segmentKey = `${workbench.turn}|${side}|${workbench.phase}`
     if (existing.segmentKey === segmentKey) {
-      return { ...existing, interaction, ...carriedLastInteraction, reinforcementSeatId: undefined }
+      return {
+        ...existing,
+        interaction,
+        ...combatConfirmState,
+        ...carriedLastInteraction,
+        reinforcementSeatId: undefined,
+      }
     }
     const firstWindow = teamFirstWindowCommand({
       side,
@@ -1226,6 +1366,7 @@ export const useOnlineStore = defineStore('online', () => {
     return {
       ...existing,
       interaction,
+      ...combatConfirmState,
       ...carriedLastInteraction,
       reinforcementSeatId: undefined,
       turnSeatId: seatOf(side, firstWindow),
@@ -1307,6 +1448,41 @@ export const useOnlineStore = defineStore('online', () => {
     teamInteractionDraft.value = next
     await publishNow()
     // 本地传输会立即用回包覆盖草稿；远程写入失败时草稿保留，供玩家重试。
+    return error.value === null
+  }
+
+  /**
+   * 混编守方逐席确认：只写“本席已看过本方损失/撤退”，不提前调用引擎。
+   *
+   * 所有拥有席都确认后，`teamCombatActiveSeat` 会把应答席切回目标主守席；
+   * 由目标席点正常的“确认强制损失/确认撤退”做最后一次整方提交。
+   */
+  async function confirmTeamCombatSubwindow(): Promise<boolean> {
+    const interaction = teamInteraction.value
+    const combat = workbench.combatState
+    const seatId = mySeatId.value
+    if (
+      !isTeamRoom.value ||
+      interaction === null ||
+      interaction.kind !== 'combat' ||
+      combat === null ||
+      seatId === null ||
+      !isInteractionSeat.value ||
+      interaction.activeSeatId !== seatId
+    ) {
+      return false
+    }
+    const subwindow = teamCombatSubwindow.value
+    if (subwindow === null || subwindow.seatId !== seatId) return false
+    const confirmed = teamCombatConfirmedSeatIds.value
+    if (confirmed.includes(seatId)) return true
+    combatConfirmationDraft.value = {
+      step: combat.step,
+      interactionId: interaction.id,
+      seatIds: [...confirmed, seatId],
+    }
+    clearError()
+    await publishNow()
     return error.value === null
   }
 
@@ -1478,6 +1654,7 @@ export const useOnlineStore = defineStore('online', () => {
     error.value = null
     notice.value = null
     hotseat.unlockViewer()
+    setPvpRetreatLocked(false)
     // 还没开局就退出：把初设模式锁也解开，别让任何一方卡在不可改的 PVP 外壳里。
     if (beforeGame) hotseat.resetModeLock()
   }
@@ -1487,6 +1664,31 @@ export const useOnlineStore = defineStore('online', () => {
    * `mySeatId` 变化也要重设，否则刷新后短暂的“无席”会把单位放行。
    */
   watch([active, isTeamRoom, mySeatId], syncTeamControl, { flush: 'sync' })
+
+  /*
+   * 混编守方撤退全部拥有席确认后，只剩目标主守席合并提交；此时地图落点必须只读，
+   * 避免主守席在最后一击把从席已确认的路径点掉。确认按钮仍由 `canWrite` 放行。
+   */
+  watch(
+    () =>
+      [
+        isTeamRoom.value,
+        workbench.combatState?.step,
+        teamCombatMixedDefender.value,
+        teamCombatSubwindow.value === null,
+        mapView.retreatSidePlan?.side,
+      ] as const,
+    () => {
+      setPvpRetreatLocked(
+        isTeamRoom.value &&
+          workbench.combatState?.step === 'retreat' &&
+          teamCombatMixedDefender.value &&
+          mapView.retreatSidePlan?.side === 'defender' &&
+          teamCombatSubwindow.value === null,
+      )
+    },
+    { flush: 'sync', immediate: true },
+  )
 
   /*
    * 2v2：每个玩家回合开始时只重算本方地面单位的过线归属。
@@ -1571,6 +1773,9 @@ export const useOnlineStore = defineStore('online', () => {
     teamWindowSeatId,
     teamInteraction,
     teamLastInteraction,
+    teamCombatConfirmedSeatIds,
+    teamCombatMixedDefender,
+    teamCombatSubwindow,
     isWindowSeat,
     isInteractionSeat,
     isSetupSeat,
@@ -1603,6 +1808,7 @@ export const useOnlineStore = defineStore('online', () => {
     refreshNow,
     advanceTeamWindow,
     completeTeamReinforcement,
+    confirmTeamCombatSubwindow,
     respondTeamInterception,
     chooseTeamInterceptor,
     finalizeTeamInterception,
