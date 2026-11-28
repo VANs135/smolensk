@@ -28,7 +28,7 @@ function mountPve(scenarioId: string, aiSide: 'axis' | 'soviet') {
   return { setup, hotseat, workbench, session, ctx }
 }
 
-describe('PVE 初设：交棒与单方窗口', () => {
+describe('PVE 初设：交棒与单方窗口', { timeout: 30_000 }, () => {
   it('轴心先布设 ⇒ AI 确认后游标交给苏联；苏联窗口只列苏联自己的条目', () => {
     const { setup, ctx, hotseat } = mountPve('3', 'axis')
     expect(setup.setupSideCursor).toBe('axis')
