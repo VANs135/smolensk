@@ -7,6 +7,7 @@ import {
   onlineTeamWindowSeatId,
   teamBarrageActiveSeat,
   teamCombatActiveSeat,
+  teamCombatRetreatComplete,
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
@@ -309,6 +310,17 @@ describe('online 2v2 seat helpers', () => {
         retreatSeatIds: ['soviet-western'],
       }),
     ).toBe('soviet-western')
+  })
+
+  it('逐席撤退只有本席单位全部有落点或在 9.12 无落点名单里才允许交棒', () => {
+    const units = [
+      { unitId: 'd1', chosen: null },
+      { unitId: 'd2', chosen: { col: 12, row: 8 } },
+      { unitId: 'd3', chosen: null, noLanding: true },
+    ]
+    expect(teamCombatRetreatComplete(units, ['d2', 'd3'])).toBe(true)
+    expect(teamCombatRetreatComplete(units, ['d1', 'd2'])).toBe(false)
+    expect(teamCombatRetreatComplete(units, [])).toBe(false)
   })
 
   it('战斗主步骤仍按发起席/目标席切换，守方选项暂留目标席', () => {

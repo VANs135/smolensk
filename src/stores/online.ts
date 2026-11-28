@@ -18,6 +18,7 @@ import {
   otherOnlineSide,
   teamBarrageActiveSeat,
   teamCombatActiveSeat,
+  teamCombatRetreatComplete,
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
@@ -363,6 +364,14 @@ export const useOnlineStore = defineStore('online', () => {
       seatLabel: ONLINE_SEAT_META[seatId].label,
       unitIds,
     }
+  })
+  /** 本席撤退子窗口是否已选齐；非撤退子窗口恒为 true。 */
+  const teamCombatOwnRetreatComplete = computed<boolean>(() => {
+    const subwindow = teamCombatSubwindow.value
+    if (subwindow === null || subwindow.step !== 'retreat') return true
+    const plan = combatDefenderRetreatPlan()
+    if (plan === null) return true
+    return teamCombatRetreatComplete(plan.units, subwindow.unitIds)
   })
   const isSetupSeat = computed<boolean>(() => {
     if (!isTeamRoom.value) return true
@@ -1474,6 +1483,9 @@ export const useOnlineStore = defineStore('online', () => {
     }
     const subwindow = teamCombatSubwindow.value
     if (subwindow === null || subwindow.seatId !== seatId) return false
+    if (subwindow.step === 'retreat' && !teamCombatOwnRetreatComplete.value) {
+      return failTeamInteraction('本席撤退落点尚未选齐')
+    }
     const confirmed = teamCombatConfirmedSeatIds.value
     if (confirmed.includes(seatId)) return true
     combatConfirmationDraft.value = {
@@ -1776,6 +1788,7 @@ export const useOnlineStore = defineStore('online', () => {
     teamCombatConfirmedSeatIds,
     teamCombatMixedDefender,
     teamCombatSubwindow,
+    teamCombatOwnRetreatComplete,
     isWindowSeat,
     isInteractionSeat,
     isSetupSeat,

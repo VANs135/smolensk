@@ -210,11 +210,7 @@ const retreatRows = computed(() => {
   return plan.units.filter((unit) => subwindow.unitIds.includes(unit.unitId))
 })
 /** 本席负责的撤退单位是否已全部选好（含 9.12 无落点、确认即消灭的单位）。 */
-const ownRetreatComplete = computed(
-  () =>
-    retreatRows.value.length > 0 &&
-    retreatRows.value.every((unit) => unit.chosen !== null || unit.noLanding === true),
-)
+const ownRetreatComplete = computed(() => online.teamCombatOwnRetreatComplete)
 /**
  * 撤退落点是否可改：混编守方各拥有席确认完后，目标主守席只剩合并提交，
  * 不能再改从席路径；单席/攻方撤退保持可改。

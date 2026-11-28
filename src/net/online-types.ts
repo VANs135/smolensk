@@ -234,6 +234,20 @@ export interface TeamCombatSeatContext {
   retreatSide?: 'attacker' | 'defender' | null
 }
 
+/**
+ * 本席撤退是否已选齐。
+ *
+ * 子窗口只让拥有席确认自己的单位；只要本席还有单位未选落点、且不是 9.12
+ * 「无合法落点、确认即消灭」的单位，就不能提前交棒给下一席。
+ */
+export function teamCombatRetreatComplete(
+  units: readonly { unitId: string; chosen: object | null; noLanding?: boolean }[],
+  ownUnitIds: readonly string[],
+): boolean {
+  const rows = units.filter((unit) => ownUnitIds.includes(unit.unitId))
+  return rows.length > 0 && rows.every((unit) => unit.chosen !== null || unit.noLanding === true)
+}
+
 function firstUnconfirmedCombatSeat(
   targetSeatId: OnlineSeatId,
   defenderSeatIds: readonly OnlineSeatId[],
