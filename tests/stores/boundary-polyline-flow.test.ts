@@ -313,4 +313,37 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
     expect(target?.counts).toEqual({ north: 2, south: 1 })
     expect(target?.source).toBe('unit-count')
   })
+
+  it('★ 过线移交按本阵营执行：3.4 冻结轴心集群，解冻后才换席', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const hothRecord = unitChoices('axis').find((record) => record.panzerGroup === 'hoth')
+    if (hothRecord === undefined) throw new Error('单位库里找不到 hoth 集群算子')
+    workbench.units = [
+      toConsoleUnit({
+        record: hothRecord,
+        instanceId: 'hoth-1',
+        hex: { col: 18, row: 18 },
+        side: 'axis',
+      }),
+    ]
+    workbench.setTeamModeActive(true)
+    workbench.commitTeamAssignment()
+    expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-hoth')
+
+    // 过线进南段；3.4 有效期内冻结，不移交。
+    workbench.units[0]!.hex = { col: 40, row: 18 }
+    expect(workbench.applyTeamTransfers('axis', '1941-08-18', false)).toEqual([])
+    expect(workbench.teamFrozenUnitIds).toContain('hoth-1')
+    expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-hoth')
+
+    // 只跑苏联回合不会替轴心单位换席。
+    expect(workbench.applyTeamTransfers('soviet', '1941-08-19', false)).toEqual([])
+    expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-hoth')
+
+    // 3.4 失效后，轴心回合开始移交给南席。
+    const changed = workbench.applyTeamTransfers('axis', '1941-08-19', false)
+    expect(changed.map((item) => item.unitId)).toEqual(['hoth-1'])
+    expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-guderian')
+  })
 })

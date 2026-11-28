@@ -6,7 +6,9 @@ import {
   assignInitialTeamSeats,
   createMultiTrackRailFacts,
   panzerGroupBoundaryPath,
+  panzerGroupTransferFrozen,
   resolveTargetSeat,
+  resolveTeamTransfers,
   teamBoundaryPath,
   type PanzerGroupBoundary,
   type TeamAssignment,
@@ -14,6 +16,7 @@ import {
   type TeamBoundary,
   type TeamSeatId,
   type TeamTargetSeat,
+  type TeamTransferRecord,
   type TeamUnitView,
 } from '@/engine/rules'
 import type { ConsoleUnit } from './workbench-model'
@@ -33,6 +36,10 @@ export function createBoundaryProjection(
   const teamBalanceChoices = ref<readonly TeamBalanceChoice[]>([])
   /** 初设收束时冻结的归属快照；过线移交只改这份，不重算初设 */
   const teamAssignmentBaseline = ref<TeamAssignment | null>(null)
+  /** 最近一次玩家回合开始的过线移交记录（仅本机显示，不改归属表以外的东西） */
+  const teamTransferRecords = ref<readonly TeamTransferRecord[]>([])
+  /** 最近一次重算里因 3.4 冻结而未移交的轴心编队算子 */
+  const teamFrozenUnitIds = ref<readonly string[]>([])
   /** 本机玩家所在团队席；只用于写操作闸门，不随房间同步 */
   const teamMySeatId = ref<TeamSeatId | null>(null)
 
@@ -170,6 +177,35 @@ export function createBoundaryProjection(
     })
   }
 
+  /**
+   * 本方玩家回合开始的过线重算（方案 §4.3）。
+   *
+   * 只重算 `side` 自己的地面单位，避免在对手回合提前把刚过线的单位换席；
+   * 轴心 `panzerGroup` 在专规 3.4 有效期内冻结，`ignore` 由 4.1a 选项传入。
+   */
+  function applyTeamTransfers(
+    side: TeamUnitView['side'],
+    date: string,
+    ignorePanzerGroupConstraints: boolean,
+  ): readonly TeamTransferRecord[] {
+    const boundary = teamBoundaryWithPath.value
+    const baseline = teamAssignmentBaseline.value
+    if (!teamModeActive.value || boundary === null || baseline === null) return []
+    const result = resolveTeamTransfers({
+      assignment: baseline,
+      units: teamUnitViews.value.filter((unit) => unit.side === side),
+      boundary,
+      panzerGroupTransferFrozen: panzerGroupTransferFrozen({
+        date,
+        ignorePanzerGroupConstraints,
+      }),
+    })
+    teamAssignmentBaseline.value = result.assignment
+    teamTransferRecords.value = [...result.changed]
+    teamFrozenUnitIds.value = [...result.keptFrozen]
+    return result.changed
+  }
+
   /** 2v2 全图团队线（63 格）的渲染投影；团队模式未激活时返回 null。 */
   const teamBoundaryView = computed<BoundaryLine | null>(() => {
     if (!teamModeActive.value) return null
@@ -188,6 +224,8 @@ export function createBoundaryProjection(
     if (!active) {
       teamBalanceChoices.value = []
       teamAssignmentBaseline.value = null
+      teamTransferRecords.value = []
+      teamFrozenUnitIds.value = []
       teamMySeatId.value = null
     }
   }
@@ -235,6 +273,9 @@ export function createBoundaryProjection(
       teamUnitSeat,
       canControlUnit,
       teamTargetSeatOf,
+      applyTeamTransfers,
+      teamTransferRecords,
+      teamFrozenUnitIds,
       teamModeActive,
       teamBoundaryView,
       teamAssignmentBaseline,

@@ -116,6 +116,8 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 提供「完成本席窗口 / 完成增援段 / 确认本方初设」按钮。普通环节首窗按 A/C/E/G 北、
 D/F 南起手，同一阵营下一玩家回合反向；战斗时按目标格守方地面单位数固定主守席，
 `activeSeatId` 随 9.2 步骤在发起席与主守席间切换，服务端允许当前 active 席写出同 id 的交接。
+每个玩家回合开始时只重算本方的过线单位：线上保留，3.4 有效期内轴心 `panzerGroup` 冻结，
+面板会显示“过线移交 N / 3.4 冻结 N”。
 
 ## 使用流程
 

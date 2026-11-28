@@ -2,13 +2,14 @@
 import { computed, ref } from 'vue'
 
 import { BaseButton } from '@/components/base'
-import { useOnlineStore } from '@/stores'
+import { useOnlineStore, useWorkbenchStore } from '@/stores'
 
 const props = withDefaults(defineProps<{ variant?: 'game' | 'scenario' }>(), {
   variant: 'game',
 })
 
 const online = useOnlineStore()
+const workbench = useWorkbenchStore()
 const copied = ref(false)
 const teamBusy = ref(false)
 
@@ -43,6 +44,17 @@ const canCompleteReinforcement = computed<boolean>(
     online.isReinforcementSeat &&
     online.teamInteraction === null,
 )
+/** 最近一次过线重算：已移交与 3.4 冻结两条只在本回合开始时出现。 */
+const teamTransferLine = computed<string>(() => {
+  if (!teamLive.value) return ''
+  const moved = workbench.teamTransferRecords.length
+  const frozen = workbench.teamFrozenUnitIds.length
+  if (moved === 0 && frozen === 0) return ''
+  const parts: string[] = []
+  if (moved > 0) parts.push(`过线移交 ${moved} 个`)
+  if (frozen > 0) parts.push(`3.4 冻结 ${frozen} 个`)
+  return parts.join(' · ')
+})
 
 function seatLabel(seatId: string): string {
   const seat = online.teamSeats.find((item) => item.seatId === seatId)
@@ -123,6 +135,9 @@ async function copyInvite(): Promise<void> {
               ? '本环节两窗口已完成'
               : `第 ${teamWindow?.windowIndex ?? 1} 窗口`
           }}
+        </p>
+        <p v-if="teamTransferLine !== ''" class="online__team-info num">
+          本回合开始：{{ teamTransferLine }}
         </p>
         <p v-if="online.teamInteraction !== null" class="online__team-info num">
           交互 {{ online.teamInteraction.kind ?? '战斗' }} · 发起

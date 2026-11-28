@@ -1154,6 +1154,39 @@ export const useOnlineStore = defineStore('online', () => {
   watch([active, isTeamRoom, mySeatId], syncTeamControl, { flush: 'sync' })
 
   /*
+   * 2v2：每个玩家回合开始时只重算本方地面单位的过线归属。
+   * 用整轮 key（回合号 + 阵营）去重，避免阶段切换时在同一回合反复重算；
+   * 只处理本阵营，避免对手回合提前把刚过线的单位换席。
+   */
+  let lastTeamTransferTurn: string | null = null
+  watch(
+    () =>
+      [active.value, stage.value, workbench.turn, workbench.activeSide, workbench.phase] as const,
+    () => {
+      if (
+        !active.value ||
+        stage.value !== 'game' ||
+        !isTeamRoom.value ||
+        !workbench.teamModeActive ||
+        workbench.teamAssignmentBaseline === null ||
+        workbench.activeSide === null
+      ) {
+        lastTeamTransferTurn = null
+        return
+      }
+      const key = `${workbench.turn}|${workbench.activeSide}`
+      if (key === lastTeamTransferTurn) return
+      lastTeamTransferTurn = key
+      workbench.applyTeamTransfers(
+        workbench.activeSide,
+        workbench.date,
+        session.rule4On('ignorePanzerGroupConstraints'),
+      )
+    },
+    { flush: 'sync' },
+  )
+
+  /*
    * 初设交棒：当前方确认后游标会立刻交给对方，给刚才那一方留一次补写权，
    * 让“本方已完成”的最后一份状态能写进房间；成功后由 `publishNow` 清空。
    * 远程应用时（`applyingRemote`）不设标记，避免把对方的交棒当成自己的。
