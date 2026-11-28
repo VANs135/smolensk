@@ -264,8 +264,8 @@ export function teamCombatDominantSeat(
  * 2v2 战斗的当前应答席。
  *
  * 9.2 与 10.0a 同口径：每方由**该方参战单位更多的玩家**统一处理该方全部战果
- * （强制损失、选项损失、撤退、推进），不按单位拥有席拆子窗口；只有双方各自单位数量
- * 相同时才由该方主位席处理。`initiatorSeatId` / `targetSeatId` 只作为两方的主位兜底。
+ * （强制损失、选项损失、撤退、推进），不按单位拥有席拆子窗口；只有该方内部
+ * 单位数量并列最多时才由该方主位席处理。`initiatorSeatId` / `targetSeatId` 只作为两方的主位兜底。
  */
 export function teamCombatActiveSeat(
   state: TeamCombatSeatState,
