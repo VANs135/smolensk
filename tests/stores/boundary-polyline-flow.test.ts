@@ -11,7 +11,7 @@ import {
   inDividingLineScope,
 } from '@/engine/rules'
 import { boundaryLinePoints } from '@/render/map-render'
-import { useWorkbenchStore } from '@/stores'
+import { useWorkbenchStore, toConsoleUnit, unitChoices } from '@/stores'
 
 /**
  * 批 F 切片 1（用户口径 第四批⑥）：**装甲集群分界线沿多轨铁路折线**
@@ -241,5 +241,38 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
     expect(workbench.teamBalanceGroups).toEqual([])
     expect(workbench.setTeamBalanceChoice('axis|2.19', 'north')).toBe(false)
     workbench.clearTeamBalanceChoices()
+  })
+
+  it('★ 2v2 单位写权限：跨席单位只读，本席与无归属单位放行', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const hothRecord = unitChoices('axis').find((record) => record.panzerGroup === 'hoth')
+    const guderianRecord = unitChoices('axis').find((record) => record.panzerGroup === 'guderian')
+    if (hothRecord === undefined || guderianRecord === undefined) {
+      throw new Error('单位库里找不到 hoth / guderian 集群算子')
+    }
+    workbench.units = [
+      toConsoleUnit({
+        record: hothRecord,
+        instanceId: 'hoth-1',
+        hex: { col: 18, row: 18 },
+        side: 'axis',
+      }),
+      toConsoleUnit({
+        record: guderianRecord,
+        instanceId: 'guderian-1',
+        hex: { col: 40, row: 20 },
+        side: 'axis',
+      }),
+    ]
+    workbench.setTeamModeActive(true)
+    workbench.setTeamMySeatId('axis-hoth')
+    workbench.commitTeamAssignment()
+    expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-hoth')
+    expect(workbench.teamUnitSeat('guderian-1')).toBe('axis-guderian')
+    expect(workbench.canControlUnit('hoth-1')).toBe(true)
+    expect(workbench.canControlUnit('guderian-1')).toBe(false)
+    // 归属表里没有的单位不因残缺快照而被锁死。
+    expect(workbench.canControlUnit('not-in-assignment')).toBe(true)
   })
 })

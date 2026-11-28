@@ -10,8 +10,57 @@ const props = withDefaults(defineProps<{ variant?: 'game' | 'scenario' }>(), {
 
 const online = useOnlineStore()
 const copied = ref(false)
+const teamBusy = ref(false)
 
 const waitingForHost = computed<boolean>(() => online.stage === 'lobby')
+
+const teamLive = computed<boolean>(() => online.active && online.isTeamRoom)
+const teamWindow = computed(() => {
+  const state = online.room?.state
+  return state !== undefined && 'team' in state ? state.team : undefined
+})
+const teamWindowSeatLabel = computed<string>(() => {
+  if (online.teamInteraction !== null) return seatLabel(online.teamInteraction.activeSeatId)
+  const windowSeatId = online.teamWindowSeatId
+  return windowSeatId === null ? '未开窗' : seatLabel(windowSeatId)
+})
+const setupReady = computed<boolean>(() => {
+  const side = online.mySide
+  return side !== null && online.teamSetupReadySides[side] === true
+})
+const canAdvanceWindow = computed<boolean>(
+  () =>
+    online.stage === 'game' &&
+    online.isTeamRoom &&
+    online.isWindowSeat &&
+    online.teamInteraction === null &&
+    teamWindow.value?.segmentDone !== true,
+)
+const canCompleteReinforcement = computed<boolean>(
+  () =>
+    online.stage === 'game' &&
+    online.isTeamRoom &&
+    online.isReinforcementSeat &&
+    online.teamInteraction === null,
+)
+
+function seatLabel(seatId: string): string {
+  const seat = online.teamSeats.find((item) => item.seatId === seatId)
+  if (seat === undefined) return seatId
+  const side = seat.side === 'axis' ? '轴心' : '苏联'
+  const command = seat.command === 'north' ? '北' : '南'
+  return `${seat.playerId ?? '空席'}（${side}${command}）`
+}
+
+async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
+  if (teamBusy.value) return
+  teamBusy.value = true
+  try {
+    await action()
+  } finally {
+    teamBusy.value = false
+  }
+}
 
 async function copyInvite(): Promise<void> {
   if (online.inviteUrl === '') return
@@ -58,6 +107,60 @@ async function copyInvite(): Promise<void> {
       <p v-else class="online__hint">
         视角已锁定为你执的一方；对方先提交时，本地未提交的步骤会提示重做。
       </p>
+      <section v-if="teamLive" class="online__team" data-testid="online-team-window">
+        <p class="online__team-line">
+          <strong>2v2 团队房</strong>
+          <span class="num"> · 4 席</span>
+        </p>
+        <p v-if="online.stage === 'setup'" class="online__team-info num">
+          初设方：{{ online.mySideLabel }} · 本席确认
+          {{ setupReady ? '已确认' : '未确认' }}
+        </p>
+        <p v-else class="online__team-info num">
+          当前窗口：{{ teamWindowSeatLabel }} ·
+          {{
+            teamWindow?.segmentDone === true
+              ? '本环节两窗口已完成'
+              : `第 ${teamWindow?.windowIndex ?? 1} 窗口`
+          }}
+        </p>
+        <p v-if="online.teamInteraction !== null" class="online__team-info num">
+          交互 {{ online.teamInteraction.kind ?? '战斗' }} · 当前
+          {{ seatLabel(online.teamInteraction.activeSeatId) }}
+        </p>
+        <div class="online__team-actions">
+          <BaseButton
+            v-if="online.stage === 'setup' && online.isSetupSeat && !setupReady"
+            variant="primary"
+            size="sm"
+            :disabled="teamBusy"
+            @click="runTeamAction(online.markSetupReady)"
+          >
+            确认本方初设
+          </BaseButton>
+          <BaseButton
+            v-if="canCompleteReinforcement"
+            variant="primary"
+            size="sm"
+            :disabled="teamBusy"
+            @click="runTeamAction(online.completeTeamReinforcement)"
+          >
+            完成增援段
+          </BaseButton>
+          <BaseButton
+            v-else-if="canAdvanceWindow"
+            variant="secondary"
+            size="sm"
+            :disabled="teamBusy"
+            @click="runTeamAction(online.advanceTeamWindow)"
+          >
+            完成本席窗口
+          </BaseButton>
+          <span v-if="teamWindow?.segmentDone === true" class="muted num">
+            等待推进到下一环节
+          </span>
+        </div>
+      </section>
       <label class="online__label" for="online-invite">邀请链接（不含密码）</label>
       <input
         id="online-invite"
@@ -132,6 +235,32 @@ async function copyInvite(): Promise<void> {
 
 .online__error {
   color: var(--color-danger);
+}
+
+.online__team {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-top: 1px dashed var(--color-command-line);
+  border-bottom: 1px dashed var(--color-command-line);
+}
+
+.online__team-line,
+.online__team-info {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.online__team-info {
+  color: var(--color-command-muted);
+}
+
+.online__team-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .online__label {

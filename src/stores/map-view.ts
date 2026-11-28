@@ -2258,6 +2258,19 @@ export const useMapViewStore = defineStore('mapView', () => {
     }
     if (token === null) return false
     /*
+     * 2v2 席位闸门：同方另一席的算子可查看，但不能由本席选中移动/战斗。
+     * 只读查看走堆叠小窗；不改 `stackSelection`，避免后续动作误把别席算子当成本席选中。
+     */
+    if (token.side === workbench.activeSide && !workbench.canControlUnit(token.id)) {
+      workbench.pushLog(
+        'warning',
+        `${token.name ?? token.label} 归同方另一席指挥，本席只读（2v2 分区）`,
+        '4.9a',
+      )
+      openPopup(hex, anchor?.x ?? 0, anchor?.y ?? 0)
+      return true
+    }
+    /*
      * 9.12g-D 战后推进：**点哪一枚攻方算子就存/退哪一枚**。
      *
      * 修前只有「点防御格＝整格全选/全消」一条入口（用户 2026-11-23 实盘：整格全亮，分不出谁会被推进）。

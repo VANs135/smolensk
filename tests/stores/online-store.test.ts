@@ -231,6 +231,8 @@ describe('online store team room projection', () => {
     expect(online.teamWindowSeatId).toBe('soviet-western')
     expect(online.isWindowSeat).toBe(false)
     expect(online.canWrite).toBe(false)
+    expect(stores.workbench.teamModeActive).toBe(true)
+    expect(stores.workbench.teamMySeatId).toBe('axis-guderian')
 
     // 窗口交给本席后，同样的盘面才允许写房。
     online.room = teamRecord('axis-guderian')

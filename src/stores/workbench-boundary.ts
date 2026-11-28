@@ -11,6 +11,7 @@ import {
   type TeamAssignment,
   type TeamBalanceChoice,
   type TeamBoundary,
+  type TeamSeatId,
 } from '@/engine/rules'
 import type { ConsoleUnit } from './workbench-model'
 
@@ -29,6 +30,8 @@ export function createBoundaryProjection(
   const teamBalanceChoices = ref<readonly TeamBalanceChoice[]>([])
   /** 初设收束时冻结的归属快照；过线移交只改这份，不重算初设 */
   const teamAssignmentBaseline = ref<TeamAssignment | null>(null)
+  /** 本机玩家所在团队席；只用于写操作闸门，不随房间同步 */
+  const teamMySeatId = ref<TeamSeatId | null>(null)
 
   const panzerBoundaryPath = computed<readonly HexRef[] | null>(() =>
     panzerGroupBoundary.value === null
@@ -98,6 +101,48 @@ export function createBoundaryProjection(
 
   const teamBalanceGroups = computed(() => teamSetupAssignment.value.balanceGroups)
 
+  /** 当前生效的归属：初设收束后读冻结快照，收束前读实时投影。 */
+  const teamCurrentAssignment = computed<TeamAssignment>(
+    () => teamAssignmentBaseline.value ?? teamAssignment.value,
+  )
+
+  /** 每席当前地面单位数；初设面板与顶部席位条共用。 */
+  const teamSeatCounts = computed<Record<TeamSeatId, number>>(() => {
+    const counts: Record<TeamSeatId, number> = {
+      'axis-hoth': 0,
+      'axis-guderian': 0,
+      'soviet-western': 0,
+      'soviet-reserve': 0,
+    }
+    for (const seatId of Object.values(teamCurrentAssignment.value.units)) {
+      counts[seatId] += 1
+    }
+    return counts
+  })
+
+  /** 单位当前归属席；不在归属表里返回 null。 */
+  function teamUnitSeat(instanceId: string): TeamSeatId | null {
+    return teamCurrentAssignment.value.units[instanceId] ?? null
+  }
+
+  /**
+   * 本席是否可以对该单位做写操作（移动 / 战斗 / 炮击等）。
+   *
+   * 团队模式未激活、或本机尚未确定席位时放行；归属表里查不到的单位也放行，
+   * 避免一张残缺的归属快照把整盘锁死。只读查看不经过这里。
+   */
+  function canControlUnit(instanceId: string): boolean {
+    if (!teamModeActive.value || teamAssignmentBaseline.value === null) return true
+    const own = teamMySeatId.value
+    if (own === null) return true
+    const seat = teamUnitSeat(instanceId)
+    return seat === null || seat === own
+  }
+
+  function setTeamMySeatId(seatId: TeamSeatId | null): void {
+    teamMySeatId.value = seatId
+  }
+
   /** 2v2 全图团队线（63 格）的渲染投影；团队模式未激活时返回 null。 */
   const teamBoundaryView = computed<BoundaryLine | null>(() => {
     if (!teamModeActive.value) return null
@@ -116,6 +161,7 @@ export function createBoundaryProjection(
     if (!active) {
       teamBalanceChoices.value = []
       teamAssignmentBaseline.value = null
+      teamMySeatId.value = null
     }
   }
 
@@ -155,10 +201,17 @@ export function createBoundaryProjection(
     teamAssignment,
     teamPublic: {
       teamBalanceGroups,
+      teamBalanceChoices,
+      teamCurrentAssignment,
+      teamSeatCounts,
+      teamMySeatId,
+      teamUnitSeat,
+      canControlUnit,
       teamModeActive,
       teamBoundaryView,
       teamAssignmentBaseline,
       setTeamModeActive,
+      setTeamMySeatId,
       setTeamBalanceChoice,
       clearTeamBalanceChoices,
       commitTeamAssignment,

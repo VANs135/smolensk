@@ -76,6 +76,7 @@ const WORKBENCH_LOCAL_KEYS = new Set([
   'deadPilePickId',
   'airPlacement',
   'airMissionBaseFocus',
+  'teamMySeatId',
 ])
 
 /** 会话层只属于本地存储/界面的字段；`session` 本体与日志仍随房间走。 */

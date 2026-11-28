@@ -141,6 +141,22 @@ const cursorWindowForViewer = computed(() => {
   return cursorSide.value === mine
 })
 const waitingSideName = computed(() => (cursorSide.value === 'axis' ? '轴心国' : '苏联'))
+
+/** 2v2 团队初设：顶部席位条，提示本席控制的南北两半与线上平衡池规模。 */
+const teamSetupLive = computed(() => online.isTeamRoom && workbench.teamModeActive)
+const teamSideCounts = computed(() => {
+  const counts = workbench.teamSeatCounts
+  if (online.mySide === 'axis') {
+    return { north: counts['axis-hoth'], south: counts['axis-guderian'] }
+  }
+  if (online.mySide === 'soviet') {
+    return { north: counts['soviet-western'], south: counts['soviet-reserve'] }
+  }
+  return { north: 0, south: 0 }
+})
+const teamBalanceCount = computed(
+  () => workbench.teamBalanceGroups.filter((group) => group.side === online.mySide).length,
+)
 /** 轴心专属义务（ch10 西移 / 专规 3.4b SP 归属 / 13.2h 卡车满载）只在轴心窗口露出 */
 const axisWindow = computed(() => cursorSide.value === null || cursorSide.value === 'axis')
 /** 已完成项也按游标切方，避免苏联窗口里混着轴心的布置清单 */
@@ -429,6 +445,14 @@ function onPointerUp(): void {
       <span class="queue__seg-name">{{ activeRow.name }}</span>
       <span class="queue__progress num">{{ progressDone }} / {{ progressTotal }}</span>
     </header>
+
+    <div v-if="teamSetupLive" class="queue__team" data-testid="queue-team-seats">
+      <span class="queue__team-seat">2v2 · {{ online.mySideLabel }}</span>
+      <span class="queue__team-count num"
+        >北 {{ teamSideCounts.north }} / 南 {{ teamSideCounts.south }}</span
+      >
+      <span class="queue__team-balance num">平衡池 {{ teamBalanceCount }} 组</span>
+    </div>
 
     <!-- 段条：一行四枚（地面 / SP / 飞机 / 卡车），点段头即切段，不弹第二个窗 -->
     <nav class="queue__segs" aria-label="初设分段">
@@ -867,6 +891,21 @@ function onPointerUp(): void {
   cursor: move;
   touch-action: none;
   user-select: none;
+}
+
+.queue__team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+  padding: 2px 0;
+  border-top: 1px dashed var(--color-rule);
+  font-size: var(--text-xs);
+}
+
+.queue__team-seat {
+  font-weight: 600;
 }
 
 .queue__title {

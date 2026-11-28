@@ -231,6 +231,13 @@ export const useOnlineStore = defineStore('online', () => {
     onlineSeatOfPlayer(room.value, playerId.value),
   )
   const mySeatId = computed<OnlineSeatId | null>(() => mySeat.value?.seatId ?? null)
+
+  /** 把团队模式/本席写进工作台；工作台籍此决定 2v2 线、归属与单位写权限。 */
+  function syncTeamControl(): void {
+    const on = active.value && isTeamRoom.value
+    workbench.setTeamModeActive(on)
+    workbench.setTeamMySeatId(on ? mySeatId.value : null)
+  }
   const teamWindowSeatId = computed<OnlineSeatId | null>(() =>
     onlineTeamWindowSeatId(room.value?.state),
   )
@@ -244,6 +251,10 @@ export const useOnlineStore = defineStore('online', () => {
     if (!isTeamRoom.value) return true
     const state = room.value?.state
     return state !== undefined && 'team' in state && state.team?.setupSeatId === mySeatId.value
+  })
+  const teamSetupReadySides = computed<Partial<Record<OnlineSide, boolean>>>(() => {
+    const state = room.value?.state
+    return state !== undefined && 'team' in state ? (state.team?.setupReadySides ?? {}) : {}
   })
   const isReinforcementSeat = computed<boolean>(() => {
     if (!isTeamRoom.value) return true
@@ -515,6 +526,7 @@ export const useOnlineStore = defineStore('online', () => {
     try {
       applyOnlineState({ session, workbench, setup, hotseat }, record.state, side)
       hotseat.lockViewer(side)
+      syncTeamControl()
       status.value = 'synced'
       if (note !== undefined) notice.value = note
       error.value = null
@@ -899,7 +911,6 @@ export const useOnlineStore = defineStore('online', () => {
     if (!isTeamRoom.value) return undefined
     const state = room.value?.state
     const existing = state !== undefined && 'team' in state ? (state.team ?? {}) : {}
-    const interaction = existing.interaction
     const seatOf = (side: OnlineSide, command: 'north' | 'south'): OnlineSeatId =>
       ONLINE_SEATS.find(
         (seatId) =>
@@ -908,8 +919,8 @@ export const useOnlineStore = defineStore('online', () => {
     if (stage.value === 'setup') {
       const side = setup.setupSideCursor ?? mySide.value ?? 'axis'
       return {
+        ...existing,
         setupSeatId: seatOf(side, 'north'),
-        ...(interaction === undefined ? {} : { interaction }),
       }
     }
     if (stage.value !== 'game') return undefined
@@ -1062,6 +1073,12 @@ export const useOnlineStore = defineStore('online', () => {
   }
 
   /*
+   * 2v2：进入团队房即打开团队模式（63 格线与逐单位归属），离开即关闭；
+   * `mySeatId` 变化也要重设，否则刷新后短暂的“无席”会把单位放行。
+   */
+  watch([active, isTeamRoom, mySeatId], syncTeamControl, { flush: 'sync' })
+
+  /*
    * 初设交棒：当前方确认后游标会立刻交给对方，给刚才那一方留一次补写权，
    * 让“本方已完成”的最后一份状态能写进房间；成功后由 `publishNow` 清空。
    * 远程应用时（`applyingRemote`）不设标记，避免把对方的交棒当成自己的。
@@ -1111,6 +1128,7 @@ export const useOnlineStore = defineStore('online', () => {
     isInteractionSeat,
     isSetupSeat,
     isReinforcementSeat,
+    teamSetupReadySides,
     mySeat,
     mySeatId,
     roomToken,

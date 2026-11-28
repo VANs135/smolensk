@@ -15,6 +15,7 @@ import {
 import { setupEffectsOf } from '@/engine/rules/setup-effects'
 import {
   useContainersStore,
+  useOnlineStore,
   useSetupStore,
   useWorkbenchStore,
   type SetupPlacing,
@@ -41,6 +42,7 @@ import {
 const setup = useSetupStore()
 const containers = useContainersStore()
 const workbench = useWorkbenchStore()
+const online = useOnlineStore()
 
 /** 条 24 / §5-F：正式界面把「手输」收敛为只读（验证页仍可手输） */
 const uiMode = useUiMode()
@@ -81,6 +83,47 @@ const planCounts = computed(() => setup.plan?.counts ?? { pieces: 0, ledger: 0, 
 
 /** 初设源说明 */
 const sourceDetail = computed(() => setup.plan?.source.detail ?? '—')
+
+/** 2v2 团队初设：只在团队房且工作台团队模式已激活时显示。 */
+const teamPanelVisible = computed(() => online.isTeamRoom && workbench.teamModeActive)
+
+/** 本方南北两席的地面单位数。 */
+const teamSideCounts = computed(() => {
+  const counts = workbench.teamSeatCounts
+  const side = online.mySide
+  if (side === 'axis') return { north: counts['axis-hoth'], south: counts['axis-guderian'] }
+  if (side === 'soviet') return { north: counts['soviet-western'], south: counts['soviet-reserve'] }
+  return { north: 0, south: 0 }
+})
+
+/** 本方线上独立单位的平衡池；只列本方，不把对手的组露给本席。 */
+const teamBalanceRows = computed(() => {
+  const side = online.mySide
+  if (side === null) return []
+  return workbench.teamBalanceGroups
+    .filter((group) => group.side === side)
+    .map((group) => ({
+      ...group,
+      unitNames: group.unitIds
+        .map((id) => workbench.units.find((unit) => unit.instanceId === id)?.name ?? id)
+        .slice(0, 3),
+      currentSeatId: workbench.teamUnitSeat(group.unitIds[0] ?? ''),
+      currentCommand: teamCommandOf(workbench.teamUnitSeat(group.unitIds[0] ?? '')),
+    }))
+})
+
+/** 只有当前初设席能改平衡池；初设收束后锁定。 */
+const canAdjustBalance = computed(() => online.isSetupSeat && !setup.finished)
+
+function teamCommandOf(seatId: string | null): 'north' | 'south' | null {
+  if (seatId === null) return null
+  return seatId.endsWith('hoth') || seatId.endsWith('western') ? 'north' : 'south'
+}
+
+function teamCommandLabel(command: 'north' | 'south' | null): string {
+  if (command === null) return '未定'
+  return command === 'north' ? '北席' : '南席'
+}
 
 /** 该剧本的编队抽签组（取自初设源） */
 const drawGroups = computed(() => {
@@ -462,7 +505,55 @@ function sideLabel(side: Side): string {
       </span>
     </div>
 
-    <!-- ── ② 放置中的提示条 ── -->
+    <!-- ── ②a-2 2v2 团队分区：席位计数 + 线上独立单位平衡池 ── -->
+    <section v-if="teamPanelVisible" class="box" data-testid="setup-team-balance">
+      <div class="row">
+        <BaseTag kind="info">2v2 分区</BaseTag>
+        <span class="muted num">
+          本席 {{ online.mySideLabel }} · 北 {{ teamSideCounts.north }} / 南
+          {{ teamSideCounts.south }}
+          个地面单位
+        </span>
+      </div>
+      <p class="muted">
+        全图线 1.19 → 62.23 共 63 格；线外按全图线逐单位归属，线上独立单位进平衡池。
+        轴心装甲集群整组归霍特/古德里安，苏联编队不整组。
+      </p>
+      <div v-if="teamBalanceRows.length > 0" class="team-balance">
+        <div class="row">
+          <BaseTag kind="warning">平衡池 {{ teamBalanceRows.length }} 组</BaseTag>
+          <span class="muted">同格/同堆叠整组，不拆散；默认补少席，持平归北。</span>
+        </div>
+        <div v-for="row in teamBalanceRows" :key="row.id" class="team-balance__row">
+          <span class="num">
+            {{ row.hex === null ? '无格' : `${row.hex.col}.${row.hex.row}` }} ·
+            {{ row.unitNames.join('、')
+            }}{{ row.unitIds.length > 3 ? ` 等 ${row.unitIds.length} 个` : '' }}
+          </span>
+          <span class="muted num"
+            >默认 {{ teamCommandLabel(teamCommandOf(row.defaultSeatId)) }}</span
+          >
+          <BaseButton
+            v-if="canAdjustBalance && row.currentCommand !== 'north'"
+            variant="secondary"
+            size="sm"
+            @click="workbench.setTeamBalanceChoice(row.id, 'north')"
+          >
+            北席
+          </BaseButton>
+          <BaseButton
+            v-if="canAdjustBalance && row.currentCommand !== 'south'"
+            variant="secondary"
+            size="sm"
+            @click="workbench.setTeamBalanceChoice(row.id, 'south')"
+          >
+            南席
+          </BaseButton>
+        </div>
+      </div>
+      <p v-else class="muted">本剧本本方没有落在 63 格线上的独立单位，无需调整平衡池。</p>
+    </section>
+
     <div v-if="setup.placing !== null" class="placing">
       <BaseTag kind="info">正在放置</BaseTag>
       <span class="num">
@@ -1005,6 +1096,20 @@ function sideLabel(side: Side): string {
 
 .box {
   margin: var(--space-3) 0;
+}
+
+.team-balance {
+  margin-top: var(--space-2);
+  border-top: 1px dashed var(--color-rule);
+  padding-top: var(--space-2);
+}
+
+.team-balance__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 0;
 }
 
 .box__head {

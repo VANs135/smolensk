@@ -290,6 +290,11 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
     kind: 'draft',
     why: '纯查询：列初设拆团的落点候选（母师两格内），只读不落盘；落盘在 takeBreakdown',
   },
+  // 2v2 初设平衡池：逐组改选只改初设归属草稿，收束时才把归属快照写进盘面
+  setTeamBalanceChoice: {
+    kind: 'draft',
+    why: '平衡池逐组改选是初设草稿；收束初设时才落归属快照，不直接写算子账',
+  },
   // #13：取子勾选本身是草稿；同一入口按 12.5c-A 给"同格同编队、该编队已付过 1SP"的单位补记
   // `fuelled`（`applyFormationFuelCoverage`）。补记**不重复扣 SP**——付款账本仍只在 payFuel。
   toggleMovePick: {
