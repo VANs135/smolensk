@@ -97,11 +97,13 @@ export function createBoundaryProjection(
       kind:
         unit.noncombatKind === 'sp'
           ? ('sp' as const)
-          : unit.noncombatKind === 'air_base' ||
-              unit.noncombatKind === 'hedgehog' ||
-              unit.noncombatKind === 'port'
-            ? ('other' as const)
-            : ('ground' as const),
+          : /*
+             * 运输点/补给延伸点是标记，不参与地面归属与目标主守席计数；
+             * 有机卡车仍按地面非战斗单位处理（它有编队/机动，不等于标记）。
+             */
+            unit.noncombatKind == null || unit.noncombatKind === 'organic_truck'
+            ? ('ground' as const)
+            : ('other' as const),
     })),
   )
 
@@ -122,7 +124,7 @@ export function createBoundaryProjection(
     () => teamAssignmentBaseline.value ?? teamAssignment.value,
   )
 
-  /** 每席当前地面单位数；初设面板与顶部席位条共用。 */
+  /** 每席当前存活地面单位数；初设面板与顶部席位条共用。 */
   const teamSeatCounts = computed<Record<TeamSeatId, number>>(() => {
     const counts: Record<TeamSeatId, number> = {
       'axis-hoth': 0,
@@ -130,8 +132,13 @@ export function createBoundaryProjection(
       'soviet-western': 0,
       'soviet-reserve': 0,
     }
-    for (const seatId of Object.values(teamCurrentAssignment.value.units)) {
-      counts[seatId] += 1
+    // 快照在初设收束时冻结，战损/撤退会从 `units` 拿掉算子但不会改快照；
+    // 用当前存活地面单位做一次交集，避免席位条继续显示已阵亡单位。
+    const liveGroundIds = new Set(
+      teamUnitViews.value.filter((unit) => unit.kind === 'ground').map((unit) => unit.id),
+    )
+    for (const [instanceId, seatId] of Object.entries(teamCurrentAssignment.value.units)) {
+      if (liveGroundIds.has(instanceId)) counts[seatId] += 1
     }
     return counts
   })
@@ -270,6 +277,13 @@ export function createBoundaryProjection(
     return snapshot
   }
 
+  /** 新局/换剧本：清空 2v2 归属快照与过线留痕，保留当前席位身份。 */
+  function clearTeamRuntime(): void {
+    teamAssignmentBaseline.value = null
+    teamTransferRecords.value = []
+    teamFrozenUnitIds.value = []
+  }
+
   return {
     panzerBoundaryPath,
     panzerGroupBoundaryWithPath,
@@ -299,6 +313,7 @@ export function createBoundaryProjection(
       setTeamBalanceChoice,
       clearTeamBalanceChoices,
       commitTeamAssignment,
+      clearTeamRuntime,
     },
   }
 }

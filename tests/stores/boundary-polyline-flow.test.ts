@@ -314,6 +314,73 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
     expect(target?.source).toBe('unit-count')
   })
 
+  it('★ 运输点/补给延伸点不进入地面归属、平衡池与目标主守席计数', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const hothRecord = unitChoices('axis').find((record) => record.panzerGroup === 'hoth')
+    const transportRecord = unitChoices('axis').find(
+      (record) => record.noncombatKind === 'transport_point',
+    )
+    if (hothRecord === undefined || transportRecord === undefined) {
+      throw new Error('单位库里找不到 hoth 集群算子 / 运输点')
+    }
+    workbench.units = [
+      toConsoleUnit({
+        record: hothRecord,
+        instanceId: 'hoth-1',
+        hex: { col: 40, row: 20 },
+        side: 'axis',
+      }),
+      toConsoleUnit({
+        record: transportRecord,
+        instanceId: 'transport-1',
+        hex: { col: 40, row: 20 },
+        side: 'axis',
+      }),
+    ]
+    workbench.setTeamModeActive(true)
+    workbench.commitTeamAssignment()
+
+    expect(workbench.teamUnitSeat('transport-1')).toBeNull()
+    // hoth 集群按专规 3.4 整组固定北席，和它落在哪个格无关；运输点不能把南席计数抬上去。
+    expect(workbench.teamSeatCounts['axis-hoth']).toBe(1)
+    expect(workbench.teamSeatCounts['axis-guderian']).toBe(0)
+    const target = workbench.teamTargetSeatOf({ col: 40, row: 20 }, 'axis')
+    expect(target?.counts).toEqual({ north: 1, south: 0 })
+    expect(target?.seatId).toBe('axis-hoth')
+
+    // 战损/撤退后算子从 `units` 消失，但冻结快照仍留有旧键；席位条应按存活数下降。
+    workbench.units = []
+    expect(workbench.teamSeatCounts['axis-hoth']).toBe(0)
+  })
+
+  it('★ 新局清理 2v2 快照，不让旧归属跨重开/换剧本继续生效', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const hothRecord = unitChoices('axis').find((record) => record.panzerGroup === 'hoth')
+    if (hothRecord === undefined) throw new Error('单位库里找不到 hoth 集群算子')
+    workbench.units = [
+      toConsoleUnit({
+        record: hothRecord,
+        instanceId: 'hoth-1',
+        hex: { col: 18, row: 18 },
+        side: 'axis',
+      }),
+    ]
+    workbench.setTeamModeActive(true)
+    workbench.commitTeamAssignment()
+    expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-hoth')
+
+    // 先清盘面再清快照：否则实时投影仍会把没被移走的单位重新算回旧席，看不出差异。
+    workbench.units = []
+    workbench.clearTeamRuntime()
+    expect(workbench.teamAssignmentBaseline).toBeNull()
+    expect(workbench.teamTransferRecords).toEqual([])
+    expect(workbench.teamFrozenUnitIds).toEqual([])
+    expect(workbench.teamUnitSeat('hoth-1')).toBeNull()
+    expect(workbench.teamSeatCounts['axis-hoth']).toBe(0)
+  })
+
   it('★ 过线移交按本阵营执行：3.4 冻结轴心集群，4.1a 忽略或到期后换席', () => {
     setActivePinia(createPinia())
     const workbench = useWorkbenchStore()

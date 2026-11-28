@@ -2711,6 +2711,8 @@ export const useSetupStore = defineStore('setup', () => {
     setupConfirmed.value = false
     setupEffectLedger.value = null
     workbench.initialSetupInProgress = true
+    // 换剧本 = 新的一局：2v2 的冻结归属/过线留痕不能跨剧本复用。
+    if (workbench.teamModeActive) workbench.clearTeamRuntime()
     // 换剧本 = 重新开局 ⇒ 先清盘面，再自动落盘固定初设（不叠加、不残留上一剧本的算子）
     // ★ 用户 2026-11-14 裁定 2：`resetAll` 现在会清掉分方游标/双方确认/抽签台账 ⇒
     //   游标必须在它**之后**按新剧本重开，否则刚起的游标会被重置抹掉。
@@ -4396,6 +4398,8 @@ export const useSetupStore = defineStore('setup', () => {
     game.resetGame(true)
     workbench.resetBoardNow(nextSeed)
     workbench.clearTeamBalanceChoices()
+    // 重开也要清 2v2 快照；`selectScenario` 里还有一道，防它被后续提前返回挡住。
+    if (workbench.teamModeActive) workbench.clearTeamRuntime()
     // 新的一局 ⇒ 目标窗重新确认（用户 2026-11-18 第 1 条）
     briefingPendingId.value = null
     briefingAcknowledged.value = {}

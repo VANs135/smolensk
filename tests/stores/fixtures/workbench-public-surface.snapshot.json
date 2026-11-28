@@ -298,6 +298,7 @@
   "clearSupply",
   "clearSupplyPhasePlan",
   "clearTeamBalanceChoices",
+  "clearTeamRuntime",
   "clickHex",
   "closeFuelNow",
   "collapseExtenderNow",
