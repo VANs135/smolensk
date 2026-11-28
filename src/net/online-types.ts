@@ -68,6 +68,18 @@ export interface OnlineTeamSeat {
   command: 'north' | 'south'
 }
 
+/** 2v2 叠加在主窗口上的交互指针；同一时间只允许一个。 */
+export interface OnlineTeamInteraction {
+  /** 交互实例 id；同一次交互的多次写入保持不变 */
+  id?: string
+  /** `combat` / `barrage` / `interception` 等，由客户端定义 */
+  kind?: string
+  initiatorSeatId: OnlineSeatId
+  targetSeatId: OnlineSeatId
+  /** 当前有权写房的席；防守方选择时为守方席 */
+  activeSeatId: OnlineSeatId
+}
+
 /** 2v2 对局状态里的窗口指针；服务端只读它做写房闸门。 */
 export interface OnlineTeamWindowState {
   /** 初设阶段唯一可写席 */
@@ -75,7 +87,17 @@ export interface OnlineTeamWindowState {
   /** B 增援段唯一可写席（首版尚未接线） */
   reinforcementSeatId?: OnlineSeatId
   /** 开局后当前环节窗口席 */
-  turnSeatId?: OnlineSeatId
+  turnSeatId?: OnlineSeatId | null
+  /** 1=环节第一窗口，2=同方第二窗口 */
+  windowIndex?: 1 | 2
+  /** 本环节两窗口均已完成 */
+  segmentDone?: boolean
+  /** 环节指纹 `turn|side|phase`；变化时重置窗口 */
+  segmentKey?: string
+  /** 本方初设确认标记 */
+  setupReadySides?: Partial<Record<OnlineSide, boolean>>
+  /** 叠加在当前主窗口上的交互 */
+  interaction?: OnlineTeamInteraction
 }
 
 /**
@@ -188,6 +210,8 @@ export interface OnlineRoomRecord extends OnlineRoomSummary {
   writerSide: OnlineSide
   /** 最后一次成功写入的席位（team-pvp 专用） */
   writerSeatId?: OnlineSeatId | null
+  /** 当前叠加的交互窗口；无交互或双人房不发送 */
+  interaction?: OnlineTeamInteraction
   /** 对 `state` 的稳定哈希，用于跳过无变化的整包 */
   stateHash: string
   state: OnlineState
@@ -294,6 +318,28 @@ export interface RoomTransport {
   /** 带 `since` 时，若房间自该游标后无变化则返回 null（服务端/本机都不回整包）。 */
   readRoom(code: string, token: string, since?: RoomPollCursor): Promise<OnlineRoomRecord | null>
   writeRoom(input: WriteRoomInput): Promise<OnlineRoomRecord>
+  /** 当前环节窗口席提交交棒；第二窗口完成后 `segmentDone=true`。 */
+  advanceWindow(
+    code: string,
+    token: string,
+    seatId: OnlineSeatId,
+    seatSecret: string,
+  ): Promise<OnlineRoomRecord>
+  /** B 增援段由 `reinforcementSeatId` 提交完成。 */
+  completeReinforcement(
+    code: string,
+    token: string,
+    seatId: OnlineSeatId,
+    seatSecret: string,
+  ): Promise<OnlineRoomRecord>
+  /** 本方初设席确认本方完成。 */
+  markReady(
+    code: string,
+    token: string,
+    seatId: OnlineSeatId,
+    seatSecret: string,
+    side: OnlineSide,
+  ): Promise<OnlineRoomRecord>
   leaveRoom(input: LeaveRoomInput): Promise<void>
 }
 
@@ -324,6 +370,14 @@ export class OnlineError extends Error {
     | 'playerIdTaken'
     | 'seatSideMismatch'
     | 'notYourWindow'
+    | 'notSetupSeat'
+    | 'notReinforcementSeat'
+    | 'notInteractionSeat'
+    | 'invalidInteractionInitiator'
+    | 'invalidInteractionInput'
+    | 'interactionActive'
+    | 'interactionAlreadyActive'
+    | 'teamRoomRequired'
     | 'transportUnavailable'
     | 'protocolMismatch'
     | 'dataVersionMismatch'
@@ -353,9 +407,20 @@ export function onlineTeamWindowSeatId(state: OnlineState | null | undefined): O
   if (state.stage !== 'setup' && state.stage !== 'game') return null
   const team = state.team
   if (team === undefined) return null
-  const candidate =
-    state.stage === 'setup' ? team.setupSeatId : (team.reinforcementSeatId ?? team.turnSeatId)
-  return candidate !== undefined && (ONLINE_SEATS as readonly string[]).includes(candidate)
+  if (state.stage === 'setup') {
+    const setup = state.setup as Record<string, unknown> | undefined
+    const cursor = setup?.['setupSideCursor']
+    if (cursor === 'axis' || cursor === 'soviet') {
+      const explicit = team.setupSeatId
+      if (explicit !== undefined && ONLINE_SEAT_META[explicit].side === cursor) return explicit
+      return cursor === 'axis' ? 'axis-hoth' : 'soviet-western'
+    }
+    return team.setupSeatId ?? null
+  }
+  const candidate = team.reinforcementSeatId ?? team.turnSeatId
+  return candidate !== null &&
+    candidate !== undefined &&
+    (ONLINE_SEATS as readonly string[]).includes(candidate)
     ? candidate
     : null
 }
@@ -367,4 +432,18 @@ export function onlineSeatOfPlayer(
 ): OnlineTeamSeat | null {
   if (room === null || room.mode !== 'team-pvp') return null
   return room.seats?.find((seat) => seat.playerId === playerId) ?? null
+}
+
+/** 当前交互指针；房间顶层优先，其次读状态里的 `team.interaction`。 */
+export function onlineTeamInteractionOf(
+  room: OnlineRoomRecord | OnlineRoomSummary | null,
+): OnlineTeamInteraction | null {
+  if (room === null || room.mode !== 'team-pvp') return null
+  const record = room as OnlineRoomRecord
+  if (typeof record.interaction === 'object' && record.interaction !== null) {
+    return record.interaction
+  }
+  const state = record.state as OnlineState | undefined
+  if (state === undefined || state === null) return null
+  return 'team' in state ? (state.team?.interaction ?? null) : null
 }

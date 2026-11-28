@@ -89,6 +89,69 @@ function teamSeatOfPlayer(room, playerId) {
   return occupiedTeamSeats(room).find((seatId) => room.seats[seatId].playerId === playerId) ?? null
 }
 
+/** 同阵营另一席；用于环节第二窗口与角色席离开后的交棒。 */
+function otherTeamSeatId(seatId) {
+  if (!isTeamSeatId(seatId)) return null
+  return TEAM_SEAT_IDS.find(
+    (other) => TEAM_SEATS[other].side === TEAM_SEATS[seatId].side && other !== seatId,
+  )
+}
+
+/** 每方默认北席承担初设/增援角色；显式 `setupSeatId` 只在同方时覆盖。 */
+function teamSetupSeatForSide(team, side) {
+  const explicit = team?.setupSeatId
+  if (isTeamSeatId(explicit) && TEAM_SEATS[explicit].side === side) return explicit
+  return TEAM_SEATS['axis-hoth'].side === side ? 'axis-hoth' : 'soviet-western'
+}
+
+/** 状态里的交互指针；只认合法席与固定字段。 */
+function teamInteractionOf(state) {
+  const team = typeof state?.team === 'object' && state.team !== null ? state.team : null
+  const interaction = team?.interaction
+  if (typeof interaction !== 'object' || interaction === null) return null
+  if (
+    !isTeamSeatId(interaction.initiatorSeatId) ||
+    !isTeamSeatId(interaction.targetSeatId) ||
+    !isTeamSeatId(interaction.activeSeatId)
+  ) {
+    return null
+  }
+  return {
+    id:
+      normalizeText(interaction.id, 64) ||
+      `${interaction.initiatorSeatId}:${interaction.targetSeatId}`,
+    kind: normalizeText(interaction.kind, 32) || 'combat',
+    initiatorSeatId: interaction.initiatorSeatId,
+    targetSeatId: interaction.targetSeatId,
+    activeSeatId: interaction.activeSeatId,
+  }
+}
+
+function validInteraction(interaction) {
+  return (
+    interaction !== null &&
+    TEAM_SEATS[interaction.initiatorSeatId].side !== TEAM_SEATS[interaction.targetSeatId].side
+  )
+}
+
+/** 从 body/header 取本席凭证；失败时已写响应并返回 null。 */
+function readTeamSeat(request, body, room, response) {
+  const seatId =
+    normalizeText(request.headers['x-seat-id'], 32) || normalizeText(body.writerSeatId, 32)
+  const seatSecret =
+    normalizeSecret(request.headers['x-seat-secret']) || normalizeSecret(body.seatSecret)
+  if (!isTeamSeatId(seatId)) {
+    fail(response, 400, 'seatRequired')
+    return null
+  }
+  const occupant = room.seats?.[seatId]
+  if (typeof occupant?.playerId !== 'string' || !verifySeatSecret(seatSecret, occupant.secret)) {
+    fail(response, 403, 'badSeatClaim')
+    return null
+  }
+  return seatId
+}
+
 function publicTeamSeats(room) {
   return TEAM_SEAT_IDS.map((seatId) => ({
     seatId,
@@ -255,6 +318,9 @@ function wireRoom(room, seat = null) {
     writerSeatId: room.writerSeatId ?? null,
     stateHash: room.stateHash,
     state: room.state,
+    ...(typeof room.interaction === 'object' && room.interaction !== null
+      ? { interaction: room.interaction }
+      : {}),
   }
   if (isTeamRoom(room)) {
     if (typeof seat === 'string' && isTeamSeatId(seat)) {
@@ -610,6 +676,25 @@ const server = http.createServer(async (request, response) => {
           return
         }
         room.seats[seatId] = { playerId: null, secret: null }
+        const otherSeatId = otherTeamSeatId(seatId)
+        const otherOccupied =
+          otherSeatId !== null && typeof room.seats[otherSeatId]?.playerId === 'string'
+        const team = typeof room.state?.team === 'object' ? room.state.team : null
+        if (team !== null) {
+          for (const role of ['setupSeatId', 'reinforcementSeatId', 'turnSeatId']) {
+            if (team[role] === seatId) {
+              team[role] = otherOccupied ? otherSeatId : null
+            }
+          }
+          if (typeof team.interaction === 'object' && team.interaction !== null) {
+            // 交互席离开时直接取消；参与席回到主窗口，避免把写权悬空。
+            team.interaction = undefined
+          }
+          if (team.turnSeatId === null) {
+            team.windowIndex = 1
+            team.segmentDone = otherOccupied ? false : true
+          }
+        }
         const remaining = occupiedTeamSeats(room)
         if (remaining.length === 0) {
           rooms.delete(code)
@@ -649,6 +734,145 @@ const server = http.createServer(async (request, response) => {
       }
       persistRooms()
       json(response, 200, { ok: true })
+    } catch (error) {
+      fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
+    }
+    return
+  }
+
+  const windowMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]+)\/window\/advance$/u)
+  if (windowMatch !== null && request.method === 'POST') {
+    const code = windowMatch[1].toUpperCase()
+    const room = readAuthedRoom(request, response, code)
+    if (room === null) return
+    if (!isTeamRoom(room)) {
+      fail(response, 400, 'teamRoomRequired')
+      return
+    }
+    try {
+      const body = await readBody(request)
+      const seatId = readTeamSeat(request, body, room, response)
+      if (seatId === null) return
+      const team = room.state?.team ?? {}
+      if (typeof team.interaction === 'object' && team.interaction !== null) {
+        fail(response, 409, 'interactionActive')
+        return
+      }
+      if (!isTeamSeatId(team.turnSeatId) || team.turnSeatId !== seatId) {
+        fail(response, 409, 'notYourWindow')
+        return
+      }
+      const otherSeatId = otherTeamSeatId(seatId)
+      const secondWindow = team.windowIndex !== 2 && otherSeatId !== null
+      const nextTeam = {
+        ...team,
+        turnSeatId: secondWindow ? otherSeatId : null,
+        windowIndex: secondWindow ? 2 : 1,
+        segmentDone: secondWindow ? false : true,
+      }
+      const next = {
+        ...room,
+        seq: room.seq + 1,
+        writerSide: TEAM_SEATS[seatId].side,
+        writerSeatId: seatId,
+        updatedAt: new Date().toISOString(),
+        state: { ...room.state, team: nextTeam },
+      }
+      delete next.interaction
+      rooms.set(code, next)
+      persistRooms()
+      json(response, 200, wireRoom(next))
+    } catch (error) {
+      fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
+    }
+    return
+  }
+
+  const reinforcementMatch = url.pathname.match(
+    /^\/rooms\/([A-Za-z0-9]+)\/reinforcement\/complete$/u,
+  )
+  if (reinforcementMatch !== null && request.method === 'POST') {
+    const code = reinforcementMatch[1].toUpperCase()
+    const room = readAuthedRoom(request, response, code)
+    if (room === null) return
+    if (!isTeamRoom(room)) {
+      fail(response, 400, 'teamRoomRequired')
+      return
+    }
+    try {
+      const body = await readBody(request)
+      const seatId = readTeamSeat(request, body, room, response)
+      if (seatId === null) return
+      const team = room.state?.team ?? {}
+      if (typeof team.interaction === 'object' && team.interaction !== null) {
+        fail(response, 409, 'interactionActive')
+        return
+      }
+      if (!isTeamSeatId(team.reinforcementSeatId) || team.reinforcementSeatId !== seatId) {
+        fail(response, 409, 'notReinforcementSeat')
+        return
+      }
+      const next = {
+        ...room,
+        seq: room.seq + 1,
+        writerSide: TEAM_SEATS[seatId].side,
+        writerSeatId: seatId,
+        updatedAt: new Date().toISOString(),
+        state: {
+          ...room.state,
+          team: { ...team, turnSeatId: null, windowIndex: 1, segmentDone: true },
+        },
+      }
+      delete next.interaction
+      rooms.set(code, next)
+      persistRooms()
+      json(response, 200, wireRoom(next))
+    } catch (error) {
+      fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
+    }
+    return
+  }
+
+  const readyMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]+)\/ready$/u)
+  if (readyMatch !== null && request.method === 'POST') {
+    const code = readyMatch[1].toUpperCase()
+    const room = readAuthedRoom(request, response, code)
+    if (room === null) return
+    if (!isTeamRoom(room)) {
+      fail(response, 400, 'teamRoomRequired')
+      return
+    }
+    try {
+      const body = await readBody(request)
+      const seatId = readTeamSeat(request, body, room, response)
+      if (seatId === null) return
+      const side = body.side
+      if (!validSide(side) || TEAM_SEATS[seatId].side !== side) {
+        fail(response, 400, 'seatSideMismatch')
+        return
+      }
+      const team = room.state?.team ?? {}
+      if (teamSetupSeatForSide(team, side) !== seatId) {
+        fail(response, 409, 'notSetupSeat')
+        return
+      }
+      const next = {
+        ...room,
+        seq: room.seq + 1,
+        writerSide: side,
+        writerSeatId: seatId,
+        updatedAt: new Date().toISOString(),
+        state: {
+          ...room.state,
+          team: {
+            ...team,
+            setupReadySides: { ...(team.setupReadySides ?? {}), [side]: true },
+          },
+        },
+      }
+      rooms.set(code, next)
+      persistRooms()
+      json(response, 200, wireRoom(next))
     } catch (error) {
       fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
     }
@@ -703,6 +927,7 @@ const server = http.createServer(async (request, response) => {
         return
       }
       let writerSeatId = null
+      let nextInteraction = null
       if (isTeamRoom(room)) {
         writerSeatId =
           normalizeText(request.headers['x-seat-id'], 32) || normalizeText(body.writerSeatId, 32)
@@ -724,12 +949,60 @@ const server = http.createServer(async (request, response) => {
           fail(response, 400, 'seatSideMismatch')
           return
         }
-        // 首版窗口闸门：初设只允许 setupSeatId 写，开局只允许 turnSeatId 写。
-        // 状态未带 `team` 窗口时放行全部已落座席，便于旧房间/回归夹具渐进接入。
-        const windowSeatId = teamWindowSeatId(body.state)
-        if (windowSeatId !== null && windowSeatId !== writerSeatId) {
-          fail(response, 409, 'notYourWindow')
-          return
+        const previousInteraction = teamInteractionOf(room.state)
+        nextInteraction = teamInteractionOf(body.state)
+        if (nextInteraction !== null) {
+          if (!validInteraction(nextInteraction)) {
+            fail(response, 400, 'invalidInteractionInput')
+            return
+          }
+          if (previousInteraction !== null && previousInteraction.id !== nextInteraction.id) {
+            fail(response, 409, 'interactionAlreadyActive')
+            return
+          }
+          if (
+            previousInteraction === null &&
+            (nextInteraction.initiatorSeatId !== writerSeatId ||
+              nextInteraction.initiatorSeatId !== teamWindowSeatId(room.state))
+          ) {
+            fail(response, 409, 'invalidInteractionInitiator')
+            return
+          }
+          if (nextInteraction.activeSeatId !== writerSeatId) {
+            fail(response, 409, 'notInteractionSeat')
+            return
+          }
+        } else {
+          if (previousInteraction !== null && previousInteraction.activeSeatId !== writerSeatId) {
+            fail(response, 409, 'notInteractionSeat')
+            return
+          }
+          // 无交互时按主窗口/角色闸门；交互席清空交互时不再套主窗口。
+          if (previousInteraction === null) {
+            const stage = body.state.stage
+            const side = TEAM_SEATS[writerSeatId].side
+            if (stage === 'setup') {
+              // 首次 lobby→setup 的写房由发起进入初设的任一已落座席提交（房主通常不是先布设方）；
+              // 一旦房间已进入初设，后续只允许当前初设阵营/初设席写。
+              const bootstrapping = room.state?.stage !== 'setup'
+              const cursor = body.state.setup?.setupSideCursor
+              if (!bootstrapping && validSide(cursor) && cursor !== side) {
+                fail(response, 409, 'notYourWindow')
+                return
+              }
+              const setupSeatId = teamSetupSeatForSide(body.state.team ?? {}, side)
+              if (!bootstrapping && setupSeatId !== null && setupSeatId !== writerSeatId) {
+                fail(response, 409, 'notSetupSeat')
+                return
+              }
+            } else {
+              const windowSeatId = teamWindowSeatId(body.state)
+              if (windowSeatId !== null && windowSeatId !== writerSeatId) {
+                fail(response, 409, 'notYourWindow')
+                return
+              }
+            }
+          }
         }
       }
       // 进入初设后剧本固定、阶段只许前进：lobby → setup → game，不允许 game/setup 回退。
@@ -758,6 +1031,7 @@ const server = http.createServer(async (request, response) => {
         updatedAt: new Date().toISOString(),
         stateHash: body.stateHash,
         state: body.state,
+        interaction: nextInteraction ?? undefined,
       }
       rooms.set(code, next)
       persistRooms()

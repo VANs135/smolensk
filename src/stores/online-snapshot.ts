@@ -12,6 +12,7 @@ import {
   type OnlineSetupState,
   type OnlineSide,
   type OnlineState,
+  type OnlineTeamWindowState,
 } from '@/net/online-types'
 
 export interface OnlineStoreBundle {
@@ -19,6 +20,8 @@ export interface OnlineStoreBundle {
   workbench: ReturnType<typeof useWorkbenchStore>
   setup: ReturnType<typeof useSetupStore>
   hotseat: ReturnType<typeof useHotseatStore>
+  /** 2v2 当前窗口指针；双人房不传。 */
+  team?: OnlineTeamWindowState
 }
 
 /**
@@ -150,6 +153,7 @@ function captureLiveState(stores: OnlineStoreBundle): Omit<OnlineLiveState, 'sta
     session: sessionState,
     workbench: workbenchState,
     setup: setupState,
+    ...(stores.team === undefined ? {} : { team: stores.team }),
     // 联机房间恒为 PVP：主机哪怕从 solo/PVE 局面开房，也不能把“双面可见”或 AI 外壳复制给对方。
     // 视角本身不随房间走，由每个客户端自己的 `mySide` 在 `applyOnlineState` 里写死。
     hotseat: {

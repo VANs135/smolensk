@@ -237,6 +237,24 @@ describe('online store team room projection', () => {
     expect(online.teamWindowSeatId).toBe('axis-guderian')
     expect(online.isWindowSeat).toBe(true)
     expect(online.canWrite).toBe(true)
+    expect(online.isSetupSeat).toBe(true)
+
+    // 交互激活时，主窗口席让位给交互席；非活动席只读。
+    online.room = teamRecord('axis-guderian')
+    online.room = {
+      ...online.room,
+      interaction: {
+        id: 'i1',
+        kind: 'combat',
+        initiatorSeatId: 'axis-guderian',
+        targetSeatId: 'soviet-western',
+        activeSeatId: 'soviet-western',
+      },
+    }
+    expect(online.teamInteraction?.activeSeatId).toBe('soviet-western')
+    expect(online.isInteractionSeat).toBe(false)
+    expect(online.isWindowSeat).toBe(false)
+    expect(online.canWrite).toBe(false)
   })
 
   it('团队房无席位或非团队房不启用窗口闸门', () => {

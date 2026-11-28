@@ -13,6 +13,7 @@ import {
   RoomConflictError,
   isOnlineLiveState,
   onlineSeatOfPlayer,
+  onlineTeamInteractionOf,
   onlineTeamWindowSeatId,
   otherOnlineSide,
   type OnlineLobbyState,
@@ -23,6 +24,7 @@ import {
   type OnlineSide,
   type OnlineStage,
   type OnlineState,
+  type OnlineTeamWindowState,
   type OnlineTeamSeat,
 } from '@/net/online-types'
 
@@ -232,9 +234,29 @@ export const useOnlineStore = defineStore('online', () => {
   const teamWindowSeatId = computed<OnlineSeatId | null>(() =>
     onlineTeamWindowSeatId(room.value?.state),
   )
+  const teamInteraction = computed(() => onlineTeamInteractionOf(room.value))
+  const isInteractionSeat = computed<boolean>(() => {
+    if (!isTeamRoom.value) return true
+    const interaction = teamInteraction.value
+    return interaction === null || interaction.activeSeatId === mySeatId.value
+  })
+  const isSetupSeat = computed<boolean>(() => {
+    if (!isTeamRoom.value) return true
+    const state = room.value?.state
+    return state !== undefined && 'team' in state && state.team?.setupSeatId === mySeatId.value
+  })
+  const isReinforcementSeat = computed<boolean>(() => {
+    if (!isTeamRoom.value) return true
+    const state = room.value?.state
+    return (
+      state !== undefined && 'team' in state && state.team?.reinforcementSeatId === mySeatId.value
+    )
+  })
   /** 团队房里当前窗口是否属于本席；双人房恒为 true。 */
   const isWindowSeat = computed<boolean>(() => {
     if (!isTeamRoom.value) return true
+    const interaction = teamInteraction.value
+    if (interaction !== null) return interaction.activeSeatId === mySeatId.value
     const windowSeatId = teamWindowSeatId.value
     return windowSeatId === null || windowSeatId === mySeatId.value
   })
@@ -270,6 +292,8 @@ export const useOnlineStore = defineStore('online', () => {
     if (stage.value === 'lobby') return host.value
     if (stage.value === 'setup') return setup.setupSideCursor === side
     if (!setup.finished) return setup.setupSideCursor === side
+    // 交互席在交互期间拥有写权，不再套主窗口/当前环节阵营判据。
+    if (isTeamRoom.value && teamInteraction.value !== null) return true
     if (session.question !== null) return session.question.responder === side
     if (workbench.combatState !== null || workbench.barrageState !== null) {
       return mapView.viewerCombatRoles.includes(workbench.engagementDecisionRole)
@@ -515,7 +539,13 @@ export const useOnlineStore = defineStore('online', () => {
     let state: OnlineState
     let hash: string
     try {
-      state = captureOnlineState({ session, workbench, setup, hotseat })
+      state = captureOnlineState({
+        session,
+        workbench,
+        setup,
+        hotseat,
+        team: currentTeamWindowState(),
+      })
       hash = await hashOnlineState(state)
     } catch (cause) {
       fail(cause, '无法捕获对局状态')
@@ -858,9 +888,120 @@ export const useOnlineStore = defineStore('online', () => {
     hotseat.adoptOnlineShell(side)
   }
 
+  /**
+   * 2v2 当前窗口指针
+   *
+   * 初设：本方由北席包办（后续 M3 允许房主改角色席）；开局：B 段由增援席，
+   * 其他环节先开北席窗口，再由 `window/advance` 交同方南席。`segmentKey` 变化时重置，
+   * 同一环节的第二次写入保留服务端已交棒的指针。
+   */
+  function currentTeamWindowState(): OnlineTeamWindowState | undefined {
+    if (!isTeamRoom.value) return undefined
+    const state = room.value?.state
+    const existing = state !== undefined && 'team' in state ? (state.team ?? {}) : {}
+    const interaction = existing.interaction
+    const seatOf = (side: OnlineSide, command: 'north' | 'south'): OnlineSeatId =>
+      ONLINE_SEATS.find(
+        (seatId) =>
+          ONLINE_SEAT_META[seatId].side === side && ONLINE_SEAT_META[seatId].command === command,
+      ) ?? (side === 'axis' ? 'axis-hoth' : 'soviet-western')
+    if (stage.value === 'setup') {
+      const side = setup.setupSideCursor ?? mySide.value ?? 'axis'
+      return {
+        setupSeatId: seatOf(side, 'north'),
+        ...(interaction === undefined ? {} : { interaction }),
+      }
+    }
+    if (stage.value !== 'game') return undefined
+    const side = workbench.segmentGateQuery.side ?? workbench.activeSide
+    if (workbench.phase === 'reinforcement') {
+      return {
+        ...existing,
+        reinforcementSeatId: seatOf(side, 'north'),
+        turnSeatId: null,
+        windowIndex: 1,
+        segmentDone: false,
+      }
+    }
+    const segmentKey = `${workbench.turn}|${side}|${workbench.phase}`
+    if (existing.segmentKey === segmentKey) {
+      return { ...existing, reinforcementSeatId: undefined }
+    }
+    return {
+      ...existing,
+      reinforcementSeatId: undefined,
+      turnSeatId: seatOf(side, 'north'),
+      windowIndex: 1,
+      segmentDone: false,
+      segmentKey,
+    }
+  }
+
   /** 手动刷新（设置面板「立即同步」）；不改变本地方向，强制读一次完整房间。 */
   async function refreshNow(): Promise<void> {
     await pollOnce(true)
+  }
+
+  /**
+   * 团队房端点共用收包：服务端只改 `team` 指针，本地盘面不重放；
+   * 回包仍按生命周期代际校验，避免离开/换房后的旧响应覆盖新房间。
+   */
+  async function applyTeamAction(
+    action: (
+      code: string,
+      token: string,
+      seatId: OnlineSeatId,
+      secret: string,
+    ) => Promise<OnlineRoomRecord>,
+  ): Promise<boolean> {
+    clearError()
+    const current = room.value
+    const token = roomToken.value
+    const seatId = mySeatId.value
+    const secret = current === null ? null : currentTeamSeatSecret(current.code)
+    if (
+      !isTeamRoom.value ||
+      current === null ||
+      token === null ||
+      seatId === null ||
+      secret === null
+    ) {
+      fail(new OnlineError('badSeatClaim', '当前席位没有团队房凭证'), '团队房操作失败')
+      return false
+    }
+    const epoch = lifecycleEpoch
+    try {
+      const record = await action(current.code, token, seatId, secret)
+      if (!isSameRoom(record.code, epoch)) return false
+      room.value = record
+      seq.value = record.seq
+      lastHash.value = record.stateHash
+      status.value = 'synced'
+      return true
+    } catch (cause) {
+      fail(cause, '团队房操作失败')
+      return false
+    }
+  }
+
+  function advanceTeamWindow(): Promise<boolean> {
+    return applyTeamAction((code, token, seatId, secret) =>
+      transport.advanceWindow(code, token, seatId, secret),
+    )
+  }
+
+  function completeTeamReinforcement(): Promise<boolean> {
+    return applyTeamAction((code, token, seatId, secret) =>
+      transport.completeReinforcement(code, token, seatId, secret),
+    )
+  }
+
+  function markSetupReady(): Promise<boolean> {
+    const side = mySide.value
+    if (side === null) return Promise.resolve(false)
+    return applyTeamAction((code, token, seatId, secret) =>
+      transport.markReady(code, token, seatId, secret, side),
+    )
   }
 
   function leaveRoom(): void {
@@ -965,7 +1106,11 @@ export const useOnlineStore = defineStore('online', () => {
     isTeamRoom,
     teamSeats,
     teamWindowSeatId,
+    teamInteraction,
     isWindowSeat,
+    isInteractionSeat,
+    isSetupSeat,
+    isReinforcementSeat,
     mySeat,
     mySeatId,
     roomToken,
@@ -992,6 +1137,9 @@ export const useOnlineStore = defineStore('online', () => {
     reassertShell,
     publishNow,
     refreshNow,
+    advanceTeamWindow,
+    completeTeamReinforcement,
+    markSetupReady,
     leaveRoom,
   }
 })

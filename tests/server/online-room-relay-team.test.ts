@@ -33,6 +33,7 @@ interface WireRoom {
   state: Record<string, unknown>
   seatId?: SeatId
   seatSecret?: string
+  interaction?: { activeSeatId?: string }
   error?: string
   rooms?: readonly WireRoom[]
 }
@@ -44,7 +45,7 @@ interface LobbyState {
   scenarioId: null
 }
 
-function setupState(setupSeatId: SeatId, scenarioId = '1') {
+function setupState(setupSeatId: SeatId, scenarioId = '1', cursor?: 'axis' | 'soviet') {
   return {
     stage: 'setup',
     protocol: 4,
@@ -52,9 +53,23 @@ function setupState(setupSeatId: SeatId, scenarioId = '1') {
     scenarioId,
     session: {},
     workbench: {},
-    setup: {},
+    setup: cursor === undefined ? {} : { setupSideCursor: cursor },
     hotseat: { mode: null, aiSide: null, setupLocked: false, scriptedSide: null },
     team: { setupSeatId },
+  }
+}
+
+function gameState(team: Record<string, unknown>, scenarioId = '1') {
+  return {
+    stage: 'game',
+    protocol: 4,
+    dataVersion: 'test',
+    scenarioId,
+    session: {},
+    workbench: {},
+    setup: {},
+    hotseat: { mode: 'pvp', aiSide: null, setupLocked: false, scriptedSide: null },
+    team,
   }
 }
 
@@ -197,20 +212,21 @@ describe('中继 team-pvp 四席房', () => {
     expect(badSecret.status).toBe(403)
     expect(badSecret.body.error).toBe('badSeatClaim')
 
-    // 当前窗口是 axis-hoth，axis-guderian 不能写。
+    // 房间还在 lobby：第一包由发起进入初设的席写入。
+    const hostWrite = await write('axis-hoth', hostSecret, setupState('axis-hoth'))
+    expect(hostWrite.status).toBe(200)
+    expect(hostWrite.body.seq).toBe(2)
+    expect(hostWrite.body.writerSeatId).toBe('axis-hoth')
+    seq = 2
+
+    // 房间已进入初设：当前窗口是 axis-hoth，axis-guderian 不能写。
     const wrongWindow = await write(
       'axis-guderian',
       joined['axis-guderian']!.secret,
       setupState('axis-hoth'),
     )
     expect(wrongWindow.status).toBe(409)
-    expect(wrongWindow.body.error).toBe('notYourWindow')
-
-    const hostWrite = await write('axis-hoth', hostSecret, setupState('axis-hoth'))
-    expect(hostWrite.status).toBe(200)
-    expect(hostWrite.body.seq).toBe(2)
-    expect(hostWrite.body.writerSeatId).toBe('axis-hoth')
-    seq = 2
+    expect(wrongWindow.body.error).toBe('notSetupSeat')
 
     // 交棒后另一席可写；旧席再写会被窗口拒绝。
     const nextWindow = await write(
@@ -239,6 +255,227 @@ describe('中继 team-pvp 四席房', () => {
     expect(after.body.seats?.find((seat) => seat.seatId === 'axis-guderian')?.playerId).toBe(
       'GUDER',
     )
+  }, 12_000)
+
+  it('lobby→setup 首包允许非当前初设阵营的发起席写入，之后恢复初设闸门', async () => {
+    const password = 'bootstrap-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '首包测试',
+        password,
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 'e0',
+      }),
+    })
+    expect(created.status).toBe(201)
+    const code = created.body.code
+    const token = created.body.token
+    const put = (state: ReturnType<typeof setupState>, seq: number) =>
+      call(`/rooms/${code}`, {
+        method: 'PUT',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': 'axis-hoth',
+          'x-seat-secret': created.body.seatSecret!,
+          'if-match': String(seq),
+        },
+        body: JSON.stringify({
+          state,
+          stateHash: `axis-hoth-${seq}`,
+          writerSide: 'axis',
+        }),
+      })
+    // 场景 1 苏方先布设：房主（轴心北）仍负责把首包 lobby→setup 写上去。
+    const bootstrap = await put(setupState('soviet-western', '1', 'soviet'), 1)
+    expect(bootstrap.status).toBe(200)
+    expect(bootstrap.body.seq).toBe(2)
+    // 房间已进入初设后，轴心席不得再写苏方初设包。
+    const locked = await put(setupState('soviet-western', '1', 'soviet'), 2)
+    expect(locked.status).toBe(409)
+    expect(locked.body.error).toBe('notYourWindow')
+  }, 12_000)
+
+  it('窗口交棒、增援完成、初设就绪与单交互闸门', async () => {
+    const password = 'endpoint-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '端点测试',
+        password,
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 'e0',
+      }),
+    })
+    const code = created.body.code
+    const token = created.body.token
+    const secrets: Record<string, string> = { 'axis-hoth': created.body.seatSecret! }
+    for (const [playerId, seatId] of [
+      ['GUDER', 'axis-guderian'],
+      ['WESTERN', 'soviet-western'],
+      ['RESERVE', 'soviet-reserve'],
+    ] as const) {
+      const response = await call(`/rooms/${code}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ password, playerId, seatId }),
+      })
+      secrets[seatId] = response.body.seatSecret!
+    }
+
+    let seq = 1
+    const put = (
+      seatId: SeatId,
+      state: ReturnType<typeof gameState> | ReturnType<typeof setupState>,
+    ) =>
+      call(`/rooms/${code}`, {
+        method: 'PUT',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': seatId,
+          'x-seat-secret': secrets[seatId]!,
+          'if-match': String(seq),
+        },
+        body: JSON.stringify({
+          state,
+          stateHash: `${seatId}-${seq}`,
+          writerSide: seatId.startsWith('axis') ? 'axis' : 'soviet',
+        }),
+      })
+    const post = (path: string, seatId: SeatId, body: Record<string, unknown> = {}) =>
+      call(`/rooms/${code}${path}`, {
+        method: 'POST',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': seatId,
+          'x-seat-secret': secrets[seatId]!,
+        },
+        body: JSON.stringify(body),
+      })
+
+    // 初设：非本方 setup 席被拒；北席确认本方。
+    const wrongReady = await post('/ready', 'axis-guderian', { side: 'axis' })
+    expect(wrongReady.status).toBe(409)
+    expect(wrongReady.body.error).toBe('notSetupSeat')
+    const ready = await post('/ready', 'axis-hoth', { side: 'axis' })
+    expect(ready.status).toBe(200)
+    expect(ready.body.seq).toBe(2)
+
+    seq = 2
+    const firstWindow = gameState({
+      turnSeatId: 'axis-hoth',
+      windowIndex: 1,
+      segmentDone: false,
+    })
+    const writeFirst = await put('axis-hoth', firstWindow)
+    expect(writeFirst.status).toBe(200)
+    seq = 3
+
+    const wrongAdvance = await post('/window/advance', 'axis-guderian')
+    expect(wrongAdvance.status).toBe(409)
+    expect(wrongAdvance.body.error).toBe('notYourWindow')
+    const advance1 = await post('/window/advance', 'axis-hoth')
+    expect(advance1.status).toBe(200)
+    expect((advance1.body.state.team as Record<string, unknown>).turnSeatId).toBe('axis-guderian')
+    expect((advance1.body.state.team as Record<string, unknown>).windowIndex).toBe(2)
+
+    const advance2 = await post('/window/advance', 'axis-guderian')
+    expect(advance2.status).toBe(200)
+    expect((advance2.body.state.team as Record<string, unknown>).turnSeatId).toBeNull()
+    expect((advance2.body.state.team as Record<string, unknown>).segmentDone).toBe(true)
+
+    // 交互：发起席先占 active，再由守方席接手；其他席写同一交互被拒。
+    // 先写一份新环节的第一窗口（上一环节两窗口已 segmentDone）。
+    seq = 5
+    const reopen = await put(
+      'axis-hoth',
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
+    )
+    expect(reopen.status).toBe(200)
+    seq = 6
+    const interactionBase = {
+      id: 'i1',
+      kind: 'combat',
+      initiatorSeatId: 'axis-hoth',
+      targetSeatId: 'soviet-western',
+      activeSeatId: 'axis-hoth',
+    }
+    const start = await put(
+      'axis-hoth',
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, interaction: interactionBase }),
+    )
+    expect(start.status).toBe(200)
+    seq = 7
+    const defense = await put(
+      'soviet-western',
+      gameState({
+        turnSeatId: 'axis-hoth',
+        windowIndex: 1,
+        interaction: { ...interactionBase, activeSeatId: 'soviet-western' },
+      }),
+    )
+    expect(defense.status).toBe(200)
+    expect(defense.body.interaction?.activeSeatId).toBe('soviet-western')
+    seq = 8
+    const wrongInteractionSeat = await put(
+      'axis-guderian',
+      gameState({
+        turnSeatId: 'axis-hoth',
+        windowIndex: 1,
+        interaction: { ...interactionBase, activeSeatId: 'soviet-western' },
+      }),
+    )
+    expect(wrongInteractionSeat.status).toBe(409)
+    expect(wrongInteractionSeat.body.error).toBe('notInteractionSeat')
+    const secondInteraction = await put(
+      'axis-guderian',
+      gameState({
+        turnSeatId: 'axis-hoth',
+        windowIndex: 1,
+        interaction: {
+          ...interactionBase,
+          id: 'i2',
+          activeSeatId: 'axis-guderian',
+        },
+      }),
+    )
+    expect(secondInteraction.status).toBe(409)
+    expect(secondInteraction.body.error).toBe('interactionAlreadyActive')
+
+    // 交互：守方席清空交互，回到主窗口。
+    seq = 8
+    const clearInteraction = await put(
+      'soviet-western',
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
+    )
+    expect(clearInteraction.status).toBe(200)
+    expect(clearInteraction.body.interaction).toBeUndefined()
+
+    // 增援段：只有本方增援席能提交完成。
+    seq = 9
+    const reinforcementState = gameState({
+      reinforcementSeatId: 'axis-hoth',
+      turnSeatId: null,
+      windowIndex: 1,
+    })
+    const writeReinforcement = await put('axis-hoth', reinforcementState)
+    expect(writeReinforcement.status).toBe(200)
+    seq = 10
+    const wrongComplete = await post('/reinforcement/complete', 'axis-guderian')
+    expect(wrongComplete.status).toBe(409)
+    expect(wrongComplete.body.error).toBe('notReinforcementSeat')
+    const complete = await post('/reinforcement/complete', 'axis-hoth')
+    expect(complete.status).toBe(200)
+    expect((complete.body.state.team as Record<string, unknown>).segmentDone).toBe(true)
   }, 12_000)
 
   it('旧双人房（无 mode）行为不变', async () => {

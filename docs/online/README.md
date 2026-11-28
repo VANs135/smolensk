@@ -72,8 +72,13 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
   带 `?since=<seq>&sinceUpdatedAt=<iso>` 时，房间自该游标后无变化返回 `204`，不再重复传整包状态；
 - `PUT /rooms/:code` + `x-room-token` + `If-Match: <seq>`：CAS 写入；冲突返回
   `409 { latest }`；
-- `POST /rooms/:code/leave`：body 含 `password` / `playerId` / 对应座位凭证；房主离开删房，
-  客人离开释放座位；
+- `POST /rooms/:code/leave`：body 含 `password` / `playerId` / 对应座位凭证；双人房房主离开删房、
+  客人离开释放座位；团队房只释放该席并把窗口/角色席交同方另一席，四席全空才删房；
+- `POST /rooms/:code/window/advance`：2v2 当前窗口席交棒到同方另一席；第二窗口再交棒后
+  `segmentDone=true`，有交互时返回 `interactionActive`；
+- `POST /rooms/:code/reinforcement/complete`：2v2 B 段由 `reinforcementSeatId` 完成，直接
+  `segmentDone=true`；
+- `POST /rooms/:code/ready`：2v2 本方初设席确认本方初设完成，非该席返回 `notSetupSeat`；
 - `GET /health`：存活与房间数。
 
 `server/online-rooms.json` 是本地房间表，已加入 `.gitignore`；生产建议挂持久卷。
@@ -103,9 +108,9 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 - 房主离开时房主身份迁给仍在座第一席（按上表顺序），四席全空才删房；
 - 公开房间摘要只带 `mode` 与每席 `seatId/playerId/side/command`，不带任何 secret。
 
-客户端已接通建房、选席加入、四席当前房间卡与席位连接态；`window/advance`、`ready`、
-`reinforcement/complete` 与交互席位同步仍是后续端点，未启用前写房闸门只在状态里带
-`team` 指针时生效。
+客户端已接通建房、选席加入、四席当前房间卡、席位连接态与窗口/初设/增援/交互闸门；
+`POST /window/advance` 由当前窗口席交棒，`POST /reinforcement/complete` 由增援席完成 B 段，
+`POST /ready` 由本方初设席确认。`interaction.activeSeatId` 存在时只允许该席写房。
 
 ## 使用流程
 

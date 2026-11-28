@@ -84,6 +84,30 @@ export class HttpRoomTransport implements RoomTransport {
     if (error === 'notYourWindow') {
       return new OnlineError('notYourWindow', '当前不是你的操作窗口，等对方交棒后再提交')
     }
+    if (error === 'notSetupSeat') {
+      return new OnlineError('notSetupSeat', '本方的初设由指定席包办，另一席只读')
+    }
+    if (error === 'notReinforcementSeat') {
+      return new OnlineError('notReinforcementSeat', 'B 增援段由本方增援席包办，另一席只读')
+    }
+    if (error === 'notInteractionSeat') {
+      return new OnlineError('notInteractionSeat', '当前交互由另一席作答，请等待')
+    }
+    if (error === 'invalidInteractionInitiator') {
+      return new OnlineError('invalidInteractionInitiator', '只有当前主窗口席能发起交互')
+    }
+    if (error === 'invalidInteractionInput') {
+      return new OnlineError('invalidInteractionInput', '交互席位信息不完整')
+    }
+    if (error === 'interactionActive') {
+      return new OnlineError('interactionActive', '已有交互进行中，先完成当前交互')
+    }
+    if (error === 'interactionAlreadyActive') {
+      return new OnlineError('interactionAlreadyActive', '同一时间只允许一个交互')
+    }
+    if (error === 'teamRoomRequired') {
+      return new OnlineError('teamRoomRequired', '这个操作只适用于 2v2 团队房')
+    }
     if (error === 'badToken' || status === 403) {
       return new OnlineError('badToken', '房间令牌不匹配')
     }
@@ -201,5 +225,64 @@ export class HttpRoomTransport implements RoomTransport {
       }),
     })
     return this.assertRoomResponse(response)
+  }
+
+  private async teamAction(
+    path: string,
+    token: string,
+    seatId: string,
+    seatSecret: string,
+    body: Record<string, unknown> = {},
+  ): Promise<OnlineRoomRecord> {
+    const response = await this.request(path, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': seatId,
+        'x-seat-secret': seatSecret,
+      },
+      body: JSON.stringify(body),
+    })
+    return this.assertRoomResponse(response)
+  }
+
+  async advanceWindow(
+    code: string,
+    token: string,
+    seatId: string,
+    seatSecret: string,
+  ): Promise<OnlineRoomRecord> {
+    return this.teamAction(
+      `/rooms/${encodeURIComponent(code)}/window/advance`,
+      token,
+      seatId,
+      seatSecret,
+    )
+  }
+
+  async completeReinforcement(
+    code: string,
+    token: string,
+    seatId: string,
+    seatSecret: string,
+  ): Promise<OnlineRoomRecord> {
+    return this.teamAction(
+      `/rooms/${encodeURIComponent(code)}/reinforcement/complete`,
+      token,
+      seatId,
+      seatSecret,
+    )
+  }
+
+  async markReady(
+    code: string,
+    token: string,
+    seatId: string,
+    seatSecret: string,
+    side: 'axis' | 'soviet',
+  ): Promise<OnlineRoomRecord> {
+    return this.teamAction(`/rooms/${encodeURIComponent(code)}/ready`, token, seatId, seatSecret, {
+      side,
+    })
   }
 }
