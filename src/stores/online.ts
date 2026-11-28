@@ -29,7 +29,45 @@ import { applyOnlineState, captureOnlineState } from './online-snapshot'
 const PLAYER_ID_KEY = 'smolensk-online-player-id'
 const HOST_SECRET_PREFIX = 'smolensk-online-host-secret:'
 const GUEST_SECRET_PREFIX = 'smolensk-online-guest-secret:'
+const CURRENT_ROOM_KEY = 'smolensk-online-current-room'
+const ROOM_PASSWORD_PREFIX = 'smolensk-online-room-password:'
 const PLAYER_ID_MAX = 16
+
+/** 上次落座的房间摘要；只用于同一标签刷新后自动恢复。 */
+interface OnlineResumeInfo {
+  code: string
+  password: string
+}
+
+function loadRoomPassword(code: string): string | null {
+  try {
+    const value = globalThis.sessionStorage?.getItem(
+      `${ROOM_PASSWORD_PREFIX}${code.trim().toUpperCase()}`,
+    )
+    return value === undefined || value === null || value === '' ? null : value
+  } catch {
+    return null
+  }
+}
+
+function saveRoomPassword(code: string, password: string): void {
+  try {
+    globalThis.sessionStorage?.setItem(
+      `${ROOM_PASSWORD_PREFIX}${code.trim().toUpperCase()}`,
+      password,
+    )
+  } catch {
+    // 无 sessionStorage 时只影响刷新后的自动恢复，不阻止本次对局。
+  }
+}
+
+function clearRoomPassword(code: string): void {
+  try {
+    globalThis.sessionStorage?.removeItem(`${ROOM_PASSWORD_PREFIX}${code.trim().toUpperCase()}`)
+  } catch {
+    // 同上
+  }
+}
 
 function loadSeatSecret(prefix: string, code: string): string | null {
   try {
@@ -72,6 +110,26 @@ function loadPlayerId(): string {
   return `玩家${randomPlayerSuffix()}`
 }
 
+/**
+ * 读“上次房间”：
+ *   · 房间码与密码放 sessionStorage ⇒ 只恢复当前标签页刷新/重开，不会让新标签自动顶座；
+ *   · 还必须有该房间的座位凭证（房主或客人），否则 join 会被服务端拒绝。
+ */
+function loadResumeInfo(): OnlineResumeInfo | null {
+  try {
+    const code = globalThis.sessionStorage?.getItem(CURRENT_ROOM_KEY)?.trim().toUpperCase() ?? ''
+    if (code === '') return null
+    const password = loadRoomPassword(code)
+    if (password === null) return null
+    const hasSeat =
+      loadSeatSecret(HOST_SECRET_PREFIX, code) !== null ||
+      loadSeatSecret(GUEST_SECRET_PREFIX, code) !== null
+    return hasSeat ? { code, password } : null
+  } catch {
+    return null
+  }
+}
+
 export type OnlineStatus =
   'idle' | 'creating' | 'joining' | 'waiting' | 'synced' | 'offline' | 'error'
 
@@ -99,6 +157,8 @@ export const useOnlineStore = defineStore('online', () => {
   const { transport, endpoint } = resolveRoomTransport()
 
   const playerId = ref<string>(loadPlayerId())
+  /** 上次落座的房间（同一标签刷新后可一键/自动恢复）；离开房间时清空。 */
+  const resume = ref<OnlineResumeInfo | null>(loadResumeInfo())
   const rooms = ref<OnlineRoomSummary[]>([])
   const directoryLoading = ref(false)
   const directoryError = ref<string | null>(null)
@@ -283,6 +343,54 @@ export const useOnlineStore = defineStore('online', () => {
     }
   }
 
+  function rememberResume(code: string, password: string): void {
+    try {
+      globalThis.sessionStorage?.setItem(CURRENT_ROOM_KEY, code)
+    } catch {
+      // 无 sessionStorage 时只影响刷新恢复。
+    }
+    saveRoomPassword(code, password)
+    resume.value = { code, password }
+  }
+
+  function forgetResume(code?: string): void {
+    try {
+      const current =
+        globalThis.sessionStorage?.getItem(CURRENT_ROOM_KEY)?.trim().toUpperCase() ?? ''
+      if (code === undefined || current === code.toUpperCase()) {
+        globalThis.sessionStorage?.removeItem(CURRENT_ROOM_KEY)
+      }
+    } catch {
+      // 同上
+    }
+    if (code !== undefined) clearRoomPassword(code)
+    resume.value = null
+  }
+
+  function discardResume(): void {
+    forgetResume(resume.value?.code)
+  }
+
+  /**
+   * 恢复上次房间：复用大厅 join 流程（密码 + 本机座位凭证）。
+   * 失败（房间过期/密码变了/凭证没了）即清掉恢复信息，避免每次刷新都重试。
+   */
+  async function restoreLastRoom(): Promise<boolean> {
+    const info = resume.value
+    if (info === null || active.value) return false
+    const ok = await joinRoom({
+      code: info.code,
+      password: info.password,
+      playerId: playerId.value,
+    })
+    if (ok) {
+      notice.value = '已恢复上次房间'
+      return true
+    }
+    forgetResume(info.code)
+    return false
+  }
+
   async function refreshDirectory(): Promise<void> {
     directoryLoading.value = true
     try {
@@ -408,14 +516,26 @@ export const useOnlineStore = defineStore('online', () => {
     }
   }
 
-  async function pollOnce(): Promise<void> {
+  async function pollOnce(force = false): Promise<void> {
     const current = room.value
     if (current === null || polling) return
     const epoch = lifecycleEpoch
     polling = true
     try {
-      const latest = await transport.readRoom(current.code, current.token)
+      // 带上本机已读游标：房间无变化时服务端回 204（本机通道回 null），不再传整包状态。
+      const latest = await transport.readRoom(
+        current.code,
+        current.token,
+        force ? undefined : { seq: seq.value, updatedAt: current.updatedAt },
+      )
       if (!isSameRoom(current.code, epoch)) return
+      if (latest === null) {
+        if (status.value === 'offline') {
+          status.value = 'synced'
+          error.value = null
+        }
+        return
+      }
       if (latest.seq > seq.value) await acceptLatest(latest)
       else {
         // 加入/离开只改房间元信息，不推进 seq；房主也要在大厅里看到座位变化。
@@ -525,6 +645,7 @@ export const useOnlineStore = defineStore('online', () => {
       mySide.value = input.side
       roomPassword.value = password
       setSeatSecrets(record.code, record.hostSecret, null)
+      rememberResume(record.code, password)
       seq.value = record.seq
       lastHash.value = hash
       pendingSetupWriteSide.value = null
@@ -579,6 +700,7 @@ export const useOnlineStore = defineStore('online', () => {
         }
         setSeatSecrets(record.code, null, record.guestSecret)
       }
+      rememberResume(record.code, password)
       // 房主/客人凭各自座位凭证重连；显示 ID 本身不再决定座位。
       const side = isHost ? record.hostSide : otherOnlineSide(record.hostSide)
       room.value = record
@@ -620,9 +742,9 @@ export const useOnlineStore = defineStore('online', () => {
     hotseat.adoptOnlineShell(side)
   }
 
-  /** 手动刷新（设置面板「立即同步」）；不改变本地方向。 */
+  /** 手动刷新（设置面板「立即同步」）；不改变本地方向，强制读一次完整房间。 */
   async function refreshNow(): Promise<void> {
-    await pollOnce()
+    await pollOnce(true)
   }
 
   function leaveRoom(): void {
@@ -650,6 +772,7 @@ export const useOnlineStore = defineStore('online', () => {
         .catch(() => undefined)
     }
     if (current !== null) setSeatSecrets(current.code, null, null)
+    if (current !== null) forgetResume(current.code)
     if (pollTimer !== null) clearTimeout(pollTimer)
     if (publishTimer !== null) clearTimeout(publishTimer)
     pollTimer = null
@@ -698,6 +821,9 @@ export const useOnlineStore = defineStore('online', () => {
     setPlayerId,
     hasHostSecret,
     hasGuestSecret,
+    resume,
+    restoreLastRoom,
+    discardResume,
     rooms,
     directoryLoading,
     directoryError,

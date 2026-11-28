@@ -57,7 +57,8 @@ describe('room transport CAS', () => {
 
     const token = room.token
     const read = await transport.readRoom(room.code, token)
-    expect(read.stateHash).toBe(room.stateHash)
+    expect(read).not.toBeNull()
+    expect(read!.stateHash).toBe(room.stateHash)
 
     const second = sampleState()
     second.workbench = { lastStep: 'movement' }
@@ -86,8 +87,16 @@ describe('room transport CAS', () => {
     ).rejects.toBeInstanceOf(RoomConflictError)
 
     const latest = await transport.readRoom(room.code, token)
-    expect(latest.seq).toBe(2)
-    expect(latest.stateHash).toBe(secondHash)
+    expect(latest).not.toBeNull()
+    expect(latest!.seq).toBe(2)
+    expect(latest!.stateHash).toBe(secondHash)
+
+    // 轮询游标：房间没变 ⇒ 本机通道直接返回 null，不重复取整包。
+    const unchanged = await transport.readRoom(room.code, token, {
+      seq: latest!.seq,
+      updatedAt: latest!.updatedAt,
+    })
+    expect(unchanged).toBeNull()
   })
 
   it('accepts a lobby room created before a scenario and later replaces it with the game', async () => {

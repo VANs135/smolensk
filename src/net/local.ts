@@ -7,6 +7,7 @@ import {
   type OnlineRoomRecord,
   type OnlineRoomSummary,
   type OnlineState,
+  type RoomPollCursor,
   type RoomTransport,
   type WriteRoomInput,
 } from './online-types'
@@ -296,9 +297,16 @@ export class LocalRoomTransport implements RoomTransport {
     })
   }
 
-  async readRoom(code: string, token: string): Promise<OnlineRoomRecord> {
+  async readRoom(
+    code: string,
+    token: string,
+    since?: RoomPollCursor,
+  ): Promise<OnlineRoomRecord | null> {
     const record = readStored(code)
     if (record.token !== token) throw new OnlineError('badToken', '房间令牌不匹配')
+    if (since !== undefined && since.seq === record.seq && since.updatedAt === record.updatedAt) {
+      return null
+    }
     return publicRecord(record)
   }
 
@@ -410,10 +418,17 @@ export class MemoryRoomTransport implements RoomTransport {
     })
   }
 
-  async readRoom(code: string, token: string): Promise<OnlineRoomRecord> {
+  async readRoom(
+    code: string,
+    token: string,
+    since?: RoomPollCursor,
+  ): Promise<OnlineRoomRecord | null> {
     const record = this.rooms.get(code.trim().toUpperCase())
     if (record === undefined) throw new OnlineError('roomNotFound', `房间 ${code} 不存在`)
     if (record.token !== token) throw new OnlineError('badToken', '房间令牌不匹配')
+    if (since !== undefined && since.seq === record.seq && since.updatedAt === record.updatedAt) {
+      return null
+    }
     return publicRecord(record)
   }
 

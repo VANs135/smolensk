@@ -189,12 +189,19 @@ export interface LeaveRoomInput {
   guestSecret?: string
 }
 
+/** 轮询游标：`seq` 覆盖对局写入，`updatedAt` 覆盖加入/离开等元信息变化。 */
+export interface RoomPollCursor {
+  seq: number
+  updatedAt: string
+}
+
 export interface RoomTransport {
   readonly kind: 'local' | 'remote'
   listRooms(): Promise<OnlineRoomSummary[]>
   createRoom(input: CreateRoomInput): Promise<OnlineRoomRecord>
   joinRoom(input: JoinRoomInput): Promise<OnlineRoomRecord>
-  readRoom(code: string, token: string): Promise<OnlineRoomRecord>
+  /** 带 `since` 时，若房间自该游标后无变化则返回 null（服务端/本机都不回整包）。 */
+  readRoom(code: string, token: string, since?: RoomPollCursor): Promise<OnlineRoomRecord | null>
   writeRoom(input: WriteRoomInput): Promise<OnlineRoomRecord>
   leaveRoom(input: LeaveRoomInput): Promise<void>
 }

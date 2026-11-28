@@ -69,6 +69,7 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 - `POST /rooms/:code/join`：body 含 `password` / `playerId`，以及重连时的 `hostSecret` 或
   `guestSecret`；校验密码与对应座位凭证后下发令牌；新客人首次加入时响应带 `guestSecret`；
 - `GET /rooms/:code` + `x-room-token`：读取最新房间（不含座位凭证）；
+  带 `?since=<seq>&sinceUpdatedAt=<iso>` 时，房间自该游标后无变化返回 `204`，不再重复传整包状态；
 - `PUT /rooms/:code` + `x-room-token` + `If-Match: <seq>`：CAS 写入；冲突返回
   `409 { latest }`；
 - `POST /rooms/:code/leave`：body 含 `password` / `playerId` / 对应座位凭证；房主离开删房，
@@ -102,8 +103,11 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 - 双方必须使用**同一构建 / 同一 `DATA_VERSION`**；协议头不匹配会拒收。
 - 全量状态复制是可信对局方案，不是排位/防作弊方案；客户端能读到自己的完整状态（包含对方算子数据），
   战雾只是显示层。用户已接受该边界。
-- 房间不保存历史版本；最新状态在房间行里。座位凭证保存在当前标签的 `sessionStorage`：
-  刷新/同标签断线后可用同一 ID + 密码 + 凭证重连；**新标签或换设备不会自动带回凭证**，
-  需要重新建房，或由房主在其它标签重新创建。当前页面还没有“自动恢复上次房间”的会话持久化。
+- 房间不保存历史版本；最新状态在房间行里。座位凭证、房间密码与当前房间号保存在当前标签的
+  `sessionStorage`：**刷新/同标签重开**会在进入联机大厅时自动恢复上次房间（无需重输密码）；
+  **新标签或换设备不会自动带回凭证**，需要重新建房，或由房主在其它标签重新创建。
+- 轮询使用 `since` 游标：房间无变化时服务端返回 `204`，不再每 900ms 重传整包状态。
+- 自定义 FunctionWeb 中继把房间 best-effort 落盘到系统临时目录（`ROOMS_FILE` 可覆盖）：
+  单实例重启可恢复；多实例之间不共享，跨实例仍可能丢房，TTL 仍是兜底清理。
 - 房主关闭浏览器而没有点「离开房间」时，房间会保留到 TTL（默认 24h）；本机房间同样按 24h
   无活动清理，不再永久占用房名。房主用同一标签 + 凭证重连后仍可关闭房间。

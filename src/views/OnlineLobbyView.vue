@@ -23,6 +23,7 @@ const joinPassword = ref('')
 const joinBusy = ref(false)
 const query = ref('')
 const copied = ref(false)
+const restoreBusy = ref(false)
 
 let directoryTimer: ReturnType<typeof setInterval> | null = null
 
@@ -242,6 +243,23 @@ function onResume(): void {
   if (online.host) ui.navigate('scenario')
 }
 
+/** 刷新后恢复上次房间：复用大厅 join（密码 + 本机座位凭证）。 */
+async function onRestore(): Promise<void> {
+  if (restoreBusy.value || online.active) return
+  restoreBusy.value = true
+  try {
+    const ok = await online.restoreLastRoom()
+    if (!ok) {
+      ui.pushToast('warning', online.errorLabel ?? '上次房间已不可恢复')
+      return
+    }
+    if (online.stage === 'game' || online.stage === 'setup') ui.navigate('game')
+    else if (online.host) ui.navigate('scenario')
+  } finally {
+    restoreBusy.value = false
+  }
+}
+
 function onLeave(): void {
   online.leaveRoom()
   setTimeout(() => void refreshRooms(), 200)
@@ -289,6 +307,9 @@ onMounted(async () => {
     }
     // 房间号只用于本次定位；去掉 hash，刷新页面不再重复弹加入框。
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  } else if (!online.active && online.resume !== null) {
+    // 同一标签刷新后自动恢复上次房间；邀请链接优先，避免和定向加入抢座。
+    await onRestore()
   }
 })
 
@@ -325,6 +346,35 @@ onBeforeUnmount(() => {
       <span class="lobby__identity-note">
         {{ online.active ? '本局内 ID 已锁定；离开房间后可改。' : '大厅列表与棋桌都用这个名字。' }}
       </span>
+    </section>
+
+    <section
+      v-if="!online.active && online.resume !== null"
+      class="lobby__active"
+      aria-label="恢复上次房间"
+    >
+      <header class="lobby__active-head">
+        <div>
+          <span class="lobby__kicker num">RESUME</span>
+          <h3>上次房间 {{ online.resume.code }}</h3>
+          <p class="lobby__hint">
+            同一标签刷新后可凭密码与座位凭证重连；房间过期或密码变更时需重新加入。
+          </p>
+        </div>
+      </header>
+      <div class="lobby__actions">
+        <BaseButton variant="primary" size="sm" :loading="restoreBusy" @click="onRestore">
+          恢复房间
+        </BaseButton>
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          :disabled="restoreBusy"
+          @click="online.discardResume()"
+        >
+          忽略
+        </BaseButton>
+      </div>
     </section>
 
     <section v-if="online.active" class="lobby__active" aria-label="当前联机房间">

@@ -6,6 +6,7 @@ import {
   type LeaveRoomInput,
   type OnlineRoomRecord,
   type OnlineRoomSummary,
+  type RoomPollCursor,
   type RoomTransport,
   type WriteRoomInput,
 } from './online-types'
@@ -128,11 +129,20 @@ export class HttpRoomTransport implements RoomTransport {
     return this.assertRoomResponse(response)
   }
 
-  async readRoom(code: string, token: string): Promise<OnlineRoomRecord> {
-    const response = await this.request(`/rooms/${encodeURIComponent(code)}`, {
+  async readRoom(
+    code: string,
+    token: string,
+    since?: RoomPollCursor,
+  ): Promise<OnlineRoomRecord | null> {
+    const query =
+      since === undefined
+        ? ''
+        : `?since=${String(since.seq)}&sinceUpdatedAt=${encodeURIComponent(since.updatedAt)}`
+    const response = await this.request(`/rooms/${encodeURIComponent(code)}${query}`, {
       method: 'GET',
       headers: { 'x-room-token': token },
     })
+    if (response.status === 204) return null
     return this.assertRoomResponse(response)
   }
 
