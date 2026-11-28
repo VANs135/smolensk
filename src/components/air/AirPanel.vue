@@ -330,6 +330,15 @@ const interceptorItems = computed<readonly CounterPickerItem[]>(() =>
 const teamInterceptionActive = computed<boolean>(
   () => online.isTeamRoom && online.teamInteraction?.kind === 'interception',
 )
+const teamInterceptionActiveLabel = computed<string>(() => {
+  const seatId = online.teamInteraction?.activeSeatId
+  if (seatId === undefined) return ''
+  const seat = online.teamSeats.find((item) => item.seatId === seatId)
+  if (seat === undefined) return seatId
+  return `${seat.playerId ?? '空席'}（${seat.side === 'axis' ? '轴心' : '苏联'}${
+    seat.command === 'north' ? '北' : '南'
+  }）`
+})
 
 /**
  * B29a：**迎战机**（14.3e-B）——任务方从参战飞机中指定一架
@@ -1030,7 +1039,7 @@ const displayedBases = computed(() => {
               <BaseTag kind="info">2v2 交互窗</BaseTag>
               防空拦截的两席询问在右侧「联机」房间栏处理；当前步骤
               {{ online.teamInteraction?.step ?? '' }}，等待
-              {{ online.teamInteraction?.activeSeatId ?? '' }} 应答。
+              {{ teamInterceptionActiveLabel }} 应答。
             </p>
             <template v-else>
               <p class="num">
