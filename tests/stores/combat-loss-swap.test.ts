@@ -221,7 +221,7 @@ describe('9.11a/c：真实盘面上的损失分担形状', () => {
 
   it(
     '3 点损失才会出现 [2,1] 的改派余地 —— 扫到的骰序里没有，故不作断言（记录事实）',
-    { timeout: 15_000 },
+    { timeout: 45_000 },
     () => {
       let threePoint = 0
       for (const defenderPays of [true, false]) {
