@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OCS 斯摩棱斯克 · 双人联机房间中继（大厅版）
+ * OCS 斯摩棱斯克 · 联机房间中继（大厅版）
  *
  * 职责：房间名/密码托管、加入校验、房间码分配、`seq` CAS。对局内容是**不透明 JSON**，
  * 服务端不解释规则、不做反作弊（用户 2026-11-27 口径：玩家可信，只隔离 UI）。
@@ -13,6 +13,13 @@
  *     同一 ID 但没有对应凭证不能恢复座位（公开 ID 不再当作权限）。
  *   · 每间房最多两人；房主/客人同一浏览器标签内可用 ID + 密码 + 座位凭证重连；
  *   · 房主离开会关闭房间，客人离开会释放座位；超过 TTL 未活动的房间自动清理。
+ *
+ * 2v2 团队房（`mode: 'team-pvp'`，协议 v4）：
+ *   · 固定 4 席：`axis-hoth` / `axis-guderian` / `soviet-western` / `soviet-reserve`；
+ *   · 每席独立 `seatSecret`，加入时必须选席；公开 ID 不是权限；
+ *   · 写房除共享 token 外还要 `x-seat-id` + `x-seat-secret`，且只允许当前窗口席写；
+ *   · 房主离开时把房主身份迁给仍在座的第一席，房间不因单席离开而关闭；
+ *   · 全部座位空出后才删除房间。旧双人房（`mode` 缺省 `duel`）字段与行为不变。
  *
  * 运行：
  *   node server/online-room-relay.mjs
@@ -43,6 +50,63 @@ const PASSWORD_MIN = 4
 const PASSWORD_MAX = 64
 const JOIN_FAIL_LIMIT = 8
 const JOIN_FAIL_WINDOW_MS = 60_000
+
+/**
+ * 2v2 固定席位；与 `src/engine/rules/team-assignment.ts` 的 `TEAM_SEATS` 同序同义。
+ * 中继只存席位与凭证，不解释玩家是否真的控制该席单位。
+ */
+const TEAM_SEATS = {
+  'axis-hoth': { side: 'axis', command: 'north' },
+  'axis-guderian': { side: 'axis', command: 'south' },
+  'soviet-western': { side: 'soviet', command: 'north' },
+  'soviet-reserve': { side: 'soviet', command: 'south' },
+}
+const TEAM_SEAT_IDS = Object.keys(TEAM_SEATS)
+
+function isTeamSeatId(value) {
+  return typeof value === 'string' && Object.hasOwn(TEAM_SEATS, value)
+}
+
+function teamSeatSide(seatId) {
+  return isTeamSeatId(seatId) ? TEAM_SEATS[seatId].side : null
+}
+
+function emptyTeamSeats() {
+  return Object.fromEntries(
+    TEAM_SEAT_IDS.map((seatId) => [seatId, { playerId: null, secret: null }]),
+  )
+}
+
+function isTeamRoom(room) {
+  return room?.mode === 'team-pvp'
+}
+
+function occupiedTeamSeats(room) {
+  return TEAM_SEAT_IDS.filter((seatId) => typeof room.seats?.[seatId]?.playerId === 'string')
+}
+
+function teamSeatOfPlayer(room, playerId) {
+  return occupiedTeamSeats(room).find((seatId) => room.seats[seatId].playerId === playerId) ?? null
+}
+
+function publicTeamSeats(room) {
+  return TEAM_SEAT_IDS.map((seatId) => ({
+    seatId,
+    playerId:
+      typeof room.seats?.[seatId]?.playerId === 'string' ? room.seats[seatId].playerId : null,
+    side: TEAM_SEATS[seatId].side,
+    command: TEAM_SEATS[seatId].command,
+  }))
+}
+
+/** 当前允许写对局的席：初设看 `setupSeatId`，开局看 `turnSeatId`；未带窗口时放行全部席。 */
+function teamWindowSeatId(state) {
+  const team = typeof state?.team === 'object' && state.team !== null ? state.team : null
+  if (team === null) return null
+  if (state.stage === 'setup') return isTeamSeatId(team.setupSeatId) ? team.setupSeatId : null
+  if (state.stage === 'game') return isTeamSeatId(team.turnSeatId) ? team.turnSeatId : null
+  return null
+}
 
 /** @type {Map<string, object>} */
 const rooms = new Map()
@@ -153,24 +217,29 @@ function pruneExpired() {
 }
 
 function publicRoom(room) {
+  const team = isTeamRoom(room)
+  const publicSeats = team ? publicTeamSeats(room) : []
+  const occupied = team ? publicSeats.filter((seat) => seat.playerId !== null).length : 0
   return {
     code: room.code,
     name: room.name,
+    mode: team ? 'team-pvp' : 'duel',
     hostId: room.hostId,
     guestId: typeof room.guestId === 'string' ? room.guestId : null,
     hostSide: room.hostSide,
     guestSide: room.guestSide,
     scenarioId: room.scenarioId ?? null,
     stage: room.state?.stage ?? 'lobby',
-    playerCount: typeof room.guestId === 'string' ? 2 : 1,
-    joinable: typeof room.guestId !== 'string',
+    playerCount: team ? occupied : typeof room.guestId === 'string' ? 2 : 1,
+    joinable: team ? occupied < TEAM_SEAT_IDS.length : typeof room.guestId !== 'string',
+    ...(team ? { seats: publicSeats } : {}),
     updatedAt: room.updatedAt,
   }
 }
 
 /**
  * 公共房间行；`seat` 指定时才附上该座位凭证。
- * 普通 GET/PUT 响应永远不带 hostSecret / guestSecret。
+ * 普通 GET/PUT 响应永远不带 hostSecret / guestSecret / seatSecret。
  */
 function wireRoom(room, seat = null) {
   const wire = {
@@ -178,8 +247,17 @@ function wireRoom(room, seat = null) {
     token: room.token,
     seq: room.seq,
     writerSide: room.writerSide,
+    writerSeatId: room.writerSeatId ?? null,
     stateHash: room.stateHash,
     state: room.state,
+  }
+  if (isTeamRoom(room)) {
+    if (typeof seat === 'string' && isTeamSeatId(seat)) {
+      const occupant = room.seats?.[seat]
+      wire.seatId = seat
+      if (typeof occupant?.secret === 'string') wire.seatSecret = occupant.secret
+    }
+    return wire
   }
   if (seat === 'host') wire.hostSecret = room.hostSecret
   if (seat === 'guest' && typeof room.guestSecret === 'string') wire.guestSecret = room.guestSecret
@@ -188,7 +266,10 @@ function wireRoom(room, seat = null) {
 
 function cors(response) {
   response.setHeader('access-control-allow-origin', '*')
-  response.setHeader('access-control-allow-headers', 'content-type, x-room-token, if-match')
+  response.setHeader(
+    'access-control-allow-headers',
+    'content-type, x-room-token, if-match, x-seat-id, x-seat-secret',
+  )
   response.setHeader('access-control-allow-methods', 'GET, POST, PUT, OPTIONS')
   response.setHeader('access-control-max-age', '86400')
 }
@@ -335,13 +416,17 @@ const server = http.createServer(async (request, response) => {
       const name = normalizeText(body.name, NAME_MAX)
       const password = normalizePassword(body.password)
       const hostId = normalizeText(body.hostId, PLAYER_ID_MAX)
+      const mode = body.mode === 'team-pvp' ? 'team-pvp' : 'duel'
+      const hostSeatId = normalizeText(body.hostSeatId, 32)
       if (
         name === '' ||
         password === '' ||
         hostId === '' ||
         !validSide(body.hostSide) ||
         !validState(body.state) ||
-        typeof body.stateHash !== 'string'
+        typeof body.stateHash !== 'string' ||
+        (mode === 'team-pvp' &&
+          (!isTeamSeatId(hostSeatId) || teamSeatSide(hostSeatId) !== body.hostSide))
       ) {
         fail(response, 400, 'invalidRoomInput')
         return
@@ -362,7 +447,8 @@ const server = http.createServer(async (request, response) => {
       const record = {
         code: randomCode(),
         token: randomToken(),
-        hostSecret: randomToken(),
+        hostSecret: null,
+        mode,
         name,
         hostId,
         guestId: null,
@@ -378,9 +464,18 @@ const server = http.createServer(async (request, response) => {
         stateHash: body.stateHash,
         state: body.state,
       }
+      if (mode === 'team-pvp') {
+        const hostSeatSecret = randomToken()
+        record.hostSecret = hostSeatSecret
+        record.hostSeatId = hostSeatId
+        record.seats = emptyTeamSeats()
+        record.seats[hostSeatId] = { playerId: hostId, secret: hostSeatSecret }
+      } else {
+        record.hostSecret = randomToken()
+      }
       rooms.set(record.code, record)
       persistRooms()
-      json(response, 201, wireRoom(record, 'host'))
+      json(response, 201, wireRoom(record, mode === 'team-pvp' ? hostSeatId : 'host'))
     } catch (error) {
       fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
     }
@@ -418,6 +513,38 @@ const server = http.createServer(async (request, response) => {
         return
       }
       clearJoinFailures(ip)
+      if (isTeamRoom(room)) {
+        const seatId = normalizeText(body.seatId, 32)
+        const seatSecret = normalizeSecret(body.seatSecret)
+        if (!isTeamSeatId(seatId)) {
+          fail(response, 400, 'seatRequired')
+          return
+        }
+        const seat = room.seats[seatId]
+        if (typeof seat?.playerId === 'string') {
+          // 已落座的席只能凭该席凭证重连；公开 ID 不能顶替。
+          if (seat.playerId !== playerId) {
+            fail(response, 409, 'seatTaken')
+            return
+          }
+          if (!verifySeatSecret(seatSecret, seat.secret)) {
+            fail(response, 403, 'badSeatClaim')
+            return
+          }
+          json(response, 200, wireRoom(room, seatId))
+          return
+        }
+        if (teamSeatOfPlayer(room, playerId) !== null) {
+          fail(response, 409, 'playerIdTaken')
+          return
+        }
+        seat.playerId = playerId
+        seat.secret = randomToken()
+        room.updatedAt = new Date().toISOString()
+        persistRooms()
+        json(response, 200, wireRoom(room, seatId))
+        return
+      }
       if (playerId === room.hostId) {
         // 公开的显示 ID 不是权限；必须带建房时只给房主的座位凭证。
         if (!verifySeatSecret(hostSecret, room.hostSecret)) {
@@ -470,6 +597,33 @@ const server = http.createServer(async (request, response) => {
         fail(response, 401, 'badPassword')
         return
       }
+      if (isTeamRoom(room)) {
+        const seatSecret = normalizeSecret(body.seatSecret)
+        const seatId = teamSeatOfPlayer(room, playerId)
+        if (seatId === null || !verifySeatSecret(seatSecret, room.seats[seatId].secret)) {
+          fail(response, 403, 'badSeatClaim')
+          return
+        }
+        room.seats[seatId] = { playerId: null, secret: null }
+        const remaining = occupiedTeamSeats(room)
+        if (remaining.length === 0) {
+          rooms.delete(code)
+        } else {
+          if (playerId === room.hostId || seatId === room.hostSeatId) {
+            const nextSeatId = remaining[0]
+            room.hostId = room.seats[nextSeatId].playerId
+            room.hostSide = TEAM_SEATS[nextSeatId].side
+            room.guestSide = room.hostSide === 'axis' ? 'soviet' : 'axis'
+            room.hostSeatId = nextSeatId
+            room.hostSecret = room.seats[nextSeatId].secret
+            room.writerSide = room.hostSide
+          }
+          room.updatedAt = new Date().toISOString()
+        }
+        persistRooms()
+        json(response, 200, { ok: true })
+        return
+      }
       if (playerId === room.hostId) {
         if (!verifySeatSecret(hostSecret, room.hostSecret)) {
           fail(response, 403, 'badHostClaim')
@@ -505,7 +659,16 @@ const server = http.createServer(async (request, response) => {
 
   if (request.method === 'GET') {
     const room = readAuthedRoom(request, response, code)
-    if (room !== null) json(response, 200, wireRoom(room))
+    if (room === null) return
+    const sinceSeq = Number.parseInt(url.searchParams.get('since') ?? '', 10)
+    const sinceUpdatedAt = url.searchParams.get('sinceUpdatedAt')
+    if (Number.isFinite(sinceSeq) && sinceSeq === room.seq && sinceUpdatedAt === room.updatedAt) {
+      // 轮询无变化：只回 204，不重复传整包状态。
+      response.writeHead(204, { 'cache-control': 'no-store' })
+      response.end()
+      return
+    }
+    json(response, 200, wireRoom(room))
     return
   }
 
@@ -534,6 +697,36 @@ const server = http.createServer(async (request, response) => {
         fail(response, 400, 'invalidRoomInput')
         return
       }
+      let writerSeatId = null
+      if (isTeamRoom(room)) {
+        writerSeatId =
+          normalizeText(request.headers['x-seat-id'], 32) || normalizeText(body.writerSeatId, 32)
+        const seatSecret =
+          normalizeSecret(request.headers['x-seat-secret']) || normalizeSecret(body.seatSecret)
+        if (!isTeamSeatId(writerSeatId)) {
+          fail(response, 400, 'seatRequired')
+          return
+        }
+        const occupant = room.seats?.[writerSeatId]
+        if (
+          typeof occupant?.playerId !== 'string' ||
+          !verifySeatSecret(seatSecret, occupant.secret)
+        ) {
+          fail(response, 403, 'badSeatClaim')
+          return
+        }
+        if (TEAM_SEATS[writerSeatId].side !== body.writerSide) {
+          fail(response, 400, 'seatSideMismatch')
+          return
+        }
+        // 首版窗口闸门：初设只允许 setupSeatId 写，开局只允许 turnSeatId 写。
+        // 状态未带 `team` 窗口时放行全部已落座席，便于旧房间/回归夹具渐进接入。
+        const windowSeatId = teamWindowSeatId(body.state)
+        if (windowSeatId !== null && windowSeatId !== writerSeatId) {
+          fail(response, 409, 'notYourWindow')
+          return
+        }
+      }
       // 进入初设后剧本固定、阶段只许前进：lobby → setup → game，不允许 game/setup 回退。
       // lobby 阶段允许房主改选剧本；一旦带完整初设状态，换剧本会让对方的布设落在错误盘面上。
       if (room.state?.stage === 'setup') {
@@ -556,6 +749,7 @@ const server = http.createServer(async (request, response) => {
         seq: room.seq + 1,
         scenarioId: body.state.scenarioId,
         writerSide: body.writerSide,
+        writerSeatId,
         updatedAt: new Date().toISOString(),
         stateHash: body.stateHash,
         state: body.state,
@@ -584,8 +778,10 @@ const listener =
 
 loadRooms()
 listener.listen(PORT, '0.0.0.0', () => {
+  const address = listener.address()
+  const actualPort = typeof address === 'object' && address !== null ? address.port : PORT
   console.log(
-    `OCS online room relay listening on ${cert !== undefined ? 'https' : 'http'}://0.0.0.0:${PORT}`,
+    `OCS online room relay listening on ${cert !== undefined ? 'https' : 'http'}://0.0.0.0:${actualPort}`,
   )
   console.log(`rooms file: ${ROOMS_FILE}`)
 })
