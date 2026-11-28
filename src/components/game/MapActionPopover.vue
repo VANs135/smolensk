@@ -33,6 +33,13 @@ import {
 const mapView = useMapViewStore()
 const workbench = useWorkbenchStore()
 
+/**
+ * 联机只读窗：非本机写权窗口点开的堆叠窗只保留“这一格有什么”的图面，
+ * 不出现勾选、整备、转场、入盒、确认等任何会改盘面的控件。
+ */
+const props = withDefaults(defineProps<{ readOnly?: boolean }>(), { readOnly: false })
+const readOnly = computed<boolean>(() => props.readOnly === true)
+
 const open = computed(() => mapView.popup !== null)
 const anchor = computed(() => mapView.popup ?? { x: 0, y: 0 })
 
@@ -56,6 +63,7 @@ watch(
 )
 const content = computed(() => mapView.popupContent)
 const title = computed(() => (mapView.popup === null ? '' : `格 ${hexLabel(mapView.popup.hex)}`))
+const titleText = computed(() => (readOnly.value ? `${title.value} · 只读` : title.value))
 
 /**
  * 条 25（D2 修订）：**小窗只剩两种**——`content` 常规小窗、`context` 右键菜单
@@ -174,6 +182,7 @@ const groundChips = computed(() => (airFocus.value ? [] : stackUnits.value))
 
 /** 飞机 chip 可选中（整备段走 15.1 的复选框，避免两套勾选） */
 function airPickable(): boolean {
+  if (readOnly.value) return false
   return workbench.phase !== 'aircraftRefit'
 }
 
@@ -197,6 +206,7 @@ const movableIds = computed(() => new Set(workbench.movePickChoices.map((unit) =
  * 敌方令牌是 4.9a 的目标，照列但不可选。
  */
 function chipPickable(id: string): boolean {
+  if (readOnly.value) return false
   if (isMovePickHex.value) return movableIds.value.has(id)
   return (content.value?.selectableIds ?? []).includes(id)
 }
@@ -233,6 +243,7 @@ function chipSelected(id: string): boolean {
  * 与地图右键分工：那边按选中集出一份共用菜单，这里只认这一枚。
  */
 function onChipContext(event: MouseEvent, unitId: string): void {
+  if (readOnly.value) return
   const hex = mapView.popup?.hex
   if (hex === undefined) return
   // 批 F：右键落在多选集合里 ⇒ 共用菜单（交集）；否则这一枚自己的菜单
@@ -406,7 +417,7 @@ const ruleTags = computed<string>(() => {
     :open="open"
     :x="anchor.x"
     :y="anchor.y"
-    :title="title"
+    :title="titleText"
     :rule="ruleTags"
     :rule-note="ruleDetail"
     :bounds="mapArea"
@@ -414,7 +425,7 @@ const ruleTags = computed<string>(() => {
     @close="mapView.closePopup()"
   >
     <!-- ⓪ 9.14 特殊战斗：进入敌方设施格后的夺取与**位移落点选择**（优先级最高——必须收束的待决） -->
-    <section v-if="special !== null" class="block block--special">
+    <section v-if="special !== null && !readOnly" class="block block--special">
       <!-- 9.14c：运输点组「哪些被夺取」由拥有者决定（混合类型时）；点算子＝切换夺取 -->
       <div v-if="specialCounters.length > 0" class="chips">
         <div
@@ -496,7 +507,7 @@ const ruleTags = computed<string>(() => {
       -->
 
       <!-- 8.1g/h：突袭的参突/留驻拆分（点算子＝切换；不点＝仍在移动的全部单位都参突） -->
-      <section v-if="activeMovingUnits.length > 0" class="block block--pick">
+      <section v-if="activeMovingUnits.length > 0 && !readOnly" class="block block--pick">
         <div class="chips">
           <div
             v-for="unit in activeMovingUnits"
@@ -586,7 +597,9 @@ const ruleTags = computed<string>(() => {
 
       <!-- 15.1 整备：点机场的「整备」按钮 → 勾选飞机 → 点地图上高亮的补给付款 -->
       <section
-        v-if="baseAtHex !== null && refitBlockVisible && !refitDoneHere && refitAllowedHere"
+        v-if="
+          baseAtHex !== null && refitBlockVisible && !refitDoneHere && refitAllowedHere && !readOnly
+        "
         class="block block--pick"
       >
         <template v-if="!refitHere">
@@ -652,7 +665,7 @@ const ruleTags = computed<string>(() => {
 
       <!-- 用户 2026-11-12：14.11 转场——勾机 → 进入图外盒 / 选目的基地（点格放置） -->
       <section
-        v-if="transferHere && workbench.transferCandidates.length > 0"
+        v-if="transferHere && workbench.transferCandidates.length > 0 && !readOnly"
         class="block block--pick"
       >
         <div class="chips">

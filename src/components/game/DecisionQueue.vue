@@ -137,6 +137,11 @@ const cursorSide = computed(() => setup.setupSideCursor)
 const cursorWindowForViewer = computed(() => {
   if (cursorSide.value === null) return true
   if (hotseat.fogDisabled) return true
+  /*
+   * 2v2 团队初设：游标在“本阵营”不等于“本席”有权布设。
+   * 初设只由当前 `setupSeatId` 那一席操作，同方另一席只能等——否则两席会同时改同一份初设。
+   */
+  if (online.active && !online.isSetupSeat) return false
   const mine = hotseat.mode === 'pve' ? hotseat.playerSide : hotseat.viewerSide
   return cursorSide.value === mine
 })

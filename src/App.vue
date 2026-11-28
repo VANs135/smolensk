@@ -4,10 +4,11 @@ import { storeToRefs } from 'pinia'
 
 import { BaseButton, ToastHost } from '@/components/base'
 import { SaveLoadDialog } from '@/components/save'
-import { useAppStore, useUiStore } from '@/stores'
+import { useAppStore, useOnlineStore, useUiStore } from '@/stores'
 import { getView } from '@/views/registry'
 
 const app = useAppStore()
+const online = useOnlineStore()
 const ui = useUiStore()
 const { currentView } = storeToRefs(ui)
 
@@ -53,7 +54,7 @@ onBeforeUnmount(() => window.removeEventListener('contextmenu', blockNativeConte
           应用头在对局台整条隐藏（`.shell--board .shell__bar`）⇒ 这里只剩非对局页的「存档」。
         -->
         <BaseButton
-          v-if="currentView !== 'game'"
+          v-if="currentView !== 'game' && !online.active"
           variant="ghost"
           size="sm"
           class="shell__save shell__save--disk"

@@ -180,6 +180,7 @@ function onTutorialChange(on: boolean): void {
  * 选哪张就决定开局方式，剧本 id 相同也不混淆；换到非教学剧本自然收起教学。
  */
 function chooseScenarioCard(id: string, teaching = false): void {
+  if (online.active && !online.host) return
   if (online.active && teaching) return
   selectedId.value = id
   if (online.active) return
@@ -257,7 +258,7 @@ function onConfirmBriefing(): void {
           <h2 class="scenario__title">战役部署</h2>
         </div>
         <button
-          v-if="selected !== null"
+          v-if="selected !== null && (!onlineActive || online.host)"
           class="scenario__enter"
           type="button"
           @click="onEnterSetup"
@@ -287,6 +288,7 @@ function onConfirmBriefing(): void {
                   class="scenario__card scenario__card--teach"
                   :class="{ 'scenario__card--on': item.id === selectedId && tutorialMode }"
                   :aria-pressed="item.id === selectedId && tutorialMode"
+                  :disabled="onlineActive && !online.host"
                   @click="chooseScenarioCard(item.id, true)"
                 >
                   <span class="scenario__id num">{{ item.id.padStart(2, '0') }}</span>
@@ -321,6 +323,7 @@ function onConfirmBriefing(): void {
                   class="scenario__card"
                   :class="{ 'scenario__card--on': item.id === selectedId && !tutorialMode }"
                   :aria-pressed="item.id === selectedId && !tutorialMode"
+                  :disabled="onlineActive && !online.host"
                   @click="chooseScenarioCard(item.id)"
                 >
                   <span class="scenario__id num">{{ item.id.padStart(2, '0') }}</span>

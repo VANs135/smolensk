@@ -32,6 +32,7 @@ import {
 import { useSetupStore } from './setup'
 import { useContainersStore } from './containers'
 import { useUiStore } from './ui'
+import { pvpViewerLocked } from './pvp-gate'
 import {
   hitHexToken,
   isFacilityToken,
@@ -1548,20 +1549,17 @@ export const useMapViewStore = defineStore('mapView', () => {
   )
 
   /**
-   * 联机视角在移动环节只能查看，不能选中/开拔/走格。
+   * 联机非本机写权窗口 ⇒ 地图**全交互只读**（不只看移动环节）。
    *
-   * 每台联机客户端虽然持有完整盘面，但只有当前环节的行动方可以写动作；
-   * 修前地图点击只问 `actingSide`，非行动方也能选中并移动对方算子（用户实盘：
-   * 德军移动时，苏军视角可以移动德军选中的单位）。这里按**联机锁定**的 `viewerSide`
-   * 收口；本机热座/单人没有 `viewerLockedTo`，仍按原口径由行动方操作。
+   * 判据是 `online.canWrite` 投到 `pvp-gate` 的全局只读位：
+   *   · 初设看布设席/游标；
+   *   · 常规环节看行动方；
+   *   · 待答问题看 responder；战斗/轰炸看攻守角色；2v2 看当前窗口/交互席。
+   * 因此同一份闸门同时挡住“对方回合”和“同方另一席抢先操作”。
+   *
+   * 本机热座/PVE/单人没有联机写权位，恒为 false，行为不变。
    */
-  const viewerMovementReadOnly = computed<boolean>(
-    () =>
-      setup.finished &&
-      workbench.movementStepNow &&
-      hotseat.viewerLockedTo !== null &&
-      hotseat.viewerSide !== actingSide.value,
-  )
+  const onlineViewerReadOnly = computed<boolean>(() => pvpViewerLocked.value)
 
   function ownCounterAt(hex: HexRef, instanceId: string): ConsoleUnit | undefined {
     return workbench.units.find(
@@ -1599,6 +1597,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 单击即收小窗（单框纪律：同一时刻只有一个会话框）。
    */
   function openUnitActionAt(hex: HexRef, instanceId: string): boolean {
+    if (onlineViewerReadOnly.value) return false
     const unit = ownCounterAt(hex, instanceId)
     if (unit === undefined) return false
     if ((unit.noncombatKind ?? null) === null) return false
@@ -1617,6 +1616,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     instanceId: string,
     anchor?: { x: number; y: number },
   ): boolean {
+    if (onlineViewerReadOnly.value) return false
     if (!setup.finished) return false
     const unit = ownCounterAt(hex, instanceId)
     if (unit?.noncombatKind === 'air_base') {
@@ -1638,6 +1638,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 原有堆叠/移动分派。只在本方（轴方）基地可操作时接管，敌方观察视角保持只读信息。
    */
   function openConstructionMarkerAirstripAtPoint(world: { x: number; y: number }): boolean {
+    if (onlineViewerReadOnly.value) return false
     if (!setup.finished || hotseat.viewerSide !== actingSide.value) return false
     /*
      * 用**完整**标记列表投影贴片，再按 badge.id 回查原标记。
@@ -1672,6 +1673,7 @@ export const useMapViewStore = defineStore('mapView', () => {
   }
 
   function canSelectCounterAt(instanceId: string): boolean {
+    if (onlineViewerReadOnly.value) return false
     const unit = workbench.units.find((item) => item.instanceId === instanceId)
     return (
       setup.finished &&
@@ -1691,7 +1693,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 本函数只调既有入口，不新写规则判定。
    */
   function onHexDoubleClick(hex: HexRef, world: { x: number; y: number }, scale: number): boolean {
-    if (viewerMovementReadOnly.value) return false
+    if (onlineViewerReadOnly.value) return false
     const interaction = workbench.moveInteraction
     if (interaction === null && !isIdleForStack()) return false
     const token = hitHexToken({
@@ -2124,8 +2126,8 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 有取子清单的格同步回引擎（6.1f），战斗/炮击环节同步参与者 —— 三处仍是同一口径。
    */
   function selectStackChip(id: string): boolean {
-    // 联机非行动视角只读：堆叠窗可查看，但不能把对方算子加入任务/选择集。
-    if (viewerMovementReadOnly.value) return false
+    // 联机只读：堆叠窗可查看，但不能把任何算子加入选择集/任务。
+    if (onlineViewerReadOnly.value) return false
     const state = popup.value
     if (state === null) return false
     /*
@@ -2163,6 +2165,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     id: string,
     anchor: { x: number; y: number },
   ): boolean {
+    if (onlineViewerReadOnly.value) return false
     if (stackSelection.value.length > 1 && stackSelection.value.includes(id)) {
       return showCounterContext(hex, stackSelection.value, anchor)
     }
@@ -3682,6 +3685,8 @@ export const useMapViewStore = defineStore('mapView', () => {
   }
 
   function canOpenCounterContext(): boolean {
+    // 联机只读：右键菜单整块不出现（查看用左键只读堆叠窗）。
+    if (onlineViewerReadOnly.value) return false
     // 初设右键按布设方开放（见 `counterActionsAt` 的同一口径）
     if (setup.finished && hotseat.viewerSide !== actingSide.value) return false
     if (workbench.hexPickView !== null || workbench.refitBase !== null) return false
@@ -3704,6 +3709,8 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 不再把算子拖到一枚槽上（槽与带判的是同一件事，槽是多余的第二套手）。
    */
   function counterBoxTargets(instanceId: string): CounterBoxTarget[] {
+    // 联机只读：不提供任何入盒落点（含初设的空军入盒）。
+    if (onlineViewerReadOnly.value) return []
     // H1：移动交互中的算子拖动＝"走到那一格"，不给盒入口（否则拖动时冒出图外盒）
     if (workbench.activeMoveUnits.some((unit) => unit.instanceId === instanceId)) return []
     if (!setup.finished) return setup.canMoveSetupAirToBox(instanceId) ? ['air'] : []
@@ -3711,6 +3718,8 @@ export const useMapViewStore = defineStore('mapView', () => {
   }
 
   function counterForBoxAt(hex: HexRef, world: { x: number; y: number }, scale: number) {
+    // 联机只读：盒入口也不得成为拖动源（否则能把本方/对方算子拖进盒）。
+    if (onlineViewerReadOnly.value) return null
     const tokens = stackTokensAt(hex)
     // 批 E：设施在左下角常显 ⇒ 命中统一走 `hitHexToken`（与绘制同源，含设施角位）
     const token = hitHexToken({
@@ -3733,8 +3742,8 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 命中与绘制同源（`hitHexToken`）；本函数只读，不写任何状态。
    */
   function counterForMoveDragAt(hex: HexRef, world: { x: number; y: number }, scale: number) {
-    // 联机非行动视角只读：不提供拖动源，避免把对方移动中的算子拖走。
-    if (viewerMovementReadOnly.value) return null
+    // 联机只读：不提供拖动源，避免把对方移动中的算子拖走。
+    if (onlineViewerReadOnly.value) return null
     const token = hitHexToken({
       hex,
       group: stackTokensAt(hex),
@@ -3787,8 +3796,8 @@ export const useMapViewStore = defineStore('mapView', () => {
     anchor?: { x: number; y: number },
     path?: readonly HexRef[],
   ): boolean {
-    // 联机非行动视角只读：拖放落子同样不得越过行动方。
-    if (viewerMovementReadOnly.value) return false
+    // 联机只读：拖放落子同样不得越过当前写权窗口。
+    if (onlineViewerReadOnly.value) return false
     // 初设 †：拖动松手＝一次散开；多选时整组一起落位（拒绝原因写在 lastAction）
     if (!setup.finished) {
       const selected = setup.dispersableIdsAmong(stackSelection.value)
@@ -3822,6 +3831,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 判据不在这里另写一份（落位走 `dropMovingCounterAt` 的同一条链）。
    */
   function previewMoveDragPath(path: readonly HexRef[]): { ok: boolean } {
+    if (onlineViewerReadOnly.value) return { ok: false }
     return workbench.previewDraggedPath(path)
   }
 
@@ -3850,6 +3860,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     ids: readonly string[],
     anchor: { x: number; y: number },
   ): boolean {
+    if (onlineViewerReadOnly.value) return false
     if (!canOpenCounterContext()) return false
     const unique = [...new Set(ids)]
     const withActions = unique.filter((id) => counterActionsAt(hex, id).length > 0)
@@ -3881,6 +3892,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     anchor: { x: number; y: number },
     options: { fromStackWindow?: boolean } = {},
   ): boolean {
+    if (onlineViewerReadOnly.value) return false
     if (options.fromStackWindow === true) {
       /*
        * 用户 2026-11-11：这一窗里**每一枚**都要出它自己的菜单。
@@ -3936,6 +3948,11 @@ export const useMapViewStore = defineStore('mapView', () => {
   ): void {
     if (popup.value?.variant === 'context') closePopup()
     if (hex === null) return
+    // 联机只读：右键不得长出任何动作菜单。
+    if (onlineViewerReadOnly.value) {
+      closePopup()
+      return
+    }
     /*
      * ★ 用户 2026-11-10：地图上右键**某一枚** ⇒ 出这一枚自己的菜单（与窗内右键同一套逻辑）。
      *   格内常态摊开后"右键整格"几乎总会落在某一枚上，所以先按绘制同源命中具体算子；
@@ -5218,6 +5235,19 @@ export const useMapViewStore = defineStore('mapView', () => {
     scale = 1,
   ): void {
     /*
+     * 联机只读：这一击只允许“查看这一格”，不得进入任何动作分派。
+     *
+     * 必须排在突围/初设/待决/选源/摊开之前——那些分派都会写盘面或改选择集。
+     * 只读查看仍给堆叠窗（`content`），窗内动作段由 `MapActionPopover` 的 readOnly 收起。
+     */
+    if (onlineViewerReadOnly.value) {
+      const observerStack = stackTokensAt(hex).filter((token) => token.hiddenStack !== true)
+      if (anchor !== undefined && observerStack.length > 0)
+        openPopup(hex, anchor.x, anchor.y, 'content')
+      else closePopup()
+      return
+    }
+    /*
      * 条 6（R3）：突围环节**点可突围的单位即自动结算**（12.8e）。
      * 排在 `handleStackClick` 之前：本环节不进"展开/选枚"那一套，点格直接当作"对这枚突围"——
      * 骰子缺省自动（`breakoutNow` 在 `breakoutInputs.die` 为空时自掷），故点一下即尝试一次突围。
@@ -5238,17 +5268,6 @@ export const useMapViewStore = defineStore('mapView', () => {
       (expandedStack.value.hex.col !== hex.col || expandedStack.value.hex.row !== hex.row)
     )
       expandedStack.value = null
-    /*
-     * PVP/热座视角闸门：移动环节只有行动视角能选中、开拔、走格。
-     * 非行动视角仍可点开只读堆叠窗查看，但不能把对方已选中的单位继续移动。
-     */
-    if (viewerMovementReadOnly.value) {
-      const observerStack = stackTokensAt(hex).filter((token) => token.hiddenStack !== true)
-      if (anchor !== undefined && observerStack.length > 0)
-        openPopup(hex, anchor.x, anchor.y, 'content')
-      else closePopup()
-      return
-    }
     /*
      * ⓪ 已摊开 ⇒ 展开态优先，且**不落到下面的既有分派**
      *

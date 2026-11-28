@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
 import {
+  pvpViewerLocked,
+  setPvpViewerLocked,
   useGameSessionStore,
   useHotseatStore,
   useOnlineStore,
@@ -57,6 +59,10 @@ describe('online store local transport', () => {
     })
   })
 
+  afterEach(() => {
+    setPvpViewerLocked(false)
+  })
+
   it('hands setup to each side in cursor order, then lets the host start the game', async () => {
     const host = freshStores()
     expect(
@@ -91,6 +97,7 @@ describe('online store local transport', () => {
     await host.online.publishNow()
     expect(host.online.stage).toBe('setup')
     expect(host.online.canWrite).toBe(false)
+    expect(pvpViewerLocked.value).toBe(true)
     const setupState = host.online.room?.state
     if (setupState?.stage !== 'setup') throw new Error('expected setup state')
 
@@ -113,6 +120,7 @@ describe('online store local transport', () => {
     expect(guest.online.mySide).toBe('soviet')
     expect(guest.online.roomGuestId).toBe('客人')
     expect(guest.online.canWrite).toBe(true)
+    expect(pvpViewerLocked.value).toBe(false)
     expect(guest.session.session).toBeNull()
     expect(guest.setup.applied).toBe(true)
     expect(guest.setup.setupSideCursor).toBe('soviet')

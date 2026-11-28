@@ -30,3 +30,5 @@ export * from './recorder'
 export * from './tutorial'
 // 用户 2026-11-27：双人联机（房间状态复制与观察方固定；不做服务端反作弊）
 export * from './online'
+// 联机 PVP 唯一只读闸门（online.canWrite → 地图/操作台的硬入口）
+export * from './pvp-gate'

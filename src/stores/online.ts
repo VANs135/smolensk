@@ -40,6 +40,7 @@ import { useMapViewStore } from './map-view'
 import { useSetupStore } from './setup'
 import { useWorkbenchStore } from './workbench'
 import { applyOnlineState, captureOnlineState } from './online-snapshot'
+import { setPvpViewerLocked } from './pvp-gate'
 
 const PLAYER_ID_KEY = 'smolensk-online-player-id'
 const HOST_SECRET_PREFIX = 'smolensk-online-host-secret:'
@@ -274,8 +275,13 @@ export const useOnlineStore = defineStore('online', () => {
   })
   const isSetupSeat = computed<boolean>(() => {
     if (!isTeamRoom.value) return true
-    const state = room.value?.state
-    return state !== undefined && 'team' in state && state.team?.setupSeatId === mySeatId.value
+    const windowSeatId = teamWindowSeatId.value
+    if (windowSeatId !== null) return windowSeatId === mySeatId.value
+    /*
+     * 团队房的首包还没有 `team.setupSeatId`：按本阵营北席兜底。
+     * 不能让南北两席同时拿到初设写权——这会重演“同方两人同时写状态”的旧坑。
+     */
+    return mySeatId.value !== null && ONLINE_SEAT_META[mySeatId.value].command === 'north'
   })
   const teamSetupReadySides = computed<Partial<Record<OnlineSide, boolean>>>(() => {
     const state = room.value?.state
@@ -326,8 +332,8 @@ export const useOnlineStore = defineStore('online', () => {
     if (side === null) return false
     if (!isWindowSeat.value) return false
     if (stage.value === 'lobby') return host.value
-    if (stage.value === 'setup') return setup.setupSideCursor === side
-    if (!setup.finished) return setup.setupSideCursor === side
+    if (stage.value === 'setup') return isSetupSeat.value && setup.setupSideCursor === side
+    if (!setup.finished) return isSetupSeat.value && setup.setupSideCursor === side
     // 交互席在交互期间拥有写权，不再套主窗口/当前环节阵营判据。
     if (isTeamRoom.value && teamInteraction.value !== null) return true
     if (session.question !== null) return session.question.responder === side
@@ -336,6 +342,19 @@ export const useOnlineStore = defineStore('online', () => {
     }
     return (workbench.segmentGateQuery.side ?? workbench.activeSide) === side
   })
+
+  /*
+   * PVP 零泄露的总闸：把“本机当前能否写盘面”投影成一个全局只读位。
+   *
+   * 所有地图/操作台入口都只认这一位，不再各自拿 `viewerSide === actingSide` 猜。
+   * 切换环节、换席、进入战斗应答、初设交棒都会经由 `canWrite` 重新求值；
+   * 离开房间（`active=false`）立即解锁，本机热座/PVE 不受影响。
+   */
+  watch(
+    () => [active.value, canWrite.value] as const,
+    ([on, canWriteNow]) => setPvpViewerLocked(on && !canWriteNow),
+    { immediate: true, flush: 'sync' },
+  )
 
   /**
    * 当前是否允许把本机状态写进房间

@@ -193,8 +193,9 @@ const railDrawers = drawers.filter((item) => item.id !== 'settings')
 
 /** 左栏盒组（2026-11-26）：分组逻辑与图标在 `components/game/box-rail.ts`（隔离口径单独守），这里只拿成品 */
 const boxRail = useBoxRail()
-const { onlineWaiting, boxRailGroups } = useOnlineTableIsolation(boxRail.groups)
-const { anchorCards: boxAnchorCards, iconPath: boxIconPath } = boxRail
+const { onlineSpectating, onlineWaiting, boxRailGroups } = useOnlineTableIsolation(boxRail.groups)
+const { iconPath: boxIconPath } = boxRail
+const boxAnchorCards = computed(() => boxRailGroups.value.flatMap((group) => group.cards))
 
 const layers = [
   { key: 'image', label: '扫描图' },
@@ -404,6 +405,7 @@ const edgeBandChoice = ref<{
  * 点了不该冒出「点了没反应」的小签）；小签落在带的右下方，不压住那条带。
  */
 function onEdgeBandClick(piece: EdgeBandPiece): void {
+  if (onlineSpectating.value) return
   const seat = containers.edgeBoxBandSeats.find(
     (item) =>
       item.box === piece.box && item.hex.col === piece.hex.col && item.hex.row === piece.hex.row,
@@ -427,7 +429,7 @@ function onEdgeBandClick(piece: EdgeBandPiece): void {
 function chooseEdgeBandCost(useRailCap: boolean): void {
   const choice = edgeBandChoice.value
   edgeBandChoice.value = null
-  if (choice === null) return
+  if (choice === null || onlineSpectating.value) return
   containers.enterEdgeBoxAtHex({ box: choice.box, hex: choice.hex, useRailCap })
 }
 
@@ -446,6 +448,7 @@ function onHexHover(hex: HexRef | null): void {
  * ⇒ 任意换格都重算全军补给 + 两侧铁路 BFS，单步 ~175 ms；现改为悬停这一格现算）。
  */
 const hoverPreviewText = computed(() => {
+  if (onlineSpectating.value) return null
   const hex = workbench.hoverHex
   if (hex === null) return null
   const parts = [workbench.hoverPreviewAt(hex), mapView.supplyLineHintAt(hex)].filter(
@@ -508,7 +511,8 @@ onBeforeUnmount(() => {
             v-if="
               workbench.segmentStep?.id === 'movement.breakout' &&
               !workbench.segmentLocked &&
-              session === null
+              session === null &&
+              !onlineSpectating
             "
             variant="secondary"
             size="sm"
@@ -521,7 +525,7 @@ onBeforeUnmount(() => {
       </FlowStrip>
       <div class="gt__quick">
         <button
-          v-for="chip in quickBoxes"
+          v-for="chip in onlineSpectating ? [] : quickBoxes"
           :key="chip.kind"
           type="button"
           class="gt__quick-chip"
@@ -545,7 +549,7 @@ onBeforeUnmount(() => {
         BoxCard 仅作隐藏挂载（android.css 折叠其头行与卡面），点空白处关闭。
       -->
       <div
-        v-if="androidUi && quickBoxCard !== null"
+        v-if="androidUi && quickBoxCard !== null && !onlineSpectating"
         class="gt__boxface"
         @click.self="closeQuickBox()"
       >
@@ -556,7 +560,7 @@ onBeforeUnmount(() => {
         <button type="button" @click="openQuickDrawer('charts')">表</button>
         <button type="button" @click="openQuickDrawer('log')">战报</button>
         <button type="button" @click="openQuickDrawer('settings')">设置</button>
-        <button type="button" @click="openSaveFromMenu()">存读档</button>
+        <button v-if="!online.active" type="button" @click="openSaveFromMenu()">存读档</button>
         <button type="button" @click="ui.navigate('home')">退出对局</button>
       </div>
     </header>
@@ -619,6 +623,7 @@ onBeforeUnmount(() => {
         <!-- 栏底三枚（2026-11-26 用户）：存档（磁盘）/ 设置（齿轮）/ 撤销（回转），一律纯图标；撤销常显，无可撤时压暗待命（批 3 纪律：不摆 disabled 灰按钮） -->
         <div class="gt__rail-end">
           <button
+            v-if="!online.active"
             type="button"
             class="gt__rail-button"
             aria-label="存档 / 读档"
@@ -649,6 +654,7 @@ onBeforeUnmount(() => {
           </button>
 
           <button
+            v-if="!onlineSpectating"
             type="button"
             class="gt__rail-button gt__rail-undo"
             :class="{ 'gt__rail-undo--idle': !workbench.canUndoOperation }"
@@ -672,7 +678,7 @@ onBeforeUnmount(() => {
         盒卡挂载点（2026-11-26：托盘删掉后改挂这里）。BoxCard 自己 Teleport 出浮窗，
         所以这里整块隐藏：左栏点盒图标 ⇒ setPopupCard ⇒ 对应那张卡的浮窗出来。
       -->
-      <div class="gt__box-anchors" aria-hidden="true">
+      <div v-if="!onlineSpectating" class="gt__box-anchors" aria-hidden="true">
         <BoxCard v-for="card in boxAnchorCards" :key="card.id" :card="card" />
       </div>
 
@@ -683,20 +689,20 @@ onBeforeUnmount(() => {
           :board-color="theme.mode === 'dark' ? '#141712' : undefined"
           :layers="mapLayerToggles"
           :highlight-hex="workbench.hoverHex"
-          :highlight-hexes="mapView.mapHighlightHexes"
+          :highlight-hexes="onlineSpectating ? [] : mapView.mapHighlightHexes"
           :hex-labels="mapView.mapHexLabels"
-          :overlay="mapView.overlay"
+          :overlay="onlineSpectating ? null : mapView.overlay"
           :box-drag-source="mapView.counterForBoxAt"
           :counter-drag-source="mapView.counterForMoveDragAt"
           :drag-path-preview="mapView.previewMoveDragPath"
           :hover-preview="hoverPreviewText"
           :control-markers="mapView.controlMarkers"
           :markers="mapView.railheadMarkers"
-          :edge-bands="mapView.edgeBands"
+          :edge-bands="onlineSpectating ? [] : mapView.edgeBands"
           :boundary="mapView.boundary"
           :team-boundary="mapView.teamBoundary"
           :construction-markers="workbench.constructionMarkerPieces"
-          :hint="workbench.mapHint"
+          :hint="onlineSpectating ? null : workbench.mapHint"
           @hex-click="onHexClick"
           @hex-dbl-click="onHexDoubleClick"
           @blank-click="mapView.cancelBlankPick()"
@@ -716,7 +722,7 @@ onBeforeUnmount(() => {
               tabindex="-1"
             />
             <div
-              v-if="airBoxMenu !== null"
+              v-if="airBoxMenu !== null && !onlineSpectating"
               class="gt__air-box-menu"
               :style="{ left: airBoxMenu.x + 'px', top: airBoxMenu.y + 'px' }"
             >
@@ -726,7 +732,7 @@ onBeforeUnmount(() => {
             </div>
             <!-- 专规 1.4b：点带 ⇒ 费用二选一（1 MP 默认 / 1 铁路运力；小签不写规则解释） -->
             <EdgeBandTag
-              v-if="edgeBandChoice !== null"
+              v-if="edgeBandChoice !== null && !onlineSpectating"
               :x="edgeBandChoice.x"
               :y="edgeBandChoice.y"
               :label="edgeBandChoice.label"
@@ -734,7 +740,7 @@ onBeforeUnmount(() => {
               @choose="chooseEdgeBandCost"
             />
             <div
-              v-if="workbench.pendingRailTransport !== null"
+              v-if="workbench.pendingRailTransport !== null && !onlineSpectating"
               class="gt__rail-confirm"
               role="dialog"
               aria-label="铁路运输确认"
@@ -766,7 +772,7 @@ onBeforeUnmount(() => {
             </div>
             <!-- M2：增援铁路抵达点格即落子，原位只留一步撤回 -->
             <div
-              v-if="workbench.arrivalRailUndo !== null"
+              v-if="workbench.arrivalRailUndo !== null && !onlineSpectating"
               class="gt__rail-confirm"
               role="status"
               aria-label="铁路抵达撤回"
@@ -818,7 +824,7 @@ onBeforeUnmount(() => {
             </MapDock>
           </template>
         </MapCanvas>
-        <MapActionPopover />
+        <MapActionPopover :read-only="onlineSpectating" />
         <!-- 2026-11-26：底部托盘整条删除（盒入口改到左栏盒组，卡挂载在 .gt__box-anchors） -->
       </div>
 

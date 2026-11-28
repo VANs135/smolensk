@@ -12,6 +12,7 @@ import { createAirDomain } from './workbench-air'
 import { createAirReductionLedgerGuard } from './workbench-air-reduction-ledger'
 import { createAirBarrageChainDomain } from './workbench-air-barrage-chain'
 import { createRootState } from './root-state'
+import { pvpViewerLocked } from './pvp-gate'
 import { createMovementDomain } from './workbench-move'
 import { createStackPickDomain } from './workbench-stack-pick'
 import { createFuelDomain } from './workbench-fuel'
@@ -1267,6 +1268,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * 补给缓存，以及换轨/建造/建造标记/加油/整备（整盘快照族）。
    */
   function undoLastOperationNow(): boolean {
+    if (pvpViewerLocked.value) return false
     const entry = undoTrail.value[undoTrail.value.length - 1]
     if (entry === undefined) {
       pushLog('info', '没有可撤销的操作')
@@ -7787,7 +7789,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    */
   function advanceSegmentNow(): SessionAdvanceOutcome | null {
     advanceBlocked.value = null
-    if (session.terminated) return null
+    if (session.terminated || pvpViewerLocked.value) return null
     // 初设未收束：与下面各挡下点同一口径（写原因 + 落日志），不再静默返回
     if (initialSetupInProgress.value) {
       advanceBlocked.value = {

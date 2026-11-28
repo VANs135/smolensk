@@ -5,6 +5,8 @@ import { useUiStore } from './ui'
 import { useWorkbenchStore } from './workbench'
 import { useSetupStore } from './setup'
 import { useMapViewStore } from './map-view'
+import { useOnlineStore } from './online'
+import { pvpViewerLocked } from './pvp-gate'
 
 /**
  * 快捷键（W7 C16）
@@ -204,6 +206,7 @@ export interface HotkeyViewBridge {
 export const useHotkeyStore = defineStore('hotkeys', () => {
   const workbench = useWorkbenchStore()
   const ui = useUiStore()
+  const online = useOnlineStore()
 
   /** 是否启用（默认启用；输入框聚焦时由绑定层自动放行） */
   const enabled = ref(true)
@@ -298,6 +301,7 @@ export const useHotkeyStore = defineStore('hotkeys', () => {
         return true
       case 'move.end':
         // H4：移动中 ⇒ 结束移动；无待决 ⇒ 进入下一环节；有待决 ⇒ 不动
+        if (pvpViewerLocked.value) return false
         if (workbench.moveInteraction !== null) {
           workbench.finishMove()
           return true
@@ -306,18 +310,21 @@ export const useHotkeyStore = defineStore('hotkeys', () => {
         return workbench.advanceSegmentNow() !== null
       case 'move.undo':
         // 用户 2026-11-20：Backspace 统一走全局撤销（最近一笔；装卸/移动按发生顺序回退）
+        if (pvpViewerLocked.value) return false
         return workbench.undoLastOperationNow()
       case 'cancel':
-        // 层层退回：会话框（最重）→ 就地摊开的堆叠 → 小程序小窗 → 整次移动
-        if (viewBridge.value?.cancelSession() === true) return true
+        // 联机只读：可收本地浮层，但不得取消对方会话 / 整次移动（那会改盘面）。
+        if (!pvpViewerLocked.value && viewBridge.value?.cancelSession() === true) return true
         if (viewBridge.value?.collapseStack() === true) return true
         if (viewBridge.value?.closePopup() === true) return true
-        if (workbench.moveInteraction !== null) {
+        if (!pvpViewerLocked.value && workbench.moveInteraction !== null) {
           workbench.cancelWholeMove()
           return true
         }
         return false
       case 'side.next':
+        // 联机行动方由服务器/会话决定，快捷键不得手动翻方。
+        if (online.active) return false
         // 用户 2026-11-11：换手不再遮屏/自动切视角；T 只手动翻行动方，看哪一方由玩家自己点。
         workbench.switchSide()
         return true
@@ -337,6 +344,8 @@ export const useHotkeyStore = defineStore('hotkeys', () => {
         helpOpen.value = !helpOpen.value
         return true
       case 'save.open':
+        // 联机对局禁用存读档：把本地存档灌进房间盘面会直接制造双方状态分叉。
+        if (online.active) return false
         ui.openSaveDialog()
         return true
       default:
