@@ -164,6 +164,10 @@ export const MAP_LAYER_ORDER = [
 export const BOUNDARY_LINE_SCREEN_PX = 3
 export const BOUNDARY_DASH_SCREEN_PX = [8, 5] as const
 
+/** 2v2：全图团队分界线的屏幕线宽与虚线节律（与 3.4a 线分开画） */
+export const TEAM_BOUNDARY_LINE_SCREEN_PX = 2.5
+export const TEAM_BOUNDARY_DASH_SCREEN_PX = [3, 4] as const
+
 export const RIVER_LINE_SCREEN_PX = 2.4
 export const ROAD_LINE_SCREEN_PX = 1.6
 export const RAIL_LINE_SCREEN_PX = 1.6
@@ -187,6 +191,8 @@ export const MAP_PALETTE = {
   rail: '#4a4a4a',
   /** B37：装甲集群分界线（专规 3.4；取与"警示"同族的暖色，别与河/路/铁混淆） */
   boundary: '#a2451f',
+  /** 2v2：全图团队分界线（冷色，与 3.4a 暖色线区分） */
+  teamBoundary: '#2f5d8a',
   hedgehog: '#46604c',
   highlight: '#8c2f22',
   /** 5.0c 控制标记的**回退色**（贴图未就绪时用）：苏 = 深红、轴 = 深蓝（与官方标记的观感一致） */
@@ -396,6 +402,13 @@ export interface MapRenderOptions {
    * 数据由状态层给（`mapView.boundary`），本层只画线，并给"站错一侧"的格加一圈提示。
    */
   boundary?: BoundaryLine | null
+  /**
+   * 2v2：**全图团队分界线**（`1.19 → 62.23` 的 63 格铁路线）
+   *
+   * 与 3.4a 的 `boundary` 同时存在、分开画：`boundary` 服务 DG 判据，本线服务团队归属；
+   * 只在 2v2 模式激活时由上层传入，单人局不画。
+   */
+  teamBoundary?: BoundaryLine | null
   /**
    * 专规 3.5：**建造标记**（桥 / 简易机场）——玩家放在格里的那几枚
    *
@@ -641,6 +654,21 @@ export function drawMap(ctx: CanvasRenderingContext2D, options: MapRenderOptions
       traceHexPath(ctx, hex)
       ctx.stroke()
     }
+    ctx.setLineDash([])
+  }
+
+  // ④-c 2v2 全图团队分界线（63 格）：冷色短虚线，与上面 3.4a 暖色线并存
+  if (options.teamBoundary !== undefined && options.teamBoundary !== null) {
+    const points = boundaryLinePoints(options.teamBoundary)
+    ctx.strokeStyle = MAP_PALETTE.teamBoundary
+    ctx.lineWidth = TEAM_BOUNDARY_LINE_SCREEN_PX / scale
+    ctx.setLineDash(TEAM_BOUNDARY_DASH_SCREEN_PX.map((value) => value / scale))
+    ctx.beginPath()
+    points.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y)
+      else ctx.lineTo(point.x, point.y)
+    })
+    ctx.stroke()
     ctx.setLineDash([])
   }
 

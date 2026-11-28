@@ -2423,6 +2423,8 @@ export const useSetupStore = defineStore('setup', () => {
     pendingSpOwnershipDumpId.value = null
     finished.value = true
     workbench.initialSetupInProgress = false
+    // 2v2：收束时冻结当前归属；之后只在这份快照上做次回合过线移交
+    if (workbench.teamModeActive) workbench.commitTeamAssignment()
     completed.value = { ...completed.value, start: true }
     return record({
       ok: true,
@@ -4393,6 +4395,7 @@ export const useSetupStore = defineStore('setup', () => {
     const nextSeed = workbench.seed
     game.resetGame(true)
     workbench.resetBoardNow(nextSeed)
+    workbench.clearTeamBalanceChoices()
     // 新的一局 ⇒ 目标窗重新确认（用户 2026-11-18 第 1 条）
     briefingPendingId.value = null
     briefingAcknowledged.value = {}

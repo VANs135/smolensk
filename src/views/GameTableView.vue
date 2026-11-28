@@ -60,6 +60,7 @@ import {
 
 import type { AiControlMode } from '@/ai/policy'
 import { createAiPlayLoop } from './ai-play'
+import { useAutosave } from './use-autosave'
 import { isAndroidPlatform } from '@/shared/platform'
 
 /** 安卓壳专用布局开关：教学卡内联顶栏（桌面保持悬浮独立卡） */
@@ -168,6 +169,8 @@ const gateSides = [
 
 // 模式在选剧本页定下、进初设即锁定 ⇒ 进棋桌时按当前模式启动（PVE 才有 AI）
 watch(aiControlMode, () => aiPlay.restart(), { immediate: true })
+
+useAutosave(gameSession, workbench)
 
 interface MapBridge {
   zoomIn: () => void
@@ -691,6 +694,7 @@ onBeforeUnmount(() => {
           :markers="mapView.railheadMarkers"
           :edge-bands="mapView.edgeBands"
           :boundary="mapView.boundary"
+          :team-boundary="mapView.teamBoundary"
           :construction-markers="workbench.constructionMarkerPieces"
           :hint="workbench.mapHint"
           @hex-click="onHexClick"

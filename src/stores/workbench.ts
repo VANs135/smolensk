@@ -19190,6 +19190,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * 与判据、渲染**共用同一条路径**（`boundaryLine` / `panzerGroupBoundaryWithPath`）——
    * 修前渲染画的是两端格心之间的一条**直线**、判据按**列线性插值**，而铁路线在 ±1 行内摆动 ⇒ 两处都错。
    */
+  const boundaryProjection = createBoundaryProjection(panzerGroupBoundary, units)
   const {
     panzerBoundaryPath,
     panzerGroupBoundaryWithPath,
@@ -19198,7 +19199,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     teamBoundaryWithPath,
     teamSetupAssignment,
     teamAssignment,
-  } = createBoundaryProjection(panzerGroupBoundary, units)
+  } = boundaryProjection
   /** 3.4a：Orsha 格（取地图城市名数据，不写死坐标） */
   const orshaHex = computed<HexRef | null>(() => {
     const found = mapLayers.hexes.find((hex) => hex.city?.name === 'Orsha')
@@ -22914,6 +22915,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     teamBoundaryPath: teamBoundaryPathValue,
     teamSetupAssignment,
     teamAssignment,
+    ...boundaryProjection.teamPublic,
     orshaHex,
     panzerGroupUnitViews,
     panzerGroupObligations,

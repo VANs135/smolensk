@@ -1227,6 +1227,9 @@ export const useMapViewStore = defineStore('mapView', () => {
    */
   const boundary = computed(() => workbench.boundaryView)
 
+  /** 2v2：全图 63 格团队线；未进 team-pvp 时为 null，经典局不画第二条线 */
+  const teamBoundary = computed(() => workbench.teamBoundaryView)
+
   const controlMarkers = computed<readonly { hex: HexRef; side: 'axis' | 'soviet' }[]>(() => {
     const out: { hex: HexRef; side: 'axis' | 'soviet' }[] = []
     for (const hex of workbench.victoryHexes) {
@@ -5586,6 +5589,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     supplyLineHintAt,
     // 专规 5.0c：胜利格控制标记（地图事实层；不是交互覆盖层，也不可选中）
     boundary,
+    teamBoundary,
     controlMarkers,
     // 13.3d：铁路端头标记（`mk-38`；地图事实层，与 controlMarkers 并列）
     railheadMarkers,

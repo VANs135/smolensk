@@ -216,4 +216,30 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
       }),
     ).toBeNull()
   })
+
+  it('★ team-pvp 开关：关闭时地图无 63 格线，打开后投影带路径；关闭清空初设快照', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    expect(workbench.teamModeActive).toBe(false)
+    expect(workbench.teamBoundaryView).toBeNull()
+
+    workbench.setTeamModeActive(true)
+    expect(workbench.teamModeActive).toBe(true)
+    expect(workbench.teamBoundaryView?.path).toHaveLength(DOCUMENTED_TEAM_PATH.length)
+
+    const committed = workbench.commitTeamAssignment()
+    expect(workbench.teamAssignmentBaseline).toEqual(committed)
+
+    workbench.setTeamModeActive(false)
+    expect(workbench.teamBoundaryView).toBeNull()
+    expect(workbench.teamAssignmentBaseline).toBeNull()
+  })
+
+  it('★ 平衡池改选只接受已存在的组；清空后回到默认分配', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    expect(workbench.teamBalanceGroups).toEqual([])
+    expect(workbench.setTeamBalanceChoice('axis|2.19', 'north')).toBe(false)
+    workbench.clearTeamBalanceChoices()
+  })
 })

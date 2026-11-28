@@ -153,6 +153,8 @@ const props = withDefaults(
     controlMarkers?: readonly ControlMarker[] | null
     /** B37 / 专规 3.4：装甲集群分界线（地图事实层；由上层算好传入） */
     boundary?: BoundaryLine | null
+    /** 2v2：全图团队分界线（仅 team-pvp 激活时由上层传入；与 3.4a 线分开画） */
+    teamBoundary?: BoundaryLine | null
     /**
      * 专规 3.5：**建造标记**（桥 / 简易机场）——玩家放在格里的那几枚（地图事实层）
      *
@@ -190,6 +192,7 @@ const props = withDefaults(
     hint: null,
     controlMarkers: null,
     boundary: null,
+    teamBoundary: null,
     constructionMarkers: null,
     markers: null,
     edgeBands: null,
@@ -559,6 +562,7 @@ function render(): void {
     dragPath: counterDragPreview,
     controlMarkers: props.controlMarkers,
     boundary: props.boundary,
+    teamBoundary: props.teamBoundary,
     constructionMarkers: props.constructionMarkers,
     markers: props.markers,
     edgeBands: props.edgeBands,
