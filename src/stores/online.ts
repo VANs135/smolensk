@@ -243,6 +243,7 @@ export const useOnlineStore = defineStore('online', () => {
    */
   const combatOptionDraft = ref<{
     step: string
+    interactionId?: string
     lossPoints: number
     retreatHexes: number
   } | null>(null)
@@ -330,7 +331,9 @@ export const useOnlineStore = defineStore('online', () => {
     const combat = workbench.combatState
     if (!isTeamRoom.value || combat === null || combat.step !== 'options') return 0
     const draft = combatOptionDraft.value
-    if (draft !== null && draft.step === combat.step) return Math.max(0, draft.lossPoints)
+    const interactionId = teamInteraction.value?.id
+    if (draft !== null && draft.step === combat.step && draft.interactionId === interactionId)
+      return Math.max(0, draft.lossPoints)
     const state = room.value?.state
     const team = state !== undefined && 'team' in state ? state.team : undefined
     if (team?.combatConfirmStep !== combat.step) return 0
@@ -340,7 +343,9 @@ export const useOnlineStore = defineStore('online', () => {
     const combat = workbench.combatState
     if (!isTeamRoom.value || combat === null || combat.step !== 'options') return 0
     const draft = combatOptionDraft.value
-    if (draft !== null && draft.step === combat.step) return Math.max(0, draft.retreatHexes)
+    const interactionId = teamInteraction.value?.id
+    if (draft !== null && draft.step === combat.step && draft.interactionId === interactionId)
+      return Math.max(0, draft.retreatHexes)
     const state = room.value?.state
     const team = state !== undefined && 'team' in state ? state.team : undefined
     if (team?.combatConfirmStep !== combat.step) return 0
@@ -810,6 +815,8 @@ export const useOnlineStore = defineStore('online', () => {
         } else {
           try {
             await acceptLatest(latest, '对方先提交了一步，已同步到最新局面；请重新操作刚才的步骤')
+            combatConfirmationDraft.value = null
+            combatOptionDraft.value = null
             if (finishingSetup) pendingSetupWriteSide.value = null
           } catch {
             status.value = 'error'
@@ -1216,10 +1223,13 @@ export const useOnlineStore = defineStore('online', () => {
         : { ...stored, interaction: teamInteractionDraft.value }
     const combat = workbench.combatState
     const confirmationDraft = combatConfirmationDraft.value
+    const currentInteractionId = teamInteractionDraft.value?.id ?? existing.interaction?.id
     const confirmedSeatIds: readonly OnlineSeatId[] =
       combat === null
         ? []
-        : confirmationDraft !== null && confirmationDraft.step === combat.step
+        : confirmationDraft !== null &&
+            confirmationDraft.step === combat.step &&
+            confirmationDraft.interactionId === currentInteractionId
           ? confirmationDraft.seatIds
           : stored.combatConfirmStep === combat.step
             ? (stored.combatConfirmedSeatIds ?? [])
@@ -1394,6 +1404,11 @@ export const useOnlineStore = defineStore('online', () => {
      * 逐席确认只对当前战斗步骤有效；交互消失或步骤切换时显式清空，
      * 避免房间根上的旧数组在下一场/下一步被当成“已确认”。
      */
+    const optionDraft = combatOptionDraft.value
+    const optionDraftValid =
+      optionDraft !== null &&
+      optionDraft.step === combat?.step &&
+      optionDraft.interactionId === interaction?.id
     const combatConfirmState =
       interaction?.kind === 'combat' && combat !== null
         ? {
@@ -1404,14 +1419,14 @@ export const useOnlineStore = defineStore('online', () => {
                 interaction.participantSeatIds.includes(seatId),
             ),
             combatOptionLossPoints:
-              combat.step === 'options' && combatOptionDraft.value?.step === combat.step
-                ? combatOptionDraft.value.lossPoints
+              combat.step === 'options' && optionDraftValid
+                ? optionDraft.lossPoints
                 : combat.step === 'options'
                   ? stored.combatOptionLossPoints
                   : undefined,
             combatOptionRetreatHexes:
-              combat.step === 'options' && combatOptionDraft.value?.step === combat.step
-                ? combatOptionDraft.value.retreatHexes
+              combat.step === 'options' && optionDraftValid
+                ? optionDraft.retreatHexes
                 : combat.step === 'options'
                   ? stored.combatOptionRetreatHexes
                   : undefined,
@@ -1637,6 +1652,7 @@ export const useOnlineStore = defineStore('online', () => {
     }
     combatOptionDraft.value = {
       step: combat.step,
+      interactionId: interaction.id,
       lossPoints: workbench.combatInputs.optionLossPoints,
       retreatHexes: workbench.combatInputs.optionRetreatHexes,
     }
@@ -1858,6 +1874,8 @@ export const useOnlineStore = defineStore('online', () => {
     lastHash.value = ''
     pendingSetupWriteSide.value = null
     teamInteractionDraft.value = null
+    combatConfirmationDraft.value = null
+    combatOptionDraft.value = null
     status.value = 'idle'
     error.value = null
     notice.value = null
@@ -1872,6 +1890,17 @@ export const useOnlineStore = defineStore('online', () => {
    * `mySeatId` 变化也要重设，否则刷新后短暂的“无席”会把单位放行。
    */
   watch([active, isTeamRoom, mySeatId], syncTeamControl, { flush: 'sync' })
+
+  /** 战斗一结束（clearCombat / 换局），逐席草稿不能留到下一场。 */
+  watch(
+    () => workbench.combatState,
+    (combat) => {
+      if (combat !== null) return
+      combatConfirmationDraft.value = null
+      combatOptionDraft.value = null
+    },
+    { flush: 'sync' },
+  )
 
   /*
    * 混编守方撤退全部拥有席确认后，只剩目标主守席合并提交；此时地图落点必须只读，
