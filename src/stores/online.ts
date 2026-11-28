@@ -326,11 +326,13 @@ export const useOnlineStore = defineStore('online', () => {
   const canPublish = computed<boolean>(() => {
     const side = mySide.value
     if (side === null) return false
-    if (!isWindowSeat.value) return false
     if (stage.value === 'lobby') return host.value
     if (stage.value === 'setup') {
       // 双方确认完毕、房主已在本机建立 session：这一包实际会捕获成 `game`，必须放行。
+      // 此时房主可能不是首窗席（例如苏方最后写初设、房主为轴心南席），不能再先套
+      // `isWindowSeat`，否则收束包会被静默吞掉。
       if (session.session !== null) return host.value
+      if (!isWindowSeat.value) return false
       return setup.setupSideCursor === side || pendingSetupWriteSide.value === side
     }
     return canWrite.value
@@ -977,19 +979,45 @@ export const useOnlineStore = defineStore('online', () => {
     if (!isTeamRoom.value) return undefined
     const state = room.value?.state
     const existing = state !== undefined && 'team' in state ? (state.team ?? {}) : {}
-    const seatOf = (side: OnlineSide, command: 'north' | 'south'): OnlineSeatId =>
-      ONLINE_SEATS.find(
+    const seats = room.value?.seats ?? []
+    const occupiedSeatIds = new Set(
+      seats.filter((seat) => typeof seat.playerId === 'string').map((seat) => seat.seatId),
+    )
+    /**
+     * 空席不能承接初设/增援/首窗：优先取本阵营的指定方向席，该席空缺时退回
+     * 同阵营另一名已落座玩家。房间还没有席位投影时（纯离线/旧记录）沿用静态映射。
+     */
+    const seatOf = (side: OnlineSide, command: 'north' | 'south'): OnlineSeatId => {
+      const preferred =
+        ONLINE_SEATS.find(
+          (seatId) =>
+            ONLINE_SEAT_META[seatId].side === side && ONLINE_SEAT_META[seatId].command === command,
+        ) ?? (side === 'axis' ? 'axis-hoth' : 'soviet-western')
+      if (seats.length === 0 || occupiedSeatIds.has(preferred)) return preferred
+      const other = ONLINE_SEATS.find(
         (seatId) =>
-          ONLINE_SEAT_META[seatId].side === side && ONLINE_SEAT_META[seatId].command === command,
-      ) ?? (side === 'axis' ? 'axis-hoth' : 'soviet-western')
-    if (stage.value === 'setup') {
+          ONLINE_SEAT_META[seatId].side === side && ONLINE_SEAT_META[seatId].command !== command,
+      )
+      return other !== undefined && occupiedSeatIds.has(other) ? other : preferred
+    }
+    // 服务端房主迁移/占位补席可能把初设席改到南席；只要该席仍有玩家就沿用，
+    // 避免客户端每包都按“北席优先”把服务端的显式选择改回去。
+    const explicitSetupSeatId =
+      existing.setupSeatId !== undefined &&
+      ONLINE_SEAT_META[existing.setupSeatId]?.side ===
+        (setup.setupSideCursor ?? mySide.value ?? 'axis') &&
+      (seats.length === 0 || occupiedSeatIds.has(existing.setupSeatId))
+        ? existing.setupSeatId
+        : undefined
+    const effectiveStage = session.session !== null ? 'game' : stage.value
+    if (effectiveStage === 'setup') {
       const side = setup.setupSideCursor ?? mySide.value ?? 'axis'
       return {
         ...existing,
-        setupSeatId: seatOf(side, 'north'),
+        setupSeatId: explicitSetupSeatId ?? seatOf(side, 'north'),
       }
     }
-    if (stage.value !== 'game') return undefined
+    if (effectiveStage !== 'game') return undefined
     const interaction = combatInteractionFor(existing)
     const side = workbench.segmentGateQuery.side ?? workbench.activeSide
     if (workbench.phase === 'reinforcement') {
@@ -1010,7 +1038,6 @@ export const useOnlineStore = defineStore('online', () => {
       side,
       phase: workbench.phase,
       turn: workbench.turn,
-      firstPlayer: session.records?.firstPlayer ?? 'axis',
     })
     return {
       ...existing,

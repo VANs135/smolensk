@@ -268,4 +268,48 @@ describe('online store team room projection', () => {
     expect(online.isWindowSeat).toBe(true)
     expect(online.mySeat).toBeNull()
   })
+
+  it('★ 房主在本机建立 session 后，即使不是初设/首窗席也能发布 game 首包', async () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord('soviet-western')
+    record.playerCount = 4
+    record.joinable = false
+    record.seats = (record.seats ?? []).map((seat) =>
+      seat.seatId === 'soviet-reserve' ? { ...seat, playerId: '南预备' } : seat,
+    )
+    online.setPlayerId('北霍特')
+    online.room = record
+    online.mySide = 'axis'
+    online.seq = record.seq
+    // 本机传输会从 localStorage 读房；先落一份与上面公开记录同源的存储行。
+    localStorage.setItem(
+      'smolensk-online-room:TEAM',
+      JSON.stringify({ ...record, password: 'pass1234', hostSecret: 'hs', guestSecret: null }),
+    )
+    stores.workbench.setScenarioId('1')
+    stores.setup.$patch({
+      applied: true,
+      finished: true,
+      setupSideCursor: null,
+      setupSideConfirmed: { axis: true, soviet: true },
+    })
+    expect(stores.session.startGame(stores.workbench.seed)).toBe(true)
+
+    // 房间仍停在 setup，但 session 已建：这是 P1 里会被 `isWindowSeat` 静默拦掉的收束包。
+    expect(online.stage).toBe('setup')
+    expect(online.isWindowSeat).toBe(false)
+    expect(online.host).toBe(true)
+    expect(online.mySide).toBe('axis')
+    expect(stores.session.session).not.toBeNull()
+    await online.publishNow()
+
+    expect(online.errorLabel).toBeNull()
+    expect(online.stage).toBe('game')
+    const state = online.room?.state
+    if (state?.stage !== 'game') throw new Error('expected game state')
+    expect(state.team?.turnSeatId).toBe('axis-hoth')
+    expect(state.team?.setupSeatId).toBe('soviet-western')
+    expect(online.errorLabel).toBeNull()
+  })
 })

@@ -301,6 +301,76 @@ describe('中继 team-pvp 四席房', () => {
     expect(locked.body.error).toBe('notYourWindow')
   }, 12_000)
 
+  it('四席未满不得开局；房主不是首窗席也能收束初设并发布 game', async () => {
+    const password = 'host-start-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '房主收束测试',
+        password,
+        hostId: 'GUDER',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-guderian',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 'e0',
+      }),
+    })
+    expect(created.status).toBe(201)
+    const code = created.body.code
+    const token = created.body.token
+    const secrets: Record<string, string> = { 'axis-guderian': created.body.seatSecret! }
+    const join = async (playerId: string, seatId: SeatId) => {
+      const response = await call(`/rooms/${code}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ password, playerId, seatId }),
+      })
+      expect(response.status).toBe(200)
+      secrets[seatId] = response.body.seatSecret!
+    }
+    await join('HOTH', 'axis-hoth')
+    await join('WESTERN', 'soviet-western')
+
+    let seq = 1
+    const put = (state: ReturnType<typeof setupState> | ReturnType<typeof gameState>) =>
+      call(`/rooms/${code}`, {
+        method: 'PUT',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': 'axis-guderian',
+          'x-seat-secret': secrets['axis-guderian']!,
+          'if-match': String(seq),
+        },
+        body: JSON.stringify({
+          state,
+          stateHash: `guder-${seq}`,
+          writerSide: 'axis',
+        }),
+      })
+
+    const bootstrap = await put(setupState('axis-guderian', '1', 'axis'))
+    expect(bootstrap.status).toBe(200)
+    expect(bootstrap.body.state.stage).toBe('setup')
+    seq = 2
+
+    // 只有三席（苏联南席仍空）：房主不能把房间推进到 game。
+    const notFull = await put(
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
+    )
+    expect(notFull.status).toBe(409)
+    expect(notFull.body.error).toBe('teamRoomNotFull')
+
+    await join('RESERVE', 'soviet-reserve')
+    // 房主坐轴心南席，而首窗指针在轴心北席：这一包 setup→game 必须由房主放行。
+    const started = await put(
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
+    )
+    expect(started.status).toBe(200)
+    expect(started.body.state.stage).toBe('game')
+    expect((started.body.state.team as Record<string, unknown>).turnSeatId).toBe('axis-hoth')
+  }, 12_000)
+
   it('窗口交棒、增援完成、初设就绪与单交互闸门', async () => {
     const password = 'endpoint-pass'
     const created = await call('/rooms', {

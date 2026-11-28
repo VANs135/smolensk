@@ -301,8 +301,22 @@ const allPlaced = computed(() => setup.initialPlacementsComplete)
  * 双方各自确认本方后，房主一人点「完成初设」建立 session；客人若先开局，本机有会话但
  * 房间仍停在 setup，且客人没有写 game 的权限，会把自己的界面推进到一半却无法通知房主。
  */
+const onlineTeamRosterFull = computed<boolean>(
+  () => online.teamSeats.length === 4 && online.teamSeats.every((seat) => seat.playerId !== null),
+)
 const canFinishOnlineSetup = computed<boolean>(
-  () => !online.active || online.stage !== 'setup' || online.host,
+  () =>
+    !online.active ||
+    online.stage !== 'setup' ||
+    (online.host && (!online.isTeamRoom || onlineTeamRosterFull.value)),
+)
+const waitingTeamRoster = computed<boolean>(
+  () =>
+    online.active &&
+    online.isTeamRoom &&
+    online.stage === 'setup' &&
+    online.host &&
+    !onlineTeamRosterFull.value,
 )
 /** 客人完成本方、双方游标归位后，只等房主收束；不要留一个没有按钮的空面板。 */
 const waitingOnlineHost = computed<boolean>(
@@ -479,6 +493,9 @@ function onPointerUp(): void {
 
     <p v-if="!cursorWindowForViewer" class="queue__wait" role="status">
       {{ waitingSideName }}正在初设，等当前方完成后自动轮到你。
+    </p>
+    <p v-else-if="waitingTeamRoster" class="queue__wait" role="status">
+      2v2 需要四席全部落座，等待空席加入后才能开始游戏。
     </p>
     <p v-else-if="waitingOnlineHost" class="queue__wait" role="status">
       双方初设已确认，等待房主完成初设并开局。

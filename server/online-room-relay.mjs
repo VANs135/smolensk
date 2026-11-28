@@ -97,11 +97,20 @@ function otherTeamSeatId(seatId) {
   )
 }
 
-/** 每方默认北席承担初设/增援角色；显式 `setupSeatId` 只在同方时覆盖。 */
-function teamSetupSeatForSide(team, side) {
+/** 每方默认北席承担初设/增援角色；显式 `setupSeatId` 只在同方且该席已落座时覆盖。 */
+function teamSetupSeatForSide(team, side, room = null) {
   const explicit = team?.setupSeatId
-  if (isTeamSeatId(explicit) && TEAM_SEATS[explicit].side === side) return explicit
-  return TEAM_SEATS['axis-hoth'].side === side ? 'axis-hoth' : 'soviet-western'
+  const explicitOccupied =
+    room === null || (isTeamSeatId(explicit) && occupiedTeamSeats(room).includes(explicit))
+  if (isTeamSeatId(explicit) && TEAM_SEATS[explicit].side === side && explicitOccupied) {
+    return explicit
+  }
+  const preferred = side === 'axis' ? 'axis-hoth' : 'soviet-western'
+  if (room === null) return preferred
+  const occupied = occupiedTeamSeats(room).filter((seatId) => TEAM_SEATS[seatId].side === side)
+  // 指定方向席尚无人时，交给同方另一名已落座玩家；全空才退回静态默认，
+  // 让服务端保持“每方至少一名玩家才能初设”的最小不变量。
+  return occupied.includes(preferred) ? preferred : (occupied[0] ?? preferred)
 }
 
 /** 状态里的交互指针；只认合法席与固定字段。 */
@@ -763,7 +772,9 @@ const server = http.createServer(async (request, response) => {
         return
       }
       const otherSeatId = otherTeamSeatId(seatId)
-      const secondWindow = team.windowIndex !== 2 && otherSeatId !== null
+      const otherOccupied = otherSeatId !== null && occupiedTeamSeats(room).includes(otherSeatId)
+      // 同方另一席空缺时不再把窗口交给空席；直接收束本环节，避免四席房掉人后死锁。
+      const secondWindow = team.windowIndex !== 2 && otherOccupied
       const nextTeam = {
         ...team,
         turnSeatId: secondWindow ? otherSeatId : null,
@@ -852,7 +863,7 @@ const server = http.createServer(async (request, response) => {
         return
       }
       const team = room.state?.team ?? {}
-      if (teamSetupSeatForSide(team, side) !== seatId) {
+      if (teamSetupSeatForSide(team, side, room) !== seatId) {
         fail(response, 409, 'notSetupSeat')
         return
       }
@@ -949,6 +960,11 @@ const server = http.createServer(async (request, response) => {
           fail(response, 400, 'seatSideMismatch')
           return
         }
+        const startingGame = body.state.stage === 'game' && room.state?.stage !== 'game'
+        if (startingGame && occupiedTeamSeats(room).length < TEAM_SEAT_IDS.length) {
+          fail(response, 409, 'teamRoomNotFull')
+          return
+        }
         const previousInteraction = teamInteractionOf(room.state)
         nextInteraction = teamInteractionOf(body.state)
         if (nextInteraction !== null) {
@@ -997,16 +1013,21 @@ const server = http.createServer(async (request, response) => {
                 fail(response, 409, 'notYourWindow')
                 return
               }
-              const setupSeatId = teamSetupSeatForSide(body.state.team ?? {}, side)
+              const setupSeatId = teamSetupSeatForSide(body.state.team ?? {}, side, room)
               if (!bootstrapping && setupSeatId !== null && setupSeatId !== writerSeatId) {
                 fail(response, 409, 'notSetupSeat')
                 return
               }
             } else {
-              const windowSeatId = teamWindowSeatId(body.state)
-              if (windowSeatId !== null && windowSeatId !== writerSeatId) {
-                fail(response, 409, 'notYourWindow')
-                return
+              // 初设收束由房主发起，但房主不必是游戏首窗席（例如先布设方为苏方，
+              // 房主坐轴心北席）。只对这一包 setup→game 的房主写发放行，之后恢复窗口闸门。
+              const hostStart = startingGame && teamSeatOfPlayer(room, room.hostId) === writerSeatId
+              if (!hostStart) {
+                const windowSeatId = teamWindowSeatId(body.state)
+                if (windowSeatId !== null && windowSeatId !== writerSeatId) {
+                  fail(response, 409, 'notYourWindow')
+                  return
+                }
               }
             }
           }
