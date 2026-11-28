@@ -2754,9 +2754,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   )
   /** 已选定交战的守方单位（9.3b/9.6 用；按实例 id 保持摆放顺序） */
   const battleDefenders = computed<ConsoleUnit[]>(() => {
-    const target = battleTarget.value
-    if (target === null) return []
-    return target.defenderIds
+    const state = combatState.value
+    const target = state === null ? battleTarget.value : null
+    const ids = state?.composition.defenderIds ?? target?.defenderIds ?? []
+    return ids
       .map((id) => units.value.find((unit) => unit.instanceId === id))
       .filter((unit): unit is ConsoleUnit => unit !== undefined)
   })

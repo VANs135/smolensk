@@ -241,4 +241,24 @@ describe('9.11a/c：真实盘面上的损失分担形状', () => {
       expect(threePoint).toBeGreaterThanOrEqual(0)
     },
   )
+
+  it(
+    '联机远端没有 battleTarget 时，守方视图从 combatState.composition 还原',
+    { timeout: 45_000 },
+    () => {
+      for (let seed = 1; seed <= 24; seed += 1) {
+        const store = newStore()
+        store.rng = createRngState(seed)
+        driveToLosses(store, true)
+        if (!skipAttackerSide(store)) continue
+        const ids = store.combatState!.composition.defenderIds
+        expect(store.combatDefenderViews.map((unit) => unit.id)).toEqual(ids)
+        store.battleTarget = null
+        expect(store.combatDefenderViews.map((unit) => unit.id)).toEqual(ids)
+        expect(store.combatCanonicalLosses.length).toBeGreaterThan(0)
+        return
+      }
+      throw new Error('24 个骰序里没有到达守方损失屏')
+    },
+  )
 })
