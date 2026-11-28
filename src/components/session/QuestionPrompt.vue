@@ -28,7 +28,9 @@ const question = computed(() => gameSession.question)
 
 /** 联机时只有应答方本机能作答；另一方看题面但收起全部选项。 */
 const canAnswer = computed<boolean>(
-  () => question.value !== null && (!online.active || online.mySide === question.value.responder),
+  () =>
+    question.value !== null &&
+    (!online.active || (online.canWrite && online.mySide === question.value.responder)),
 )
 
 /** 选项列表（无选项 ⇒ 空数组，按确认题处理） */

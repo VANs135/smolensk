@@ -359,7 +359,7 @@ const ruleTags = computed<string>(() => {
 <template>
   <!-- 条 25（D2 修订）：只读格号浮签已删除（格号改由地图悬停提示给） -->
   <MapPopover
-    v-if="variant === 'context'"
+    v-if="variant === 'context' && !readOnly"
     :open="open"
     :x="anchor.x"
     :y="anchor.y"

@@ -15,6 +15,7 @@ const popover = readFileSync('src/components/game/MapActionPopover.vue', 'utf8')
 const mapView = readFileSync('src/stores/map-view.ts', 'utf8')
 const scenario = readFileSync('src/views/ScenarioSetupView.vue', 'utf8')
 const app = readFileSync('src/App.vue', 'utf8')
+const questionPrompt = readFileSync('src/components/session/QuestionPrompt.vue', 'utf8')
 
 describe('PVP 操作与 UI 零泄露', () => {
   it('对局台把“只读观察”作为独立投影，并在地图小窗上传 readOnly', () => {
@@ -46,6 +47,7 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(popover).toContain('defineProps<{ readOnly?: boolean }>()')
     expect(popover).toContain('if (readOnly.value) return false')
     expect(popover).toContain('v-if="special !== null && !readOnly"')
+    expect(popover).toContain('v-if="variant === \'context\' && !readOnly"')
     expect(popover).toContain('refitAllowedHere && !readOnly')
     expect(popover).toContain('workbench.transferCandidates.length > 0 && !readOnly')
   })
@@ -58,6 +60,12 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(mapView).toContain('if (onlineViewerReadOnly.value) return null')
     expect(mapView).toContain('if (onlineViewerReadOnly.value) return []')
     expect(mapView).toContain('if (onlineViewerReadOnly.value) return false')
+  })
+
+  it('待答窗只给当前写权席作答，同方另一席只看题面', () => {
+    expect(questionPrompt).toContain(
+      'online.canWrite && online.mySide === question.value.responder',
+    )
   })
 
   it('联机客人不能在选剧本页改选/进入初设，也不能打开全局存档窗', () => {
