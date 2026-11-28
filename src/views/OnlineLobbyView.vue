@@ -92,6 +92,9 @@ const peerId = computed<string | null>(() => {
   return online.host ? room.guestId : room.hostId
 })
 
+const roomCapacity = computed<number>(() => (online.roomMode === 'team-pvp' ? 4 : 2))
+const roomFull = computed<boolean>(() => online.roomPlayerCount >= roomCapacity.value)
+
 const activeScenarioLabel = computed<string>(() => scenarioLabel(online.lobbyScenarioId))
 
 const joinSeatLabel = computed<string>(() => {
@@ -479,13 +482,16 @@ onBeforeUnmount(() => {
         </div>
         <div>
           <dt>四席</dt>
-          <dd>{{ online.roomPlayerCount }} / 4</dd>
+          <dd>{{ online.roomPlayerCount }} / {{ roomCapacity }}</dd>
         </div>
         <div v-for="seat in online.teamSeats" :key="seat.seatId">
           <dt>{{ ONLINE_SEAT_META[seat.seatId].commandLabel }}</dt>
           <dd>
             {{ seat.playerId ?? '空席' }}
             <span v-if="seat.seatId === online.mySeatId"> · 你</span>
+            <span v-if="seat.playerId !== null && seat.playerId === online.room?.hostId">
+              · 房主
+            </span>
           </dd>
         </div>
       </dl>
@@ -500,18 +506,20 @@ onBeforeUnmount(() => {
         </div>
         <div>
           <dt>人数</dt>
-          <dd>{{ online.roomPlayerCount }} / 2</dd>
+          <dd>{{ online.roomPlayerCount }} / {{ roomCapacity }}</dd>
         </div>
       </dl>
 
-      <label class="lobby__label" for="lobby-invite">邀请链接（不含密码）</label>
-      <input
-        id="lobby-invite"
-        class="lobby__input"
-        readonly
-        :value="online.inviteUrl"
-        @focus="($event.target as HTMLInputElement).select()"
-      />
+      <template v-if="!roomFull">
+        <label class="lobby__label" for="lobby-invite">邀请链接（不含密码）</label>
+        <input
+          id="lobby-invite"
+          class="lobby__input"
+          readonly
+          :value="online.inviteUrl"
+          @focus="($event.target as HTMLInputElement).select()"
+        />
+      </template>
 
       <div class="lobby__actions">
         <BaseButton
@@ -522,14 +530,16 @@ onBeforeUnmount(() => {
         >
           {{ resumeLabel }}
         </BaseButton>
-        <BaseButton variant="secondary" size="sm" @click="copyInvite">
+        <BaseButton v-if="!roomFull" variant="secondary" size="sm" @click="copyInvite">
           {{ copied ? '已复制' : '复制邀请' }}
         </BaseButton>
-        <BaseButton variant="secondary" size="sm" @click="online.refreshNow()">立即同步</BaseButton>
+        <BaseButton v-if="online.remote" variant="secondary" size="sm" @click="online.refreshNow()">
+          立即同步
+        </BaseButton>
         <BaseButton variant="ghost" size="sm" @click="onLeave">离开房间</BaseButton>
       </div>
 
-      <p class="lobby__hint">
+      <p v-if="!roomFull" class="lobby__hint">
         把邀请链接和房间密码分开发给对手；链接里只有房间号，打开后仍要输密码。
       </p>
       <p v-if="online.notice" class="lobby__note">{{ online.notice }}</p>

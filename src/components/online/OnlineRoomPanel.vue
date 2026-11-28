@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { AIR_INTERACTION_STEP_LABELS, BATTLE_SEQUENCE } from '@/engine/rules'
 import { AirTeamInterception } from '@/components/air'
 import { BaseButton } from '@/components/base'
+import { ONLINE_SEAT_META } from '@/net/online-types'
 import { useOnlineStore, useWorkbenchStore } from '@/stores'
 
 const props = withDefaults(defineProps<{ variant?: 'game' | 'scenario' }>(), {
@@ -16,6 +17,41 @@ const copied = ref(false)
 const teamBusy = ref(false)
 
 const waitingForHost = computed<boolean>(() => online.stage === 'lobby')
+
+/** 房间席位的公开名单：双人房列房主/客人，2v2 列四席；所有玩家同屏可见。 */
+const rosterRows = computed<
+  { key: string; label: string; playerId: string | null; mine: boolean; host: boolean }[]
+>(() => {
+  const room = online.room
+  if (!online.active || room === null) return []
+  if (online.isTeamRoom) {
+    return online.teamSeats.map((seat) => ({
+      key: seat.seatId,
+      label: ONLINE_SEAT_META[seat.seatId].commandLabel,
+      playerId: seat.playerId,
+      mine: seat.seatId === online.mySeatId,
+      host: seat.playerId !== null && seat.playerId === room.hostId,
+    }))
+  }
+  return [
+    {
+      key: 'host',
+      label: '房主',
+      playerId: room.hostId,
+      mine: online.host,
+      host: true,
+    },
+    {
+      key: 'guest',
+      label: '客人',
+      playerId: room.guestId,
+      mine: !online.host,
+      host: false,
+    },
+  ]
+})
+const roomCapacity = computed<number>(() => (online.isTeamRoom ? 4 : 2))
+const roomFull = computed<boolean>(() => online.roomPlayerCount >= roomCapacity.value)
 
 const teamLive = computed<boolean>(() => online.active && online.isTeamRoom)
 /** 2v2 防空交互窗在房间栏也显示一份：目标席通常没有发起席的空军任务面板。 */
@@ -148,7 +184,24 @@ async function copyInvite(): Promise<void> {
         {{ online.transportKind }}
       </p>
       <p class="online__status" role="status">{{ online.statusLabel }}</p>
-      <p v-if="waitingForHost && online.host" class="online__hint">
+      <section v-if="rosterRows.length > 0" class="online__roster" aria-label="房间成员">
+        <p class="online__roster-head">
+          <strong>房间成员</strong>
+          <span class="num">{{ online.roomPlayerCount }} / {{ roomCapacity }}</span>
+        </p>
+        <ul class="online__roster-list">
+          <li v-for="row in rosterRows" :key="row.key" class="online__roster-row">
+            <span class="online__roster-seat">{{ row.label }}</span>
+            <span class="online__roster-player num">{{ row.playerId ?? '空席' }}</span>
+            <span v-if="row.mine" class="online__roster-tag">你</span>
+            <span v-if="row.host" class="online__roster-tag">房主</span>
+          </li>
+        </ul>
+      </section>
+      <p v-if="waitingForHost && online.host && roomFull" class="online__hint">
+        房间已满，各席已就座。去选剧本并进入初设。
+      </p>
+      <p v-else-if="waitingForHost && online.host" class="online__hint">
         <template v-if="online.lobbyScenarioId">
           剧本已选定，进入初设后双方各自布设本方；对方会自动进入棋桌。
         </template>
@@ -228,22 +281,28 @@ async function copyInvite(): Promise<void> {
           </span>
         </div>
       </section>
-      <label class="online__label" for="online-invite">邀请链接（不含密码）</label>
-      <input
-        id="online-invite"
-        class="online__input"
-        readonly
-        :value="online.inviteUrl"
-        @focus="($event.target as HTMLInputElement).select()"
-      />
+      <template v-if="!roomFull">
+        <label class="online__label" for="online-invite">邀请链接（不含密码）</label>
+        <input
+          id="online-invite"
+          class="online__input"
+          readonly
+          :value="online.inviteUrl"
+          @focus="($event.target as HTMLInputElement).select()"
+        />
+      </template>
       <div class="online__actions">
-        <BaseButton variant="secondary" size="sm" @click="copyInvite">
+        <BaseButton v-if="!roomFull" variant="secondary" size="sm" @click="copyInvite">
           {{ copied ? '已复制' : '复制邀请' }}
         </BaseButton>
-        <BaseButton variant="secondary" size="sm" @click="online.refreshNow()">立即同步</BaseButton>
+        <BaseButton v-if="online.remote" variant="secondary" size="sm" @click="online.refreshNow()">
+          立即同步
+        </BaseButton>
         <BaseButton variant="ghost" size="sm" @click="online.leaveRoom()">离开联机</BaseButton>
       </div>
-      <p class="online__note">房间密码不在邀请链接里，请单独发给对手；大厅列表也不会显示密码。</p>
+      <p v-if="!roomFull" class="online__note">
+        房间密码不在邀请链接里，请单独发给对手；大厅列表也不会显示密码。
+      </p>
       <p v-if="online.notice" class="online__note">{{ online.notice }}</p>
       <p v-if="online.errorLabel" class="online__error">{{ online.errorLabel }}</p>
     </template>
@@ -302,6 +361,62 @@ async function copyInvite(): Promise<void> {
 
 .online__error {
   color: var(--color-danger);
+}
+
+.online__roster {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-top: 1px dashed var(--color-command-line);
+  border-bottom: 1px dashed var(--color-command-line);
+}
+
+.online__roster-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.online__roster-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.online__roster-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 1.5em;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.online__roster-seat {
+  flex: 0 0 auto;
+  min-width: 4.5em;
+  color: var(--color-command-muted);
+}
+
+.online__roster-player {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-command-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.online__roster-tag {
+  flex: 0 0 auto;
+  padding-inline: var(--space-1);
+  color: var(--color-command-teal);
+  font-size: var(--text-xs);
 }
 
 .online__team {
