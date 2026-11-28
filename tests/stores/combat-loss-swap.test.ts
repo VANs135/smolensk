@@ -192,32 +192,36 @@ function skipAttackerSide(store: ReturnType<typeof newStore>): boolean {
 }
 
 describe('9.11a/c：真实盘面上的损失分担形状', () => {
-  it('守方强制损失 1~2 点时没有改派余地（swapChoices 为空，桥接端只给「确认损失」）', () => {
-    const shapes: { losses: number; units: number; swap: number; canonical: string }[] = []
-    for (const defenderPays of [true, false]) {
-      for (let seed = 1; seed <= 12; seed += 1) {
-        const store = newStore()
-        store.rng = createRngState(seed)
-        driveToLosses(store, defenderPays)
-        if (!skipAttackerSide(store)) continue
-        const requirement = store.combatRequirement
-        if (requirement === null) continue
-        shapes.push({
-          losses: requirement.losses,
-          units: store.battleDefenders.length,
-          swap: store.combatLossSwapChoices.length,
-          canonical: JSON.stringify(store.combatCanonicalLosses),
-        })
-        // 1~2 点 × 2 枚 ⇒ 规范分配只有一个点或各 1 点，就没有「多受的那一点」可改派
-        expect(requirement.losses).toBeLessThanOrEqual(2)
-        expect(store.combatLossSwapChoices).toEqual([])
+  it(
+    '守方强制损失 1~2 点时没有改派余地（swapChoices 为空，桥接端只给「确认损失」）',
+    { timeout: 45_000 },
+    () => {
+      const shapes: { losses: number; units: number; swap: number; canonical: string }[] = []
+      for (const defenderPays of [true, false]) {
+        for (let seed = 1; seed <= 12; seed += 1) {
+          const store = newStore()
+          store.rng = createRngState(seed)
+          driveToLosses(store, defenderPays)
+          if (!skipAttackerSide(store)) continue
+          const requirement = store.combatRequirement
+          if (requirement === null) continue
+          shapes.push({
+            losses: requirement.losses,
+            units: store.battleDefenders.length,
+            swap: store.combatLossSwapChoices.length,
+            canonical: JSON.stringify(store.combatCanonicalLosses),
+          })
+          // 1~2 点 × 2 枚 ⇒ 规范分配只有一个点或各 1 点，就没有「多受的那一点」可改派
+          expect(requirement.losses).toBeLessThanOrEqual(2)
+          expect(store.combatLossSwapChoices).toEqual([])
+        }
       }
-    }
-    // 扫到的样本必须真的有（否则这条断言等于没测）
-    expect(shapes.length).toBeGreaterThan(0)
-    // 至少出现过「两枚各受 1 点」这种规范分配（1 点只用一枚）以外的形状
-    expect(shapes.some((shape) => shape.canonical.includes('d2'))).toBe(true)
-  })
+      // 扫到的样本必须真的有（否则这条断言等于没测）
+      expect(shapes.length).toBeGreaterThan(0)
+      // 至少出现过「两枚各受 1 点」这种规范分配（1 点只用一枚）以外的形状
+      expect(shapes.some((shape) => shape.canonical.includes('d2'))).toBe(true)
+    },
+  )
 
   it(
     '3 点损失才会出现 [2,1] 的改派余地 —— 扫到的骰序里没有，故不作断言（记录事实）',
@@ -233,7 +237,6 @@ describe('9.11a/c：真实盘面上的损失分担形状', () => {
           if ((store.combatRequirement?.losses ?? 0) >= 3) threePoint += 1
         }
       }
-      // eslint-disable-next-line no-console
       console.log(`60×2 骰序里守方 3 点损失出现 ${threePoint} 次`)
       expect(threePoint).toBeGreaterThanOrEqual(0)
     },

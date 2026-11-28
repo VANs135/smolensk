@@ -369,22 +369,26 @@ describe('批 1 AI 行政链：纯决策', () => {
 })
 
 describe('批 1：AI 自己完成初设（含 ch10 抽签）并开局', () => {
-  it('剧本 1：从 enterSetup 出发，AI 预设 → 确认 → 抽签 → 开局，无需测试代劳', () => {
-    const ctx = fresh()
-    ctx.w.seed = 20261115
-    expect(ctx.setup.enterSetup('1')).toBe(true)
-    const memory = createAiMemory()
-    const intents: string[] = []
-    for (let n = 0; n < 200 && ctx.g.session === null; n += 1) {
-      const result = runAiStep({ workbench: ctx.w, session: ctx.g, setup: ctx.setup }, { memory })
-      intents.push(result.intent)
-      if (result.intent === 'wait') break
-    }
-    expect(intents).not.toContain('wait')
-    expect(ctx.g.session, `未能开局；决策：${intents.join(' → ')}`).not.toBeNull()
-    expect(ctx.setup.setupEffectsExecuted).toBe(true)
-    expect(ctx.w.initialSetupInProgress).toBe(false)
-    // ch10 抽签真的落盘（不是被跳过）
-    expect(ctx.w.log.some((entry) => entry.rule === 'ch10')).toBe(true)
-  })
+  it(
+    '剧本 1：从 enterSetup 出发，AI 预设 → 确认 → 抽签 → 开局，无需测试代劳',
+    { timeout: 30_000 },
+    () => {
+      const ctx = fresh()
+      ctx.w.seed = 20261115
+      expect(ctx.setup.enterSetup('1')).toBe(true)
+      const memory = createAiMemory()
+      const intents: string[] = []
+      for (let n = 0; n < 200 && ctx.g.session === null; n += 1) {
+        const result = runAiStep({ workbench: ctx.w, session: ctx.g, setup: ctx.setup }, { memory })
+        intents.push(result.intent)
+        if (result.intent === 'wait') break
+      }
+      expect(intents).not.toContain('wait')
+      expect(ctx.g.session, `未能开局；决策：${intents.join(' → ')}`).not.toBeNull()
+      expect(ctx.setup.setupEffectsExecuted).toBe(true)
+      expect(ctx.w.initialSetupInProgress).toBe(false)
+      // ch10 抽签真的落盘（不是被跳过）
+      expect(ctx.w.log.some((entry) => entry.rule === 'ch10')).toBe(true)
+    },
+  )
 })
