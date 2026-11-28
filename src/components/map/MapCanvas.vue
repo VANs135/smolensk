@@ -6,6 +6,8 @@ import type { HexRef } from '@/data'
 import type { MapHint } from '@/stores/workbench-model'
 import {
   IDLE_DRAG,
+  MIDDLE_BUTTON_MASK,
+  PRIMARY_BUTTON_MASK,
   beginDrag,
   dragCancel,
   dragEnd,
@@ -73,6 +75,7 @@ import {
  *
  * 交互约定：
  *   滚轮 = 以光标为锚点缩放（光标下的格保持不动）· 左键拖拽 = 平移 ·
+ *   中键拖拽 = 平移（任何情况下都不触发选格或算子拖动）·
  *   左键单击（未拖动）= 选出该格并 emit · 悬停 = 显示格号
  */
 
@@ -772,11 +775,29 @@ function onPointerDown(event: PointerEvent): void {
     }
     if (touchPoints.size > 2) return
   }
-  if (event.button !== 0) return
+  if (event.button !== 0 && event.button !== 1) return
   // 多指：已在拖动中就直接忽略后续指针（否则第二根手指会替换整段手势，见 DragGesture.pointerId）
   if (drag.dragging) return
   if (!isMapGesture(event)) return
   hoverPoint.value = null
+  /*
+   * 中键＝纯平移。必须与左键分开起手势：
+   *   · 不建 `counterPress`，否则压到单位上会变成拖子；
+   *   · 用中键位掩码判活，`dragEnd` 也据此拒绝把它当成单击；
+   *   · 阻止浏览器中键默认行为（自动滚动 / 粘贴）。
+   */
+  if (event.button === 1) {
+    event.preventDefault()
+    counterPress = null
+    counterDragPath = []
+    drag = beginDrag({ x: event.clientX, y: event.clientY }, event.pointerId, MIDDLE_BUTTON_MASK)
+    try {
+      captureTarget()?.setPointerCapture(event.pointerId)
+    } catch {
+      /* 捕获失败不影响拖动：指针移出画布时由 pointerleave 收尾 */
+    }
+    return
+  }
   const local = toLocal(event)
   const hit = local === null ? null : hitAtLocal(local)
   // 盒源优先（拖到图外盒）；没有盒入口时再看是不是"地图内可拖的算子"（H1）
@@ -797,7 +818,7 @@ function onPointerDown(event: PointerEvent): void {
           y: event.clientY,
         }
   counterDragPath = source == null || hit === null ? [] : [{ ...hit.hex }]
-  drag = beginDrag({ x: event.clientX, y: event.clientY }, event.pointerId)
+  drag = beginDrag({ x: event.clientX, y: event.clientY }, event.pointerId, PRIMARY_BUTTON_MASK)
   // 触摸：起长按计时（判成＝右键；拖动 / 抬手都会作废它）
   if (isTouchPointer(event.pointerType)) startLongPress(event)
   // 指针捕获让「拖出画布」也能继续收到 pointermove。
@@ -968,6 +989,21 @@ function emitContextAt(point: { x: number; y: number }): void {
     { x: point.x, y: point.y },
     viewport.value.scale,
   )
+}
+
+/**
+ * 中键按下：阻止浏览器「自动滚动」默认动作
+ *
+ * `pointerdown` 的 `preventDefault` 在部分浏览器只拦指针默认行为，不拦随后的
+ * `mousedown` 自动滚动；这里对画布内的中键再明确拦一层。
+ */
+function onMouseDown(event: MouseEvent): void {
+  if (event.button === 1 && isMapGestureTarget(event.target, canvas.value)) event.preventDefault()
+}
+
+/** 中键抬起后的 `auxclick` 同样拦掉（避免浏览器把中键解释成粘贴/打开链接） */
+function onAuxClick(event: MouseEvent): void {
+  if (event.button === 1 && isMapGestureTarget(event.target, canvas.value)) event.preventDefault()
 }
 
 function onContextMenu(event: MouseEvent): void {
@@ -1156,6 +1192,8 @@ const scalePercent = computed(() => Math.round(viewport.value.scale * 100))
       ref="container"
       class="mapcanvas__viewport"
       @wheel="onWheel"
+      @mousedown="onMouseDown"
+      @auxclick="onAuxClick"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
@@ -1297,7 +1335,7 @@ const scalePercent = computed(() => Math.round(viewport.value.scale * 100))
         适应窗口
       </BaseButton>
       <span class="num mapcanvas__percent">{{ scalePercent }}%</span>
-      <span class="mapcanvas__legend">滚轮缩放 · 拖动平移 · 单击选格</span>
+      <span class="mapcanvas__legend">滚轮缩放 · 左键/中键拖动平移 · 单击选格</span>
     </div>
   </div>
 </template>

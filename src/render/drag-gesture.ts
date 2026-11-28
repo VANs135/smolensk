@@ -30,10 +30,27 @@ export interface DragGesture {
    *   `dragging === false` 全部变成 `idle` ⇒ 地图突然拖不动。
    */
   pointerId: number | null
+  /**
+   * 发起手势的按键位掩码（与 `PointerEvent.buttons` 同一位含义）
+   *
+   * 左键＝`1`、中键＝`4`。中键只平移，抬起时永不判单击；左键保留"点格/拖子"语义。
+   */
+  buttonMask: number
 }
 
+/** 左键位掩码（`PointerEvent.buttons`） */
+export const PRIMARY_BUTTON_MASK = 1
+/** 中键位掩码（`PointerEvent.buttons`） */
+export const MIDDLE_BUTTON_MASK = 4
+
 /** 未按下时的状态 */
-export const IDLE_DRAG: DragGesture = { dragging: false, moved: false, last: null, pointerId: null }
+export const IDLE_DRAG: DragGesture = {
+  dragging: false,
+  moved: false,
+  last: null,
+  pointerId: null,
+  buttonMask: PRIMARY_BUTTON_MASK,
+}
 
 /** 点击容差（客户端像素）：|dx| + |dy| 超过它才算平移 */
 export const DRAG_CLICK_SLOP_PX = 2
@@ -42,8 +59,9 @@ export const DRAG_CLICK_SLOP_PX = 2
 export function beginDrag(
   point: { x: number; y: number },
   pointerId: number | null = null,
+  buttonMask: number = PRIMARY_BUTTON_MASK,
 ): DragGesture {
-  return { dragging: true, moved: false, last: { ...point }, pointerId }
+  return { dragging: true, moved: false, last: { ...point }, pointerId, buttonMask }
 }
 
 /** 拖动中的一步结果 */
@@ -58,7 +76,7 @@ export type DragStep =
 /**
  * 移动一步
  *
- * @param buttons 事件的 `PointerEvent.buttons` 位掩码（左键位＝1）
+ * @param buttons 事件的 `PointerEvent.buttons` 位掩码（左键位＝1、中键位＝4）
  */
 export function dragMove(
   gesture: DragGesture,
@@ -66,8 +84,8 @@ export function dragMove(
   buttons: number,
 ): DragStep {
   if (!gesture.dragging) return { kind: 'idle' }
-  // ① 抬起事件丢了：按钮位已松 ⇒ 就地复位
-  if ((buttons & 1) === 0) return { kind: 'aborted', gesture: IDLE_DRAG }
+  // ① 抬起事件丢了：发起手势的那一枚按键已松 ⇒ 就地复位
+  if ((buttons & gesture.buttonMask) === 0) return { kind: 'aborted', gesture: IDLE_DRAG }
   const last = gesture.last
   if (last === null) return { kind: 'idle' }
   const dx = point.x - last.x
@@ -83,6 +101,7 @@ export function dragMove(
       last: { ...point },
       // 手势身份必须一路带下去（丢失 ⇒ 多指时判据失效）
       pointerId: gesture.pointerId,
+      buttonMask: gesture.buttonMask,
     },
   }
 }
@@ -101,7 +120,14 @@ export interface DragEnd {
  */
 export function dragEnd(gesture: DragGesture): DragEnd {
   if (!gesture.dragging) return { clicked: false, gesture }
-  return { clicked: !gesture.moved, gesture: IDLE_DRAG }
+  /*
+   * 中键只平移，**永不**判单击；左键仍按位移容差决定"点格还是平移"。
+   * 触屏的 `PointerEvent.button` 也是 0 ⇒ 默认左键掩码，点击语义不变。
+   */
+  return {
+    clicked: !gesture.moved && gesture.buttonMask === PRIMARY_BUTTON_MASK,
+    gesture: IDLE_DRAG,
+  }
 }
 
 /**

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   DRAG_CLICK_SLOP_PX,
   IDLE_DRAG,
+  MIDDLE_BUTTON_MASK,
+  PRIMARY_BUTTON_MASK,
   beginDrag,
   dragCancel,
   dragEnd,
@@ -26,6 +28,7 @@ describe('拖动状态机（M9⑤）', () => {
       moved: false,
       last: { x: 100, y: 100 },
       pointerId: null,
+      buttonMask: PRIMARY_BUTTON_MASK,
     })
     expect(dragEnd(gesture).gesture).toEqual(IDLE_DRAG)
     expect(dragCancel(gesture).gesture).toEqual(IDLE_DRAG)
@@ -97,11 +100,23 @@ describe('拖动状态机（M9⑤）', () => {
     expect(dragCancel(IDLE_DRAG).clicked).toBe(false)
   })
 
-  it('右/中键（左键位为 0）不产生平移——按下时已由组件过滤，这里再兜一层', () => {
-    const gesture = beginDrag({ x: 0, y: 0 })
+  it('中键单独发起的手势可平移；左键手势遇到右键位不算数', () => {
+    const left = beginDrag({ x: 0, y: 0 })
     // buttons=2（右键）：左键位 0 ⇒ 视为「抬起丢失」而复位，绝不连续平移
-    expect(dragMove(gesture, { x: 30, y: 30 }, 2).kind).toBe('aborted')
+    expect(dragMove(left, { x: 30, y: 30 }, 2).kind).toBe('aborted')
     // 左键 + 右键同时按下（buttons=3）：左键位仍在 ⇒ 正常平移
-    expect(dragMove(gesture, { x: 30, y: 30 }, 3).kind).toBe('pan')
+    expect(dragMove(left, { x: 30, y: 30 }, 3).kind).toBe('pan')
+  })
+
+  it('⑤ 中键拖动地图：用中键位判活，抬起永不判单击', () => {
+    const gesture = beginDrag({ x: 0, y: 0 }, 9, MIDDLE_BUTTON_MASK)
+    const pan = dragMove(gesture, { x: 10, y: 4 }, MIDDLE_BUTTON_MASK)
+    expect(pan.kind).toBe('pan')
+    expect(pan.kind === 'pan' && [pan.dx, pan.dy]).toEqual([10, 4])
+    // 中键位已松（buttons=0）⇒ 和左键一样走"抬起丢失"复位
+    expect(dragMove(gesture, { x: 20, y: 8 }, 0).kind).toBe('aborted')
+    // 中键手势即使没移动，也不能被当成一次单击去点格
+    expect(dragEnd(gesture).clicked).toBe(false)
+    expect(dragEnd(pan.kind === 'pan' ? pan.gesture : gesture).clicked).toBe(false)
   })
 })
