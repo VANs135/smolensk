@@ -196,6 +196,20 @@ export function teamInterceptionAfterChoice(
   }
 }
 
+/**
+ * 2v2 轰炸每一步由哪一席操作。
+ *
+ * 10.0a 的列横移/地形与结果损失由**目标玩家**作答；宣布、付补给与掷骰由发起/开火席操作。
+ * `done` 已无待办，仍归目标席收口，避免把最后一帧写权交回发起席。
+ */
+export function teamBarrageActiveSeat(
+  step: string | undefined,
+  initiatorSeatId: OnlineSeatId,
+  targetSeatId: OnlineSeatId,
+): OnlineSeatId {
+  return step === 'shifts' || step === 'outcome' || step === 'done' ? targetSeatId : initiatorSeatId
+}
+
 /** 2v2 对局状态里的窗口指针；服务端只读它做写房闸门。 */
 export interface OnlineTeamWindowState {
   /** 初设阶段唯一可写席 */
@@ -214,6 +228,8 @@ export interface OnlineTeamWindowState {
   setupReadySides?: Partial<Record<OnlineSide, boolean>>
   /** 叠加在当前主窗口上的交互 */
   interaction?: OnlineTeamInteraction
+  /** 已完成、供顶栏横幅续显的上一次拦截（不参与写权判定） */
+  lastInteraction?: OnlineTeamInteraction
 }
 
 /**

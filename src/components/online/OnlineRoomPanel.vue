@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { AIR_INTERACTION_STEP_LABELS, BATTLE_SEQUENCE } from '@/engine/rules'
+import { AIR_INTERACTION_STEP_LABELS, BARRAGE_STEP_LABELS, BATTLE_SEQUENCE } from '@/engine/rules'
 import { AirTeamInterception } from '@/components/air'
 import { BaseButton } from '@/components/base'
 import { ONLINE_SEAT_META } from '@/net/online-types'
@@ -114,6 +114,9 @@ const teamInteractionStepLabel = computed<string>(() => {
   if (interaction?.kind === 'combat') {
     return BATTLE_SEQUENCE.find((item) => item.step === step)?.note ?? step
   }
+  if (interaction?.kind === 'barrage') {
+    return BARRAGE_STEP_LABELS[step as keyof typeof BARRAGE_STEP_LABELS] ?? step
+  }
   return AIR_INTERACTION_STEP_LABELS[step as keyof typeof AIR_INTERACTION_STEP_LABELS] ?? step
 })
 /** 交互参与席；混编守方与两席拦截都靠这一行在顶栏显性化。 */
@@ -136,6 +139,16 @@ const teamInteractionLine = computed<string>(() => {
     `交互：${seatLabel(interaction.initiatorSeatId)} → ${seatLabel(interaction.targetSeatId)}` +
     ` · ${kind}${step === '' ? '' : ` · ${step}`} · 当前：${seatLabel(interaction.activeSeatId)}`
   )
+})
+/** 拦截结束后的持久横幅：实际由哪一席升空，交互收束后仍留在房间栏。 */
+const teamLastInteractionLine = computed<string>(() => {
+  const last = online.teamLastInteraction
+  if (last === null || last.kind !== 'interception') return ''
+  const actual =
+    last.interceptorSeatId !== undefined
+      ? seatLabel(last.interceptorSeatId)
+      : '无实际拦截席（已放弃）'
+  return `上次拦截：${actual}${last.interceptorUnitId === undefined ? '' : ' · 升空 1 架'}`
 })
 
 function seatLabel(seatId: string): string {
@@ -246,6 +259,12 @@ async function copyInvite(): Promise<void> {
         </p>
         <p v-if="teamInteractionParticipants !== ''" class="online__team-info num">
           参与：{{ teamInteractionParticipants }}
+        </p>
+        <p
+          v-if="online.teamInteraction === null && teamLastInteractionLine !== ''"
+          class="online__team-info num"
+        >
+          {{ teamLastInteractionLine }}
         </p>
         <AirTeamInterception v-if="teamAirInteractionActive" />
         <div class="online__team-actions">

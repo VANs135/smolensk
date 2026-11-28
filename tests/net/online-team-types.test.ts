@@ -5,6 +5,7 @@ import {
   ONLINE_SEAT_META,
   onlineSeatOfPlayer,
   onlineTeamWindowSeatId,
+  teamBarrageActiveSeat,
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
@@ -218,5 +219,13 @@ describe('online 2v2 seat helpers', () => {
     }
     const chosen = teamInterceptionAfterChoice(duplicate, 'F-1', 'soviet-western')
     expect(chosen.interceptorSeatId).toBe('soviet-western')
+  })
+
+  it('轰炸步骤把横移/结果交给目标席，其余步骤留给发起席', () => {
+    expect(teamBarrageActiveSeat('supply', 'axis-hoth', 'soviet-western')).toBe('axis-hoth')
+    expect(teamBarrageActiveSeat('dice', 'axis-hoth', 'soviet-western')).toBe('axis-hoth')
+    expect(teamBarrageActiveSeat('shifts', 'axis-hoth', 'soviet-western')).toBe('soviet-western')
+    expect(teamBarrageActiveSeat('outcome', 'axis-hoth', 'soviet-western')).toBe('soviet-western')
+    expect(teamBarrageActiveSeat('done', 'axis-hoth', 'soviet-western')).toBe('soviet-western')
   })
 })

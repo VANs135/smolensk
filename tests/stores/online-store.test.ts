@@ -281,6 +281,34 @@ describe('online store team room projection', () => {
     expect(online.mySeat).toBeNull()
   })
 
+  it('团队房保留已结束拦截的 lastInteraction 横幅数据', () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord()
+    online.room = {
+      ...record,
+      state: {
+        ...record.state,
+        team: {
+          lastInteraction: {
+            id: 'interception:1',
+            kind: 'interception',
+            initiatorSeatId: 'axis-hoth',
+            targetSeatId: 'soviet-western',
+            activeSeatId: 'soviet-western',
+            step: 'done',
+            participantSeatIds: ['axis-hoth', 'soviet-western', 'soviet-reserve'],
+            interceptorSeatId: 'soviet-reserve',
+            interceptorUnitId: 'F-2',
+          },
+        },
+      } as unknown as OnlineRoomRecord['state'],
+    }
+    expect(online.teamInteraction).toBeNull()
+    expect(online.teamLastInteraction?.interceptorSeatId).toBe('soviet-reserve')
+    expect(online.teamLastInteraction?.interceptorUnitId).toBe('F-2')
+  })
+
   it('★ 房主在本机建立 session 后，即使不是初设/首窗席也能发布 game 首包', async () => {
     const stores = freshStores()
     const online = stores.online

@@ -17,6 +17,7 @@ import {
   onlineTeamInteractionOf,
   onlineTeamWindowSeatId,
   otherOnlineSide,
+  teamBarrageActiveSeat,
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
@@ -268,6 +269,12 @@ export const useOnlineStore = defineStore('online', () => {
     onlineTeamWindowSeatId(room.value?.state),
   )
   const teamInteraction = computed(() => onlineTeamInteractionOf(room.value))
+  /** 上一次已完成拦截的持久横幅来源；没有活动交互时也保留。 */
+  const teamLastInteraction = computed<OnlineTeamInteraction | null>(() => {
+    const state = room.value?.state
+    if (state === undefined || state === null || !('team' in state)) return null
+    return state.team?.lastInteraction ?? null
+  })
   const isInteractionSeat = computed<boolean>(() => {
     if (!isTeamRoom.value) return true
     const interaction = teamInteraction.value
@@ -1127,6 +1134,56 @@ export const useOnlineStore = defineStore('online', () => {
       }
     }
 
+    /**
+     * 轰炸交互：10.0a 的横移/结果由目标玩家作答，宣布、付补给、掷骰由发起席操作。
+     *
+     * 目标格里的混编守方全部进 `participantSeatIds`；但首版只把当前步骤的**主应答席**
+     * 设为 `activeSeatId`，混编逐单位子窗口留给后续切片。
+     */
+    const barrageInteractionFor = (
+      state: OnlineTeamWindowState,
+    ): OnlineTeamInteraction | undefined => {
+      const barrage = workbench.barrageState
+      if (stage.value !== 'game' || barrage === null || barrage.finished === true) {
+        return state.interaction?.kind === 'barrage' ? undefined : state.interaction
+      }
+      if (state.interaction !== undefined && state.interaction.kind !== 'barrage') {
+        return state.interaction
+      }
+      const initiator = state.interaction?.initiatorSeatId ?? state.turnSeatId ?? null
+      if (initiator === null) return undefined
+      const targetSide = otherOnlineSide(barrage.side ?? workbench.activeSide)
+      const preferredTarget =
+        state.interaction?.targetSeatId ??
+        workbench.teamTargetSeatOf(barrage.targetHex, targetSide)?.seatId ??
+        null
+      if (preferredTarget === null) return undefined
+      const target = seatOf(targetSide, ONLINE_SEAT_META[preferredTarget].command)
+      const firingSeatIds = combatSeatsForUnits(barrage.units.map((unit) => unit.unitId))
+      const targetSeatIds = combatSeatsForUnits(
+        workbench.units
+          .filter(
+            (unit) =>
+              unit.hex.col === barrage.targetHex.col && unit.hex.row === barrage.targetHex.row,
+          )
+          .map((unit) => unit.instanceId),
+      )
+      return {
+        ...state.interaction,
+        id:
+          state.interaction?.id ??
+          `barrage:${workbench.turn}:${workbench.phase}:${barrage.kind}:${barrage.targetHex.col}.${barrage.targetHex.row}`,
+        kind: 'barrage',
+        initiatorSeatId: initiator,
+        targetSeatId: target,
+        activeSeatId: teamBarrageActiveSeat(barrage.step, initiator, target),
+        step: barrage.step,
+        participantSeatIds: [
+          ...new Set<OnlineSeatId>([initiator, target, ...firingSeatIds, ...targetSeatIds]),
+        ],
+      }
+    }
+
     const effectiveStage = session.session !== null ? 'game' : stage.value
     if (effectiveStage === 'setup') {
       const side = setup.setupSideCursor ?? mySide.value ?? 'axis'
@@ -1140,15 +1197,29 @@ export const useOnlineStore = defineStore('online', () => {
       workbench.airState !== null &&
       workbench.airState.finished !== true &&
       workbench.airState.step === 'interception'
+    const barrageStep =
+      workbench.barrageState !== null &&
+      workbench.barrageState.finished !== true &&
+      workbench.barrageState.step !== 'done'
     const interaction =
       existing.interaction?.kind === 'interception' || airInterceptionStep
         ? airInteractionFor(existing)
-        : combatInteractionFor(existing)
+        : existing.interaction?.kind === 'barrage' || barrageStep
+          ? barrageInteractionFor(existing)
+          : combatInteractionFor(existing)
+    /** 拦截刚收束时把最后一帧留在 `lastInteraction`，房间栏据此续显实际拦截席。 */
+    const endedInterception =
+      existing.interaction?.kind === 'interception' && interaction === undefined
+        ? existing.interaction
+        : undefined
+    const carriedLastInteraction =
+      endedInterception === undefined ? {} : { lastInteraction: endedInterception }
     const side = workbench.segmentGateQuery.side ?? workbench.activeSide
     if (workbench.phase === 'reinforcement') {
       return {
         ...existing,
         interaction,
+        ...carriedLastInteraction,
         reinforcementSeatId: seatOf(side, 'north'),
         turnSeatId: null,
         windowIndex: 1,
@@ -1157,7 +1228,7 @@ export const useOnlineStore = defineStore('online', () => {
     }
     const segmentKey = `${workbench.turn}|${side}|${workbench.phase}`
     if (existing.segmentKey === segmentKey) {
-      return { ...existing, interaction, reinforcementSeatId: undefined }
+      return { ...existing, interaction, ...carriedLastInteraction, reinforcementSeatId: undefined }
     }
     const firstWindow = teamFirstWindowCommand({
       side,
@@ -1167,6 +1238,7 @@ export const useOnlineStore = defineStore('online', () => {
     return {
       ...existing,
       interaction,
+      ...carriedLastInteraction,
       reinforcementSeatId: undefined,
       turnSeatId: seatOf(side, firstWindow),
       windowIndex: 1,
@@ -1510,6 +1582,7 @@ export const useOnlineStore = defineStore('online', () => {
     teamSeats,
     teamWindowSeatId,
     teamInteraction,
+    teamLastInteraction,
     isWindowSeat,
     isInteractionSeat,
     isSetupSeat,
