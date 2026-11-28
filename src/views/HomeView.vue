@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { BaseButton, BaseDialog, BaseIcon } from '@/components/base'
 import { useGameSessionStore, useOnlineStore, useSetupStore, useUiStore } from '@/stores'
@@ -27,11 +27,6 @@ function onResumeOnline(): void {
   }
   ui.navigate('lobby')
 }
-
-onMounted(() => {
-  const hash = window.location.hash.replace(/^#/u, '')
-  if (hash.startsWith('online=')) ui.navigate('lobby')
-})
 
 watch(
   () => online.stage,

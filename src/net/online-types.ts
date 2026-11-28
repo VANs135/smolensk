@@ -245,7 +245,7 @@ export type OnlineStage = 'lobby' | 'setup' | 'game'
 /**
  * 选剧本前建立的空房间
  *
- * 用户 2026-11-27 口径：PVP 房间改在选剧本前创建，方便先把邀请发给对方。
+ * 用户 2026-11-27 口径：PVP 房间改在选剧本前创建，方便对方在大厅找房并加入。
  * 房间此时只同步房间头与已选剧本，不复制任何本机盘面。
  */
 export interface OnlineLobbyState {

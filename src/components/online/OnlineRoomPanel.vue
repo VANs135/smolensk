@@ -13,7 +13,6 @@ const props = withDefaults(defineProps<{ variant?: 'game' | 'scenario' }>(), {
 
 const online = useOnlineStore()
 const workbench = useWorkbenchStore()
-const copied = ref(false)
 const teamBusy = ref(false)
 
 const waitingForHost = computed<boolean>(() => online.stage === 'lobby')
@@ -168,24 +167,11 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
     teamBusy.value = false
   }
 }
-
-async function copyInvite(): Promise<void> {
-  if (online.inviteUrl === '') return
-  try {
-    await navigator.clipboard.writeText(online.inviteUrl)
-    copied.value = true
-    setTimeout(() => {
-      copied.value = false
-    }, 1800)
-  } catch {
-    // 无剪贴板权限时保留只读链接，玩家可手动选中。
-  }
-}
 </script>
 
 <template>
   <div class="online" :class="`online--${props.variant}`">
-    <!-- 房主/客人：房间信息与邀请 -->
+    <!-- 房主/客人：房间信息与成员 -->
     <template v-if="online.active">
       <p class="online__room">
         <strong>{{ online.roomName }}</strong>
@@ -300,28 +286,12 @@ async function copyInvite(): Promise<void> {
           </span>
         </div>
       </section>
-      <template v-if="!roomFull">
-        <label class="online__label" for="online-invite">邀请链接（不含密码）</label>
-        <input
-          id="online-invite"
-          class="online__input"
-          readonly
-          :value="online.inviteUrl"
-          @focus="($event.target as HTMLInputElement).select()"
-        />
-      </template>
       <div class="online__actions">
-        <BaseButton v-if="!roomFull" variant="secondary" size="sm" @click="copyInvite">
-          {{ copied ? '已复制' : '复制邀请' }}
-        </BaseButton>
         <BaseButton v-if="online.remote" variant="secondary" size="sm" @click="online.refreshNow()">
           立即同步
         </BaseButton>
         <BaseButton variant="ghost" size="sm" @click="online.leaveRoom()">离开联机</BaseButton>
       </div>
-      <p v-if="!roomFull" class="online__note">
-        房间密码不在邀请链接里，请单独发给对手；大厅列表也不会显示密码。
-      </p>
       <p v-if="online.notice" class="online__note">{{ online.notice }}</p>
       <p v-if="online.errorLabel" class="online__error">{{ online.errorLabel }}</p>
     </template>
@@ -464,32 +434,9 @@ async function copyInvite(): Promise<void> {
   gap: var(--space-2);
 }
 
-.online__label {
-  margin-top: var(--space-1);
-  color: var(--color-command-muted);
-  font-size: var(--text-xs);
-}
-
 .online__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.online__input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-panel);
-  color: var(--color-command-ink);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.online__input:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
 }
 </style>

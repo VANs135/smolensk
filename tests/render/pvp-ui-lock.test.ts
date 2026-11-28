@@ -59,13 +59,17 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(boxFace).toContain('&& !readOnly')
   })
 
-  it('房间面板给所有玩家同一份成员名单，满员后不再堆邀请信息', () => {
+  it('房间面板给所有玩家同一份成员名单，邀请入口不再堆在房间面板与大厅当前房间卡', () => {
     expect(roomPanel).toContain('aria-label="房间成员"')
     expect(roomPanel).toContain('v-for="row in rosterRows"')
     expect(roomPanel).toContain('ONLINE_SEAT_META')
-    expect(roomPanel).toContain('v-if="!roomFull"')
-    expect(lobby).toContain('const roomFull = computed')
-    expect(lobby).toContain('v-if="!roomFull"')
+    expect(roomPanel).toContain('v-if="waitingForHost && online.host && roomFull"')
+    expect(roomPanel).not.toContain('邀请链接')
+    expect(roomPanel).not.toContain('copyInvite')
+    expect(lobby).toContain('const roomCapacity = computed')
+    expect(lobby).not.toContain('const roomFull = computed')
+    expect(lobby).not.toContain('邀请链接')
+    expect(lobby).not.toContain('copyInvite')
     expect(lobby).toContain('· 房主')
   })
 

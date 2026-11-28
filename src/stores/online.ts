@@ -416,18 +416,6 @@ export const useOnlineStore = defineStore('online', () => {
 
   const errorLabel = computed<string | null>(() => error.value)
 
-  /**
-   * 邀请链接只带房间码，**不再带房钥**。
-   *
-   * 大厅模式用房名 + 密码找房；把房钥塞进链接会让任何拿到链接的人绕过密码，
-   * 与“密码私下分享”的边界冲突。对方打开链接后仍需输入房主私发的密码。
-   */
-  const inviteUrl = computed<string>(() => {
-    if (room.value === null || typeof window === 'undefined') return ''
-    const base = `${window.location.origin}${window.location.pathname}`.replace(/\/+$/u, '/')
-    return `${base}#online=${encodeURIComponent(room.value.code)}`
-  })
-
   function fail(cause: unknown, fallback = '联机操作失败'): void {
     const message = cause instanceof Error ? cause.message : fallback
     error.value = message
@@ -1607,7 +1595,6 @@ export const useOnlineStore = defineStore('online', () => {
     endpoint,
     remote,
     dataVersion: DATA_VERSION,
-    inviteUrl,
     // 动作
     createRoom,
     joinRoom,

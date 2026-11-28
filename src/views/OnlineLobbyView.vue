@@ -32,7 +32,6 @@ const joinTarget = ref<OnlineRoomSummary | null>(null)
 const joinPassword = ref('')
 const joinBusy = ref(false)
 const query = ref('')
-const copied = ref(false)
 const restoreBusy = ref(false)
 
 let directoryTimer: ReturnType<typeof setInterval> | null = null
@@ -93,7 +92,6 @@ const peerId = computed<string | null>(() => {
 })
 
 const roomCapacity = computed<number>(() => (online.roomMode === 'team-pvp' ? 4 : 2))
-const roomFull = computed<boolean>(() => online.roomPlayerCount >= roomCapacity.value)
 
 const activeScenarioLabel = computed<string>(() => scenarioLabel(online.lobbyScenarioId))
 
@@ -149,9 +147,7 @@ const activeHint = computed<string>(() => {
       : '双方各自布设本方，按先后手交棒；两方确认后由房主完成初设。'
   }
   if (online.host) {
-    return online.isTeamRoom
-      ? '房间已建好，密码只私下发给其余三席。去选剧本并在初设后开局。'
-      : '房间已建好，密码只私下发给对手。去选剧本并在初设后开局。'
+    return '房间已建好，去选剧本并在初设后开局。'
   }
   return '已在大厅落座；房主选剧本并进入初设后，你会自动进入棋桌。'
 })
@@ -346,19 +342,6 @@ function onLeave(): void {
   setTimeout(() => void refreshRooms(), 200)
 }
 
-async function copyInvite(): Promise<void> {
-  if (online.inviteUrl === '') return
-  try {
-    await navigator.clipboard.writeText(online.inviteUrl)
-    copied.value = true
-    setTimeout(() => {
-      copied.value = false
-    }, 1800)
-  } catch {
-    // 无剪贴板权限时保留只读链接，玩家可手动选中。
-  }
-}
-
 watch(
   () => online.stage,
   (stage) => {
@@ -376,20 +359,8 @@ onMounted(async () => {
   }, 3000)
 
   await refreshRooms()
-  const params = new URLSearchParams(window.location.hash.replace(/^#/u, ''))
-  const code = params.get('online')
-  if (code !== null && code.trim() !== '') {
-    const normalized = code.trim().toUpperCase()
-    query.value = normalized
-    const match = online.rooms.find((room) => room.code === normalized)
-    if (match !== undefined && !online.active) openJoin(match)
-    else if (!online.active) {
-      ui.pushToast('warning', '大厅里没有这个房间号，可能已关闭或已满。')
-    }
-    // 房间号只用于本次定位；去掉 hash，刷新页面不再重复弹加入框。
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
-  } else if (!online.active && online.resume !== null) {
-    // 同一标签刷新后自动恢复上次房间；邀请链接优先，避免和定向加入抢座。
+  if (!online.active && online.resume !== null) {
+    // 同一标签刷新后自动恢复上次房间。
     await onRestore()
   }
 })
@@ -406,9 +377,7 @@ onBeforeUnmount(() => {
       <div class="lobby__heading">
         <span class="lobby__kicker num">ONLINE / PVP</span>
         <h2>联机大厅</h2>
-        <p>
-          先设自己的 ID，再建房或选一张桌子。房间名和房主 ID 对大厅公开，密码只由房主私下发给对手。
-        </p>
+        <p>先设自己的 ID，再建房或选一张桌子。房间名和房主 ID 对大厅公开。</p>
       </div>
       <BaseButton variant="ghost" size="sm" @click="ui.back()">返回开始台</BaseButton>
     </header>
@@ -510,17 +479,6 @@ onBeforeUnmount(() => {
         </div>
       </dl>
 
-      <template v-if="!roomFull">
-        <label class="lobby__label" for="lobby-invite">邀请链接（不含密码）</label>
-        <input
-          id="lobby-invite"
-          class="lobby__input"
-          readonly
-          :value="online.inviteUrl"
-          @focus="($event.target as HTMLInputElement).select()"
-        />
-      </template>
-
       <div class="lobby__actions">
         <BaseButton
           v-if="online.stage !== 'lobby' || online.host"
@@ -530,18 +488,12 @@ onBeforeUnmount(() => {
         >
           {{ resumeLabel }}
         </BaseButton>
-        <BaseButton v-if="!roomFull" variant="secondary" size="sm" @click="copyInvite">
-          {{ copied ? '已复制' : '复制邀请' }}
-        </BaseButton>
         <BaseButton v-if="online.remote" variant="secondary" size="sm" @click="online.refreshNow()">
           立即同步
         </BaseButton>
         <BaseButton variant="ghost" size="sm" @click="onLeave">离开房间</BaseButton>
       </div>
 
-      <p v-if="!roomFull" class="lobby__hint">
-        把邀请链接和房间密码分开发给对手；链接里只有房间号，打开后仍要输密码。
-      </p>
       <p v-if="online.notice" class="lobby__note">{{ online.notice }}</p>
       <p v-if="online.errorLabel" class="lobby__error">{{ online.errorLabel }}</p>
     </section>
@@ -698,9 +650,7 @@ onBeforeUnmount(() => {
           {{ createBusy ? '创建中…' : '创建房间并选剧本' }}
         </BaseButton>
 
-        <p class="lobby__hint">
-          创建后进入选剧本页。大厅只显示房名、房主 ID 和人数，不会显示密码。
-        </p>
+        <p class="lobby__hint">创建后进入选剧本页。</p>
         <p v-if="online.errorLabel && !joinOpen && !createConfirmOpen" class="lobby__error">
           {{ online.errorLabel }}
         </p>
@@ -756,7 +706,6 @@ onBeforeUnmount(() => {
           placeholder="向房主私下索取"
           @keyup.enter="onJoin"
         />
-        <p class="lobby__hint">密码不显示在大厅列表里；请让房主单独发给你。</p>
         <p v-if="online.errorLabel" class="lobby__error">{{ online.errorLabel }}</p>
       </template>
       <template #footer>
