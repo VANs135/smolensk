@@ -16,6 +16,7 @@ import {
   isFighterAircraft,
   useHotseatStore,
   useMapViewStore,
+  useOnlineStore,
   useWorkbenchStore,
 } from '@/stores'
 
@@ -37,6 +38,7 @@ import {
  */
 
 const workbench = useWorkbenchStore()
+const online = useOnlineStore()
 /*
  * 2026-11-21（用户口径）：拦截方是守方，PvE 下就是 AI 的苏军。
  * 玩家是被拦截方，不能替对手勾「宣布拦截」、也不能替对手挑拦截机 ——
@@ -322,6 +324,11 @@ const interceptorItems = computed<readonly CounterPickerItem[]>(() =>
     selected: workbench.airInputs.interceptorId === air.instanceId,
     hex: air.hex,
   })),
+)
+
+/* 2v2 防空拦截：具体两席询问/提名/二选一在独立组件，避免空军面板继续膨胀。 */
+const teamInterceptionActive = computed<boolean>(
+  () => online.isTeamRoom && online.teamInteraction?.kind === 'interception',
 )
 
 /**
@@ -1019,40 +1026,48 @@ const displayedBases = computed(() => {
 
           <!-- ── ③ 拦截应答（14.2f-D / 14.5） ── -->
           <SessionStep v-if="workbench.airState.step === 'interception'" item="air:interception">
-            <p class="num">
-              <BaseTag kind="neutral">由对手操作</BaseTag>
-              拦截资格（14.5）：{{ interception === null ? '任务格未定' : interception.detail }}
-              <template v-if="workbench.airTargetInEnemyPatrolZone">
-                ｜任务格在对手巡逻区内（14.4c）
-              </template>
-              <RuleTip rule="14.5">
-                拦截不强制；声明拦截时须给出一架合格战斗机（按 14.4c 的巡逻区判资格），一次一架。
-              </RuleTip>
+            <p v-if="teamInterceptionActive" class="num">
+              <BaseTag kind="info">2v2 交互窗</BaseTag>
+              防空拦截的两席询问在右侧「联机」房间栏处理；当前步骤
+              {{ online.teamInteraction?.step ?? '' }}，等待
+              {{ online.teamInteraction?.activeSeatId ?? '' }} 应答。
             </p>
-            <div v-if="!aiChoosesInterception" class="row">
-              <label class="field">
-                <input v-model="workbench.airInputs.interceptDeclared" type="checkbox" />
-                拦截方宣布拦截（14.5：不强制）
-              </label>
-            </div>
-            <p v-else class="num">
-              拦截方是苏军（AI）：由苏军按 14.4c 资格自行决定是否拦截、派哪一架，你只等结果。
-            </p>
-            <!-- B14：拦截机＝**算子图阵列**（候选由引擎的资格判定给）；PvE 下不给玩家代对手选 -->
-            <CounterPicker
-              v-if="!aiChoosesInterception && workbench.airInputs.interceptDeclared"
-              title="拦截机（14.5：一次一架）"
-              hint="14.5 拦截资格由引擎按 14.4c 的巡逻区判定；一次只能派一架"
-              :items="interceptorItems"
-              :size="32"
-              @pick="workbench.airInputs.interceptorId = $event"
-              @hover="hoverAir"
-            />
-            <div v-if="!aiChoosesInterception" class="row">
-              <BaseButton variant="primary" size="sm" @click="declareInterceptionAndContinue()">
-                ③ 记录拦截应答并继续
-              </BaseButton>
-            </div>
+            <template v-else>
+              <p class="num">
+                <BaseTag kind="neutral">由对手操作</BaseTag>
+                拦截资格（14.5）：{{ interception === null ? '任务格未定' : interception.detail }}
+                <template v-if="workbench.airTargetInEnemyPatrolZone">
+                  ｜任务格在对手巡逻区内（14.4c）
+                </template>
+                <RuleTip rule="14.5">
+                  拦截不强制；声明拦截时须给出一架合格战斗机（按 14.4c 的巡逻区判资格），一次一架。
+                </RuleTip>
+              </p>
+              <div v-if="!aiChoosesInterception" class="row">
+                <label class="field">
+                  <input v-model="workbench.airInputs.interceptDeclared" type="checkbox" />
+                  拦截方宣布拦截（14.5：不强制）
+                </label>
+              </div>
+              <p v-else class="num">
+                拦截方是苏军（AI）：由苏军按 14.4c 资格自行决定是否拦截、派哪一架，你只等结果。
+              </p>
+              <!-- B14：拦截机＝**算子图阵列**（候选由引擎的资格判定给）；PvE 下不给玩家代对手选 -->
+              <CounterPicker
+                v-if="!aiChoosesInterception && workbench.airInputs.interceptDeclared"
+                title="拦截机（14.5：一次一架）"
+                hint="14.5 拦截资格由引擎按 14.4c 的巡逻区判定；一次只能派一架"
+                :items="interceptorItems"
+                :size="32"
+                @pick="workbench.airInputs.interceptorId = $event"
+                @hover="hoverAir"
+              />
+              <div v-if="!aiChoosesInterception" class="row">
+                <BaseButton variant="primary" size="sm" @click="declareInterceptionAndContinue()">
+                  ③ 记录拦截应答并继续
+                </BaseButton>
+              </div>
+            </template>
           </SessionStep>
 
           <!-- ── 拦截空战结算（14.5 + 14.3e）── -->

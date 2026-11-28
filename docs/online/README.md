@@ -117,7 +117,12 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 初设队列显示本席南北计数与平衡池组数，右侧初设面板可逐组改选南北；`OnlineRoomPanel`
 提供「完成本席窗口 / 完成增援段 / 确认本方初设」按钮。普通环节首窗按 A/C/E/G 北、
 D/F 南起手，同一阵营下一玩家回合反向；战斗时按目标格守方地面单位数固定主守席，
-`activeSeatId` 随 9.2 步骤在发起席与主守席间切换，服务端允许当前 active 席写出同 id 的交接。
+`interaction.step` 记录 9.2 当前步骤，`participantSeatIds` 标出攻方/守方参与席，
+`activeSeatId` 随步骤在发起席与主守席间切换，服务端允许当前 active 席写出同 id 的交接。
+防空拦截按两席都问的顺序：`ask-primary` 先问目标主守席、`ask-secondary` 再问同方另一席；
+两席各提名 1 架，两席都接受时进入 `choose-interceptor`，由目标主守席在 2 个提名中二选一，
+实际仍只升空 1 架。`interceptionResponses`、`interceptorSeatId`、`interceptorUnitId`
+随交互写入房间；顶栏横幅显示当前步骤、参与席与实际拦截席。
 每个玩家回合开始时只重算本方的过线单位：线上保留，3.4 有效期内轴心 `panzerGroup` 冻结，
 面板会显示“过线移交 N / 3.4 冻结 N”。本方地面算子画席位环：N 北席（青）、S 南席（橙）、
 紫虚环待移交、灰虚环 3.4 冻结；敌方顶牌不透露席位。9.1 选攻方与 9.5b 改名单时，同方另一席的算子可以

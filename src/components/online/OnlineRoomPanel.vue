@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { AIR_INTERACTION_STEP_LABELS, BATTLE_SEQUENCE } from '@/engine/rules'
+import { AirTeamInterception } from '@/components/air'
 import { BaseButton } from '@/components/base'
 import { useOnlineStore, useWorkbenchStore } from '@/stores'
 
@@ -16,6 +18,10 @@ const teamBusy = ref(false)
 const waitingForHost = computed<boolean>(() => online.stage === 'lobby')
 
 const teamLive = computed<boolean>(() => online.active && online.isTeamRoom)
+/** 2v2 防空交互窗在房间栏也显示一份：目标席通常没有发起席的空军任务面板。 */
+const teamAirInteractionActive = computed<boolean>(
+  () => teamLive.value && online.teamInteraction?.kind === 'interception',
+)
 const teamWindow = computed(() => {
   const state = online.room?.state
   return state !== undefined && 'team' in state ? state.team : undefined
@@ -54,6 +60,46 @@ const teamTransferLine = computed<string>(() => {
   if (moved > 0) parts.push(`过线移交 ${moved} 个`)
   if (frozen > 0) parts.push(`3.4 冻结 ${frozen} 个`)
   return parts.join(' · ')
+})
+/** 交互横幅的步骤中文名；直接复用引擎步骤表，不在界面另造一套。 */
+const teamInteractionStepLabel = computed<string>(() => {
+  const interaction = online.teamInteraction
+  const step = interaction?.step ?? ''
+  if (step === '') return ''
+  if (interaction?.kind === 'interception') {
+    const labels: Record<string, string> = {
+      'ask-primary': '拦截询问 1/2（目标主守席）',
+      'ask-secondary': '拦截询问 2/2（同方另一席）',
+      'choose-interceptor': '请目标主守席从 2 个提名中选 1 架',
+      done: '拦截应答已汇总',
+    }
+    return labels[step] ?? step
+  }
+  if (interaction?.kind === 'combat') {
+    return BATTLE_SEQUENCE.find((item) => item.step === step)?.note ?? step
+  }
+  return AIR_INTERACTION_STEP_LABELS[step as keyof typeof AIR_INTERACTION_STEP_LABELS] ?? step
+})
+/** 交互参与席；混编守方与两席拦截都靠这一行在顶栏显性化。 */
+const teamInteractionParticipants = computed<string>(() => {
+  const interaction = online.teamInteraction
+  if (interaction === null || interaction.participantSeatIds === undefined) return ''
+  return interaction.participantSeatIds.map(seatLabel).join(' / ')
+})
+const teamInteractionLine = computed<string>(() => {
+  const interaction = online.teamInteraction
+  if (interaction === null) return ''
+  const kind =
+    interaction.kind === 'interception'
+      ? '防空拦截'
+      : interaction.kind === 'barrage'
+        ? '轰炸'
+        : '战斗'
+  const step = teamInteractionStepLabel.value
+  return (
+    `交互：${seatLabel(interaction.initiatorSeatId)} → ${seatLabel(interaction.targetSeatId)}` +
+    ` · ${kind}${step === '' ? '' : ` · ${step}`} · 当前：${seatLabel(interaction.activeSeatId)}`
+  )
 })
 
 function seatLabel(seatId: string): string {
@@ -143,11 +189,12 @@ async function copyInvite(): Promise<void> {
           算子环：N 北席 · S 南席 · 紫虚 待移交 · 灰虚 3.4 冻结
         </p>
         <p v-if="online.teamInteraction !== null" class="online__team-info num">
-          交互 {{ online.teamInteraction.kind ?? '战斗' }} · 发起
-          {{ seatLabel(online.teamInteraction.initiatorSeatId) }} → 主守
-          {{ seatLabel(online.teamInteraction.targetSeatId) }} · 当前
-          {{ seatLabel(online.teamInteraction.activeSeatId) }}
+          {{ teamInteractionLine }}
         </p>
+        <p v-if="teamInteractionParticipants !== ''" class="online__team-info num">
+          参与：{{ teamInteractionParticipants }}
+        </p>
+        <AirTeamInterception v-if="teamAirInteractionActive" />
         <div class="online__team-actions">
           <BaseButton
             v-if="online.stage === 'setup' && online.isSetupSeat && !setupReady"

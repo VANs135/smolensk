@@ -18,6 +18,8 @@ import {
   onlineTeamWindowSeatId,
   otherOnlineSide,
   teamFirstWindowCommand,
+  teamInterceptionAfterChoice,
+  teamInterceptionAfterResponse,
   type OnlineLobbyState,
   type OnlineRoomMode,
   type OnlineRoomRecord,
@@ -27,6 +29,7 @@ import {
   type OnlineStage,
   type OnlineState,
   type OnlineTeamInteraction,
+  type OnlineTeamInterceptionResponse,
   type OnlineTeamWindowState,
   type OnlineTeamSeat,
 } from '@/net/online-types'
@@ -210,6 +213,14 @@ export const useOnlineStore = defineStore('online', () => {
    * 永远写不出去。此标记只允许该方补写一次，成功后清空，避免退到等待方后仍覆盖对方。
    */
   const pendingSetupWriteSide = ref<OnlineSide | null>(null)
+  /**
+   * 交互应答的本地草稿。
+   *
+   * 两席各自只持有自己的提名；先把“下一份交互指针”作为草稿带进 `publishNow`，
+   * 服务端确认后才由房间回包覆盖。它不改变 `airState`，因此不会在第二席应答前
+   * 提前把任务推进到 flak。
+   */
+  const teamInteractionDraft = ref<OnlineTeamInteraction | null>(null)
 
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let publishTimer: ReturnType<typeof setTimeout> | null = null
@@ -230,6 +241,17 @@ export const useOnlineStore = defineStore('online', () => {
   const roomMode = computed<OnlineRoomMode>(() => room.value?.mode ?? 'duel')
   const isTeamRoom = computed<boolean>(() => roomMode.value === 'team-pvp')
   const teamSeats = computed<readonly OnlineTeamSeat[]>(() => room.value?.seats ?? [])
+  /** 同方另一名已落座玩家；没有第二席时返回主席本身。 */
+  const otherTeamSeatFor = (seatId: OnlineSeatId): OnlineSeatId => {
+    const side = ONLINE_SEAT_META[seatId].side
+    const other = teamSeats.value.find(
+      (seat) =>
+        ONLINE_SEAT_META[seat.seatId].side === side &&
+        seat.seatId !== seatId &&
+        typeof seat.playerId === 'string',
+    )
+    return other?.seatId ?? seatId
+  }
   const mySeat = computed<OnlineTeamSeat | null>(() =>
     onlineSeatOfPlayer(room.value, playerId.value),
   )
@@ -570,6 +592,7 @@ export const useOnlineStore = defineStore('online', () => {
     }
     if (!isSameRoom(current.code, epoch)) return
     if (hash === lastHash.value) {
+      teamInteractionDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
       return
     }
@@ -594,6 +617,7 @@ export const useOnlineStore = defineStore('online', () => {
       lastHash.value = record.stateHash
       status.value = 'synced'
       error.value = null
+      teamInteractionDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
     } catch (cause) {
       if (!isSameRoom(current.code, epoch)) return
@@ -926,6 +950,16 @@ export const useOnlineStore = defineStore('online', () => {
     return initiator
   }
 
+  /** 战斗单位的归属席；读档缺归属时略过，不把空席写进参与者。 */
+  function combatSeatsForUnits(unitIds: readonly string[]): OnlineSeatId[] {
+    const seats = new Set<OnlineSeatId>()
+    for (const unitId of unitIds) {
+      const seat = workbench.teamUnitSeat(unitId)
+      if (seat !== null) seats.add(seat)
+    }
+    return [...seats]
+  }
+
   /**
    * 2v2 战斗交互指针：战斗一开始就固定目标主守席，之后只按 9.2 步骤切换当前应答席。
    *
@@ -939,31 +973,33 @@ export const useOnlineStore = defineStore('online', () => {
     if (stage.value !== 'game' || combat === null || combat.finished) {
       return existing.interaction?.kind === 'combat' ? undefined : existing.interaction
     }
-    if (existing.interaction !== undefined) {
-      if (existing.interaction.kind !== 'combat') return existing.interaction
-      return {
-        ...existing.interaction,
-        activeSeatId: combatActiveSeat(
-          combat,
-          existing.interaction.initiatorSeatId,
-          existing.interaction.targetSeatId,
-        ),
-      }
+    if (existing.interaction !== undefined && existing.interaction.kind !== 'combat') {
+      return existing.interaction
     }
-    const initiator = existing.turnSeatId ?? null
+    const initiator = existing.interaction?.initiatorSeatId ?? existing.turnSeatId ?? null
     if (initiator === null) return undefined
-    const target = workbench.teamTargetSeatOf(
-      combat.composition.defendingHex,
-      workbench.combatDefenderSide,
-    )
+    const target =
+      existing.interaction?.targetSeatId ??
+      workbench.teamTargetSeatOf(combat.composition.defendingHex, workbench.combatDefenderSide)
+        ?.seatId ??
+      null
     if (target === null) return undefined
-    const hex = combat.composition.defendingHex
+    const attackerSeatIds = combatSeatsForUnits(combat.composition.attackerIds)
+    const defenderSeatIds = combatSeatsForUnits(combat.composition.defenderIds)
+    const participants = [
+      ...new Set<OnlineSeatId>([initiator, target, ...attackerSeatIds, ...defenderSeatIds]),
+    ]
     return {
-      id: `combat:${workbench.turn}:${workbench.phase}:${hex.col}.${hex.row}`,
+      id:
+        existing.interaction?.id ??
+        `combat:${workbench.turn}:${workbench.phase}:${combat.composition.defendingHex.col}.${combat.composition.defendingHex.row}`,
       kind: 'combat',
       initiatorSeatId: initiator,
-      targetSeatId: target.seatId,
-      activeSeatId: combatActiveSeat(combat, initiator, target.seatId),
+      targetSeatId: target,
+      activeSeatId: combatActiveSeat(combat, initiator, target),
+      step: combat.step,
+      participantSeatIds: participants,
+      ...(attackerSeatIds.length === 0 ? {} : { attackerSeatIds }),
     }
   }
 
@@ -978,7 +1014,11 @@ export const useOnlineStore = defineStore('online', () => {
   function currentTeamWindowState(): OnlineTeamWindowState | undefined {
     if (!isTeamRoom.value) return undefined
     const state = room.value?.state
-    const existing = state !== undefined && 'team' in state ? (state.team ?? {}) : {}
+    const stored = state !== undefined && 'team' in state ? (state.team ?? {}) : {}
+    const existing =
+      teamInteractionDraft.value === null
+        ? stored
+        : { ...stored, interaction: teamInteractionDraft.value }
     const seats = room.value?.seats ?? []
     const occupiedSeatIds = new Set(
       seats.filter((seat) => typeof seat.playerId === 'string').map((seat) => seat.seatId),
@@ -1009,6 +1049,65 @@ export const useOnlineStore = defineStore('online', () => {
       (seats.length === 0 || occupiedSeatIds.has(existing.setupSeatId))
         ? existing.setupSeatId
         : undefined
+    /** 同阵营另一名已落座席；没有第二席时返回主席本身，交互按单席收束。 */
+    const otherOccupiedSeat = (seatId: OnlineSeatId): OnlineSeatId => {
+      const side = ONLINE_SEAT_META[seatId].side
+      return (
+        ONLINE_SEATS.find(
+          (candidate) =>
+            ONLINE_SEAT_META[candidate].side === side &&
+            candidate !== seatId &&
+            occupiedSeatIds.has(candidate),
+        ) ?? seatId
+      )
+    }
+    /**
+     * 防空拦截交互：目标主守席先问，随后同方另一席再问；两席都接受才让目标席
+     * 在两项提名里二选一，实际仍只升空 1 架。
+     *
+     * 目标格无地面单位时 `teamTargetSeatOf` 按本地段主方席回退；若该席空缺，
+     * 再退回同方另一名已落座席，避免把询问交给空席。
+     */
+    const airInteractionFor = (state: OnlineTeamWindowState): OnlineTeamInteraction | undefined => {
+      const air = workbench.airState
+      if (
+        stage.value !== 'game' ||
+        air === null ||
+        air.finished === true ||
+        air.step !== 'interception'
+      ) {
+        return state.interaction?.kind === 'interception' ? undefined : state.interaction
+      }
+      if (state.interaction !== undefined && state.interaction.kind !== 'interception') {
+        return state.interaction
+      }
+      const initiator = state.interaction?.initiatorSeatId ?? state.turnSeatId ?? null
+      if (initiator === null) return undefined
+      const targetSide = otherOnlineSide(air.side)
+      const preferredTarget =
+        state.interaction?.targetSeatId ??
+        workbench.teamTargetSeatOf(air.targetHex, targetSide)?.seatId ??
+        null
+      if (preferredTarget === null) return undefined
+      const target = seatOf(targetSide, ONLINE_SEAT_META[preferredTarget].command)
+      const secondary = otherOccupiedSeat(target)
+      const step = state.interaction?.step ?? 'ask-primary'
+      const activeSeatId =
+        step === 'ask-secondary' ? secondary : step === 'ask-primary' ? target : target
+      return {
+        ...state.interaction,
+        id:
+          state.interaction?.id ??
+          `interception:${workbench.turn}:${workbench.phase}:${air.kind}:${air.targetHex.col}.${air.targetHex.row}`,
+        kind: 'interception',
+        initiatorSeatId: initiator,
+        targetSeatId: target,
+        activeSeatId,
+        step,
+        participantSeatIds: [...new Set<OnlineSeatId>([initiator, target, secondary])],
+      }
+    }
+
     const effectiveStage = session.session !== null ? 'game' : stage.value
     if (effectiveStage === 'setup') {
       const side = setup.setupSideCursor ?? mySide.value ?? 'axis'
@@ -1018,7 +1117,14 @@ export const useOnlineStore = defineStore('online', () => {
       }
     }
     if (effectiveStage !== 'game') return undefined
-    const interaction = combatInteractionFor(existing)
+    const airInterceptionStep =
+      workbench.airState !== null &&
+      workbench.airState.finished !== true &&
+      workbench.airState.step === 'interception'
+    const interaction =
+      existing.interaction?.kind === 'interception' || airInterceptionStep
+        ? airInteractionFor(existing)
+        : combatInteractionFor(existing)
     const side = workbench.segmentGateQuery.side ?? workbench.activeSide
     if (workbench.phase === 'reinforcement') {
       return {
@@ -1109,6 +1215,128 @@ export const useOnlineStore = defineStore('online', () => {
     )
   }
 
+  function failTeamInteraction(message: string): false {
+    error.value = message
+    status.value = 'error'
+    return false
+  }
+
+  /** 把一份待写的交互指针放进 `publishNow` 的捕获；服务端确认后由回包覆盖。 */
+  async function publishTeamInteraction(next: OnlineTeamInteraction): Promise<boolean> {
+    if (!canPublish.value) return failTeamInteraction('当前席位没有交互写权')
+    clearError()
+    teamInteractionDraft.value = next
+    await publishNow()
+    // 本地传输会立即用回包覆盖草稿；远程写入失败时草稿保留，供玩家重试。
+    return error.value === null
+  }
+
+  /**
+   * 防空拦截：目标主守席先答，随后同方另一席再答。
+   *
+   * 两席都接受时只产生两项提名，不在这里决定实际升空机；由目标主守席在
+   * `chooseTeamInterceptor` 里二选一。无候选时也要求点一次“放弃”，保证
+   * 第二席仍会收到询问，而不是第一席放弃就跳过去。
+   */
+  async function respondTeamInterception(
+    declared: boolean,
+    fighterId: string | null,
+  ): Promise<boolean> {
+    const interaction = teamInteraction.value
+    const seatId = mySeatId.value
+    if (
+      !isTeamRoom.value ||
+      interaction === null ||
+      interaction.kind !== 'interception' ||
+      seatId === null ||
+      !isInteractionSeat.value
+    ) {
+      return false
+    }
+    const step = interaction.step
+    if (step !== 'ask-primary' && step !== 'ask-secondary') return false
+    const targetSeatId = interaction.targetSeatId
+    const secondarySeatId = otherTeamSeatFor(targetSeatId)
+    if (step === 'ask-primary' && seatId !== targetSeatId) return false
+    if (step === 'ask-secondary' && seatId !== secondarySeatId) return false
+    if (
+      declared &&
+      (fighterId === null ||
+        !workbench.airInterceptorCandidates.some((air) => air.instanceId === fighterId))
+    ) {
+      return failTeamInteraction('请选择本方可用的激活战斗机')
+    }
+    const response: OnlineTeamInterceptionResponse = {
+      seatId,
+      declared,
+      ...(declared && fighterId !== null ? { fighterId } : {}),
+    }
+    const next = teamInterceptionAfterResponse(interaction, response, targetSeatId, secondarySeatId)
+    return publishTeamInteraction(next)
+  }
+
+  /** 两席都接受后，目标主守席从两项提名中二选一；仍只升空 1 架。 */
+  async function chooseTeamInterceptor(fighterId: string): Promise<boolean> {
+    const interaction = teamInteraction.value
+    const seatId = mySeatId.value
+    if (
+      !isTeamRoom.value ||
+      interaction === null ||
+      interaction.kind !== 'interception' ||
+      interaction.step !== 'choose-interceptor' ||
+      seatId === null ||
+      seatId !== interaction.targetSeatId ||
+      !isInteractionSeat.value
+    ) {
+      return false
+    }
+    if (
+      !(interaction.interceptionResponses ?? []).some(
+        (response) => response.declared && response.fighterId === fighterId,
+      )
+    ) {
+      return failTeamInteraction('该架战斗机不在两席提名中')
+    }
+    const next = teamInterceptionAfterChoice(interaction, fighterId, interaction.targetSeatId)
+    return publishTeamInteraction(next)
+  }
+
+  /**
+   * 交互收束：目标主守席按最终指针写入真实拦截决定，然后清空交互回到主窗口。
+   *
+   * 0 席接受时 `interceptorUnitId` 不存在，`declareInterceptionNow()` 会按放弃处理并
+   * 进入自动 flak；只有 1/2 席接受时由此前的二选一结果指定唯一一架。
+   */
+  async function finalizeTeamInterception(): Promise<boolean> {
+    const interaction = teamInteraction.value
+    const seatId = mySeatId.value
+    if (
+      !isTeamRoom.value ||
+      interaction === null ||
+      interaction.kind !== 'interception' ||
+      interaction.step !== 'done' ||
+      seatId === null ||
+      seatId !== interaction.targetSeatId ||
+      !isInteractionSeat.value
+    ) {
+      return false
+    }
+    const interceptorId = interaction.interceptorUnitId ?? null
+    const declared = interceptorId !== null
+    workbench.airInputs = {
+      ...workbench.airInputs,
+      interceptDeclared: declared,
+      interceptorId,
+    }
+    if (!workbench.declareInterceptionNow()) {
+      return failTeamInteraction(workbench.airErrorLine ?? '拦截应答未能提交')
+    }
+    clearError()
+    teamInteractionDraft.value = null
+    await publishNow()
+    return error.value === null
+  }
+
   function markSetupReady(): Promise<boolean> {
     const side = mySide.value
     if (side === null) return Promise.resolve(false)
@@ -1166,6 +1394,7 @@ export const useOnlineStore = defineStore('online', () => {
     seq.value = 0
     lastHash.value = ''
     pendingSetupWriteSide.value = null
+    teamInteractionDraft.value = null
     status.value = 'idle'
     error.value = null
     notice.value = null
@@ -1295,6 +1524,9 @@ export const useOnlineStore = defineStore('online', () => {
     refreshNow,
     advanceTeamWindow,
     completeTeamReinforcement,
+    respondTeamInterception,
+    chooseTeamInterceptor,
+    finalizeTeamInterception,
     markSetupReady,
     leaveRoom,
   }

@@ -251,9 +251,13 @@ describe('online store team room projection', () => {
         initiatorSeatId: 'axis-guderian',
         targetSeatId: 'soviet-western',
         activeSeatId: 'soviet-western',
+        step: 'losses',
+        participantSeatIds: ['axis-guderian', 'soviet-western'],
       },
     }
     expect(online.teamInteraction?.activeSeatId).toBe('soviet-western')
+    expect(online.teamInteraction?.step).toBe('losses')
+    expect(online.teamInteraction?.participantSeatIds).toEqual(['axis-guderian', 'soviet-western'])
     expect(online.isInteractionSeat).toBe(false)
     expect(online.isWindowSeat).toBe(false)
     expect(online.canWrite).toBe(false)
