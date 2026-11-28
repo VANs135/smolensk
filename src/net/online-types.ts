@@ -82,18 +82,17 @@ const TEAM_FIRST_WINDOW_BASE: Readonly<Partial<Record<string, 'north' | 'south'>
  * 2v2 普通环节第一窗口席的南北方向。
  *
  * A/C/E/G 基准北席、D/F 基准南席；同一阵营每过一个自己的玩家回合同方向反向一次。
- * B 增援段不走这里，由 `reinforcementSeatId` 单窗口完成；H/PreTurn 等共享步骤默认北席。
+ * `turn` 是双方各行动一次的完整对局回合，因此每一方的第 N 个玩家回合就是 `turn = N`，
+ * 不能用先手方把两个阵营折进同一个 `ceil/floor` 序列。B 增援段不走这里，由
+ * `reinforcementSeatId` 单窗口完成；H/PreTurn 等共享步骤默认北席。
  */
 export function teamFirstWindowCommand(input: {
   side: OnlineSide
   phase: string
   turn: number
-  firstPlayer: OnlineSide
 }): 'north' | 'south' {
   const base = TEAM_FIRST_WINDOW_BASE[input.phase] ?? 'north'
-  const ownTurn =
-    input.side === input.firstPlayer ? Math.ceil(input.turn / 2) : Math.floor(input.turn / 2)
-  if (ownTurn % 2 === 0) return base === 'north' ? 'south' : 'north'
+  if (input.turn % 2 === 0) return base === 'north' ? 'south' : 'north'
   return base
 }
 
