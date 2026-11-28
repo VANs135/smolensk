@@ -4,7 +4,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import { BaseIcon } from '@/components/base'
 import { clampDockOffset } from '@/components/map/dock-position'
 import { counterImages } from '@/render/token-images'
-import { useContainersStore, useWorkbenchStore, type AuxCardView } from '@/stores'
+import { useContainersStore, useOnlineStore, useWorkbenchStore, type AuxCardView } from '@/stores'
 
 import { auxCardImageUrl } from './aux-card-image'
 import BoxCardFace from './BoxCardFace.vue'
@@ -30,10 +30,18 @@ import BoxCardFace from './BoxCardFace.vue'
 const props = defineProps<{
   /** 一张卡的投影（卡面 + 分区 + 区内容物） */
   card: AuxCardView
+  /** 联机等待席查看本方盒：允许开盒/弹窗看图，但盒内算子动作一律只读 */
+  readOnly?: boolean
 }>()
 
 const containers = useContainersStore()
 const workbench = useWorkbenchStore()
+const online = useOnlineStore()
+
+/** 联机等待席看本方盒：开盒与弹窗是信息查看，盒内算子动作按当前写权席封闭。 */
+const viewerReadOnly = computed<boolean>(
+  () => props.readOnly === true || (online.active && !online.canWrite),
+)
 
 /** 托盘里的显示宽度（像素；卡面按原始比例缩放。窄屏用百分比由外层控制） */
 const displayWidth = ref(320)
@@ -191,7 +199,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKeydown))
     </div>
 
     <template v-if="open">
-      <BoxCardFace :card="card" :width="displayWidth" />
+      <BoxCardFace :card="card" :width="displayWidth" :read-only="viewerReadOnly" />
     </template>
 
     <!-- C-2：浮窗（Teleport 到 body）。2026-11-26 定稿：只有贴图本身 —— 无标题栏、无边框、无留边 -->
@@ -210,7 +218,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKeydown))
         @pointerup="onPopupPointerUp"
         @pointercancel="onPopupPointerUp"
       >
-        <BoxCardFace :card="card" :width="popupWidth" />
+        <BoxCardFace :card="card" :width="popupWidth" :read-only="viewerReadOnly" />
         <button
           type="button"
           class="boxpopup__close"

@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
       </FlowStrip>
       <div class="gt__quick">
         <button
-          v-for="chip in onlineSpectating ? [] : quickBoxes"
+          v-for="chip in quickBoxes"
           :key="chip.kind"
           type="button"
           class="gt__quick-chip"
@@ -549,11 +549,11 @@ onBeforeUnmount(() => {
         BoxCard 仅作隐藏挂载（android.css 折叠其头行与卡面），点空白处关闭。
       -->
       <div
-        v-if="androidUi && quickBoxCard !== null && !onlineSpectating"
+        v-if="androidUi && quickBoxCard !== null"
         class="gt__boxface"
         @click.self="closeQuickBox()"
       >
-        <BoxCard :card="quickBoxCard" />
+        <BoxCard :card="quickBoxCard" :read-only="onlineSpectating" />
       </div>
       <div v-if="quickMenu" class="gt__quick-menu">
         <button type="button" @click="openQuickDrawer('status')">战况</button>
@@ -678,7 +678,7 @@ onBeforeUnmount(() => {
         盒卡挂载点（2026-11-26：托盘删掉后改挂这里）。BoxCard 自己 Teleport 出浮窗，
         所以这里整块隐藏：左栏点盒图标 ⇒ setPopupCard ⇒ 对应那张卡的浮窗出来。
       -->
-      <div v-if="!onlineSpectating" class="gt__box-anchors" aria-hidden="true">
+      <div v-if="boxAnchorCards.length > 0" class="gt__box-anchors" aria-hidden="true">
         <BoxCard v-for="card in boxAnchorCards" :key="card.id" :card="card" />
       </div>
 

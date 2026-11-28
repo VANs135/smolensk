@@ -16,7 +16,8 @@ import type { BoxRailGroup } from './box-rail'
  * 只做三件界面层的事，不参与规则：
  *   · `onlineSpectating`：本机不是当前写权窗口（对方回合 / 同方另一席 / 待答方不是本机）；
  *   · `onlineWaiting`：对局阶段等待对方时，收起会改盘面的窗口与「进入下一环节」；
- *   · `boxRailGroups`：左栏只列本阵营 + 共用盒，避免从盒入口看对方盒。
+ *   · `boxRailGroups`：左栏只列本阵营 + 共用盒。**信息按阵营**，不按写权：
+ *     同方等待席也保留本方盒；操作入口另由 `BoxCardFace` 的只读态封住。
  *
  * 判据与 `online.canWrite` 同源（初设席/游标 / 待答方 / 战斗角色 / 环节方）；
  * 可信玩家前提下不在这里做任何防作弊校验。
@@ -61,12 +62,10 @@ export function useOnlineTableIsolation(allGroups: ComputedRef<BoxRailGroup[]>):
   /** 对局阶段等待对方：初设另由 `DecisionQueue` 的布设席/游标分支处理，不在此一刀切 */
   const onlineWaiting = computed<boolean>(() => onlineSpectating.value && online.stage !== 'setup')
   const boxRailGroups = computed<readonly BoxRailGroup[]>(() => {
-    if (onlineSpectating.value) return []
-    return online.active
-      ? allGroups.value.filter(
-          (group) => group.key === hotseat.viewerSide || group.key === 'shared',
-        )
-      : allGroups.value
+    if (!online.active) return allGroups.value
+    return allGroups.value.filter(
+      (group) => group.key === hotseat.viewerSide || group.key === 'shared',
+    )
   })
 
   return { onlineSpectating, onlineWaiting, boxRailGroups }

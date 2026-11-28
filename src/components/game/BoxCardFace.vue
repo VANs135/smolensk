@@ -21,6 +21,8 @@ const props = defineProps<{
   card: AuxCardView
   /** 显示宽度（像素）；比例由它除以卡面原始宽度得出 */
   width: number
+  /** 联机等待席查看本方盒：只显示算子，不接收选中/右键动作 */
+  readOnly?: boolean
 }>()
 
 /** ⑤：盒内算子被点选（第二次点同一枚 = 取消）；没有规则含义，只是"我指的是这一枚" */
@@ -44,6 +46,7 @@ const menuActions = computed(() =>
 
 function openMenu(unitId: string, event: MouseEvent): void {
   event.preventDefault()
+  if (props.readOnly === true) return
   pickedUnitId.value = unitId
   if (mapView.boxUnitActions(props.card.id, unitId).length === 0) {
     menu.value = null
@@ -61,6 +64,7 @@ function runAction(key: string): void {
   const current = menu.value
   if (current === null) return
   menu.value = null
+  if (props.readOnly === true) return
   mapView.runBoxUnitAction(props.card.id, current.unitId, key)
 }
 
@@ -137,6 +141,7 @@ function unitReady(url: string): boolean {
  * 不再经会话框/二次确认；其余盒的"选谁"仍只是卡面高亮。
  */
 function pickUnit(unitId: string): void {
+  if (props.readOnly === true) return
   const same = pickedUnitId.value === unitId
   pickedUnitId.value = same ? null : unitId
   mapView.pickBoxUnitAtFace(props.card.boxKind, unitId, same)
@@ -195,6 +200,7 @@ function regionStyle(rect: { x: number; y: number; w: number; h: number }): Reco
             type="button"
             class="face__unit-btn"
             :title="unit.name ?? unit.unitId"
+            :disabled="readOnly"
             :aria-pressed="pickedUnitId === unit.unitId"
             @click="pickUnit(unit.unitId)"
             @contextmenu="openMenu(unit.unitId, $event)"
@@ -228,7 +234,7 @@ function regionStyle(rect: { x: number; y: number; w: number; h: number }): Reco
         展开卡本身不再自动顶窗（唯一入口 = 这个按钮）。
       -->
       <button
-        v-if="region.kind === 'breakdown_pool' && containers.breakdownFaceAvailable"
+        v-if="region.kind === 'breakdown_pool' && containers.breakdownFaceAvailable && !readOnly"
         type="button"
         class="face__action"
         title="拆分取用：选母单位 + AR + 数量"
@@ -246,7 +252,8 @@ function regionStyle(rect: { x: number; y: number; w: number; h: number }): Reco
         v-if="
           region.kind === 'air_box_inactive' &&
           card.side === workbench.activeSide &&
-          region.units.length > 0
+          region.units.length > 0 &&
+          !readOnly
         "
         type="button"
         class="face__action"
@@ -260,7 +267,7 @@ function regionStyle(rect: { x: number; y: number; w: number; h: number }): Reco
     <!-- 贴图右键菜单（Teleport 出卡面，免得被托盘/浮窗 overflow 裁掉） -->
     <Teleport to="body">
       <div
-        v-if="menu !== null"
+        v-if="menu !== null && !readOnly"
         class="boxmenu"
         :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
         @pointerdown.stop
@@ -411,6 +418,10 @@ function regionStyle(rect: { x: number; y: number; w: number; h: number }): Reco
   background: none;
   cursor: pointer;
   line-height: 0;
+}
+
+.face__unit-btn:disabled {
+  cursor: default;
 }
 
 /* 标记盒的存量角标（如「×14」）：压在这一枚贴图右下角 */
