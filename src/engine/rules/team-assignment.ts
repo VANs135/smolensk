@@ -33,6 +33,12 @@ export const TEAM_SEAT_BY_SIDE_COMMAND: Record<TeamSide, Record<TeamCommand, Tea
 
 /** 只参与地面归属的单位视图；`kind` 缺省按 ground 处理 */
 export interface TeamUnitView {
+  /**
+   * **盘上实例 id**，不是单位库记录 id。
+   *
+   * 初设数据会为同一记录展开多份棋子（如 `su-artillery-ru-arty-bde` 一份初设 11 份），
+   * 用记录 id 当键会让 `TeamAssignment.units` 互相覆盖；调用方须传 `instanceId`。
+   */
   id: string
   side: TeamSide
   hex: HexRef | null
