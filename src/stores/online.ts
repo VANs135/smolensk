@@ -1326,8 +1326,8 @@ export const useOnlineStore = defineStore('online', () => {
     /**
      * 轰炸交互：10.0a 的横移/结果由目标玩家作答，宣布、付补给、掷骰由发起席操作。
      *
-     * 目标格里的混编守方全部进 `participantSeatIds`；但首版只把当前步骤的**主应答席**
-     * 设为 `activeSeatId`，混编逐单位子窗口留给后续切片。
+     * 目标格里的混编守方全部进 `participantSeatIds`；10.0a 不做逐单位拥有席拆分，
+     * 目标格内单位更多的玩家统一分配全部战果，只有数量相同才由主位席分配。
      */
     const barrageInteractionFor = (
       state: OnlineTeamWindowState,

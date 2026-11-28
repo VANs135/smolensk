@@ -485,8 +485,8 @@ function setAircraftRoll(unitId: string, value: number): void {
       <SessionStep item="barrage:outcome">
         <template v-if="summary?.facility !== true">
           <p class="num">
-            由目标玩家选择承受损失的单位
-            <RuleTip rule="10.0a">各单位的点数合计须等于结果点数。</RuleTip>
+            由目标格内单位更多的玩家选择承受损失的单位（平局归主位）
+            <RuleTip rule="10.0a">各单位的点数合计须等于结果点数；目标格内全部敌战斗单位都在同一份候选里，不按拥有席拆窗。</RuleTip>
           </p>
           <!--
             10.0a：受损单位一律**点算子图**选（与炮击 / 空军轰炸共用 `OpsLossPicker`）。
