@@ -7,6 +7,7 @@ import { inEnemyZocForAction } from '@/engine/rules/move'
 import { ruleErrorTextOf } from '@/engine/rules/rule-error-text'
 import { createFireResolutionDomain } from './fire-resolution'
 import { createBarrageDomain } from './workbench-barrage'
+import { createBoundaryProjection } from './workbench-boundary'
 import { createAirDomain } from './workbench-air'
 import { createAirReductionLedgerGuard } from './workbench-air-reduction-ledger'
 import { createAirBarrageChainDomain } from './workbench-air-barrage-chain'
@@ -129,8 +130,6 @@ import {
   canBreakout,
   resolveBreakout,
   createMapFacts,
-  createMultiTrackRailFacts,
-  panzerGroupBoundaryPath,
   inEnemyZocAt,
   isOutOfSupplyNow,
   selectMovementTerrain,
@@ -19191,24 +19190,15 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * 与判据、渲染**共用同一条路径**（`boundaryLine` / `panzerGroupBoundaryWithPath`）——
    * 修前渲染画的是两端格心之间的一条**直线**、判据按**列线性插值**，而铁路线在 ±1 行内摆动 ⇒ 两处都错。
    */
-  const panzerBoundaryPath = computed<readonly HexRef[] | null>(() =>
-    panzerGroupBoundary.value === null
-      ? null
-      : panzerGroupBoundaryPath({
-          from: panzerGroupBoundary.value.west,
-          to: panzerGroupBoundary.value.east,
-          facts: createMultiTrackRailFacts(),
-        }),
-  )
-
-  /** 专规 3.4：**带路径**的分界线（判据与渲染都读这一份；路径缺失时退回直线口径） */
-  const panzerGroupBoundaryWithPath = computed<PanzerGroupBoundary | null>(() => {
-    const boundary = panzerGroupBoundary.value
-    if (boundary === null) return null
-    const path = panzerBoundaryPath.value
-    return path === null ? boundary : { ...boundary, path }
-  })
-
+  const {
+    panzerBoundaryPath,
+    panzerGroupBoundaryWithPath,
+    teamBoundary,
+    teamBoundaryPathValue,
+    teamBoundaryWithPath,
+    teamSetupAssignment,
+    teamAssignment,
+  } = createBoundaryProjection(panzerGroupBoundary, units)
   /** 3.4a：Orsha 格（取地图城市名数据，不写死坐标） */
   const orshaHex = computed<HexRef | null>(() => {
     const found = mapLayers.hexes.find((hex) => hex.city?.name === 'Orsha')
@@ -22918,6 +22908,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     // 批 F 切片 1：带多轨铁路折线的分界线（判据与渲染共用；初设的默认归属也读它）
     panzerGroupBoundaryWithPath,
     panzerBoundaryPath,
+    // 2v2 铁路分区：全图 1.19 → 62.23 的 63 格线（与专规 3.4a 的 45 格线并存）
+    teamBoundary,
+    teamBoundaryWithPath,
+    teamBoundaryPath: teamBoundaryPathValue,
+    teamSetupAssignment,
+    teamAssignment,
     orshaHex,
     panzerGroupUnitViews,
     panzerGroupObligations,

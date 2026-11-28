@@ -54,6 +54,8 @@ export * from './cleanup'
 export * from './nkvd'
 // W6 B19：Smolensk 专规机制
 export * from './panzer-groups'
+export * from './team-boundary'
+export * from './team-assignment'
 export * from './security-needs'
 export * from './supply-cache'
 export * from './red-air-force'

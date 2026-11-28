@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
-import { createMultiTrackRailFacts, boundarySideOf, panzerGroupBoundaryPath } from '@/engine/rules'
+import {
+  createMultiTrackRailFacts,
+  boundarySideOf,
+  panzerGroupBoundaryPath,
+  teamBoundaryPath,
+  inDividingLineScope,
+} from '@/engine/rules'
 import { boundaryLinePoints } from '@/render/map-render'
 import { useWorkbenchStore } from '@/stores'
 
@@ -36,6 +42,24 @@ const DOCUMENTED_PATH: readonly string[] =
 const path = () =>
   panzerGroupBoundaryPath({
     from: { col: 19, row: 19 },
+    to: { col: 62, row: 23 },
+    facts: createMultiTrackRailFacts(),
+  })
+
+/** 2v2 方案 v8 钉住的全图 63 格路径（`1.19 → 62.23`，独立于 3.4a 的 45 格） */
+const DOCUMENTED_TEAM_PATH: readonly string[] =
+  `1.19 2.18 3.18 4.18 5.18 6.18 7.18 8.17 9.18 10.17 11.18 12.18
+13.19 14.18 15.19 16.18 17.19 18.18 19.19 20.19 21.20 22.19 23.20 24.19
+25.20 26.19 27.20 28.19 29.19 30.18 31.19 32.19 33.19 34.18 35.19 36.18
+37.18 38.18 38.19 39.20 40.20 41.21 42.20 43.21 44.20 45.21 46.20 47.21
+48.20 49.20 50.20 51.20 52.20 53.20 54.19 55.20 56.20 57.21 58.21 59.22
+60.22 61.23 62.23`
+    .split(/\s+/)
+    .filter((item) => item !== '')
+
+const teamPath = () =>
+  teamBoundaryPath({
+    from: { col: 1, row: 19 },
     to: { col: 62, row: 23 },
     facts: createMultiTrackRailFacts(),
   })
@@ -134,5 +158,62 @@ describe('批 F 切片 1：分界线沿多轨铁路折线', () => {
     expect(setup).not.toContain('fillDefaultPanzerGroups')
     expect(setup).toContain('function boundaryGroupOfHex')
     expect(setup).not.toContain('mapConfig.panzerGroupBoundary')
+  })
+})
+
+describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
+  it('★ 全图线从数据推出且与方案 v8 钉住的 63 格逐格一致', () => {
+    const rail = teamPath()
+    expect(rail).not.toBeNull()
+    expect(rail!.map((hex) => `${hex.col}.${hex.row}`)).toEqual(DOCUMENTED_TEAM_PATH)
+    expect(rail![0]).toEqual({ col: 1, row: 19 })
+    expect(rail!.at(-1)).toEqual({ col: 62, row: 23 })
+    for (let index = 1; index < rail!.length; index += 1) {
+      expect(rail![index]!.col).toBeGreaterThanOrEqual(rail![index - 1]!.col)
+    }
+  })
+
+  it('★ 63 格线上都判 onLine；西段 1.19–18.18 只在 2v2 线里成立', () => {
+    const rail = teamPath()!
+    const teamBoundary = { west: { col: 1, row: 19 }, east: { col: 62, row: 23 }, path: rail }
+    for (const hex of rail) expect(boundarySideOf(hex, teamBoundary)).toBe('onLine')
+    // 同一格在 3.4a 的 19.19 起线里不在线上：2v2 线与 DG 线必须各管各的
+    const panzer = { west: { col: 19, row: 19 }, east: { col: 62, row: 23 }, path: path()! }
+    expect(boundarySideOf({ col: 18, row: 18 }, panzer)).not.toBe('onLine')
+    expect(boundarySideOf({ col: 18, row: 18 }, teamBoundary)).toBe('onLine')
+  })
+
+  it('★ 投影层：teamBoundary 63 格、panzerGroupBoundary 仍 45 格，不互相覆盖', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    expect(workbench.teamBoundary?.west).toEqual({ col: 1, row: 19 })
+    expect(workbench.teamBoundary?.east).toEqual({ col: 62, row: 23 })
+    expect(workbench.teamBoundaryPath).toHaveLength(DOCUMENTED_TEAM_PATH.length)
+    expect(workbench.teamBoundaryWithPath?.path).toHaveLength(DOCUMENTED_TEAM_PATH.length)
+    expect(workbench.panzerBoundaryPath).toHaveLength(DOCUMENTED_PATH.length)
+    expect(workbench.panzerGroupBoundaryWithPath?.path).toHaveLength(DOCUMENTED_PATH.length)
+  })
+
+  it('★ 3.4a 的生效范围仍按 19 列起算，不被 2v2 全图线带偏', () => {
+    const panzer = { west: { col: 19, row: 19 }, east: { col: 62, row: 23 }, path: path()! }
+    const scope = { boundary: panzer, orshaHex: { col: 18, row: 18 } }
+    expect(inDividingLineScope({ col: 18, row: 18 }, scope)).toBe(false)
+    expect(inDividingLineScope({ col: 19, row: 19 }, scope)).toBe(true)
+    expect(inDividingLineScope({ col: 30, row: 18 }, scope)).toBe(true)
+    // 2v2 线虽然覆盖 1 列，但不能拿它当 3.4a 的 scope
+    const team = { west: { col: 1, row: 19 }, east: { col: 62, row: 23 }, path: teamPath()! }
+    expect(
+      inDividingLineScope({ col: 18, row: 18 }, { boundary: team, orshaHex: { col: 18, row: 18 } }),
+    ).toBe(false)
+  })
+
+  it('★ 不连通时如实返回 null', () => {
+    expect(
+      teamBoundaryPath({
+        from: { col: 1, row: 19 },
+        to: { col: 62, row: 23 },
+        facts: { isMultiTrackRail: () => false },
+      }),
+    ).toBeNull()
   })
 })

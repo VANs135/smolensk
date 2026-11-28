@@ -48,6 +48,9 @@ export const MapConfigSchema = z
 
     /** 装甲集群分界线端点对（专规 3.4a） */
     panzerGroupBoundary: z.array(z.tuple([HexRefSchema, HexRefSchema])).optional(),
+
+    /** 2v2 全图铁路分区线端点对（团队席位归属；与 3.4a 的 45 格线并存） */
+    teamBoundary: z.array(z.tuple([HexRefSchema, HexRefSchema])).optional(),
   })
   .strict()
 
