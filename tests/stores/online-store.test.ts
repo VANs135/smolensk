@@ -8,6 +8,7 @@ import {
   useSetupStore,
   useWorkbenchStore,
 } from '@/stores'
+import type { OnlineRoomRecord } from '@/net/online-types'
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>()
@@ -168,5 +169,83 @@ describe('online store local transport', () => {
     host.online.leaveRoom()
     guest.online.leaveRoom()
     expect(guest.hotseat.viewerLockedTo).toBeNull()
+  })
+})
+
+describe('online store team room projection', () => {
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: new MemoryStorage(),
+    })
+  })
+
+  function teamRecord(setupSeatId?: string): OnlineRoomRecord {
+    return {
+      code: 'TEAM',
+      mode: 'team-pvp',
+      token: 'token',
+      name: '四席房',
+      hostId: '北霍特',
+      guestId: null,
+      hostSide: 'axis',
+      guestSide: 'soviet',
+      writerSide: 'axis',
+      scenarioId: null,
+      stage: 'setup',
+      playerCount: 2,
+      joinable: true,
+      seq: 1,
+      updatedAt: '2026-11-28T00:00:00.000Z',
+      stateHash: 'hash',
+      state: {
+        stage: 'setup',
+        protocol: 4,
+        dataVersion: 'test',
+        scenarioId: '1',
+        team: setupSeatId === undefined ? {} : { setupSeatId },
+      } as unknown as OnlineRoomRecord['state'],
+      seats: [
+        { seatId: 'axis-hoth', playerId: '北霍特', side: 'axis', command: 'north' },
+        { seatId: 'axis-guderian', playerId: '南古德', side: 'axis', command: 'south' },
+        { seatId: 'soviet-western', playerId: '西北方面', side: 'soviet', command: 'north' },
+        { seatId: 'soviet-reserve', playerId: null, side: 'soviet', command: 'south' },
+      ],
+    }
+  }
+
+  it('团队房按席位投影阵营、席位与窗口闸门', () => {
+    const stores = freshStores()
+    const online = stores.online
+    online.setPlayerId('南古德')
+    online.room = teamRecord('soviet-western')
+    online.mySide = 'axis'
+    stores.setup.$patch({ applied: true, setupSideCursor: 'axis', setupSideConfirmed: {} })
+
+    expect(online.roomMode).toBe('team-pvp')
+    expect(online.isTeamRoom).toBe(true)
+    expect(online.teamSeats).toHaveLength(4)
+    expect(online.mySeat?.seatId).toBe('axis-guderian')
+    expect(online.mySeatId).toBe('axis-guderian')
+    expect(online.mySideLabel).toContain('第2装甲集群')
+    expect(online.teamWindowSeatId).toBe('soviet-western')
+    expect(online.isWindowSeat).toBe(false)
+    expect(online.canWrite).toBe(false)
+
+    // 窗口交给本席后，同样的盘面才允许写房。
+    online.room = teamRecord('axis-guderian')
+    expect(online.teamWindowSeatId).toBe('axis-guderian')
+    expect(online.isWindowSeat).toBe(true)
+    expect(online.canWrite).toBe(true)
+  })
+
+  it('团队房无席位或非团队房不启用窗口闸门', () => {
+    const stores = freshStores()
+    const online = stores.online
+    online.room = teamRecord()
+    online.mySide = 'axis'
+    expect(online.teamWindowSeatId).toBeNull()
+    expect(online.isWindowSeat).toBe(true)
+    expect(online.mySeat).toBeNull()
   })
 })

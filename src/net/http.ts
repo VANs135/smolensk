@@ -66,6 +66,24 @@ export class HttpRoomTransport implements RoomTransport {
         '客人座位凭证不匹配；请用原浏览器标签重连，或换一个 ID 重新加入',
       )
     }
+    if (error === 'badSeatClaim') {
+      return new OnlineError('badSeatClaim', '该席凭证不匹配；请用原浏览器标签重连，或换一个空席')
+    }
+    if (error === 'seatRequired') {
+      return new OnlineError('seatRequired', '2v2 房间必须选择一个席位')
+    }
+    if (error === 'seatTaken') {
+      return new OnlineError('seatTaken', '该席位已经有人了，请换一个空席')
+    }
+    if (error === 'playerIdTaken') {
+      return new OnlineError('playerIdTaken', '这个玩家 ID 已经坐在另一席，不能重复占席')
+    }
+    if (error === 'seatSideMismatch') {
+      return new OnlineError('seatSideMismatch', '写房阵营与席位阵营不一致')
+    }
+    if (error === 'notYourWindow') {
+      return new OnlineError('notYourWindow', '当前不是你的操作窗口，等对方交棒后再提交')
+    }
     if (error === 'badToken' || status === 403) {
       return new OnlineError('badToken', '房间令牌不匹配')
     }
@@ -124,6 +142,8 @@ export class HttpRoomTransport implements RoomTransport {
         playerId: input.playerId,
         hostSecret: input.hostSecret,
         guestSecret: input.guestSecret,
+        seatId: input.seatId,
+        seatSecret: input.seatSecret,
       }),
     })
     return this.assertRoomResponse(response)
@@ -154,6 +174,7 @@ export class HttpRoomTransport implements RoomTransport {
         playerId: input.playerId,
         hostSecret: input.hostSecret,
         guestSecret: input.guestSecret,
+        seatSecret: input.seatSecret,
       }),
     })
     if (!response.ok) {
@@ -168,12 +189,15 @@ export class HttpRoomTransport implements RoomTransport {
       headers: {
         'x-room-token': input.token,
         'if-match': String(input.expectedSeq),
+        ...(input.writerSeatId === undefined ? {} : { 'x-seat-id': input.writerSeatId }),
+        ...(input.seatSecret === undefined ? {} : { 'x-seat-secret': input.seatSecret }),
       },
       body: JSON.stringify({
         expectedSeq: input.expectedSeq,
         state: input.state,
         stateHash: input.stateHash,
         writerSide: input.writerSide,
+        writerSeatId: input.writerSeatId,
       }),
     })
     return this.assertRoomResponse(response)

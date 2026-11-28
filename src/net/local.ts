@@ -58,6 +58,7 @@ function stageOf(state: OnlineState): OnlineRoomRecord['stage'] {
 function summarize(record: OnlineRoomRecord): OnlineRoomSummary {
   return {
     code: record.code,
+    mode: record.mode,
     name: record.name,
     hostId: record.hostId,
     guestId: record.guestId,
@@ -110,7 +111,7 @@ function parseRecord(raw: string): StoredRoomRecord {
   if (stage !== 'lobby' && stage !== 'setup' && stage !== 'game') {
     throw new OnlineError('transportUnavailable', '本机房间协议版本过旧，请重新建房')
   }
-  return parsed as StoredRoomRecord
+  return { ...parsed, mode: parsed.mode === 'team-pvp' ? 'team-pvp' : 'duel' } as StoredRoomRecord
 }
 
 function readStored(code: string): StoredRoomRecord {
@@ -177,6 +178,7 @@ function baseRecord(input: {
 }): StoredRoomRecord {
   return {
     code: input.code,
+    mode: 'duel',
     token: input.token,
     name: input.name.trim(),
     password: input.password.trim(),

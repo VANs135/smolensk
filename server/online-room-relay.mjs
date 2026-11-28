@@ -104,7 +104,12 @@ function teamWindowSeatId(state) {
   const team = typeof state?.team === 'object' && state.team !== null ? state.team : null
   if (team === null) return null
   if (state.stage === 'setup') return isTeamSeatId(team.setupSeatId) ? team.setupSeatId : null
-  if (state.stage === 'game') return isTeamSeatId(team.turnSeatId) ? team.turnSeatId : null
+  if (state.stage === 'game') {
+    const windowSeat = isTeamSeatId(team.reinforcementSeatId)
+      ? team.reinforcementSeatId
+      : team.turnSeatId
+    return isTeamSeatId(windowSeat) ? windowSeat : null
+  }
   return null
 }
 

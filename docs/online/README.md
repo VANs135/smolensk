@@ -1,4 +1,4 @@
-# 双人联机（大厅版）
+# 联机（大厅版）
 
 ## 当前形态
 
@@ -81,6 +81,31 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 `hostSecret` / `guestSecret` 只在建房/首次加入/对应座位重连的响应里出现，不进入公开摘要。
 同一 IP 连续输错密码会触发短时 429；反向代理部署时按 `x-forwarded-for` 识别客户端。
 旧版 server 房间行没有 `hostSecret` / `guestSecret`，升级后不会被载入；需要让玩家重新建房。
+
+## 2v2 团队房
+
+大厅建房时可把模式切成「2v2 团队房」，固定四席：
+
+| 席位             | 阵营 | 历史指挥                |
+| ---------------- | ---- | ----------------------- |
+| `axis-hoth`      | 轴心 | 第3装甲集群（霍特）     |
+| `axis-guderian`  | 轴心 | 第2装甲集群（古德里安） |
+| `soviet-western` | 苏联 | 西方面军                |
+| `soviet-reserve` | 苏联 | 预备方面军              |
+
+- 2v2 只走 HTTP 中继，本机双标签通道仍只支持双人房；
+- 建房必须同时选席位，且席位阵营与房主阵营一致；响应只下发房主席的 `seatSecret`；
+- 加入必须显式选席；空席直接落座，已占席只能凭该席 `seatSecret` 重连，公开 ID 不是权限；
+- `PUT` 除共享 `x-room-token` 外还带 `x-seat-id` / `x-seat-secret`；房间状态里的
+  `team.setupSeatId` / `team.turnSeatId` 指向某席时，只有该席能写，否则 `notYourWindow`；
+  `team.reinforcementSeatId` 优先于 `turnSeatId`，用于 B 增援单窗口；
+- 每席有独立凭证，保存在当前标签 `sessionStorage`；刷新后从大厅重进可选原席「重连」；
+- 房主离开时房主身份迁给仍在座第一席（按上表顺序），四席全空才删房；
+- 公开房间摘要只带 `mode` 与每席 `seatId/playerId/side/command`，不带任何 secret。
+
+客户端已接通建房、选席加入、四席当前房间卡与席位连接态；`window/advance`、`ready`、
+`reinforcement/complete` 与交互席位同步仍是后续端点，未启用前写房闸门只在状态里带
+`team` 指针时生效。
 
 ## 使用流程
 

@@ -3,7 +3,14 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { BaseButton, BaseDialog } from '@/components/base'
 import { scenarios } from '@/data'
-import { ONLINE_SIDE_LABEL, type OnlineRoomSummary, type OnlineSide } from '@/net/online-types'
+import {
+  ONLINE_SEATS,
+  ONLINE_SEAT_META,
+  ONLINE_SIDE_LABEL,
+  type OnlineRoomSummary,
+  type OnlineSeatId,
+  type OnlineSide,
+} from '@/net/online-types'
 import { useGameSessionStore, useOnlineStore, useSetupStore, useUiStore } from '@/stores'
 
 const game = useGameSessionStore()
@@ -15,6 +22,9 @@ const playerDraft = ref(online.playerId)
 const roomNameDraft = ref('')
 const passwordDraft = ref('')
 const hostSide = ref<OnlineSide>('axis')
+const roomModeDraft = ref<'duel' | 'team-pvp'>('duel')
+const hostSeatDraft = ref<OnlineSeatId>('axis-hoth')
+const joinSeatDraft = ref<OnlineSeatId>('axis-guderian')
 const createBusy = ref(false)
 const createConfirmOpen = ref(false)
 const joinOpen = ref(false)
@@ -38,8 +48,12 @@ const canCreate = computed<boolean>(() => {
   const name = roomNameDraft.value.trim()
   const password = passwordDraft.value.trim()
   const id = playerDraft.value.trim()
+  const teamReady =
+    roomModeDraft.value !== 'team-pvp' ||
+    (online.remote && ONLINE_SEAT_META[hostSeatDraft.value].side === hostSide.value)
   return (
     !createBusy.value &&
+    teamReady &&
     name.length >= 1 &&
     name.length <= 24 &&
     password.length >= 4 &&
@@ -52,6 +66,7 @@ const canCreate = computed<boolean>(() => {
 const canJoin = computed<boolean>(() => {
   return (
     !joinBusy.value &&
+    !joinSeatBlocked.value &&
     joinPassword.value.trim() !== '' &&
     playerDraft.value.trim().length >= 1 &&
     playerDraft.value.trim().length <= 16
@@ -82,10 +97,35 @@ const activeScenarioLabel = computed<string>(() => scenarioLabel(online.lobbySce
 const joinSeatLabel = computed<string>(() => {
   const target = joinTarget.value
   if (target === null) return ''
+  if (target.mode === 'team-pvp') {
+    const seat = target.seats?.find((item) => item.seatId === joinSeatDraft.value)
+    const meta = ONLINE_SEAT_META[joinSeatDraft.value]
+    if (seat?.playerId === playerDraft.value.trim() && online.hasTeamSeatSecret(target.code)) {
+      return `你将以 ${meta.commandLabel} · ${meta.label} 的席位重连。`
+    }
+    return `你选择 ${meta.commandLabel} · ${meta.label}；加入后只控制该席单位。`
+  }
   const hostSeat = target.hostId === playerDraft.value.trim() && online.hasHostSecret(target.code)
   return hostSeat
     ? `房主 ${target.hostId} · 你将以 ${ONLINE_SIDE_LABEL[target.hostSide]} 房主身份重连。`
     : `房主 ${target.hostId} · 你将以 ${ONLINE_SIDE_LABEL[target.guestSide]} 加入。`
+})
+
+const joinSeatOptions = computed(() => {
+  const target = joinTarget.value
+  if (target === null || target.mode !== 'team-pvp') return []
+  return (target.seats ?? []).map((seat) => ({
+    ...seat,
+    meta: ONLINE_SEAT_META[seat.seatId],
+    own: seat.playerId === playerDraft.value.trim() && online.hasTeamSeatSecret(target.code),
+  }))
+})
+
+const joinSeatBlocked = computed<boolean>(() => {
+  const target = joinTarget.value
+  if (target === null || target.mode !== 'team-pvp') return false
+  const seat = joinSeatOptions.value.find((item) => item.seatId === joinSeatDraft.value)
+  return seat !== undefined && seat.playerId !== null && !seat.own
 })
 
 const resumeLabel = computed<string>(() => {
@@ -95,13 +135,22 @@ const resumeLabel = computed<string>(() => {
 })
 
 const activeHint = computed<string>(() => {
-  if (online.stage === 'game') return '视角已锁定为你执的一方；对方操作时你只读等待。'
-  if (online.stage === 'setup') {
-    return '双方各自布设本方，按先后手交棒；两方确认后由房主完成初设。'
+  if (online.stage === 'game') {
+    return online.isTeamRoom
+      ? '四席按窗口轮转；当前窗口席操作，其余席只读等待。'
+      : '视角已锁定为你执的一方；对方操作时你只读等待。'
   }
-  return online.host
-    ? '房间已建好，密码只私下发给对手。去选剧本并在初设后开局。'
-    : '已在大厅落座；房主选剧本并进入初设后，你会自动进入棋桌。'
+  if (online.stage === 'setup') {
+    return online.isTeamRoom
+      ? '四席各自布设本方；按席位窗口交棒，全部确认后由房主完成初设。'
+      : '双方各自布设本方，按先后手交棒；两方确认后由房主完成初设。'
+  }
+  if (online.host) {
+    return online.isTeamRoom
+      ? '房间已建好，密码只私下发给其余三席。去选剧本并在初设后开局。'
+      : '房间已建好，密码只私下发给对手。去选剧本并在初设后开局。'
+  }
+  return '已在大厅落座；房主选剧本并进入初设后，你会自动进入棋桌。'
 })
 
 function scenarioLabel(id: string | null): string {
@@ -118,6 +167,12 @@ function stageLabel(room: OnlineRoomSummary): string {
 
 function isOwnSeat(room: OnlineRoomSummary): boolean {
   const id = playerDraft.value.trim()
+  if (room.mode === 'team-pvp') {
+    return (
+      room.seats?.some((seat) => seat.playerId === id) === true &&
+      online.hasTeamSeatSecret(room.code)
+    )
+  }
   if (room.hostId === id) return online.hasHostSecret(room.code)
   if (room.guestId === id) return online.hasGuestSecret(room.code)
   return false
@@ -125,12 +180,17 @@ function isOwnSeat(room: OnlineRoomSummary): boolean {
 
 function canJoinRoom(room: OnlineRoomSummary): boolean {
   const id = playerDraft.value.trim()
+  if (room.mode === 'team-pvp') return room.joinable || isOwnSeat(room)
   if (room.hostId === id && !online.hasHostSecret(room.code)) return false
   return room.joinable || isOwnSeat(room)
 }
 
 function joinLabel(room: OnlineRoomSummary): string {
   const id = playerDraft.value.trim()
+  if (room.mode === 'team-pvp') {
+    if (!room.joinable && !isOwnSeat(room)) return '已满'
+    return isOwnSeat(room) ? '重连' : '加入'
+  }
   if (room.hostId === id && !online.hasHostSecret(room.code)) return '改 ID'
   if (room.joinable) return '加入'
   return isOwnSeat(room) ? '重连' : '已满'
@@ -144,6 +204,11 @@ function savePlayerId(): void {
   }
   online.setPlayerId(next)
   playerDraft.value = online.playerId
+}
+
+function chooseTeamSeat(seatId: OnlineSeatId): void {
+  hostSeatDraft.value = seatId
+  hostSide.value = ONLINE_SEAT_META[seatId].side
 }
 
 async function refreshRooms(): Promise<void> {
@@ -169,6 +234,8 @@ async function doCreate(): Promise<void> {
       password: passwordDraft.value,
       side: hostSide.value,
       playerId: playerDraft.value,
+      mode: roomModeDraft.value,
+      hostSeatId: roomModeDraft.value === 'team-pvp' ? hostSeatDraft.value : undefined,
     })
     if (!created) return
     // 创建的是新的一局：旧对局/初设必须先清掉，否则剧本锁定会让选剧本页无法换剧本。
@@ -186,6 +253,16 @@ async function doCreate(): Promise<void> {
 
 function openJoin(room: OnlineRoomSummary): void {
   const id = playerDraft.value.trim()
+  if (room.mode === 'team-pvp') {
+    const ownSeat = room.seats?.find((seat) => seat.playerId === id)
+    const vacantSeat = room.seats?.find((seat) => seat.playerId === null)
+    joinSeatDraft.value = ownSeat?.seatId ?? vacantSeat?.seatId ?? ONLINE_SEATS[0]
+    savePlayerId()
+    joinTarget.value = room
+    joinPassword.value = ''
+    joinOpen.value = true
+    return
+  }
   if (room.hostId === id && !online.hasHostSecret(room.code)) {
     ui.pushToast(
       'warning',
@@ -220,6 +297,7 @@ async function onJoin(): Promise<void> {
       code: target.code,
       password: joinPassword.value,
       playerId: playerDraft.value,
+      seatId: target.mode === 'team-pvp' ? joinSeatDraft.value : undefined,
     })
     if (!joined) return
     joinOpen.value = false
@@ -394,7 +472,24 @@ onBeforeUnmount(() => {
       <p class="lobby__status" role="status">{{ online.statusLabel }}</p>
       <p class="lobby__hint">{{ activeHint }}</p>
 
-      <dl class="lobby__facts">
+      <dl v-if="online.roomMode === 'team-pvp'" class="lobby__facts">
+        <div>
+          <dt>你</dt>
+          <dd>{{ online.playerId }} · {{ online.mySideLabel }}</dd>
+        </div>
+        <div>
+          <dt>四席</dt>
+          <dd>{{ online.roomPlayerCount }} / 4</dd>
+        </div>
+        <div v-for="seat in online.teamSeats" :key="seat.seatId">
+          <dt>{{ ONLINE_SEAT_META[seat.seatId].commandLabel }}</dt>
+          <dd>
+            {{ seat.playerId ?? '空席' }}
+            <span v-if="seat.seatId === online.mySeatId"> · 你</span>
+          </dd>
+        </div>
+      </dl>
+      <dl v-else class="lobby__facts">
         <div>
           <dt>你</dt>
           <dd>{{ online.playerId }} · {{ online.mySideLabel }}</dd>
@@ -480,8 +575,11 @@ onBeforeUnmount(() => {
               <span class="lobby__room-main">
                 <strong>{{ room.name }}</strong>
                 <span class="lobby__room-sub">
-                  房主 {{ room.hostId
-                  }}<template v-if="room.guestId !== null"> · 客人 {{ room.guestId }}</template>
+                  {{ room.mode === 'team-pvp' ? '2v2 · ' : '' }}房主 {{ room.hostId
+                  }}<template v-if="room.mode === 'team-pvp'">
+                    · 已落座 {{ room.playerCount }} / 4
+                  </template>
+                  <template v-else-if="room.guestId !== null"> · 客人 {{ room.guestId }} </template>
                 </span>
                 <span class="lobby__room-sub num">
                   {{ room.code }} · {{ scenarioLabel(room.scenarioId) }}
@@ -491,7 +589,9 @@ onBeforeUnmount(() => {
                 <span class="lobby__badge" :class="`lobby__badge--${room.stage}`">
                   {{ stageLabel(room) }}
                 </span>
-                <span class="num">{{ room.playerCount }} / 2</span>
+                <span class="num"
+                  >{{ room.playerCount }} / {{ room.mode === 'team-pvp' ? 4 : 2 }}</span
+                >
                 <strong>{{ joinLabel(room) }}</strong>
               </span>
             </button>
@@ -526,6 +626,42 @@ onBeforeUnmount(() => {
           placeholder="4–64 个字符，私下发给对手"
         />
 
+        <label class="lobby__label">房间模式</label>
+        <div class="lobby__segmented">
+          <BaseButton
+            :variant="roomModeDraft === 'duel' ? 'primary' : 'secondary'"
+            size="sm"
+            @click="roomModeDraft = 'duel'"
+          >
+            双人房
+          </BaseButton>
+          <BaseButton
+            :variant="roomModeDraft === 'team-pvp' ? 'primary' : 'secondary'"
+            size="sm"
+            :disabled="!online.remote"
+            @click="roomModeDraft = 'team-pvp'"
+          >
+            2v2 团队房
+          </BaseButton>
+        </div>
+        <p v-if="!online.remote" class="lobby__hint">2v2 团队房需要配置远程中继。</p>
+
+        <div v-if="roomModeDraft === 'team-pvp'">
+          <label class="lobby__label">你坐哪一席</label>
+          <div class="lobby__segmented lobby__segmented--wrap">
+            <BaseButton
+              v-for="seatId in ONLINE_SEATS"
+              :key="seatId"
+              :variant="hostSeatDraft === seatId ? 'primary' : 'secondary'"
+              size="sm"
+              @click="chooseTeamSeat(seatId)"
+            >
+              {{ ONLINE_SEAT_META[seatId].commandLabel }}
+            </BaseButton>
+          </div>
+          <p class="lobby__hint">{{ ONLINE_SEAT_META[hostSeatDraft].label }}</p>
+        </div>
+
         <label class="lobby__label">你执哪一方</label>
         <div class="lobby__segmented">
           <BaseButton
@@ -533,6 +669,7 @@ onBeforeUnmount(() => {
             :key="item.side"
             :variant="hostSide === item.side ? 'primary' : 'secondary'"
             size="sm"
+            :disabled="roomModeDraft === 'team-pvp'"
             @click="hostSide = item.side"
           >
             {{ item.label }}
@@ -582,6 +719,22 @@ onBeforeUnmount(() => {
           placeholder="1–16 个字符"
           @blur="savePlayerId"
         />
+        <div v-if="joinTarget.mode === 'team-pvp'">
+          <label class="lobby__label">选择席位</label>
+          <div class="lobby__segmented lobby__segmented--wrap">
+            <BaseButton
+              v-for="seat in joinSeatOptions"
+              :key="seat.seatId"
+              :variant="joinSeatDraft === seat.seatId ? 'primary' : 'secondary'"
+              size="sm"
+              :disabled="seat.playerId !== null && !seat.own"
+              @click="joinSeatDraft = seat.seatId"
+            >
+              {{ seat.meta.commandLabel }}{{ seat.own ? ' · 重连' : '' }}
+            </BaseButton>
+          </div>
+          <p v-if="joinSeatBlocked" class="lobby__warn">该席位已经有人，请选空席。</p>
+        </div>
         <label class="lobby__label" for="lobby-join-password">房间密码</label>
         <input
           id="lobby-join-password"

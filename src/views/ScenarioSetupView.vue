@@ -29,6 +29,11 @@ const online = useOnlineStore()
 const ui = useUiStore()
 
 const onlineActive = computed<boolean>(() => online.active)
+const onlineModeLabel = computed<string>(() =>
+  online.isTeamRoom
+    ? '2v2 团队联机 PVP（固定） · 四席各执一席'
+    : '双人联机 PVP（固定） · 双方各执一方',
+)
 const modeOptions = computed(() => hotseat.MODE_LABELS)
 const choices = computed(() => setup.scenarioChoices)
 
@@ -409,7 +414,7 @@ function onConfirmBriefing(): void {
             </dl>
             <fieldset class="scenario__modes">
               <legend>对局模式</legend>
-              <p v-if="onlineActive" class="modes__locked">双人联机 PVP（固定） · 双方各执一方</p>
+              <p v-if="onlineActive" class="modes__locked">{{ onlineModeLabel }}</p>
               <p v-else-if="tutorialMode" class="modes__locked">人机（苏军 AI · 教学固定）</p>
               <p v-else-if="soloPlayerScenario" class="modes__locked">
                 人机（玩家执{{ soloPlayerScenario.playerLabel }} ·

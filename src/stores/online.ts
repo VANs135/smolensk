@@ -6,17 +6,24 @@ import { resolveRoomTransport } from '@/net'
 import { hashOnlineState } from '@/net/hash'
 import {
   ONLINE_PROTOCOL_VERSION,
+  ONLINE_SEATS,
+  ONLINE_SEAT_META,
   ONLINE_SIDE_LABEL,
   OnlineError,
   RoomConflictError,
   isOnlineLiveState,
+  onlineSeatOfPlayer,
+  onlineTeamWindowSeatId,
   otherOnlineSide,
   type OnlineLobbyState,
+  type OnlineRoomMode,
   type OnlineRoomRecord,
   type OnlineRoomSummary,
+  type OnlineSeatId,
   type OnlineSide,
   type OnlineStage,
   type OnlineState,
+  type OnlineTeamSeat,
 } from '@/net/online-types'
 
 import { useGameSessionStore } from './session'
@@ -29,7 +36,9 @@ import { applyOnlineState, captureOnlineState } from './online-snapshot'
 const PLAYER_ID_KEY = 'smolensk-online-player-id'
 const HOST_SECRET_PREFIX = 'smolensk-online-host-secret:'
 const GUEST_SECRET_PREFIX = 'smolensk-online-guest-secret:'
+const TEAM_SEAT_SECRET_PREFIX = 'smolensk-online-team-seat-secret:'
 const CURRENT_ROOM_KEY = 'smolensk-online-current-room'
+const CURRENT_SEAT_KEY = 'smolensk-online-current-seat'
 const ROOM_PASSWORD_PREFIX = 'smolensk-online-room-password:'
 const PLAYER_ID_MAX = 16
 
@@ -37,6 +46,8 @@ const PLAYER_ID_MAX = 16
 interface OnlineResumeInfo {
   code: string
   password: string
+  /** team-pvp 上次落座的席；duel 缺省 */
+  seatId?: OnlineSeatId
 }
 
 function loadRoomPassword(code: string): string | null {
@@ -123,8 +134,15 @@ function loadResumeInfo(): OnlineResumeInfo | null {
     if (password === null) return null
     const hasSeat =
       loadSeatSecret(HOST_SECRET_PREFIX, code) !== null ||
-      loadSeatSecret(GUEST_SECRET_PREFIX, code) !== null
-    return hasSeat ? { code, password } : null
+      loadSeatSecret(GUEST_SECRET_PREFIX, code) !== null ||
+      loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code) !== null
+    if (!hasSeat) return null
+    const seatRaw = globalThis.sessionStorage?.getItem(CURRENT_SEAT_KEY) ?? ''
+    const seatId =
+      seatRaw !== '' && (ONLINE_SEATS as readonly string[]).includes(seatRaw)
+        ? (seatRaw as OnlineSeatId)
+        : undefined
+    return { code, password, ...(seatId === undefined ? {} : { seatId }) }
   } catch {
     return null
   }
@@ -177,6 +195,8 @@ export const useOnlineStore = defineStore('online', () => {
   /** 当前座位的私有重连凭证；只存 sessionStorage 与内存，不进入公开房间摘要。 */
   const hostSecret = ref<string | null>(null)
   const guestSecret = ref<string | null>(null)
+  /** `team-pvp` 本席凭证；与 host/guest 凭证互斥。 */
+  const teamSeatSecret = ref<string | null>(null)
   /**
    * 初设交棒后的一次性写权
    *
@@ -202,15 +222,34 @@ export const useOnlineStore = defineStore('online', () => {
   const roomGuestId = computed<string | null>(() => room.value?.guestId ?? null)
   const guestPresent = computed<boolean>(() => room.value?.guestId !== null)
   const roomPlayerCount = computed<number>(() => room.value?.playerCount ?? 0)
+  const roomMode = computed<OnlineRoomMode>(() => room.value?.mode ?? 'duel')
+  const isTeamRoom = computed<boolean>(() => roomMode.value === 'team-pvp')
+  const teamSeats = computed<readonly OnlineTeamSeat[]>(() => room.value?.seats ?? [])
+  const mySeat = computed<OnlineTeamSeat | null>(() =>
+    onlineSeatOfPlayer(room.value, playerId.value),
+  )
+  const mySeatId = computed<OnlineSeatId | null>(() => mySeat.value?.seatId ?? null)
+  const teamWindowSeatId = computed<OnlineSeatId | null>(() =>
+    onlineTeamWindowSeatId(room.value?.state),
+  )
+  /** 团队房里当前窗口是否属于本席；双人房恒为 true。 */
+  const isWindowSeat = computed<boolean>(() => {
+    if (!isTeamRoom.value) return true
+    const windowSeatId = teamWindowSeatId.value
+    return windowSeatId === null || windowSeatId === mySeatId.value
+  })
   const roomToken = computed<string | null>(() => room.value?.token ?? null)
   const remote = computed<boolean>(() => transport.kind === 'remote')
   const transportKind = computed<string>(() =>
     transport.kind === 'remote' ? '远程房间' : '本机双标签',
   )
-  const mySideLabel = computed<string>(() =>
-    mySide.value === null ? '未落座' : ONLINE_SIDE_LABEL[mySide.value],
-  )
-  const host = computed<boolean>(() => room.value !== null && room.value.hostSide === mySide.value)
+  const mySideLabel = computed<string>(() => {
+    if (isTeamRoom.value && mySeat.value !== null) {
+      return `${ONLINE_SEAT_META[mySeat.value.seatId].commandLabel} · ${ONLINE_SEAT_META[mySeat.value.seatId].label}`
+    }
+    return mySide.value === null ? '未落座' : ONLINE_SIDE_LABEL[mySide.value]
+  })
+  const host = computed<boolean>(() => room.value !== null && room.value.hostId === playerId.value)
   const stage = computed<OnlineStage | null>(() => room.value?.state.stage ?? null)
   const lobbyScenarioId = computed<string | null>(() => room.value?.scenarioId ?? null)
 
@@ -227,6 +266,7 @@ export const useOnlineStore = defineStore('online', () => {
   const canWrite = computed<boolean>(() => {
     const side = mySide.value
     if (side === null) return false
+    if (!isWindowSeat.value) return false
     if (stage.value === 'lobby') return host.value
     if (stage.value === 'setup') return setup.setupSideCursor === side
     if (!setup.finished) return setup.setupSideCursor === side
@@ -248,6 +288,7 @@ export const useOnlineStore = defineStore('online', () => {
   const canPublish = computed<boolean>(() => {
     const side = mySide.value
     if (side === null) return false
+    if (!isWindowSeat.value) return false
     if (stage.value === 'lobby') return host.value
     if (stage.value === 'setup') {
       // 双方确认完毕、房主已在本机建立 session：这一包实际会捕获成 `game`，必须放行。
@@ -325,11 +366,27 @@ export const useOnlineStore = defineStore('online', () => {
     return loadSeatSecret(GUEST_SECRET_PREFIX, normalized) !== null
   }
 
+  function hasTeamSeatSecret(code: string): boolean {
+    const normalized = code.trim().toUpperCase()
+    if (room.value?.code === normalized && teamSeatSecret.value !== null) return true
+    return loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, normalized) !== null
+  }
+
   function setSeatSecrets(code: string, host: string | null, guest: string | null): void {
     hostSecret.value = host
     guestSecret.value = guest
     saveSeatSecret(HOST_SECRET_PREFIX, code, host)
     saveSeatSecret(GUEST_SECRET_PREFIX, code, guest)
+  }
+
+  function setTeamSeatSecret(code: string, secret: string | null): void {
+    teamSeatSecret.value = secret
+    saveSeatSecret(TEAM_SEAT_SECRET_PREFIX, code, secret)
+  }
+
+  /** 当前团队房的本席凭证；内存没有时从当前标签存储补读。 */
+  function currentTeamSeatSecret(code: string): string | null {
+    return teamSeatSecret.value ?? loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code)
   }
 
   function setPlayerId(value: string): void {
@@ -343,14 +400,16 @@ export const useOnlineStore = defineStore('online', () => {
     }
   }
 
-  function rememberResume(code: string, password: string): void {
+  function rememberResume(code: string, password: string, seatId?: OnlineSeatId): void {
     try {
       globalThis.sessionStorage?.setItem(CURRENT_ROOM_KEY, code)
+      if (seatId === undefined) globalThis.sessionStorage?.removeItem(CURRENT_SEAT_KEY)
+      else globalThis.sessionStorage?.setItem(CURRENT_SEAT_KEY, seatId)
     } catch {
       // 无 sessionStorage 时只影响刷新恢复。
     }
     saveRoomPassword(code, password)
-    resume.value = { code, password }
+    resume.value = { code, password, ...(seatId === undefined ? {} : { seatId }) }
   }
 
   function forgetResume(code?: string): void {
@@ -359,6 +418,7 @@ export const useOnlineStore = defineStore('online', () => {
         globalThis.sessionStorage?.getItem(CURRENT_ROOM_KEY)?.trim().toUpperCase() ?? ''
       if (code === undefined || current === code.toUpperCase()) {
         globalThis.sessionStorage?.removeItem(CURRENT_ROOM_KEY)
+        globalThis.sessionStorage?.removeItem(CURRENT_SEAT_KEY)
       }
     } catch {
       // 同上
@@ -468,6 +528,9 @@ export const useOnlineStore = defineStore('online', () => {
     }
     publishing = true
     try {
+      const seatId = mySeatId.value
+      const seatSecret =
+        isTeamRoom.value && seatId !== null ? currentTeamSeatSecret(current.code) : null
       const record = await transport.writeRoom({
         code: current.code,
         token: current.token,
@@ -475,6 +538,8 @@ export const useOnlineStore = defineStore('online', () => {
         state,
         stateHash: hash,
         writerSide: side,
+        writerSeatId: isTeamRoom.value && seatId !== null ? seatId : undefined,
+        seatSecret: seatSecret ?? undefined,
       })
       if (!isSameRoom(current.code, epoch)) return
       room.value = record
@@ -599,6 +664,8 @@ export const useOnlineStore = defineStore('online', () => {
     password: string
     side: OnlineSide
     playerId?: string
+    mode?: OnlineRoomMode
+    hostSeatId?: OnlineSeatId
   }): Promise<boolean> {
     clearError()
     notice.value = null
@@ -618,6 +685,23 @@ export const useOnlineStore = defineStore('online', () => {
       fail(new OnlineError('invalidInput', '请先填写 1–16 个字符的玩家 ID'), '创建房间失败')
       return false
     }
+    const mode: OnlineRoomMode = input.mode ?? 'duel'
+    if (mode === 'team-pvp') {
+      if (!remote.value) {
+        fail(
+          new OnlineError('transportUnavailable', '2v2 团队房需要远程中继，本机双标签通道不支持'),
+          '创建房间失败',
+        )
+        return false
+      }
+      if (
+        input.hostSeatId === undefined ||
+        ONLINE_SEAT_META[input.hostSeatId].side !== input.side
+      ) {
+        fail(new OnlineError('invalidInput', '请选择与房主阵营一致的席位'), '创建房间失败')
+        return false
+      }
+    }
     setPlayerId(id)
     lifecycleEpoch += 1
     pendingPublish = false
@@ -635,17 +719,27 @@ export const useOnlineStore = defineStore('online', () => {
         hostId: id,
         scenarioId: null,
         hostSide: input.side,
+        mode,
+        hostSeatId: mode === 'team-pvp' ? input.hostSeatId : undefined,
         state,
         stateHash: hash,
       })
-      if (typeof record.hostSecret !== 'string' || record.hostSecret === '') {
-        throw new OnlineError('badHostClaim', '房间创建响应缺少房主凭证，请重新建房')
+      if (mode === 'team-pvp') {
+        if (typeof record.seatSecret !== 'string' || record.seatSecret === '') {
+          throw new OnlineError('badSeatClaim', '房间创建响应缺少席位凭证，请重新建房')
+        }
+        setTeamSeatSecret(record.code, record.seatSecret)
+        setSeatSecrets(record.code, null, null)
+      } else {
+        if (typeof record.hostSecret !== 'string' || record.hostSecret === '') {
+          throw new OnlineError('badHostClaim', '房间创建响应缺少房主凭证，请重新建房')
+        }
+        setSeatSecrets(record.code, record.hostSecret, null)
       }
       room.value = record
       mySide.value = input.side
       roomPassword.value = password
-      setSeatSecrets(record.code, record.hostSecret, null)
-      rememberResume(record.code, password)
+      rememberResume(record.code, password, mode === 'team-pvp' ? record.seatId : undefined)
       seq.value = record.seq
       lastHash.value = hash
       pendingSetupWriteSide.value = null
@@ -662,6 +756,7 @@ export const useOnlineStore = defineStore('online', () => {
     code: string
     password: string
     playerId?: string
+    seatId?: OnlineSeatId
   }): Promise<boolean> {
     clearError()
     notice.value = null
@@ -681,28 +776,49 @@ export const useOnlineStore = defineStore('online', () => {
     lifecycleEpoch += 1
     pendingPublish = false
     try {
+      const requestedSeat =
+        input.seatId ?? (resume.value?.code === code ? resume.value.seatId : undefined)
       const record = await transport.joinRoom({
         code,
         password,
         playerId: id,
         hostSecret: loadSeatSecret(HOST_SECRET_PREFIX, code) ?? undefined,
         guestSecret: loadSeatSecret(GUEST_SECRET_PREFIX, code) ?? undefined,
+        seatId: requestedSeat,
+        seatSecret:
+          loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code) ??
+          (room.value?.code === code ? teamSeatSecret.value : null) ??
+          undefined,
       })
-      const isHost = record.hostId === id
-      if (isHost) {
-        if (typeof record.hostSecret !== 'string' || record.hostSecret === '') {
-          throw new OnlineError('badHostClaim', '房间响应缺少房主凭证，请重新建房')
+      const teamSeat = onlineSeatOfPlayer(record, id)
+      if (record.mode === 'team-pvp') {
+        if (teamSeat === null) {
+          throw new OnlineError('badSeatClaim', '房间响应没有你的席位，请重新选席加入')
         }
-        setSeatSecrets(record.code, record.hostSecret, null)
+        if (typeof record.seatSecret !== 'string' || record.seatSecret === '') {
+          throw new OnlineError('badSeatClaim', '房间响应缺少席位凭证，请重新选席加入')
+        }
+        setTeamSeatSecret(record.code, record.seatSecret)
+        setSeatSecrets(record.code, null, null)
       } else {
-        if (typeof record.guestSecret !== 'string' || record.guestSecret === '') {
-          throw new OnlineError('badGuestClaim', '房间响应缺少客人凭证，请重新加入')
+        const isHost = record.hostId === id
+        if (isHost) {
+          if (typeof record.hostSecret !== 'string' || record.hostSecret === '') {
+            throw new OnlineError('badHostClaim', '房间响应缺少房主凭证，请重新建房')
+          }
+          setSeatSecrets(record.code, record.hostSecret, null)
+        } else {
+          if (typeof record.guestSecret !== 'string' || record.guestSecret === '') {
+            throw new OnlineError('badGuestClaim', '房间响应缺少客人凭证，请重新加入')
+          }
+          setSeatSecrets(record.code, null, record.guestSecret)
         }
-        setSeatSecrets(record.code, null, record.guestSecret)
       }
-      rememberResume(record.code, password)
-      // 房主/客人凭各自座位凭证重连；显示 ID 本身不再决定座位。
-      const side = isHost ? record.hostSide : otherOnlineSide(record.hostSide)
+      rememberResume(record.code, password, teamSeat?.seatId)
+      // 团队房按席位阵营；双人房按房主/客人凭证。
+      const side =
+        teamSeat?.side ??
+        (record.hostId === id ? record.hostSide : otherOnlineSide(record.hostSide))
       room.value = record
       mySide.value = side
       roomPassword.value = password
@@ -768,10 +884,17 @@ export const useOnlineStore = defineStore('online', () => {
           guestSecret: !isHost
             ? (guestSecret.value ?? loadSeatSecret(GUEST_SECRET_PREFIX, current.code) ?? undefined)
             : undefined,
+          seatSecret:
+            current.mode === 'team-pvp'
+              ? (currentTeamSeatSecret(current.code) ?? undefined)
+              : undefined,
         })
         .catch(() => undefined)
     }
-    if (current !== null) setSeatSecrets(current.code, null, null)
+    if (current !== null) {
+      setSeatSecrets(current.code, null, null)
+      setTeamSeatSecret(current.code, null)
+    }
     if (current !== null) forgetResume(current.code)
     if (pollTimer !== null) clearTimeout(pollTimer)
     if (publishTimer !== null) clearTimeout(publishTimer)
@@ -785,6 +908,7 @@ export const useOnlineStore = defineStore('online', () => {
     roomPassword.value = null
     hostSecret.value = null
     guestSecret.value = null
+    teamSeatSecret.value = null
     seq.value = 0
     lastHash.value = ''
     pendingSetupWriteSide.value = null
@@ -821,6 +945,7 @@ export const useOnlineStore = defineStore('online', () => {
     setPlayerId,
     hasHostSecret,
     hasGuestSecret,
+    hasTeamSeatSecret,
     resume,
     restoreLastRoom,
     discardResume,
@@ -836,6 +961,13 @@ export const useOnlineStore = defineStore('online', () => {
     roomGuestId,
     guestPresent,
     roomPlayerCount,
+    roomMode,
+    isTeamRoom,
+    teamSeats,
+    teamWindowSeatId,
+    isWindowSeat,
+    mySeat,
+    mySeatId,
     roomToken,
     mySide,
     mySideLabel,

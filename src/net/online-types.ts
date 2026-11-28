@@ -2,16 +2,81 @@ import type { SaveHotseatMode } from '@/engine/save-file'
 import type { Side } from '@/data'
 
 /**
- * 双人联机协议（页面侧）
+ * 联机协议（页面侧）
  *
  * 第一版不把规则引擎搬到服务端：房间只保存一份**完整对局状态**，双方各自在本机拥有
  * 同一份 store 状态。写房间用 `seq` 做 CAS，读房间用轮询；谁的操作在自己的回合内，
  * 谁才提交。玩家可信、无服务端反作弊（用户 2026-11-27 口径）。
+ *
+ * v4：增加 2v2 `team-pvp` 四席房与每席 `seatSecret`；协议头随之升到 4。
  */
-export const ONLINE_PROTOCOL_VERSION = 3
+export const ONLINE_PROTOCOL_VERSION = 4
 
 /** 联机里的阵营与引擎 `Side` 同义；单独取别名方便协议层阅读。 */
 export type OnlineSide = Side
+
+/** 房间模式；缺省 `duel` 兼容旧双人房。 */
+export type OnlineRoomMode = 'duel' | 'team-pvp'
+
+export const ONLINE_SEATS = [
+  'axis-hoth',
+  'axis-guderian',
+  'soviet-western',
+  'soviet-reserve',
+] as const
+
+export type OnlineSeatId = (typeof ONLINE_SEATS)[number]
+
+/** 席位静态信息：阵营、南北指挥与界面标签。 */
+export const ONLINE_SEAT_META: Readonly<
+  Record<
+    OnlineSeatId,
+    { side: OnlineSide; command: 'north' | 'south'; label: string; commandLabel: string }
+  >
+> = {
+  'axis-hoth': {
+    side: 'axis',
+    command: 'north',
+    label: '第3装甲集群（霍特）',
+    commandLabel: '轴心北',
+  },
+  'axis-guderian': {
+    side: 'axis',
+    command: 'south',
+    label: '第2装甲集群（古德里安）',
+    commandLabel: '轴心南',
+  },
+  'soviet-western': {
+    side: 'soviet',
+    command: 'north',
+    label: '西方面军',
+    commandLabel: '苏联北',
+  },
+  'soviet-reserve': {
+    side: 'soviet',
+    command: 'south',
+    label: '预备方面军',
+    commandLabel: '苏联南',
+  },
+}
+
+/** 房间公开席位：不含 `secret`。 */
+export interface OnlineTeamSeat {
+  seatId: OnlineSeatId
+  playerId: string | null
+  side: OnlineSide
+  command: 'north' | 'south'
+}
+
+/** 2v2 对局状态里的窗口指针；服务端只读它做写房闸门。 */
+export interface OnlineTeamWindowState {
+  /** 初设阶段唯一可写席 */
+  setupSeatId?: OnlineSeatId
+  /** B 增援段唯一可写席（首版尚未接线） */
+  reinforcementSeatId?: OnlineSeatId
+  /** 开局后当前环节窗口席 */
+  turnSeatId?: OnlineSeatId
+}
 
 /**
  * 房间阶段
@@ -66,6 +131,8 @@ export interface OnlineLiveStateBase {
     setupLocked: boolean
     scriptedSide: Side | null
   }
+  /** 2v2 窗口指针；`duel` 房间不发送。 */
+  team?: OnlineTeamWindowState
 }
 
 /** 初设进行中：`session.session` 必须为 null，双方按初设游标各自布设本方。 */
@@ -91,11 +158,13 @@ export type OnlineState = OnlineLobbyState | OnlineLiveState
  */
 export interface OnlineRoomSummary {
   code: string
-  /** 玩家自设的房间名 */
+  /** 房间名 */
   name: string
+  /** `duel` 缺省；`team-pvp` 为四席房 */
+  mode: OnlineRoomMode
   /** 房主自设的显示 ID */
   hostId: string
-  /** 已加入的客人 ID；未加入为 null */
+  /** 已加入的客人 ID；未加入为 null（team-pvp 不使用） */
   guestId: string | null
   hostSide: OnlineSide
   guestSide: OnlineSide
@@ -104,6 +173,8 @@ export interface OnlineRoomSummary {
   playerCount: number
   /** 当前是否还能加入（未满且未过期） */
   joinable: boolean
+  /** `team-pvp` 的公开席位表；`duel` 不发送 */
+  seats?: readonly OnlineTeamSeat[]
   updatedAt: string
 }
 
@@ -115,6 +186,8 @@ export interface OnlineRoomRecord extends OnlineRoomSummary {
   seq: number
   /** 最后一次成功写入的阵营（只作诊断/界面显示） */
   writerSide: OnlineSide
+  /** 最后一次成功写入的席位（team-pvp 专用） */
+  writerSeatId?: OnlineSeatId | null
   /** 对 `state` 的稳定哈希，用于跳过无变化的整包 */
   stateHash: string
   state: OnlineState
@@ -128,6 +201,10 @@ export interface OnlineRoomRecord extends OnlineRoomSummary {
    * 不进入 `OnlineRoomSummary`，也不下发房主。
    */
   guestSecret?: string | null
+  /** `team-pvp`：本次响应对应的席 */
+  seatId?: OnlineSeatId
+  /** `team-pvp`：该席的私有重连凭证；只在建房/加入/重连响应下发 */
+  seatSecret?: string
 }
 
 export interface CreateRoomInput {
@@ -139,6 +216,10 @@ export interface CreateRoomInput {
   hostId: string
   scenarioId: string | null
   hostSide: OnlineSide
+  /** 建房模式；缺省 `duel` */
+  mode?: OnlineRoomMode
+  /** `team-pvp` 房主自选席；必须与 `hostSide` 同阵营 */
+  hostSeatId?: OnlineSeatId
   state: OnlineState
   stateHash: string
 }
@@ -153,6 +234,10 @@ export interface JoinRoomInput {
   hostSecret?: string
   /** 已落座客人重连凭证；新客人首次加入时由服务端生成并返回 */
   guestSecret?: string
+  /** `team-pvp` 显式选席 */
+  seatId?: OnlineSeatId
+  /** `team-pvp` 已落座席的重连凭证 */
+  seatSecret?: string
 }
 
 export interface WriteRoomInput {
@@ -162,6 +247,10 @@ export interface WriteRoomInput {
   state: OnlineState
   stateHash: string
   writerSide: OnlineSide
+  /** `team-pvp` 写房席 */
+  writerSeatId?: OnlineSeatId
+  /** `team-pvp` 该席凭证 */
+  seatSecret?: string
 }
 
 /** 房间阶段类型守卫；界面与 store 共用，不靠 `stage` 字符串散落判断。 */
@@ -187,6 +276,8 @@ export interface LeaveRoomInput {
   hostSecret?: string
   /** 客人离开时必填；房主离开时忽略 */
   guestSecret?: string
+  /** `team-pvp` 离席凭证 */
+  seatSecret?: string
 }
 
 /** 轮询游标：`seq` 覆盖对局写入，`updatedAt` 覆盖加入/离开等元信息变化。 */
@@ -224,9 +315,15 @@ export class OnlineError extends Error {
     | 'badToken'
     | 'badHostClaim'
     | 'badGuestClaim'
+    | 'badSeatClaim'
     | 'badPassword'
     | 'roomFull'
     | 'roomNameTaken'
+    | 'seatRequired'
+    | 'seatTaken'
+    | 'playerIdTaken'
+    | 'seatSideMismatch'
+    | 'notYourWindow'
     | 'transportUnavailable'
     | 'protocolMismatch'
     | 'dataVersionMismatch'
@@ -248,4 +345,26 @@ export const ONLINE_SIDE_LABEL: Readonly<Record<OnlineSide, string>> = {
 
 export function otherOnlineSide(side: OnlineSide): OnlineSide {
   return side === 'axis' ? 'soviet' : 'axis'
+}
+
+/** 从对局状态读当前写房窗口席；缺省/非法值返回 null（表示不限制）。 */
+export function onlineTeamWindowSeatId(state: OnlineState | null | undefined): OnlineSeatId | null {
+  if (state === null || state === undefined) return null
+  if (state.stage !== 'setup' && state.stage !== 'game') return null
+  const team = state.team
+  if (team === undefined) return null
+  const candidate =
+    state.stage === 'setup' ? team.setupSeatId : (team.reinforcementSeatId ?? team.turnSeatId)
+  return candidate !== undefined && (ONLINE_SEATS as readonly string[]).includes(candidate)
+    ? candidate
+    : null
+}
+
+/** 该玩家在团队房里的席位；双人房/未落座返回 null。 */
+export function onlineSeatOfPlayer(
+  room: OnlineRoomSummary | OnlineRoomRecord | null,
+  playerId: string,
+): OnlineTeamSeat | null {
+  if (room === null || room.mode !== 'team-pvp') return null
+  return room.seats?.find((seat) => seat.playerId === playerId) ?? null
 }
