@@ -1177,11 +1177,14 @@ export const useOnlineStore = defineStore('online', () => {
       const key = `${workbench.turn}|${workbench.activeSide}`
       if (key === lastTeamTransferTurn) return
       lastTeamTransferTurn = key
-      workbench.applyTeamTransfers(
+      const changed = workbench.applyTeamTransfers(
         workbench.activeSide,
         workbench.date,
         session.rule4On('ignorePanzerGroupConstraints'),
       )
+      if (changed.length > 0) {
+        workbench.pushLog('info', `2v2 过线移交：${changed.length} 个算子改归同方另一席`)
+      }
     },
     { flush: 'sync' },
   )
