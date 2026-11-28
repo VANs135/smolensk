@@ -159,6 +159,12 @@ export interface UnitToken {
   /** 初设时让基地边露出可操作的本方飞机。 */
   setupAir?: boolean
   /**
+   * 2v2 席位提示环：北/南归属、待过线移交、3.4 冻结。
+   *
+   * 只给**本阵营**算子；敌方顶牌不透露席位（4.9a）。由状态层投影，本层只画。
+   */
+  teamRing?: 'north' | 'south' | 'transfer' | 'frozen' | null
+  /**
    * 批 E（用户 2026-11-16）：该枚是**指挥部**（13.1b：`specialized` 含 `hq` 或带印值投递距离）
    *
    * 只在**本方**令牌上给（4.9a：敌方顶牌不额外透露"这格有 HQ"）；标记画在格内**左中**。
@@ -445,6 +451,11 @@ export const OVERLAY_PALETTE = {
   path: '#8a6420',
   select: '#e0b64a',
   start: '#3a5a78',
+  /** 2v2 团队席位环：北席青、南席橙、待过线紫、3.4 冻结灰。 */
+  teamNorthEdge: '#4c9ec9',
+  teamSouthEdge: '#c98a3f',
+  teamTransferEdge: '#9a6ec4',
+  teamFrozenEdge: '#8a8f94',
   tokenText: '#ffffff',
   badge: '#201e1a',
   fuel: '#a06a1f',
@@ -1923,6 +1934,37 @@ function drawToken(
     ctx.lineWidth = (token.combatEmphasis === true ? 4 : 2.5) / scale
     const inset = 4 / scale
     ctx.strokeRect(left - inset, top - inset, size + inset * 2, size + inset * 2)
+  }
+
+  // 2v2 席位环：北/南归属、待过线移交、3.4 冻结；只由状态层给本方算子
+  if (token.teamRing !== undefined && token.teamRing !== null) {
+    const ringColor =
+      token.teamRing === 'north'
+        ? OVERLAY_PALETTE.teamNorthEdge
+        : token.teamRing === 'south'
+          ? OVERLAY_PALETTE.teamSouthEdge
+          : token.teamRing === 'transfer'
+            ? OVERLAY_PALETTE.teamTransferEdge
+            : OVERLAY_PALETTE.teamFrozenEdge
+    ctx.save()
+    if (token.teamRing === 'transfer' || token.teamRing === 'frozen') {
+      ctx.setLineDash([3 / scale, 3 / scale])
+    }
+    ctx.strokeStyle = ringColor
+    ctx.lineWidth = 3 / scale
+    const ringInset = 4 / scale
+    ctx.strokeRect(left + ringInset, top + ringInset, size - ringInset * 2, size - ringInset * 2)
+    ctx.restore()
+    if (token.teamRing === 'north' || token.teamRing === 'south') {
+      const badge = 11 / scale
+      ctx.fillStyle = ringColor
+      ctx.fillRect(left, top, badge, badge)
+      ctx.fillStyle = OVERLAY_PALETTE.tokenText
+      ctx.font = `bold ${(8 / scale).toFixed(1)}px ui-monospace, monospace`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(token.teamRing === 'north' ? 'N' : 'S', left + badge / 2, top + badge / 2)
+    }
   }
 
   // W7 C13（4.9a）：敌方格顶牌的提示环 —— 虚线表示「其下还有不可见单位」，**不显示枚数**

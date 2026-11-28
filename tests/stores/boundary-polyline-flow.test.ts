@@ -11,7 +11,7 @@ import {
   inDividingLineScope,
 } from '@/engine/rules'
 import { boundaryLinePoints } from '@/render/map-render'
-import { useWorkbenchStore, toConsoleUnit, unitChoices } from '@/stores'
+import { useMapViewStore, useWorkbenchStore, toConsoleUnit, unitChoices } from '@/stores'
 
 /**
  * 批 F 切片 1（用户口径 第四批⑥）：**装甲集群分界线沿多轨铁路折线**
@@ -330,9 +330,12 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
     workbench.setTeamModeActive(true)
     workbench.commitTeamAssignment()
     expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-hoth')
+    const mapView = useMapViewStore()
+    expect(mapView.overlay.tokens.find((token) => token.id === 'hoth-1')?.teamRing).toBe('north')
 
     // 过线进南段；4.1a 忽略 3.4 时照常移交。
     workbench.units[0]!.hex = { col: 40, row: 18 }
+    expect(mapView.overlay.tokens.find((token) => token.id === 'hoth-1')?.teamRing).toBe('transfer')
     const ignored = workbench.applyTeamTransfers('axis', '1941-08-18', true)
     expect(ignored.map((item) => item.unitId)).toEqual(['hoth-1'])
     expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-guderian')
@@ -342,6 +345,7 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
     expect(workbench.applyTeamTransfers('axis', '1941-08-18', false)).toEqual([])
     expect(workbench.teamFrozenUnitIds).toContain('hoth-1')
     expect(workbench.teamUnitSeat('hoth-1')).toBe('axis-guderian')
+    expect(mapView.overlay.tokens.find((token) => token.id === 'hoth-1')?.teamRing).toBe('frozen')
 
     // 只跑苏联回合不会替轴心单位换席。
     expect(workbench.applyTeamTransfers('soviet', '1941-08-19', false)).toEqual([])

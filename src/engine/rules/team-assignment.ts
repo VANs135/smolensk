@@ -76,7 +76,7 @@ export interface InitialTeamAssignment {
   unresolvedUnitIds: readonly string[]
 }
 
-const sideCommandSeat = (side: TeamSide, command: TeamCommand): TeamSeatId =>
+export const sideCommandSeat = (side: TeamSide, command: TeamCommand): TeamSeatId =>
   TEAM_SEAT_BY_SIDE_COMMAND[side][command]
 
 const commandOfSeat = (seatId: TeamSeatId): TeamCommand =>

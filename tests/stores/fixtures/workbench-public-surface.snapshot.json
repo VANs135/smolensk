@@ -962,6 +962,7 @@
   "teamFrozenUnitIds",
   "teamModeActive",
   "teamMySeatId",
+  "teamSeatAtHex",
   "teamSeatCounts",
   "teamSetupAssignment",
   "teamTargetSeatOf",

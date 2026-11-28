@@ -5,10 +5,12 @@ import type { BoundaryLine } from '@/render/map-render'
 import {
   assignInitialTeamSeats,
   createMultiTrackRailFacts,
+  boundarySideOf,
   panzerGroupBoundaryPath,
   panzerGroupTransferFrozen,
   resolveTargetSeat,
   resolveTeamTransfers,
+  sideCommandSeat,
   teamBoundaryPath,
   type PanzerGroupBoundary,
   type TeamAssignment,
@@ -206,6 +208,18 @@ export function createBoundaryProjection(
     return result.changed
   }
 
+  /** 目标格按团队线应归的席；只用于 2v2 视图提示，不写归属。 */
+  function teamSeatAtHex(
+    side: TeamUnitView['side'],
+    hex: { col: number; row: number },
+  ): TeamSeatId | null {
+    const boundary = teamBoundaryWithPath.value
+    if (!teamModeActive.value || boundary === null) return null
+    const boundarySide = boundarySideOf(hex, boundary)
+    if (boundarySide === 'onLine') return null
+    return sideCommandSeat(side, boundarySide)
+  }
+
   /** 2v2 全图团队线（63 格）的渲染投影；团队模式未激活时返回 null。 */
   const teamBoundaryView = computed<BoundaryLine | null>(() => {
     if (!teamModeActive.value) return null
@@ -273,6 +287,7 @@ export function createBoundaryProjection(
       teamUnitSeat,
       canControlUnit,
       teamTargetSeatOf,
+      teamSeatAtHex,
       applyTeamTransfers,
       teamTransferRecords,
       teamFrozenUnitIds,

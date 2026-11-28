@@ -139,6 +139,9 @@ async function copyInvite(): Promise<void> {
         <p v-if="teamTransferLine !== ''" class="online__team-info num">
           本回合开始：{{ teamTransferLine }}
         </p>
+        <p v-if="teamLive" class="online__team-info num">
+          算子环：N 北席 · S 南席 · 紫虚 待移交 · 灰虚 3.4 冻结
+        </p>
         <p v-if="online.teamInteraction !== null" class="online__team-info num">
           交互 {{ online.teamInteraction.kind ?? '战斗' }} · 发起
           {{ seatLabel(online.teamInteraction.initiatorSeatId) }} → 主守

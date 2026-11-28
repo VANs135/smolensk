@@ -426,6 +426,7 @@ export const useMapViewStore = defineStore('mapView', () => {
       role: 'attacker' | 'defender' | null
       disabled: boolean
       combatEmphasis: boolean
+      teamRing: UnitToken['teamRing']
       token: UnitToken
     }
   >()
@@ -505,6 +506,17 @@ export const useMapViewStore = defineStore('mapView', () => {
     return view.value
   }
 
+  /** 2v2：本方算子的席位环；未激活团队模式、无归属或看敌方时不给。 */
+  function teamRingOf(unit: ConsoleUnit, viewer: Side): UnitToken['teamRing'] {
+    if (!workbench.teamModeActive || unit.side !== viewer) return null
+    const seat = workbench.teamUnitSeat(unit.instanceId)
+    if (seat === null) return null
+    if (workbench.teamFrozenUnitIds.includes(unit.instanceId)) return 'frozen'
+    const target = workbench.teamSeatAtHex(unit.side, unit.hex)
+    if (target !== null && target !== seat) return 'transfer'
+    return seat === 'axis-hoth' || seat === 'soviet-western' ? 'north' : 'south'
+  }
+
   function groundTokens(): UnitToken[] {
     const movingIds = workbench.moveInteraction?.unitIds ?? []
     /*
@@ -556,11 +568,12 @@ export const useMapViewStore = defineStore('mapView', () => {
               : movingIds.includes(unit.instanceId) || stackIds.includes(unit.instanceId))
           const disabled = unit.side === viewer && !participating.has(unit.instanceId)
           const combatEmphasis = role !== null && role === emphasis
+          const teamRing = teamRingOf(unit, viewer)
           /*
-           * 高频换格只改「选中环 / 战斗角色 / 灰显」三项；其余字段由 base 缓存。
-           * 三项都没变时直接复用同一对象 ⇒ 视图层不会把 284 枚令牌全部重绘。
+           * 高频换格只改「选中环 / 战斗角色 / 灰显 / 2v2 席位环」四项；其余字段由 base 缓存。
+           * 四项都没变时直接复用同一对象 ⇒ 视图层不会把 284 枚令牌全部重绘。
            */
-          if (!selected && role === null && !disabled) return base
+          if (!selected && role === null && !disabled && teamRing === null) return base
           const previous = groundTokenDynamicCache.get(unit)
           if (
             previous !== undefined &&
@@ -568,7 +581,8 @@ export const useMapViewStore = defineStore('mapView', () => {
             previous.selected === selected &&
             previous.role === role &&
             previous.disabled === disabled &&
-            previous.combatEmphasis === combatEmphasis
+            previous.combatEmphasis === combatEmphasis &&
+            previous.teamRing === teamRing
           )
             return previous.token
           const token = {
@@ -577,6 +591,7 @@ export const useMapViewStore = defineStore('mapView', () => {
             combatRole: role,
             combatEmphasis,
             disabled,
+            teamRing,
           }
           groundTokenDynamicCache.set(unit, {
             base,
@@ -584,6 +599,7 @@ export const useMapViewStore = defineStore('mapView', () => {
             role,
             disabled,
             combatEmphasis,
+            teamRing,
             token,
           })
           return token
