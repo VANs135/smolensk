@@ -6,6 +6,8 @@ import UiField from '@/components/UiField.vue'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import { SessionStep } from '@/components/session'
 import { useRefereeTools } from '@/components/ui-mode'
+import SpDumpGroupTag from './SpDumpGroupTag.vue'
+import SpPoolOverview from './SpPoolOverview.vue'
 import {
   counterImageUrlOf,
   hexLabel,
@@ -680,9 +682,12 @@ const showsLedger = computed(
             </BaseButton>
           </div>
 
+          <SpPoolOverview />
+
           <p v-if="workbench.spDumpsOfSide.length === 0" class="muted">当前方尚无补给站。</p>
           <div v-for="dump in workbench.spDumpsOfSide" :key="dump.id" class="row">
             <BaseTag kind="info">{{ hexLabel(dump.hex) }}</BaseTag>
+            <SpDumpGroupTag :dump-id="dump.id" />
             <span class="num">
               {{ dump.sp }} SP + {{ dump.t }} T
               <span v-if="!isNormalizedHoldings({ sp: dump.sp, t: dump.t })"

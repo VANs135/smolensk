@@ -180,6 +180,17 @@ describe('条 24：正式/验证模式门控', () => {
     expect(src).toMatch(/断补处置/)
   })
 
+  it('SupplyPanel：3.4b 分池总览与账本集群标签可见（不再只在付款候选里分辨）', () => {
+    const src = read('src/components/supply/SupplyPanel.vue')
+    const pools = read('src/components/supply/SpPoolOverview.vue')
+    expect(src).toContain('<SpPoolOverview />')
+    expect(src).toContain('<SpDumpGroupTag :dump-id="dump.id" />')
+    expect(pools).toContain('data-testid="sp-pools"')
+    expect(pools).toContain('pools.guderian.sp')
+    expect(pools).toContain('pools.hoth.sp')
+    expect(pools).toContain('pools.unassigned.sp')
+  })
+
   it('SaveLoadDialog：初设中只写一行状态，不再铺操作说明', () => {
     // 2026-11-25（最简 UI 拍板）：窗内禁操作说明 ⇒ 原「先完成…后才会出现…」整段撤掉，
     // 留一行「初设未确认 · 暂不能存档」；判据反过来钉住长句不得回来。
