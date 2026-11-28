@@ -73,6 +73,9 @@ export interface InitialTeamAssignment {
 const sideCommandSeat = (side: TeamSide, command: TeamCommand): TeamSeatId =>
   TEAM_SEAT_BY_SIDE_COMMAND[side][command]
 
+const commandOfSeat = (seatId: TeamSeatId): TeamCommand =>
+  seatId === 'axis-hoth' || seatId === 'soviet-western' ? 'north' : 'south'
+
 const isGround = (unit: TeamUnitView): boolean => (unit.kind ?? 'ground') === 'ground'
 const isAxisPanzerGroup = (unit: TeamUnitView): boolean =>
   unit.side === 'axis' && (unit.panzerGroup === 'hoth' || unit.panzerGroup === 'guderian')
@@ -203,6 +206,96 @@ export function panzerGroupTransferFrozen(input: {
   ignorePanzerGroupConstraints?: boolean
 }): boolean {
   return input.ignorePanzerGroupConstraints !== true && input.date < PANZER_GROUP_CONSTRAINT_END
+}
+
+export interface TeamTargetSeat {
+  seatId: TeamSeatId
+  command: TeamCommand
+  /** 判据来源：单位数量多者 / 1:1 或 0:0 平局 / 目标格无地面单位 / 无格无路径 */
+  source: 'unit-count' | 'tie' | 'empty' | 'no-boundary'
+  /** 目标格上守方两席的地面单位数（含 HQ，不含空军/SP/设施） */
+  counts: Record<TeamCommand, number>
+  /** 目标格落在 63 格线上：本地主方席按北先南后 */
+  onLine: boolean
+}
+
+/**
+ * 战斗/轰炸目标的主守席（交互开始时算一次，之后不因损失/撤退/堆叠顺序重算）。
+ *
+ * 优先级：
+ *   1. 目标格上守方地面单位多的一席为主；
+ *   2. 1:1 或 0:0 平局 → 目标格所在 63 格段的本地主方席；
+ *   3. 线上 → 北席；无格/无路径 → 北席。
+ *
+ * 只数目标格、只数 `defenderSide` 的地面单位；空军、SP、设施不参与计数。
+ */
+export function resolveTargetSeat(input: {
+  defenderSide: TeamSide
+  targetHex: HexRef | null
+  units: readonly TeamUnitView[]
+  boundary: TeamBoundary | null
+  /** 当前归属表；缺省时退化为按单位所在格判侧（仅用于纯函数夹具） */
+  assignment?: TeamAssignment
+}): TeamTargetSeat {
+  const counts: Record<TeamCommand, number> = { north: 0, south: 0 }
+  const targetKey = hexKey(input.targetHex)
+  for (const unit of input.units) {
+    if (!isGround(unit) || unit.side !== input.defenderSide) continue
+    if (hexKey(unit.hex) !== targetKey) continue
+    const assignedSeat = input.assignment?.units[unit.id]
+    const command =
+      assignedSeat === undefined
+        ? input.targetHex === null || input.boundary === null
+          ? 'north'
+          : boundarySideOf(unit.hex ?? input.targetHex, input.boundary) === 'south'
+            ? 'south'
+            : 'north'
+        : commandOfSeat(assignedSeat)
+    counts[command] += 1
+  }
+
+  const boundarySide =
+    input.targetHex === null || input.boundary === null
+      ? null
+      : boundarySideOf(input.targetHex, input.boundary)
+  const localCommand: TeamCommand = boundarySide === 'south' ? 'south' : 'north'
+
+  let command: TeamCommand
+  let source: TeamTargetSeat['source']
+  if (counts.north > counts.south) {
+    command = 'north'
+    source = 'unit-count'
+  } else if (counts.south > counts.north) {
+    command = 'south'
+    source = 'unit-count'
+  } else {
+    command = localCommand
+    source =
+      input.targetHex === null || input.boundary === null
+        ? 'no-boundary'
+        : counts.north + counts.south === 0
+          ? 'empty'
+          : 'tie'
+  }
+
+  return {
+    seatId: sideCommandSeat(input.defenderSide, command),
+    command,
+    source,
+    counts,
+    onLine: boundarySide === 'onLine',
+  }
+}
+
+/** 只要主守席 id 的薄包装；交互开始时把返回值存下来，后续不再重算。 */
+export function targetSeatId(input: {
+  defenderSide: TeamSide
+  targetHex: HexRef | null
+  units: readonly TeamUnitView[]
+  boundary: TeamBoundary | null
+  assignment?: TeamAssignment
+}): TeamSeatId {
+  return resolveTargetSeat(input).seatId
 }
 
 export interface TeamTransferRecord {

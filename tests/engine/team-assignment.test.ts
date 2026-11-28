@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   assignInitialTeamSeats,
   panzerGroupTransferFrozen,
+  resolveTargetSeat,
   resolveTeamTransfers,
+  targetSeatId,
   teamTransferHint,
+  type TeamAssignment,
   type TeamBoundary,
   type TeamUnitView,
 } from '@/engine/rules'
@@ -159,6 +162,120 @@ describe('2v2 初设归属', () => {
     expect(result.assignment.units['air']).toBeUndefined()
     expect(result.assignment.units['sp']).toBeUndefined()
     expect(result.assignment.units['ground']).toBe('axis-hoth')
+  })
+})
+
+describe('2v2 目标主守席', () => {
+  const target = (col: number, row: number) => ({ col, row })
+  const assignmentOf = (
+    units: Record<string, TeamAssignment['units'][string]>,
+  ): TeamAssignment => ({
+    units,
+  })
+
+  it('★ 目标格 2 西方面军 + 1 预备方面军 ⇒ 西方面军为主', () => {
+    const units = [
+      sovietUnit('w1', target(2, 20), { formation: '西方面军' }),
+      sovietUnit('w2', target(2, 20), { formation: '西方面军' }),
+      sovietUnit('r1', target(2, 20), { formation: '预备方面军' }),
+    ]
+    const result = resolveTargetSeat({
+      defenderSide: 'soviet',
+      targetHex: target(2, 20),
+      boundary: BOUNDARY,
+      units,
+      assignment: assignmentOf({
+        w1: 'soviet-western',
+        w2: 'soviet-western',
+        r1: 'soviet-reserve',
+      }),
+    })
+    expect(result.seatId).toBe('soviet-western')
+    expect(result.counts).toEqual({ north: 2, south: 1 })
+    expect(result.source).toBe('unit-count')
+  })
+
+  it('★ 1:1 平局 ⇒ 目标格所在段的本地主方席；南段归预备方面军', () => {
+    const units = [
+      sovietUnit('w1', target(2, 18), { formation: '西方面军' }),
+      sovietUnit('r1', target(2, 18), { formation: '预备方面军' }),
+    ]
+    const result = resolveTargetSeat({
+      defenderSide: 'soviet',
+      targetHex: target(2, 18),
+      boundary: BOUNDARY,
+      units,
+      assignment: assignmentOf({ w1: 'soviet-western', r1: 'soviet-reserve' }),
+    })
+    expect(result.seatId).toBe('soviet-reserve')
+    expect(result.source).toBe('tie')
+  })
+
+  it('★ 线上 1:1 ⇒ 北先；0:0 线上也归北', () => {
+    const tie = resolveTargetSeat({
+      defenderSide: 'soviet',
+      targetHex: target(2, 19),
+      boundary: BOUNDARY,
+      units: [
+        sovietUnit('w1', target(2, 19), { formation: '西方面军' }),
+        sovietUnit('r1', target(2, 19), { formation: '预备方面军' }),
+      ],
+      assignment: assignmentOf({ w1: 'soviet-western', r1: 'soviet-reserve' }),
+    })
+    expect(tie.seatId).toBe('soviet-western')
+    expect(tie.source).toBe('tie')
+    expect(tie.onLine).toBe(true)
+
+    const empty = resolveTargetSeat({
+      defenderSide: 'soviet',
+      targetHex: target(2, 19),
+      boundary: BOUNDARY,
+      units: [],
+    })
+    expect(empty.seatId).toBe('soviet-western')
+    expect(empty.source).toBe('empty')
+  })
+
+  it('★ 目标格无地面单位 ⇒ 按段本地主方席；南段归预备方面军', () => {
+    const result = resolveTargetSeat({
+      defenderSide: 'soviet',
+      targetHex: target(2, 18),
+      boundary: BOUNDARY,
+      units: [sovietUnit('air', target(2, 18), { kind: 'air' })],
+    })
+    expect(result.seatId).toBe('soviet-reserve')
+    expect(result.source).toBe('empty')
+    expect(result.counts).toEqual({ north: 0, south: 0 })
+  })
+
+  it('★ HQ 计入个数；空军/SP/设施不计入', () => {
+    const result = resolveTargetSeat({
+      defenderSide: 'axis',
+      targetHex: target(2, 18),
+      boundary: BOUNDARY,
+      units: [
+        axisUnit('hq', target(2, 18), { formation: 'HQ' }),
+        axisUnit('air', target(2, 18), { kind: 'air' }),
+        axisUnit('sp', target(2, 18), { kind: 'sp' }),
+        axisUnit('other', target(2, 18), { kind: 'other' }),
+      ],
+      assignment: assignmentOf({ hq: 'axis-hoth' }),
+    })
+    expect(result.counts).toEqual({ north: 1, south: 0 })
+    expect(result.seatId).toBe('axis-hoth')
+  })
+
+  it('★ 无路径/无格 ⇒ 北席并标 no-boundary', () => {
+    expect(
+      targetSeatId({ defenderSide: 'soviet', targetHex: null, units: [], boundary: null }),
+    ).toBe('soviet-western')
+    const result = resolveTargetSeat({
+      defenderSide: 'soviet',
+      targetHex: null,
+      units: [],
+      boundary: null,
+    })
+    expect(result.source).toBe('no-boundary')
   })
 })
 
