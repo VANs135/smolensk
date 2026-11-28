@@ -28,6 +28,7 @@ import {
   reachableHexesOf,
   reOf,
   resolveBattle,
+  attackersForHex,
   stepUnit,
   targetHexFacts,
   toConsoleUnit,
@@ -962,5 +963,28 @@ describe('专规 4.1c：早期换轨走廊与 01.xx 列入场区', () => {
     expect(hexes.map((hex) => hex.row)).toEqual(
       [...hexes.map((hex) => hex.row)].sort((a, b) => a - b),
     )
+  })
+})
+
+describe('2v2 跨席联合进攻', () => {
+  it('南北两席的相邻单位都能加入同一目标格的进攻；判据不按席/编队切', () => {
+    const neighbors = boardNeighbors(HEX)
+    expect(neighbors.length).toBeGreaterThanOrEqual(2)
+    const hoth = toConsoleUnit({
+      record: RECORD,
+      instanceId: 'hoth-attacker',
+      hex: neighbors[0]!,
+      side: 'axis',
+    })
+    const guderian = toConsoleUnit({
+      record: RECORD,
+      instanceId: 'guderian-attacker',
+      hex: neighbors[1]!,
+      side: 'axis',
+    })
+    // 现有 9.1c 入口一次性取全部相邻可攻击单位，没有“同席/同编队”过滤；
+    // 2v2 只需要在交互窗口记录参与者，不需要改进攻操作。
+    const attackers = attackersForHex([hoth, guderian], HEX, 'axis')
+    expect(attackers.map((unit) => unit.instanceId)).toEqual(['hoth-attacker', 'guderian-attacker'])
   })
 })
