@@ -6,9 +6,24 @@ import {
   onlineSeatOfPlayer,
   onlineTeamWindowSeatId,
   teamFirstWindowCommand,
+  teamInterceptionAfterChoice,
+  teamInterceptionAfterResponse,
   type OnlineRoomRecord,
   type OnlineState,
+  type OnlineTeamInteraction,
 } from '@/net/online-types'
+
+function interceptionWindow(): OnlineTeamInteraction {
+  return {
+    id: 'aa1',
+    kind: 'interception',
+    initiatorSeatId: 'axis-hoth',
+    targetSeatId: 'soviet-western',
+    activeSeatId: 'soviet-western',
+    step: 'ask-primary',
+    participantSeatIds: ['axis-hoth', 'soviet-western', 'soviet-reserve'],
+  }
+}
 
 function teamRoom(overrides: Partial<OnlineRoomRecord> = {}): OnlineRoomRecord {
   return {
@@ -121,5 +136,87 @@ describe('online 2v2 seat helpers', () => {
     expect(first(1, 'movement', 'soviet')).toBe('north')
     expect(first(2, 'movement', 'soviet')).toBe('south')
     expect(first(3, 'movement', 'soviet')).toBe('north')
+  })
+
+  it('防空拦截两席都问，两席都接受仍只升空 1 架并记实际拦截席', () => {
+    const primary = teamInterceptionAfterResponse(
+      interceptionWindow(),
+      { seatId: 'soviet-western', declared: true, fighterId: 'F-1' },
+      'soviet-western',
+      'soviet-reserve',
+    )
+    expect(primary.step).toBe('ask-secondary')
+    expect(primary.activeSeatId).toBe('soviet-reserve')
+    expect(primary.interceptionResponses).toHaveLength(1)
+
+    const both = teamInterceptionAfterResponse(
+      primary,
+      { seatId: 'soviet-reserve', declared: true, fighterId: 'F-2' },
+      'soviet-western',
+      'soviet-reserve',
+    )
+    expect(both.step).toBe('choose-interceptor')
+    expect(both.activeSeatId).toBe('soviet-western')
+    expect(both.interceptionResponses).toHaveLength(2)
+
+    const chosen = teamInterceptionAfterChoice(both, 'F-2', 'soviet-western')
+    expect(chosen.step).toBe('done')
+    expect(chosen.activeSeatId).toBe('soviet-western')
+    expect(chosen.interceptorSeatId).toBe('soviet-reserve')
+    expect(chosen.interceptorUnitId).toBe('F-2')
+  })
+
+  it('只一席接受/两席放弃时收束；无第二席不空等；同名提名归目标席', () => {
+    const primaryOnly = teamInterceptionAfterResponse(
+      interceptionWindow(),
+      { seatId: 'soviet-western', declared: true, fighterId: 'F-1' },
+      'soviet-western',
+      'soviet-reserve',
+    )
+    const reserveDeclines = teamInterceptionAfterResponse(
+      primaryOnly,
+      { seatId: 'soviet-reserve', declared: false },
+      'soviet-western',
+      'soviet-reserve',
+    )
+    expect(reserveDeclines.step).toBe('done')
+    expect(reserveDeclines.interceptorSeatId).toBe('soviet-western')
+    expect(reserveDeclines.interceptorUnitId).toBe('F-1')
+
+    const primaryDeclines = teamInterceptionAfterResponse(
+      interceptionWindow(),
+      { seatId: 'soviet-western', declared: false },
+      'soviet-western',
+      'soviet-reserve',
+    )
+    const reserveOnly = teamInterceptionAfterResponse(
+      primaryDeclines,
+      { seatId: 'soviet-reserve', declared: true, fighterId: 'F-2' },
+      'soviet-western',
+      'soviet-reserve',
+    )
+    expect(reserveOnly.step).toBe('done')
+    expect(reserveOnly.interceptorSeatId).toBe('soviet-reserve')
+    expect(reserveOnly.interceptorUnitId).toBe('F-2')
+
+    const noSecondary = teamInterceptionAfterResponse(
+      interceptionWindow(),
+      { seatId: 'soviet-western', declared: false },
+      'soviet-western',
+      'soviet-western',
+    )
+    expect(noSecondary.step).toBe('done')
+    expect(noSecondary.activeSeatId).toBe('soviet-western')
+
+    const duplicate = {
+      ...interceptionWindow(),
+      step: 'choose-interceptor',
+      interceptionResponses: [
+        { seatId: 'soviet-western' as const, declared: true, fighterId: 'F-1' },
+        { seatId: 'soviet-reserve' as const, declared: true, fighterId: 'F-1' },
+      ],
+    }
+    const chosen = teamInterceptionAfterChoice(duplicate, 'F-1', 'soviet-western')
+    expect(chosen.interceptorSeatId).toBe('soviet-western')
   })
 })

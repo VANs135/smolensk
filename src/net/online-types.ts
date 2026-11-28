@@ -96,6 +96,14 @@ export function teamFirstWindowCommand(input: {
   return base
 }
 
+/** 防空拦截时某一席的应答与提名。 */
+export interface OnlineTeamInterceptionResponse {
+  seatId: OnlineSeatId
+  declared: boolean
+  /** `declared=true` 时提名的 1 架战斗机 */
+  fighterId?: string
+}
+
 /** 2v2 叠加在主窗口上的交互指针；同一时间只允许一个。 */
 export interface OnlineTeamInteraction {
   /** 交互实例 id；同一次交互的多次写入保持不变 */
@@ -104,8 +112,88 @@ export interface OnlineTeamInteraction {
   kind?: string
   initiatorSeatId: OnlineSeatId
   targetSeatId: OnlineSeatId
+  /**
+   * 参与本交互、需要看到同一份信息的席位。
+   *
+   * 战斗含攻方席、守方主席与混编守方从席；拦截含任务席、目标主守席与同方另一席。
+   * 旧记录可省略；服务端只做席位合法性校验，不解释业务。
+   */
+  participantSeatIds?: OnlineSeatId[]
+  /** 联合进攻时实际参战的所有攻方席（含发起席）；单席时省略 */
+  attackerSeatIds?: OnlineSeatId[]
   /** 当前有权写房的席；防守方选择时为守方席 */
   activeSeatId: OnlineSeatId
+  /** 既有战斗/轰炸步骤，或拦截询问步骤（`ask-primary` / `ask-secondary` / `choose-interceptor` / `done`） */
+  step?: string
+  /** 防空拦截时两席的应答与提名；按 `ask-primary`、`ask-secondary` 顺序保存 */
+  interceptionResponses?: OnlineTeamInterceptionResponse[]
+  /** 防空拦截时实际提名/驾驶拦截机的席 */
+  interceptorSeatId?: OnlineSeatId
+  /** 实际升空的 1 架拦截机 */
+  interceptorUnitId?: string
+}
+
+/**
+ * 防空拦截的一席应答。
+ *
+ * `ask-primary` 只接受目标主守席的应答；`ask-secondary` 只接受同方另一席。
+ * 两席都问是硬条件：第一席接受或放弃都不能跳过第二席。两席都接受时进入
+ * `choose-interceptor`，仍只升空 1 架。
+ */
+export function teamInterceptionAfterResponse(
+  interaction: OnlineTeamInteraction,
+  response: OnlineTeamInterceptionResponse,
+  targetSeatId: OnlineSeatId,
+  secondarySeatId: OnlineSeatId,
+): OnlineTeamInteraction {
+  const responses = [...(interaction.interceptionResponses ?? []), response]
+  const accepted = responses.filter((item) => item.declared && item.fighterId !== undefined)
+  const hasSecondary = secondarySeatId !== targetSeatId
+  const nextStep =
+    interaction.step === 'ask-primary' && hasSecondary
+      ? 'ask-secondary'
+      : interaction.step === 'ask-primary'
+        ? 'done'
+        : accepted.length >= 2
+          ? 'choose-interceptor'
+          : 'done'
+  const onlyAccepted = nextStep === 'done' ? accepted[0] : undefined
+  return {
+    ...interaction,
+    step: nextStep,
+    activeSeatId: nextStep === 'ask-secondary' ? secondarySeatId : targetSeatId,
+    interceptionResponses: responses,
+    ...(onlyAccepted === undefined
+      ? {}
+      : {
+          interceptorSeatId: onlyAccepted.seatId,
+          interceptorUnitId: onlyAccepted.fighterId,
+        }),
+  }
+}
+
+/**
+ * 两席都接受后由目标主守席二选一；仍只升空 1 架。
+ *
+ * 若两席提名同一架，按目标主守席的提名记（先找目标席自己的应答）。
+ */
+export function teamInterceptionAfterChoice(
+  interaction: OnlineTeamInteraction,
+  fighterId: string,
+  targetSeatId: OnlineSeatId,
+): OnlineTeamInteraction {
+  const responses = interaction.interceptionResponses ?? []
+  const chosen =
+    responses.find((item) => item.seatId === targetSeatId && item.fighterId === fighterId) ??
+    responses.find((item) => item.fighterId === fighterId)
+  return {
+    ...interaction,
+    step: 'done',
+    activeSeatId: targetSeatId,
+    ...(chosen === undefined
+      ? {}
+      : { interceptorSeatId: chosen.seatId, interceptorUnitId: fighterId }),
+  }
 }
 
 /** 2v2 对局状态里的窗口指针；服务端只读它做写房闸门。 */

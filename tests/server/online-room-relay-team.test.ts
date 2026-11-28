@@ -560,6 +560,172 @@ describe('中继 team-pvp 四席房', () => {
     expect((complete.body.state.team as Record<string, unknown>).segmentDone).toBe(true)
   }, 12_000)
 
+  it('交互窗保留步骤与两席拦截应答，active 按目标席交接', async () => {
+    const password = 'interception-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '拦截交接测试',
+        password,
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 'i0',
+      }),
+    })
+    expect(created.status).toBe(201)
+    const code = created.body.code
+    const token = created.body.token
+    const secrets: Record<string, string> = { 'axis-hoth': created.body.seatSecret! }
+    for (const [playerId, seatId] of [
+      ['GUDER', 'axis-guderian'],
+      ['WESTERN', 'soviet-western'],
+      ['RESERVE', 'soviet-reserve'],
+    ] as const) {
+      const response = await call(`/rooms/${code}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ password, playerId, seatId }),
+      })
+      expect(response.status).toBe(200)
+      secrets[seatId] = response.body.seatSecret!
+    }
+
+    let seq = 1
+    const put = (seatId: SeatId, state: ReturnType<typeof gameState>) =>
+      call(`/rooms/${code}`, {
+        method: 'PUT',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': seatId,
+          'x-seat-secret': secrets[seatId]!,
+          'if-match': String(seq),
+        },
+        body: JSON.stringify({
+          state,
+          stateHash: `${seatId}-${seq}`,
+          writerSide: seatId.startsWith('axis') ? 'axis' : 'soviet',
+        }),
+      })
+
+    // 四席已满，房主可直接从 lobby 发 game 首包。
+    const first = await put(
+      'axis-hoth',
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
+    )
+    expect(first.status).toBe(200)
+    seq = 2
+
+    const base = {
+      id: 'aa1',
+      kind: 'interception',
+      initiatorSeatId: 'axis-hoth' as const,
+      targetSeatId: 'soviet-western' as const,
+      participantSeatIds: ['axis-hoth', 'soviet-western', 'soviet-reserve'] as const,
+      step: 'ask-primary',
+      activeSeatId: 'soviet-western' as const,
+    }
+    // 发起席在同一包里把 active 交给目标主守席；新建交互允许这种交接。
+    const start = await put(
+      'axis-hoth',
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false, interaction: base }),
+    )
+    expect(start.status).toBe(200)
+    expect(start.body.interaction?.activeSeatId).toBe('soviet-western')
+    expect(start.body.state).toMatchObject({
+      team: { interaction: { step: 'ask-primary', participantSeatIds: base.participantSeatIds } },
+    })
+    seq = 3
+
+    // 目标主守席接受并提名；active 交同方另一席，仍必须再问一次。
+    const primary = await put(
+      'soviet-western',
+      gameState({
+        turnSeatId: 'axis-hoth',
+        windowIndex: 1,
+        segmentDone: false,
+        interaction: {
+          ...base,
+          step: 'ask-secondary',
+          activeSeatId: 'soviet-reserve',
+          interceptionResponses: [{ seatId: 'soviet-western', declared: true, fighterId: 'F-1' }],
+        },
+      }),
+    )
+    expect(primary.status).toBe(200)
+    expect(primary.body.interaction).toMatchObject({
+      activeSeatId: 'soviet-reserve',
+      step: 'ask-secondary',
+      interceptionResponses: [{ seatId: 'soviet-western', declared: true, fighterId: 'F-1' }],
+    })
+    seq = 4
+
+    // 第二席也接受；两项提名都保留，进入 choose-interceptor。
+    const secondary = await put(
+      'soviet-reserve',
+      gameState({
+        turnSeatId: 'axis-hoth',
+        windowIndex: 1,
+        segmentDone: false,
+        interaction: {
+          ...base,
+          step: 'choose-interceptor',
+          activeSeatId: 'soviet-western',
+          interceptionResponses: [
+            { seatId: 'soviet-western', declared: true, fighterId: 'F-1' },
+            { seatId: 'soviet-reserve', declared: true, fighterId: 'F-2' },
+          ],
+        },
+      }),
+    )
+    expect(secondary.status).toBe(200)
+    expect(secondary.body.interaction).toMatchObject({
+      activeSeatId: 'soviet-western',
+      step: 'choose-interceptor',
+      interceptionResponses: [
+        { seatId: 'soviet-western', declared: true, fighterId: 'F-1' },
+        { seatId: 'soviet-reserve', declared: true, fighterId: 'F-2' },
+      ],
+    })
+    seq = 5
+
+    // 目标席二选一；实际拦截席与飞机都写进交互，再由同一席清空交互。
+    const chosen = await put(
+      'soviet-western',
+      gameState({
+        turnSeatId: 'axis-hoth',
+        windowIndex: 1,
+        segmentDone: false,
+        interaction: {
+          ...base,
+          step: 'done',
+          activeSeatId: 'soviet-western',
+          interceptionResponses: [
+            { seatId: 'soviet-western', declared: true, fighterId: 'F-1' },
+            { seatId: 'soviet-reserve', declared: true, fighterId: 'F-2' },
+          ],
+          interceptorSeatId: 'soviet-reserve',
+          interceptorUnitId: 'F-2',
+        },
+      }),
+    )
+    expect(chosen.status).toBe(200)
+    expect(chosen.body.interaction).toMatchObject({
+      step: 'done',
+      interceptorSeatId: 'soviet-reserve',
+      interceptorUnitId: 'F-2',
+    })
+    seq = 6
+    const final = await put(
+      'soviet-western',
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
+    )
+    expect(final.status).toBe(200)
+    expect(final.body.interaction).toBeUndefined()
+  }, 12_000)
+
   it('旧双人房（无 mode）行为不变', async () => {
     const password = 'duel-pass'
     const lobby: LobbyState = {

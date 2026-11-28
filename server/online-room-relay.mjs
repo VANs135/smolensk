@@ -113,6 +113,31 @@ function teamSetupSeatForSide(team, side, room = null) {
   return occupied.includes(preferred) ? preferred : (occupied[0] ?? preferred)
 }
 
+/** 交互里的席位数组：只保留合法席、去重、最多四席。 */
+function teamSeatList(value) {
+  if (!Array.isArray(value)) return undefined
+  const seats = [...new Set(value.filter((seat) => isTeamSeatId(seat)))].slice(0, 4)
+  return seats.length === 0 ? undefined : seats
+}
+
+/** 防空拦截两席应答；只保留合法席、布尔与文本字段，最多两条。 */
+function teamInterceptionResponsesOf(value) {
+  if (!Array.isArray(value)) return undefined
+  const responses = value
+    .slice(0, 2)
+    .map((item) => {
+      if (typeof item !== 'object' || item === null || !isTeamSeatId(item.seatId)) return null
+      const fighterId = normalizeText(item.fighterId, 64)
+      return {
+        seatId: item.seatId,
+        declared: item.declared === true,
+        ...(fighterId === '' ? {} : { fighterId }),
+      }
+    })
+    .filter((item) => item !== null)
+  return responses.length === 0 ? undefined : responses
+}
+
 /** 状态里的交互指针；只认合法席与固定字段。 */
 function teamInteractionOf(state) {
   const team = typeof state?.team === 'object' && state.team !== null ? state.team : null
@@ -125,6 +150,14 @@ function teamInteractionOf(state) {
   ) {
     return null
   }
+  const participantSeatIds = teamSeatList(interaction.participantSeatIds)
+  const attackerSeatIds = teamSeatList(interaction.attackerSeatIds)
+  const interceptionResponses = teamInterceptionResponsesOf(interaction.interceptionResponses)
+  const step = normalizeText(interaction.step, 32)
+  const interceptorSeatId = isTeamSeatId(interaction.interceptorSeatId)
+    ? interaction.interceptorSeatId
+    : undefined
+  const interceptorUnitId = normalizeText(interaction.interceptorUnitId, 64)
   return {
     id:
       normalizeText(interaction.id, 64) ||
@@ -133,14 +166,45 @@ function teamInteractionOf(state) {
     initiatorSeatId: interaction.initiatorSeatId,
     targetSeatId: interaction.targetSeatId,
     activeSeatId: interaction.activeSeatId,
+    ...(participantSeatIds === undefined ? {} : { participantSeatIds }),
+    ...(attackerSeatIds === undefined ? {} : { attackerSeatIds }),
+    ...(step === '' ? {} : { step }),
+    ...(interceptionResponses === undefined ? {} : { interceptionResponses }),
+    ...(interceptorSeatId === undefined ? {} : { interceptorSeatId }),
+    ...(interceptorUnitId === '' ? {} : { interceptorUnitId }),
   }
 }
 
 function validInteraction(interaction) {
-  return (
-    interaction !== null &&
-    TEAM_SEATS[interaction.initiatorSeatId].side !== TEAM_SEATS[interaction.targetSeatId].side
-  )
+  if (
+    interaction === null ||
+    TEAM_SEATS[interaction.initiatorSeatId].side === TEAM_SEATS[interaction.targetSeatId].side
+  ) {
+    return false
+  }
+  // 交互席必须是参与席；旧记录未带 participantSeatIds 时保持兼容。
+  if (
+    interaction.participantSeatIds !== undefined &&
+    !interaction.participantSeatIds.includes(interaction.activeSeatId)
+  ) {
+    return false
+  }
+  // 拦截应答只允许来自目标方两席，实际拦截席也必须在目标方。
+  const targetSide = TEAM_SEATS[interaction.targetSeatId].side
+  if (
+    interaction.interceptionResponses?.some(
+      (item) => TEAM_SEATS[item.seatId].side !== targetSide,
+    ) === true
+  ) {
+    return false
+  }
+  if (
+    interaction.interceptorSeatId !== undefined &&
+    TEAM_SEATS[interaction.interceptorSeatId].side !== targetSide
+  ) {
+    return false
+  }
+  return true
 }
 
 /** 从 body/header 取本席凭证；失败时已写响应并返回 null。 */
@@ -992,8 +1056,14 @@ const server = http.createServer(async (request, response) => {
               previousInteraction.activeSeatId === writerSeatId
             )
           ) {
-            fail(response, 409, 'notInteractionSeat')
-            return
+            // 新建交互的发起席可以在同一包里把当前应答席直接交给目标主守席
+            // （防空拦截 ask-primary 就是这种形状）；已有交互的交接仍只认旧 active。
+            const newInteractionHandoff =
+              previousInteraction === null && nextInteraction.initiatorSeatId === writerSeatId
+            if (!newInteractionHandoff) {
+              fail(response, 409, 'notInteractionSeat')
+              return
+            }
           }
         } else {
           if (previousInteraction !== null && previousInteraction.activeSeatId !== writerSeatId) {
