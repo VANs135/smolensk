@@ -5,6 +5,7 @@ import {
   ONLINE_SEAT_META,
   onlineSeatOfPlayer,
   onlineTeamWindowSeatId,
+  teamFirstWindowCommand,
   type OnlineRoomRecord,
   type OnlineState,
 } from '@/net/online-types'
@@ -100,5 +101,35 @@ describe('online 2v2 seat helpers', () => {
         team: { turnSeatId: 'axis-hoth', setupSeatId: 'soviet-reserve' },
       }),
     ).toBe('axis-hoth')
+  })
+
+  it('普通环节首窗按 A/C/E/G 北、D/F 南起手，下一玩家回合反向', () => {
+    const firstAxis = (turn: number, phase: string, side: 'axis' | 'soviet' = 'axis') =>
+      teamFirstWindowCommand({ side, phase, turn, firstPlayer: 'axis' })
+    expect(firstAxis(1, 'aircraftRefit')).toBe('north')
+    expect(firstAxis(1, 'movement')).toBe('north')
+    expect(firstAxis(1, 'supply')).toBe('south')
+    expect(firstAxis(1, 'combat')).toBe('south')
+    expect(firstAxis(1, 'exploitation')).toBe('north')
+    expect(firstAxis(3, 'aircraftRefit')).toBe('south')
+    expect(firstAxis(3, 'supply')).toBe('north')
+    expect(firstAxis(3, 'combat', 'soviet')).toBe('south')
+    expect(firstAxis(2, 'aircraftRefit', 'soviet')).toBe('north')
+    expect(
+      teamFirstWindowCommand({
+        side: 'axis',
+        phase: 'movement',
+        turn: 2,
+        firstPlayer: 'soviet',
+      }),
+    ).toBe('north')
+    expect(
+      teamFirstWindowCommand({
+        side: 'soviet',
+        phase: 'movement',
+        turn: 3,
+        firstPlayer: 'soviet',
+      }),
+    ).toBe('south')
   })
 })

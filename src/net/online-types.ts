@@ -68,6 +68,35 @@ export interface OnlineTeamSeat {
   command: 'north' | 'south'
 }
 
+/** 普通环节第一窗口的基准方向：A/C 北、D 南、E 北、F 南、G 北。 */
+const TEAM_FIRST_WINDOW_BASE: Readonly<Partial<Record<string, 'north' | 'south'>>> = {
+  aircraftRefit: 'north',
+  movement: 'north',
+  supply: 'south',
+  reaction: 'north',
+  combat: 'south',
+  exploitation: 'north',
+}
+
+/**
+ * 2v2 普通环节第一窗口席的南北方向。
+ *
+ * A/C/E/G 基准北席、D/F 基准南席；同一阵营每过一个自己的玩家回合同方向反向一次。
+ * B 增援段不走这里，由 `reinforcementSeatId` 单窗口完成；H/PreTurn 等共享步骤默认北席。
+ */
+export function teamFirstWindowCommand(input: {
+  side: OnlineSide
+  phase: string
+  turn: number
+  firstPlayer: OnlineSide
+}): 'north' | 'south' {
+  const base = TEAM_FIRST_WINDOW_BASE[input.phase] ?? 'north'
+  const ownTurn =
+    input.side === input.firstPlayer ? Math.ceil(input.turn / 2) : Math.floor(input.turn / 2)
+  if (ownTurn % 2 === 0) return base === 'north' ? 'south' : 'north'
+  return base
+}
+
 /** 2v2 叠加在主窗口上的交互指针；同一时间只允许一个。 */
 export interface OnlineTeamInteraction {
   /** 交互实例 id；同一次交互的多次写入保持不变 */

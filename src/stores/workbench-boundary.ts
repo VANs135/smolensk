@@ -6,12 +6,15 @@ import {
   assignInitialTeamSeats,
   createMultiTrackRailFacts,
   panzerGroupBoundaryPath,
+  resolveTargetSeat,
   teamBoundaryPath,
   type PanzerGroupBoundary,
   type TeamAssignment,
   type TeamBalanceChoice,
   type TeamBoundary,
   type TeamSeatId,
+  type TeamTargetSeat,
+  type TeamUnitView,
 } from '@/engine/rules'
 import type { ConsoleUnit } from './workbench-model'
 
@@ -75,25 +78,29 @@ export function createBoundaryProjection(
     return path === null ? boundary : { ...boundary, path }
   })
 
+  const teamUnitViews = computed<TeamUnitView[]>(() =>
+    units.value.map((unit) => ({
+      id: unit.instanceId,
+      side: unit.side,
+      hex: unit.hex,
+      panzerGroup: unit.panzerGroup,
+      formation: unit.formation,
+      kind:
+        unit.noncombatKind === 'sp'
+          ? ('sp' as const)
+          : unit.noncombatKind === 'air_base' ||
+              unit.noncombatKind === 'hedgehog' ||
+              unit.noncombatKind === 'port'
+            ? ('other' as const)
+            : ('ground' as const),
+    })),
+  )
+
   const teamSetupAssignment = computed(() =>
     assignInitialTeamSeats({
       boundary: teamBoundaryWithPath.value,
       balanceChoices: teamBalanceChoices.value,
-      units: units.value.map((unit) => ({
-        id: unit.instanceId,
-        side: unit.side,
-        hex: unit.hex,
-        panzerGroup: unit.panzerGroup,
-        formation: unit.formation,
-        kind:
-          unit.noncombatKind === 'sp'
-            ? ('sp' as const)
-            : unit.noncombatKind === 'air_base' ||
-                unit.noncombatKind === 'hedgehog' ||
-                unit.noncombatKind === 'port'
-              ? ('other' as const)
-              : ('ground' as const),
-      })),
+      units: teamUnitViews.value,
     }),
   )
 
@@ -141,6 +148,26 @@ export function createBoundaryProjection(
 
   function setTeamMySeatId(seatId: TeamSeatId | null): void {
     teamMySeatId.value = seatId
+  }
+
+  /**
+   * 2v2 目标格主守席：按目标格守方地面单位数判定，平局归本地段主方席。
+   *
+   * 团队模式未激活、目标为空或边界不可解析时返回 null；只读投影，不改盘面。
+   */
+  function teamTargetSeatOf(
+    targetHex: HexRef | null,
+    defenderSide: TeamUnitView['side'],
+  ): TeamTargetSeat | null {
+    const boundary = teamBoundaryWithPath.value
+    if (!teamModeActive.value || boundary === null || targetHex === null) return null
+    return resolveTargetSeat({
+      defenderSide,
+      targetHex,
+      units: teamUnitViews.value,
+      boundary,
+      assignment: teamCurrentAssignment.value,
+    })
   }
 
   /** 2v2 全图团队线（63 格）的渲染投影；团队模式未激活时返回 null。 */
@@ -207,6 +234,7 @@ export function createBoundaryProjection(
       teamMySeatId,
       teamUnitSeat,
       canControlUnit,
+      teamTargetSeatOf,
       teamModeActive,
       teamBoundaryView,
       teamAssignmentBaseline,

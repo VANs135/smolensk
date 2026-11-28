@@ -125,7 +125,9 @@ async function copyInvite(): Promise<void> {
           }}
         </p>
         <p v-if="online.teamInteraction !== null" class="online__team-info num">
-          交互 {{ online.teamInteraction.kind ?? '战斗' }} · 当前
+          交互 {{ online.teamInteraction.kind ?? '战斗' }} · 发起
+          {{ seatLabel(online.teamInteraction.initiatorSeatId) }} → 主守
+          {{ seatLabel(online.teamInteraction.targetSeatId) }} · 当前
           {{ seatLabel(online.teamInteraction.activeSeatId) }}
         </p>
         <div class="online__team-actions">

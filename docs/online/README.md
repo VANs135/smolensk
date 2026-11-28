@@ -113,7 +113,9 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 `POST /ready` 由本方初设席确认。`interaction.activeSeatId` 存在时只允许该席写房。
 团队房进入棋桌后自动打开团队模式：画 63 格全图线、按归属快照锁住同方另一席的算子，
 初设队列显示本席南北计数与平衡池组数，右侧初设面板可逐组改选南北；`OnlineRoomPanel`
-提供「完成本席窗口 / 完成增援段 / 确认本方初设」按钮。
+提供「完成本席窗口 / 完成增援段 / 确认本方初设」按钮。普通环节首窗按 A/C/E/G 北、
+D/F 南起手，同一阵营下一玩家回合反向；战斗时按目标格守方地面单位数固定主守席，
+`activeSeatId` 随 9.2 步骤在发起席与主守席间切换，服务端允许当前 active 席写出同 id 的交接。
 
 ## 使用流程
 

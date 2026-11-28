@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import { DATA_VERSION } from '@/data'
+import type { CombatInteractionState } from '@/engine/rules'
 import { resolveRoomTransport } from '@/net'
 import { hashOnlineState } from '@/net/hash'
 import {
@@ -16,6 +17,7 @@ import {
   onlineTeamInteractionOf,
   onlineTeamWindowSeatId,
   otherOnlineSide,
+  teamFirstWindowCommand,
   type OnlineLobbyState,
   type OnlineRoomMode,
   type OnlineRoomRecord,
@@ -24,6 +26,7 @@ import {
   type OnlineSide,
   type OnlineStage,
   type OnlineState,
+  type OnlineTeamInteraction,
   type OnlineTeamWindowState,
   type OnlineTeamSeat,
 } from '@/net/online-types'
@@ -900,12 +903,75 @@ export const useOnlineStore = defineStore('online', () => {
     hotseat.adoptOnlineShell(side)
   }
 
+  /** 战斗 9.2 的当前应答方：发起席或目标主守席。 */
+  function combatActiveSeat(
+    state: CombatInteractionState,
+    initiator: OnlineSeatId,
+    target: OnlineSeatId,
+  ): OnlineSeatId {
+    if (state.step === 'declareTerrain') return target
+    if (state.step === 'combatSupply') {
+      const attackerDone =
+        state.supply !== undefined &&
+        (state.supply.attacker.paid || state.supply.attacker.requiredT === 0)
+      return attackerDone ? target : initiator
+    }
+    if (state.step === 'declareAr') {
+      return state.declaredAttackerArUnitId === undefined ? initiator : target
+    }
+    const stage = state.resolution.stage
+    if (stage === 'defenderLosses' || stage === 'defenderOptions') return target
+    return initiator
+  }
+
+  /**
+   * 2v2 战斗交互指针：战斗一开始就固定目标主守席，之后只按 9.2 步骤切换当前应答席。
+   *
+   * 只由本机当前战斗状态投影；`battleTarget` 不同步，故目标格取同步后的
+   * `combatState.composition.defendingHex`，两边算出同一个主守席。
+   */
+  function combatInteractionFor(
+    existing: OnlineTeamWindowState,
+  ): OnlineTeamInteraction | undefined {
+    const combat = workbench.combatState
+    if (stage.value !== 'game' || combat === null || combat.finished) {
+      return existing.interaction?.kind === 'combat' ? undefined : existing.interaction
+    }
+    if (existing.interaction !== undefined) {
+      if (existing.interaction.kind !== 'combat') return existing.interaction
+      return {
+        ...existing.interaction,
+        activeSeatId: combatActiveSeat(
+          combat,
+          existing.interaction.initiatorSeatId,
+          existing.interaction.targetSeatId,
+        ),
+      }
+    }
+    const initiator = existing.turnSeatId ?? null
+    if (initiator === null) return undefined
+    const target = workbench.teamTargetSeatOf(
+      combat.composition.defendingHex,
+      workbench.combatDefenderSide,
+    )
+    if (target === null) return undefined
+    const hex = combat.composition.defendingHex
+    return {
+      id: `combat:${workbench.turn}:${workbench.phase}:${hex.col}.${hex.row}`,
+      kind: 'combat',
+      initiatorSeatId: initiator,
+      targetSeatId: target.seatId,
+      activeSeatId: combatActiveSeat(combat, initiator, target.seatId),
+    }
+  }
+
   /**
    * 2v2 当前窗口指针
    *
    * 初设：本方由北席包办（后续 M3 允许房主改角色席）；开局：B 段由增援席，
-   * 其他环节先开北席窗口，再由 `window/advance` 交同方南席。`segmentKey` 变化时重置，
-   * 同一环节的第二次写入保留服务端已交棒的指针。
+   * 其他环节按 A/C/E/G 北、D/F 南起手，同一阵营每过一个玩家回合反向；再由
+   * `window/advance` 交同方另一席。`segmentKey` 变化时重置，同一环节的第二次写入
+   * 保留服务端已交棒的指针。
    */
   function currentTeamWindowState(): OnlineTeamWindowState | undefined {
     if (!isTeamRoom.value) return undefined
@@ -924,10 +990,12 @@ export const useOnlineStore = defineStore('online', () => {
       }
     }
     if (stage.value !== 'game') return undefined
+    const interaction = combatInteractionFor(existing)
     const side = workbench.segmentGateQuery.side ?? workbench.activeSide
     if (workbench.phase === 'reinforcement') {
       return {
         ...existing,
+        interaction,
         reinforcementSeatId: seatOf(side, 'north'),
         turnSeatId: null,
         windowIndex: 1,
@@ -936,12 +1004,19 @@ export const useOnlineStore = defineStore('online', () => {
     }
     const segmentKey = `${workbench.turn}|${side}|${workbench.phase}`
     if (existing.segmentKey === segmentKey) {
-      return { ...existing, reinforcementSeatId: undefined }
+      return { ...existing, interaction, reinforcementSeatId: undefined }
     }
+    const firstWindow = teamFirstWindowCommand({
+      side,
+      phase: workbench.phase,
+      turn: workbench.turn,
+      firstPlayer: session.records?.firstPlayer ?? 'axis',
+    })
     return {
       ...existing,
+      interaction,
       reinforcementSeatId: undefined,
-      turnSeatId: seatOf(side, 'north'),
+      turnSeatId: seatOf(side, firstWindow),
       windowIndex: 1,
       segmentDone: false,
       segmentKey,

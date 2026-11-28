@@ -275,4 +275,42 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
     // 归属表里没有的单位不因残缺快照而被锁死。
     expect(workbench.canControlUnit('not-in-assignment')).toBe(true)
   })
+
+  it('★ 2v2 目标主守席：按目标格守方地面单位数量判，多者为主', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const hothRecord = unitChoices('axis').find((record) => record.panzerGroup === 'hoth')
+    const guderianRecord = unitChoices('axis').find((record) => record.panzerGroup === 'guderian')
+    if (hothRecord === undefined || guderianRecord === undefined) {
+      throw new Error('单位库里找不到 hoth / guderian 集群算子')
+    }
+    workbench.units = [
+      toConsoleUnit({
+        record: hothRecord,
+        instanceId: 'hoth-1',
+        hex: { col: 40, row: 20 },
+        side: 'axis',
+      }),
+      toConsoleUnit({
+        record: hothRecord,
+        instanceId: 'hoth-2',
+        hex: { col: 40, row: 20 },
+        side: 'axis',
+      }),
+      toConsoleUnit({
+        record: guderianRecord,
+        instanceId: 'guderian-1',
+        hex: { col: 40, row: 20 },
+        side: 'axis',
+      }),
+    ]
+    expect(workbench.teamTargetSeatOf({ col: 40, row: 20 }, 'axis')).toBeNull()
+    workbench.setTeamModeActive(true)
+    workbench.commitTeamAssignment()
+    const target = workbench.teamTargetSeatOf({ col: 40, row: 20 }, 'axis')
+    expect(target).not.toBeNull()
+    expect(target?.seatId).toBe('axis-hoth')
+    expect(target?.counts).toEqual({ north: 2, south: 1 })
+    expect(target?.source).toBe('unit-count')
+  })
 })

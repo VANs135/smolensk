@@ -968,7 +968,14 @@ const server = http.createServer(async (request, response) => {
             fail(response, 409, 'invalidInteractionInitiator')
             return
           }
-          if (nextInteraction.activeSeatId !== writerSeatId) {
+          if (
+            nextInteraction.activeSeatId !== writerSeatId &&
+            !(
+              previousInteraction !== null &&
+              previousInteraction.id === nextInteraction.id &&
+              previousInteraction.activeSeatId === writerSeatId
+            )
+          ) {
             fail(response, 409, 'notInteractionSeat')
             return
           }

@@ -962,6 +962,7 @@
   "teamMySeatId",
   "teamSeatCounts",
   "teamSetupAssignment",
+  "teamTargetSeatOf",
   "teamUnitSeat",
   "terrainChoicesAt",
   "todaysTimings",

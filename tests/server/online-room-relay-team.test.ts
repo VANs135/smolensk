@@ -415,6 +415,18 @@ describe('中继 team-pvp 四席房', () => {
     )
     expect(start.status).toBe(200)
     seq = 7
+    // 发起席把 active 交给目标主守席：同一 id 的交接允许由当前 active 写出。
+    const handoff = await put(
+      'axis-hoth',
+      gameState({
+        turnSeatId: 'axis-hoth',
+        windowIndex: 1,
+        interaction: { ...interactionBase, activeSeatId: 'soviet-western' },
+      }),
+    )
+    expect(handoff.status).toBe(200)
+    expect(handoff.body.interaction?.activeSeatId).toBe('soviet-western')
+    seq = 8
     const defense = await put(
       'soviet-western',
       gameState({
@@ -425,7 +437,7 @@ describe('中继 team-pvp 四席房', () => {
     )
     expect(defense.status).toBe(200)
     expect(defense.body.interaction?.activeSeatId).toBe('soviet-western')
-    seq = 8
+    seq = 9
     const wrongInteractionSeat = await put(
       'axis-guderian',
       gameState({
@@ -452,7 +464,7 @@ describe('中继 team-pvp 四席房', () => {
     expect(secondInteraction.body.error).toBe('interactionAlreadyActive')
 
     // 交互：守方席清空交互，回到主窗口。
-    seq = 8
+    seq = 9
     const clearInteraction = await put(
       'soviet-western',
       gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
@@ -461,7 +473,7 @@ describe('中继 team-pvp 四席房', () => {
     expect(clearInteraction.body.interaction).toBeUndefined()
 
     // 增援段：只有本方增援席能提交完成。
-    seq = 9
+    seq = 10
     const reinforcementState = gameState({
       reinforcementSeatId: 'axis-hoth',
       turnSeatId: null,
