@@ -241,6 +241,9 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   /** 当前存档槽的摘要（null = 无档或读不出） */
   const slot = ref<SaveSlotInfo | null>(null)
 
+  /** 最近一次自动存档时间（只在本次页面生命周期内保留；界面用它提示“刚存过”） */
+  const lastAutoSaveAt = ref<string | null>(null)
+
   /** 存档错误（与内核裁决的 `error` 分开，避免把读档失败显示成「内核拒绝」） */
   const saveError = ref<{ rule: string; reason: string } | null>(null)
 
@@ -1013,6 +1016,24 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   }
 
   /**
+   * 自动存档：只在回合/阶段切换时由界面调用，写入**同一个存档槽**。
+   *
+   * 与手动存档共用一套校验与回读；失败（战斗未结算、存储不可用等）时静默跳过，
+   * 不覆盖手动存档留下的错误提示——自动存档不该在界面上制造红色报错。
+   */
+  function autoSaveNow(): boolean {
+    if (session.value === null || storage.value === null) return false
+    const previousError = saveError.value
+    const ok = saveNow()
+    if (ok) {
+      lastAutoSaveAt.value = new Date().toISOString()
+      return true
+    }
+    saveError.value = previousError
+    return false
+  }
+
+  /**
    * 从存档槽读档
    *
    * 逐层校验（存档文件版本 → 数据契约版本 → 剧本存在 → 会话信封与形态 → 内外剧本一致），
@@ -1220,6 +1241,7 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     // W6 D1：存档
     storage,
     slot,
+    lastAutoSaveAt,
     saveError,
     setSaveStorage,
     // P0 修复（B48）：盘面快照编解码器的注册口（由操作台建店时挂上）
@@ -1228,6 +1250,7 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     setHotseatCodec,
     setPhaseHooks,
     saveNow,
+    autoSaveNow,
     loadNow,
     clearSlotNow,
     refreshSlotNow,

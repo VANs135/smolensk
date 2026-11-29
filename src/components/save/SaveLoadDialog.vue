@@ -139,6 +139,20 @@ watch(
 /** 读档预检：槽摘要非空即说明这一档**通过了完整校验**（版本 / 剧本 / 容器 / 种子自洽） */
 const slotUsable = computed(() => slot.value !== null)
 
+/** 最近一次自动存档的本地时间（null = 本次页面还没自动存过） */
+const lastAutoSaveLabel = computed<string | null>(() => {
+  const value = gameSession.lastAutoSaveAt
+  if (value === null) return null
+  // `lastAutoSaveAt` 存 ISO（UTC）；界面要按用户本地时区显示，不能直接切字符串
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return (
+    `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  )
+})
+
 /**
  * 存档可用态：会话存在、存储可用、且**没有未完成结算**。
  * 判据全部来自既有 store 事实（`saveBlockedReason` 与 session 的状态），组件不另算规则。
@@ -187,6 +201,11 @@ const canSave = computed(
     <!-- 2026-11-25：窗内不写操作说明句，只留一行状态（初设未确认时没有可存的会话） -->
     <p v-if="gameSession.session === null" class="muted num" data-testid="save-setup-hint">
       初设未确认 · 暂不能存档
+    </p>
+    <p v-else class="muted num" data-testid="save-autosave-hint">
+      自动存档：每次回合/阶段切换写入本槽<template v-if="lastAutoSaveLabel !== null"
+        >（最近 {{ lastAutoSaveLabel }}）</template
+      >
     </p>
     <p v-if="gameSession.session !== null && !canSave" class="muted">
       暂不可保存：{{ workbench.saveBlockedReason ?? '本地存储不可用' }}
