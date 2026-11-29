@@ -828,14 +828,16 @@ const server = http.createServer(async (request, response) => {
   const windowMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]+)\/window\/advance$/u)
   if (windowMatch !== null && request.method === 'POST') {
     const code = windowMatch[1].toUpperCase()
-    const room = readAuthedRoom(request, response, code)
-    if (room === null) return
-    if (!isTeamRoom(room)) {
-      fail(response, 400, 'teamRoomRequired')
-      return
-    }
     try {
       const body = await readBody(request)
+      // 必须先读完请求体再取房间：读体期间其他请求可能推进 seq/state，
+      // 用读体前快照回写会把那笔写房覆盖掉。
+      const room = readAuthedRoom(request, response, code)
+      if (room === null) return
+      if (!isTeamRoom(room)) {
+        fail(response, 400, 'teamRoomRequired')
+        return
+      }
       const seatId = readTeamSeat(request, body, room, response)
       if (seatId === null) return
       const team = room.state?.team ?? {}
@@ -880,14 +882,14 @@ const server = http.createServer(async (request, response) => {
   )
   if (reinforcementMatch !== null && request.method === 'POST') {
     const code = reinforcementMatch[1].toUpperCase()
-    const room = readAuthedRoom(request, response, code)
-    if (room === null) return
-    if (!isTeamRoom(room)) {
-      fail(response, 400, 'teamRoomRequired')
-      return
-    }
     try {
       const body = await readBody(request)
+      const room = readAuthedRoom(request, response, code)
+      if (room === null) return
+      if (!isTeamRoom(room)) {
+        fail(response, 400, 'teamRoomRequired')
+        return
+      }
       const seatId = readTeamSeat(request, body, room, response)
       if (seatId === null) return
       const team = room.state?.team ?? {}
@@ -923,14 +925,14 @@ const server = http.createServer(async (request, response) => {
   const readyMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]+)\/ready$/u)
   if (readyMatch !== null && request.method === 'POST') {
     const code = readyMatch[1].toUpperCase()
-    const room = readAuthedRoom(request, response, code)
-    if (room === null) return
-    if (!isTeamRoom(room)) {
-      fail(response, 400, 'teamRoomRequired')
-      return
-    }
     try {
       const body = await readBody(request)
+      const room = readAuthedRoom(request, response, code)
+      if (room === null) return
+      if (!isTeamRoom(room)) {
+        fail(response, 400, 'teamRoomRequired')
+        return
+      }
       const seatId = readTeamSeat(request, body, room, response)
       if (seatId === null) return
       const side = body.side
@@ -969,14 +971,15 @@ const server = http.createServer(async (request, response) => {
   const chatMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]+)\/chat$/u)
   if (chatMatch !== null && request.method === 'POST') {
     const code = chatMatch[1].toUpperCase()
-    const room = readAuthedRoom(request, response, code)
-    if (room === null) return
-    if (!isTeamRoom(room)) {
-      fail(response, 400, 'teamRoomRequired')
-      return
-    }
     try {
       const body = await readBody(request)
+      // 读体期间对局可能已写入新 state/chat；这里必须基于最新房间追加。
+      const room = readAuthedRoom(request, response, code)
+      if (room === null) return
+      if (!isTeamRoom(room)) {
+        fail(response, 400, 'teamRoomRequired')
+        return
+      }
       const seatId = readTeamSeat(request, body, room, response)
       if (seatId === null) return
       const text = normalizeChatText(body.text)
@@ -1037,10 +1040,12 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (request.method === 'PUT') {
-    const room = readAuthedRoom(request, response, code)
-    if (room === null) return
     try {
       const body = await readBody(request)
+      // 读体期间其他席可能已经写房；必须用读体后的最新房间做 if-match，
+      // 否则旧快照会覆盖别人的成功写房，或把旧 chat 回写。
+      const room = readAuthedRoom(request, response, code)
+      if (room === null) return
       const expectedSeq =
         Number.parseInt(String(request.headers['if-match'] ?? body.expectedSeq), 10) || 0
       if (expectedSeq !== room.seq) {

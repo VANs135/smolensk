@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { DATA_VERSION } from '@/data'
 import { resolveRoomTransport } from '@/net'
+import { mergeChatRoom } from '@/net/online-chat'
 import { hashOnlineState } from '@/net/hash'
 import {
   ONLINE_PROTOCOL_VERSION,
@@ -1310,11 +1311,54 @@ export const useOnlineStore = defineStore('online', () => {
     )
   }
 
-  /** 2v2 房间聊天；消息不进入对局 state，回包只覆盖房间顶部聊天表。 */
+  /**
+   * 聊天的专用收包：只合并 `chat`，绝不把回包的 `seq/state/lastHash` 写回。
+   *
+   * 聊天服务端不推进 `seq`，而请求/响应可能与写房交错；若复用
+   * `applyTeamAction` 的整包覆盖，迟到的聊天回包会把已同步到更高 seq 的对局状态回退。
+   */
+  async function applyChatResult(
+    action: (
+      code: string,
+      token: string,
+      seatId: OnlineSeatId,
+      secret: string,
+    ) => Promise<OnlineRoomRecord>,
+  ): Promise<boolean> {
+    clearError()
+    const current = room.value
+    const token = roomToken.value
+    const seatId = mySeatId.value
+    const secret = current === null ? null : currentTeamSeatSecret(current.code)
+    if (
+      !isTeamRoom.value ||
+      current === null ||
+      token === null ||
+      seatId === null ||
+      secret === null
+    ) {
+      fail(new OnlineError('badSeatClaim', '当前席位没有团队房凭证'), '团队房操作失败')
+      return false
+    }
+    const epoch = lifecycleEpoch
+    try {
+      const record = await action(current.code, token, seatId, secret)
+      if (!isSameRoom(record.code, epoch)) return false
+      const latest = room.value
+      if (latest === null) return false
+      room.value = mergeChatRoom(latest, record)
+      status.value = 'synced'
+      return true
+    } catch (cause) {
+      fail(cause, '团队房操作失败')
+      return false
+    }
+  }
+
   function sendTeamChat(text: string): Promise<boolean> {
     const body = text.trim()
     if (body === '') return Promise.resolve(false)
-    return applyTeamAction((code, token, seatId, secret) =>
+    return applyChatResult((code, token, seatId, secret) =>
       transport.appendChat(code, token, seatId, secret, body),
     )
   }

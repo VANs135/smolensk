@@ -86,7 +86,10 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(lobby).toContain('<OnlineChat />')
     expect(onlineStore).toContain('function sendTeamChat')
     expect(onlineStore).toContain('transport.appendChat')
+    expect(onlineStore).toContain('mergeChatRoom(latest, record)')
     expect(onlineStore).toContain('latest.chat?.[latest.chat.length - 1]?.id')
+    expect(onlineChat).toContain('list.scrollTop = list.scrollHeight')
+    expect(onlineChat).toContain('@scroll="onChatScroll"')
   })
 
   it('只读小窗只保留图面：芯片不可点，特殊战斗/整备/转场段不渲染', () => {

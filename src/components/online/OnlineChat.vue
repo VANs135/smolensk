@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import { BaseButton } from '@/components/base'
 import { useOnlineStore } from '@/stores'
@@ -13,10 +13,34 @@ import { useOnlineStore } from '@/stores'
 const online = useOnlineStore()
 const chatBusy = ref(false)
 const chatDraft = ref('')
+const chatList = ref<HTMLElement | null>(null)
+const stickToBottom = ref(true)
 
 const teamLive = computed<boolean>(() => online.active && online.isTeamRoom)
 const chatMessages = computed(() => online.chatMessages.slice(-8))
+const lastMessageId = computed(() => online.chatMessages[online.chatMessages.length - 1]?.id ?? '')
 const CHAT_QUICK = ['收到', '等我一下', '需要支援'] as const
+
+async function scrollToBottom(): Promise<void> {
+  await nextTick()
+  const list = chatList.value
+  if (list !== null) list.scrollTop = list.scrollHeight
+}
+
+function onChatScroll(): void {
+  const list = chatList.value
+  if (list === null) return
+  // 离开底部超过一行的距离视为用户正在翻阅旧消息，不强行拉回。
+  stickToBottom.value = list.scrollHeight - list.scrollTop - list.clientHeight < 24
+}
+
+watch(lastMessageId, () => {
+  if (stickToBottom.value) void scrollToBottom()
+})
+
+onMounted(() => {
+  void scrollToBottom()
+})
 
 async function sendChat(text: string = chatDraft.value): Promise<void> {
   if (chatBusy.value) return
@@ -39,7 +63,13 @@ async function sendChat(text: string = chatDraft.value): Promise<void> {
       <strong>房间聊天</strong>
       <span class="num">{{ online.chatMessages.length }} 条</span>
     </p>
-    <ol v-if="chatMessages.length > 0" class="online-chat__list" aria-live="polite">
+    <ol
+      v-if="chatMessages.length > 0"
+      ref="chatList"
+      class="online-chat__list"
+      aria-live="polite"
+      @scroll="onChatScroll"
+    >
       <li
         v-for="message in chatMessages"
         :key="message.id"

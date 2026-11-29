@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import http from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -88,6 +89,45 @@ async function call(path: string, init: RequestInit = {}) {
   const text = await response.text()
   const body = (text === '' ? {} : JSON.parse(text)) as WireRoom & Record<string, unknown>
   return { status: response.status, body }
+}
+
+/** 先发请求头、延迟发 body；用于让聊天/写房在服务端读体阶段交错。 */
+function delayedRequest(
+  path: string,
+  headers: Record<string, string>,
+  bodyText: string,
+  delayMs: number,
+  method: 'POST' | 'PUT' = 'POST',
+): Promise<{ status: number; body: WireRoom & Record<string, unknown> }> {
+  const target = new URL(`${baseUrl}${path}`)
+  const body = Buffer.byteLength(bodyText)
+  return new Promise((resolve, reject) => {
+    const request = http.request(
+      {
+        hostname: target.hostname,
+        port: target.port,
+        path: `${target.pathname}${target.search}`,
+        method,
+        headers: {
+          'content-type': 'application/json',
+          'content-length': String(body),
+          ...headers,
+        },
+      },
+      (response) => {
+        const chunks: Buffer[] = []
+        response.on('data', (chunk: Buffer) => chunks.push(chunk))
+        response.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8')
+          const parsed = (text === '' ? {} : JSON.parse(text)) as WireRoom & Record<string, unknown>
+          resolve({ status: response.statusCode ?? 0, body: parsed })
+        })
+      },
+    )
+    request.on('error', reject)
+    request.flushHeaders()
+    setTimeout(() => request.end(bodyText), delayMs)
+  })
 }
 
 beforeAll(async () => {
@@ -306,6 +346,118 @@ describe('中继 team-pvp 四席房', () => {
     expect(after.body.seats?.find((seat) => seat.seatId === 'axis-guderian')?.playerId).toBe(
       'GUDER',
     )
+  }, 12_000)
+
+  it('聊天与写房读体交错时不丢聊天也不回退对局状态', async () => {
+    const password = 'race-pass'
+    const lobby: LobbyState = {
+      stage: 'lobby',
+      protocol: 4,
+      dataVersion: 'test',
+      scenarioId: null,
+    }
+
+    async function makeRaceRoom(name: string) {
+      const created = await call('/rooms', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          password,
+          hostId: 'HOST',
+          hostSide: 'axis',
+          mode: 'team-pvp',
+          hostSeatId: 'axis-hoth',
+          scenarioId: null,
+          state: lobby,
+          stateHash: 'h0',
+        }),
+      })
+      expect(created.status).toBe(201)
+      const joined = await call(`/rooms/${created.body.code}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ password, playerId: 'GUEST', seatId: 'axis-guderian' }),
+      })
+      expect(joined.status).toBe(200)
+      return {
+        code: created.body.code,
+        token: created.body.token,
+        hostSecret: created.body.seatSecret!,
+        guestSecret: joined.body.seatSecret!,
+      }
+    }
+
+    const putBody = (marker: string) =>
+      JSON.stringify({
+        expectedSeq: 1,
+        state: { ...lobby, marker },
+        stateHash: 'h2',
+        writerSide: 'axis',
+        writerSeatId: 'axis-hoth',
+      })
+
+    const readFinal = async (room: Awaited<ReturnType<typeof makeRaceRoom>>) =>
+      call(`/rooms/${room.code}`, { headers: { 'x-room-token': room.token } })
+
+    // A：聊天先完成、PUT 后完成。修复前 PUT 会用读体前快照把聊天抹掉。
+    const chatFirst = await makeRaceRoom('读体交错A')
+    const slowPut = delayedRequest(
+      `/rooms/${chatFirst.code}`,
+      {
+        'x-room-token': chatFirst.token,
+        'x-seat-id': 'axis-hoth',
+        'x-seat-secret': chatFirst.hostSecret,
+        'if-match': '1',
+      },
+      putBody('PUT_STATE'),
+      50,
+      'PUT',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const chat = await call(`/rooms/${chatFirst.code}/chat`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': chatFirst.token,
+        'x-seat-id': 'axis-guderian',
+        'x-seat-secret': chatFirst.guestSecret,
+      },
+      body: JSON.stringify({ text: '聊天先完成' }),
+    })
+    expect(chat.status).toBe(200)
+    expect((await slowPut).status).toBe(200)
+    const afterChatFirst = await readFinal(chatFirst)
+    expect(afterChatFirst.body.seq).toBe(2)
+    expect((afterChatFirst.body.state as { marker?: string }).marker).toBe('PUT_STATE')
+    expect(afterChatFirst.body.chat?.map((message) => message.text)).toEqual(['聊天先完成'])
+
+    // B：PUT 先完成、聊天后完成。修复前聊天会用旧快照把 seq/state 回退。
+    const putFirst = await makeRaceRoom('读体交错B')
+    const slowChat = delayedRequest(
+      `/rooms/${putFirst.code}/chat`,
+      {
+        'x-room-token': putFirst.token,
+        'x-seat-id': 'axis-guderian',
+        'x-seat-secret': putFirst.guestSecret,
+      },
+      JSON.stringify({ text: '聊天后完成' }),
+      50,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const put = await call(`/rooms/${putFirst.code}`, {
+      method: 'PUT',
+      headers: {
+        'x-room-token': putFirst.token,
+        'x-seat-id': 'axis-hoth',
+        'x-seat-secret': putFirst.hostSecret,
+        'if-match': '1',
+      },
+      body: putBody('PUT_STATE'),
+    })
+    expect(put.status).toBe(200)
+    expect((await slowChat).status).toBe(200)
+    const afterPutFirst = await readFinal(putFirst)
+    expect(afterPutFirst.body.seq).toBe(2)
+    expect((afterPutFirst.body.state as { marker?: string }).marker).toBe('PUT_STATE')
+    expect(afterPutFirst.body.chat?.map((message) => message.text)).toEqual(['聊天后完成'])
   }, 12_000)
 
   it('lobby→setup 首包允许非当前初设阵营的发起席写入，之后恢复初设闸门', async () => {
