@@ -84,6 +84,7 @@ import {
   holdingsToT,
   inPatrolZoneOf,
   patrolZoneHexes,
+  patrolZoneSources,
   planInterceptionResponse,
   refitCapacity,
   tToHoldings,
@@ -887,6 +888,29 @@ export function createAirDomain(ports: AirDomainPorts) {
   /** C9：对手的巡逻区覆盖格（14.4c；供地图铺色） */
   const airEnemyPatrolZoneHexes = computed<HexRef[]>(() =>
     patrolZoneHexes({ side: enemySide.value, bases: airBases.value, aircraft: allAirViews.value }),
+  )
+
+  /**
+   * C9：产生本方巡逻区（14.4c）的基地格
+   *
+   * 与覆盖格同一判据（`patrolZoneSources`）：基地格内须有 `active + canPatrolZone + steps > 0`
+   * 的飞机。地图用**浅色粗环（内叠阵营色）**标出这些基地，使"这片巡逻区从哪来"一眼可见。
+   */
+  const airPatrolZoneBaseHexes = computed<HexRef[]>(() =>
+    patrolZoneSources({
+      side: airActingSide.value,
+      bases: airBases.value,
+      aircraft: allAirViews.value,
+    }).map((source) => source.hex),
+  )
+
+  /** C9：产生对手巡逻区（14.4c）的基地格（与覆盖格同一判据） */
+  const airEnemyPatrolZoneBaseHexes = computed<HexRef[]>(() =>
+    patrolZoneSources({
+      side: enemySide.value,
+      bases: airBases.value,
+      aircraft: allAirViews.value,
+    }).map((source) => source.hex),
   )
 
   /** C9：某基地格内的非激活飞机（15.1B：由玩家选择整备哪些） */
@@ -2961,6 +2985,8 @@ export function createAirDomain(ports: AirDomainPorts) {
     airMissionOwnsBarrage,
     airPatrolZoneHexes,
     airEnemyPatrolZoneHexes,
+    airPatrolZoneBaseHexes,
+    airEnemyPatrolZoneBaseHexes,
     airInactiveAtBase,
     airRefitPayDumps,
     refitBase,
@@ -3092,6 +3118,8 @@ export function createAirDomain(ports: AirDomainPorts) {
     capturableEnemyAirBases,
     airPatrolZoneHexes,
     airEnemyPatrolZoneHexes,
+    airPatrolZoneBaseHexes,
+    airEnemyPatrolZoneBaseHexes,
     airInactiveAtBase,
     airRefitPayDumps,
     airReductionCandidates,

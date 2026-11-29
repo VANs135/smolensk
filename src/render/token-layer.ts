@@ -410,6 +410,14 @@ export interface PatrolZoneOverlay {
   friendly: readonly HexRef[]
   /** 对手巡逻区覆盖的格 */
   enemy: readonly HexRef[]
+  /**
+   * 产生本方巡逻区的基地格（14.4c：基地格内有激活战斗机）
+   *
+   * 覆盖格是大范围虚线；来源基地用**浅色粗环 + 阵营色细环**另画，避免"有巡逻区但看不出从哪来"。
+   */
+  friendlySources?: readonly HexRef[]
+  /** 产生对手巡逻区的基地格（同上，对手色） */
+  enemySources?: readonly HexRef[]
 }
 
 /**
@@ -473,6 +481,10 @@ export const OVERLAY_PALETTE = {
   // C9 巡逻区（14.4c）：本方蓝、对手红，虚线只描边
   patrolZoneFriendly: 'rgba(47, 74, 107, 0.55)',
   patrolZoneEnemy: 'rgba(140, 47, 34, 0.55)',
+  /** C9 巡逻区来源基地：先用浅色粗环打底，再叠阵营色细环 ⇒ 在虚线区里也能一眼认出 */
+  patrolSourceHalo: 'rgba(255, 249, 230, 0.92)',
+  patrolSourceFriendly: 'rgba(32, 74, 140, 1)',
+  patrolSourceEnemy: 'rgba(176, 30, 20, 1)',
   /** 4.5：本方 ZOC（极轻填充 + 细描边，避免盖住地图） */
   zocFriendly: 'rgba(47, 74, 107, 0.10)',
   zocFriendlyEdge: 'rgba(47, 74, 107, 0.45)',
@@ -648,6 +660,16 @@ export function cullOverlay(
             ...overlay.patrolZone,
             friendly: overlay.patrolZone.friendly.filter((hex) => visible(hex)),
             enemy: overlay.patrolZone.enemy.filter((hex) => visible(hex)),
+            ...(overlay.patrolZone.friendlySources === undefined
+              ? {}
+              : {
+                  friendlySources: overlay.patrolZone.friendlySources.filter((hex) => visible(hex)),
+                }),
+            ...(overlay.patrolZone.enemySources === undefined
+              ? {}
+              : {
+                  enemySources: overlay.patrolZone.enemySources.filter((hex) => visible(hex)),
+                }),
           },
         }),
     ...(overlay.specialDisplace === undefined || overlay.specialDisplace === null
@@ -1205,6 +1227,30 @@ function drawPatrolZoneOverlay(
     }
   }
   ctx.setLineDash([])
+
+  // 来源基地：浅色粗环打底 + 阵营色细环（与巡逻区虚线区分）。基地格恰在巡逻区内，不填充。
+  const friendlySources = zone.friendlySources ?? []
+  const enemySources = zone.enemySources ?? []
+  if (friendlySources.length > 0 || enemySources.length > 0) {
+    const allSources = [...friendlySources, ...enemySources]
+    ctx.lineWidth = 5 / scale
+    ctx.strokeStyle = OVERLAY_PALETTE.patrolSourceHalo
+    for (const hex of allSources) {
+      traceHex(ctx, hex)
+      ctx.stroke()
+    }
+    ctx.lineWidth = 3 / scale
+    for (const [hexes, color] of [
+      [friendlySources, OVERLAY_PALETTE.patrolSourceFriendly],
+      [enemySources, OVERLAY_PALETTE.patrolSourceEnemy],
+    ] as const) {
+      ctx.strokeStyle = color
+      for (const hex of hexes) {
+        traceHex(ctx, hex)
+        ctx.stroke()
+      }
+    }
+  }
 }
 
 /** 统一补给源高亮：同格只留一条（可付优先、选中合并、标签取首个非空） */

@@ -1005,6 +1005,8 @@ export const useMapViewStore = defineStore('mapView', () => {
         ? {
             friendly: workbench.airPatrolZoneHexes,
             enemy: workbench.airEnemyPatrolZoneHexes,
+            friendlySources: workbench.airPatrolZoneBaseHexes,
+            enemySources: workbench.airEnemyPatrolZoneBaseHexes,
           }
         : null,
       // 9.14c/d：设施/后勤目标被夺取后，由原主选择的**位移落点**（有待决时才铺）

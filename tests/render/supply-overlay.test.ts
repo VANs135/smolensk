@@ -196,4 +196,27 @@ describe('C9 巡逻区覆盖层绘制（14.4c）', () => {
     expect(rec.strokes).toBe(0)
     expect(rec.dashes).toBe(0)
   })
+
+  it('来源基地用实心粗框补画（仍不填充、不写字）', () => {
+    const { ctx, rec } = makeCtx()
+    drawMovementOverlay(
+      ctx,
+      {
+        ...EMPTY_OVERLAY,
+        patrolZone: {
+          friendly: [hex(13), hex(14)],
+          enemy: [hex(30)],
+          friendlySources: [hex(13)],
+          enemySources: [hex(30)],
+        },
+      },
+      1,
+    )
+    // 3 格巡逻区虚线 + 2 个来源基地（各浅色粗环 + 阵营色细环）
+    expect(rec.strokes).toBe(7)
+    expect(rec.dashes).toBe(2)
+    expect(rec.texts).toHaveLength(0)
+    expect(rec.rects).toHaveLength(0)
+    expect(rec.arcs).toBe(0)
+  })
 })
