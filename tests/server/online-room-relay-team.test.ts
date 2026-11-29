@@ -1413,6 +1413,73 @@ describe('中继 team-pvp 四席房', () => {
     )
   }, 12_000)
 
+  it('开局后不接受任何写回初设的包（AI 席在途初设包不得把房间退回 setup）', async () => {
+    const password = 'regress-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '退回初设测试',
+        password,
+        hostId: 'HOST',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 'r0',
+      }),
+    })
+    const code = created.body.code
+    const token = created.body.token
+    const secrets: Record<string, string> = { 'axis-hoth': created.body.seatSecret! }
+    for (const [playerId, seatId] of [
+      ['GUDER', 'axis-guderian'],
+      ['WESTERN', 'soviet-western'],
+      ['RESERVE', 'soviet-reserve'],
+    ] as const) {
+      const response = await call(`/rooms/${code}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ password, playerId, seatId }),
+      })
+      expect(response.status).toBe(200)
+      secrets[seatId] = response.body.seatSecret!
+    }
+    let seq = 1
+    const put = (seatId: SeatId, state: Record<string, unknown>) =>
+      call(`/rooms/${code}`, {
+        method: 'PUT',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': seatId,
+          'x-seat-secret': secrets[seatId]!,
+          'if-match': String(seq),
+        },
+        body: JSON.stringify({
+          state,
+          stateHash: `${seatId}-${seq}`,
+          writerSide: seatId.startsWith('axis') ? 'axis' : 'soviet',
+        }),
+      })
+
+    const boot = await put('axis-hoth', setupState('axis-hoth', '1', 'axis'))
+    expect(boot.status).toBe(200)
+    seq = 2
+    const started = await put(
+      'axis-hoth',
+      gameState({ turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false }),
+    )
+    expect(started.status).toBe(200)
+    seq = 3
+
+    // 同席再发一包初设状态（模拟 AI 循环的初设包晚到）：必须拒收，房间仍停在 game。
+    const regressed = await put('axis-hoth', setupState('axis-hoth', '1', 'axis'))
+    expect(regressed.status).toBe(409)
+    expect(regressed.body.error).toBe('stageRegressed')
+
+    const latest = await call(`/rooms/${code}`, { headers: { 'x-room-token': token } })
+    expect((latest.body.state as Record<string, unknown>).stage).toBe('game')
+  }, 12_000)
+
   it('旧双人房（无 mode）行为不变', async () => {
     const password = 'duel-pass'
     const lobby: LobbyState = {

@@ -815,6 +815,17 @@ export const useOnlineStore = defineStore('online', () => {
       error.value = null
       return
     }
+    /*
+     * 本机已收束初设（真人刚点开局）时，对面/旧客户端的在途初设包晚到不能把本机退回 setup：
+     * 只吃掉序号与哈希，不应用内容，随后按新序号把本机 game 状态补发一次。
+     */
+    if (setup.finished && record.state.stage === 'setup') {
+      status.value = 'synced'
+      if (note !== undefined) notice.value = note
+      error.value = null
+      void publishNow()
+      return
+    }
     applyingRemote.value = true
     try {
       applyOnlineState({ session, workbench, setup, hotseat }, record.state, side, {

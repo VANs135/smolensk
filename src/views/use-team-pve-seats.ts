@@ -202,6 +202,9 @@ export function useTeamPveSeats() {
         },
       })
       if (hold.confirm && !setup.confirmSideSetup()) aiStall('AI 席初设确认失败')
+      // 这一包是初设状态：若真人已经在同一拍开局（本地 setup 已收束），再写回房间会把
+      // 整房退回 setup（服务端也会按 stageRegressed 拒收）。丢掉这一包，交给对局循环。
+      if (setup.finished || online.stage !== 'setup') return
       await online.publishAsSeat(seat)
       if (!result.ok && (result.waiting ?? '') !== '') aiStall(result.waiting ?? '')
       return

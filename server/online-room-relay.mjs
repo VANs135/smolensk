@@ -1345,6 +1345,11 @@ const server = http.createServer(async (request, response) => {
           return
         }
         const startingGame = body.state.stage === 'game' && room.state?.stage !== 'game'
+        // 开局之后任何席都不许把房间写回初设：AI 席或旧客户端的在途初设包晚到会把整房退回 setup。
+        if (room.state?.stage === 'game' && body.state.stage === 'setup') {
+          fail(response, 409, 'stageRegressed')
+          return
+        }
         if (startingGame && occupiedTeamSeats(room).length < TEAM_SEAT_IDS.length) {
           fail(response, 409, 'teamRoomNotFull')
           return
