@@ -569,6 +569,32 @@ describe('online store team room projection', () => {
     expect(online.aiSeatPending).toBeNull()
   })
 
+  it('★ 初设已收束、房主发开局包时写权用本席（此刻房间还停在 setup）', () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord('axis-hoth')
+    online.setPlayerId('西北方面')
+    online.room = record
+    online.mySide = 'soviet'
+    localStorage.setItem(
+      'smolensk-online-room:TEAM',
+      JSON.stringify({ ...record, hostSecret: 'hs', guestSecret: 'gs' }),
+    )
+    stores.workbench.setScenarioId('1')
+    // 房间还停在 setup 且初设窗口记在对面：本机确实不能按窗口写。
+    expect(online.teamWindowSeatId).toBe('axis-hoth')
+    expect(online.writeSeatId).toBeNull()
+
+    // 本机收束初设并起局：服务端对 setup→game 的房主包走 hostStart 放行，凭证必须用本席。
+    stores.setup.$patch({
+      applied: true,
+      finished: true,
+      setupSideConfirmed: { axis: true, soviet: true },
+    })
+    expect(stores.session.startGame(stores.workbench.seed)).toBe(true)
+    expect(online.writeSeatId).toBe('soviet-western')
+  })
+
   it('★ 增援段换环节包带自己的段键（否则服务端按同段越窗退回）', async () => {
     const stores = freshStores()
     const online = stores.online

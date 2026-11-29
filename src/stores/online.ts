@@ -663,6 +663,14 @@ export const useOnlineStore = defineStore('online', () => {
     if (interaction !== null) {
       return ids.includes(interaction.activeSeatId) ? interaction.activeSeatId : null
     }
+    if (stage.value === 'setup' && setup.finished && session.session !== null) {
+      /*
+       * 初设已在本机收束、房主正在发开局包：此刻房间还停在 setup，初设窗口可能落在
+       * 对面席（`teamWindowSeatId` 解析不到本席），但那不改变“这一手是本席的”。
+       * 服务端对 setup→game 的房主包本来就走 `hostStart` 放行，凭证必须用本席。
+       */
+      return mySeatId.value
+    }
     if (stage.value === 'setup') {
       const windowSeatId = teamWindowSeatId.value
       if (windowSeatId !== null) return ids.includes(windowSeatId) ? windowSeatId : null
@@ -1295,6 +1303,8 @@ export const useOnlineStore = defineStore('online', () => {
       attackerSeatIds: combatUnitSeatIds(combat.composition.attackerIds),
       defenderSeatIds: combatUnitSeatIds(combat.composition.defenderIds),
       retreatSide: mapView.retreatSidePlan?.side ?? null,
+      attackerSupplyConfirmed: workbench.combatInputs.supplyConfirmed.attacker,
+      defenderSupplyConfirmed: workbench.combatInputs.supplyConfirmed.defender,
     })
   }
 

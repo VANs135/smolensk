@@ -66,6 +66,14 @@ describe('PVE 四席：两席同控投影', () => {
     expect(wiring).toContain('ids.includes(writer)')
   })
 
+  it('AI 初设收束包不被本机 setup.finished 丢弃（只在房主已开局时丢）', () => {
+    const wiring = readSource('../../src/views/use-team-pve-seats.ts')
+    // 真机复现：AI 的确认恰好是最后一手时 confirmSideSetup 会先把本机 finished 置真，
+    // 旧判据 `setup.finished || stage !== 'setup'` 于是把这包扔掉，房间永远停在只确认了一方。
+    expect(wiring).toContain("if (online.stage !== 'setup' || gameSession.session !== null) return")
+    expect(wiring).not.toContain("if (setup.finished || online.stage !== 'setup')")
+  })
+
   it('房间栏显示“等待 AI 席 / AI 席行动中”，状态源只读投影', () => {
     const panel = readSource('../../src/components/online/OnlineRoomPanel.vue')
     const online = readSource('../../src/stores/online.ts')

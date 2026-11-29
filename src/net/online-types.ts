@@ -247,6 +247,14 @@ export interface TeamCombatSeatContext {
   attackerSeatIds?: readonly OnlineSeatId[]
   defenderSeatIds?: readonly OnlineSeatId[]
   retreatSide?: 'attacker' | 'defender' | null
+  /**
+   * 9.5 战斗补给是**两步**：攻方先确认，守方再确认。引擎只在两侧都确认后才落
+   * `state.supply`，故在那之前 `state.supply` 为空；本机 store 的确认标记用来把那半个
+   * 步骤判成“攻方已交棒”，否则指针会一直挂在本来的攻方席上（实测：真人攻确认后
+   * 引擎等守方，而交互应答席仍是攻方席 ⇒ AI 守方永远拿不到窗口）。
+   */
+  attackerSupplyConfirmed?: boolean
+  defenderSupplyConfirmed?: boolean
 }
 
 /**
@@ -290,8 +298,9 @@ export function teamCombatActiveSeat(
   if (state.step === 'declareTerrain') return defenderSeatId
   if (state.step === 'combatSupply') {
     const attackerDone =
-      state.supply !== undefined &&
-      (state.supply.attacker.paid || state.supply.attacker.requiredT === 0)
+      context.attackerSupplyConfirmed === true ||
+      (state.supply !== undefined &&
+        (state.supply.attacker.paid || state.supply.attacker.requiredT === 0))
     return attackerDone ? defenderSeatId : attackerSeatId
   }
   if (state.step === 'declareAr') {

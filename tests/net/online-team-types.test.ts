@@ -385,4 +385,38 @@ describe('online 2v2 seat helpers', () => {
       ),
     ).toBe('axis-guderian')
   })
+
+  it('9.5 攻方先确认：引擎尚未落 supply 时也要把应答席交给守方', () => {
+    // 真机复现：真人攻（soviet-western）确认补给后，引擎等守方，但 supply 还没写进 state，
+    // 若只认 state.supply，应答席会一直挂在攻方席 ⇒ AI 守方永远拿不到窗口。
+    expect(
+      teamCombatActiveSeat(
+        { step: 'combatSupply', resolution: { stage: 'none' } },
+        'soviet-western',
+        'axis-guderian',
+        { attackerSupplyConfirmed: true },
+      ),
+    ).toBe('axis-guderian')
+    // 攻方还没确认时仍由攻方席应答。
+    expect(
+      teamCombatActiveSeat(
+        { step: 'combatSupply', resolution: { stage: 'none' } },
+        'soviet-western',
+        'axis-guderian',
+        { attackerSupplyConfirmed: false, defenderSupplyConfirmed: true },
+      ),
+    ).toBe('soviet-western')
+    // 引擎已落 supply 的旧口径不变：攻方付了或本来不需要付 ⇒ 交给守方。
+    expect(
+      teamCombatActiveSeat(
+        {
+          step: 'combatSupply',
+          supply: { attacker: { paid: true, requiredT: 2 } },
+          resolution: { stage: 'none' },
+        },
+        'soviet-western',
+        'axis-guderian',
+      ),
+    ).toBe('axis-guderian')
+  })
 })

@@ -202,9 +202,15 @@ export function useTeamPveSeats() {
         },
       })
       if (hold.confirm && !setup.confirmSideSetup()) aiStall('AI 席初设确认失败')
-      // 这一包是初设状态：若真人已经在同一拍开局（本地 setup 已收束），再写回房间会把
-      // 整房退回 setup（服务端也会按 stageRegressed 拒收）。丢掉这一包，交给对局循环。
-      if (setup.finished || online.stage !== 'setup') return
+      /*
+       * 这一包是初设状态：若房主已经在同一拍开局（本机 session 已建立），再写回房间会把
+       * 整房退回 setup（服务端也会按 stageRegressed 拒收）。丢掉这一包，交给对局循环。
+       *
+       * ★ 不能拿 `setup.finished` 当判据：本方确认恰好是最后一手时，`confirmSideSetup()`
+       *   会立刻把本机初设收束（`finished=true`），而房间里另一半的确认还没落下来。
+       *   这一包不写，房间就永远停在“只有对面已确认”，房主开局包也拿不到本席凭证。
+       */
+      if (online.stage !== 'setup' || gameSession.session !== null) return
       await online.publishAsSeat(seat)
       if (!result.ok && (result.waiting ?? '') !== '') aiStall(result.waiting ?? '')
       return
