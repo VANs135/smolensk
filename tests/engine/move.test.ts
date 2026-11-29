@@ -211,6 +211,27 @@ describe('逐步移动（6.1 / 6.2）', () => {
     expect(reach.reachable.find((node) => key(node.hex) === '36.14')!.mpSpent).toBe(6)
   })
 
+  it('地形写 All 的收费额随剩余 MA 变（4 MP 单位付 4，不是固定 6）', () => {
+    const map = makeMap({ crossings: { '36.13|36.14': { river: 'Major River' } } })
+    const step4 = expectOk(
+      evaluateStep(context([unit({ mobility: 'leg', ma: 4 })], { map }), 'u1', {
+        col: 36,
+        row: 14,
+      }),
+    )
+    expect(step4.spendsAllMp).toBe(true)
+    expect(step4.mustEndMove).toBe(true)
+    expect(step4.cost).toBe(4)
+
+    const step8 = expectOk(
+      evaluateStep(context([unit({ mobility: 'leg', ma: 8 })], { map }), 'u1', {
+        col: 36,
+        row: 14,
+      }),
+    )
+    expect(step8.cost).toBe(8)
+  })
+
   it('6.1d：互逆性——身处禁入地形时不能从非道路格边离开', () => {
     // 轮式单位位于 Swamp 格（如初设所致）：进入 Open 本身可行，但反向为禁入 → 不合法
     const ctx = context([unit({ mobility: 'truck', fuelled: true })], {
@@ -850,6 +871,39 @@ describe('突袭资格（8.1 / 8.1a / 8.1b / 8.1c / 5.10b-C）', () => {
     expect(check).toMatchObject({ ok: false, rule: '8.1b' })
   })
 
+  it('8.1b：徒步突袭沼泽 3 MP（恰为上限）可；再叠小河 > 3 MP 拒绝', () => {
+    const swamp = makeMap({ terrains: { '36.14': ['Swamp'] } })
+    const leg = unit({ id: 'a1', mobility: 'leg' })
+    const leg2 = unit({ id: 'a2', mobility: 'leg' })
+    const ok = canOverrun({
+      context: context([leg, leg2, enemy(defenderHex)], { map: swamp }),
+      unitIds: ['a1', 'a2'],
+      target: defenderHex,
+      startedStackedTogether: true,
+      mpRemaining: 8,
+    })
+    expect(ok).toEqual({
+      ok: true,
+      mpCost: 3,
+      entryCost: 3,
+      participantIds: ['a1', 'a2'],
+    })
+
+    const swampRiver = makeMap({
+      terrains: { '36.14': ['Swamp'] },
+      crossings: { '36.13|36.14': { river: 'Minor River' } },
+    })
+    expect(
+      canOverrun({
+        context: context([leg, leg2, enemy(defenderHex)], { map: swampRiver }),
+        unitIds: ['a1', 'a2'],
+        target: defenderHex,
+        startedStackedTogether: true,
+        mpRemaining: 8,
+      }),
+    ).toMatchObject({ ok: false, rule: '8.1b' })
+  })
+
   it('8.1b：地形消耗为 All 不可突袭（步行过大河）', () => {
     const river = makeMap({ crossings: { '36.13|36.14': { river: 'Major River' } } })
     const leg = unit({ id: 'a1', mobility: 'leg', ma: 8 })
@@ -862,6 +916,30 @@ describe('突袭资格（8.1 / 8.1a / 8.1b / 8.1c / 5.10b-C）', () => {
       mpRemaining: 8,
     })
     expect(check).toMatchObject({ ok: false, rule: '8.1b' })
+  })
+
+  it('8.1b 附注：大河无桥不可突袭；印刷桥取消河效果后可按目标格突袭', () => {
+    const leg = unit({ id: 'a1', mobility: 'leg' })
+    const leg2 = unit({ id: 'a2', mobility: 'leg' })
+    const bridged = makeMap({
+      crossings: {
+        '36.13|36.14': { river: 'Major River', routes: ['Secondary Road'] },
+      },
+    })
+    const check = canOverrun({
+      context: context([leg, leg2, enemy(defenderHex)], { map: bridged }),
+      unitIds: ['a1', 'a2'],
+      target: defenderHex,
+      startedStackedTogether: true,
+      mpRemaining: 8,
+    })
+    // 8.1c 不给道路折扣 ⇒ 按目标格 Open 1 MP，而不是二级道路 0.5
+    expect(check).toEqual({
+      ok: true,
+      mpCost: 3,
+      entryCost: 1,
+      participantIds: ['a1', 'a2'],
+    })
   })
 
   it('4.8a：突袭发起格此刻就必须满足 10 RE（突袭不受「移动中暂时超堆叠」豁免）', () => {
