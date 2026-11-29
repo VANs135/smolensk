@@ -136,6 +136,8 @@ function applySoloPveShell(): void {
   if (shell === null || hotseat.setupLocked || online.active) return
   if (hotseat.mode !== 'pve') hotseat.setMode('pve')
   if (hotseat.aiSide !== shell.aiSide) hotseat.setAiSide(shell.aiSide)
+  // 纯 PVE 剧本只有一方玩家，不适用四席演练
+  if (hotseat.teamPve) hotseat.setTeamPve(false)
 }
 applySoloPveShell()
 
@@ -169,6 +171,7 @@ function onTutorialChange(on: boolean): void {
   if (!hotseat.setupLocked) {
     hotseat.setMode('pve')
     hotseat.setAiSide('soviet')
+    hotseat.setTeamPve(false)
   }
   tutorial.startFor()
 }
@@ -199,6 +202,12 @@ watch(selectedId, (id) => {
  *
  * 先过「任务目标 / 胜利条件」窗：确认后才进初设；同一剧本本局已确认过则直接进。
  */
+function onTeamPveChange(event: Event): void {
+  const target = event.target as HTMLInputElement | null
+  if (target === null) return
+  if (!hotseat.setTeamPve(target.checked)) target.checked = hotseat.teamPve
+}
+
 function onEnterSetup(): void {
   const target = selected.value
   if (target === null) return
@@ -216,6 +225,7 @@ function onEnterSetup(): void {
     if (!hotseat.setupLocked) {
       hotseat.setMode('pve')
       hotseat.setAiSide('soviet')
+      hotseat.setTeamPve(false)
     }
     tutorial.startFor()
   } else {
@@ -492,6 +502,20 @@ function onConfirmBriefing(): void {
                 </li>
               </ul>
               <p v-else class="modes__locked">AI 打{{ aiSideLabel }}</p>
+              <label
+                class="modes__item modes__item--team"
+                :class="{ 'modes__item--on': hotseat.teamPve }"
+                data-testid="team-pve-toggle"
+              >
+                <input
+                  type="checkbox"
+                  :checked="hotseat.teamPve"
+                  :disabled="hotseat.setupLocked || hotseat.aiSide === null"
+                  @change="onTeamPveChange"
+                />
+                <span class="modes__label">四席演练（你控本方两席，AI 补对方两席）</span>
+              </label>
+              <p class="modes__team-note">只改席位归属与两席同控，不改变 AI 决策或规则判定。</p>
             </fieldset>
           </section>
 
@@ -816,6 +840,16 @@ function onConfirmBriefing(): void {
 .modes__item--on:hover {
   border-color: var(--color-command-teal);
   background: var(--color-command-teal-bg);
+}
+
+.modes__item--team {
+  margin-top: var(--space-2);
+}
+
+.modes__team-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-command-muted);
+  font-size: var(--text-sm);
 }
 
 .modes__item input {

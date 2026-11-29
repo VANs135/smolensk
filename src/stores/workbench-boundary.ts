@@ -44,6 +44,13 @@ export function createBoundaryProjection(
   const teamFrozenUnitIds = ref<readonly string[]>([])
   /** 本机玩家所在团队席；只用于写操作闸门，不随房间同步 */
   const teamMySeatId = ref<TeamSeatId | null>(null)
+  /**
+   * 本机玩家控制的多席（PVE 四席演练：本方北/南）。
+   *
+   * 联机四席房一人一席，保持空数组，仍走 `teamMySeatId`；两席同控时
+   * 以本表为准，避免把同一方的第二席当敌方单位挡掉。
+   */
+  const teamControlledSeatIds = ref<readonly TeamSeatId[]>([])
 
   const panzerBoundaryPath = computed<readonly HexRef[] | null>(() =>
     panzerGroupBoundary.value === null
@@ -155,7 +162,18 @@ export function createBoundaryProjection(
    * 避免一张残缺的归属快照把整盘锁死。只读查看不经过这里。
    */
   function canControlUnit(instanceId: string): boolean {
-    if (!teamModeActive.value || teamAssignmentBaseline.value === null) return true
+    if (!teamModeActive.value) return true
+    const controlled = teamControlledSeatIds.value
+    /*
+     * PVE 四席演练：本机控制本方两席。归属快照可能尚未提交（读档/初设），
+     * 但两席名单是同一方的完整集合，直接按当前归属表过滤即可；否则
+     * 未提交快照会把同方第二席的单位当成“非本席”一并放行。
+     */
+    if (controlled.length > 1) {
+      const seat = teamUnitSeat(instanceId)
+      return seat === null || controlled.includes(seat)
+    }
+    if (teamAssignmentBaseline.value === null) return true
     const own = teamMySeatId.value
     if (own === null) return true
     const seat = teamUnitSeat(instanceId)
@@ -164,6 +182,11 @@ export function createBoundaryProjection(
 
   function setTeamMySeatId(seatId: TeamSeatId | null): void {
     teamMySeatId.value = seatId
+  }
+
+  /** 本机控制多席；传空数组恢复单席/未设席的旧路径 */
+  function setTeamControlledSeats(seatIds: readonly TeamSeatId[]): void {
+    teamControlledSeatIds.value = [...new Set(seatIds)]
   }
 
   /**
@@ -248,6 +271,7 @@ export function createBoundaryProjection(
       teamTransferRecords.value = []
       teamFrozenUnitIds.value = []
       teamMySeatId.value = null
+      teamControlledSeatIds.value = []
     }
   }
 
@@ -298,6 +322,7 @@ export function createBoundaryProjection(
       teamCurrentAssignment,
       teamSeatCounts,
       teamMySeatId,
+      teamControlledSeatIds,
       teamUnitSeat,
       canControlUnit,
       teamTargetSeatOf,
@@ -310,6 +335,7 @@ export function createBoundaryProjection(
       teamAssignmentBaseline,
       setTeamModeActive,
       setTeamMySeatId,
+      setTeamControlledSeats,
       setTeamBalanceChoice,
       clearTeamBalanceChoices,
       commitTeamAssignment,

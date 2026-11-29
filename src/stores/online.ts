@@ -287,6 +287,8 @@ export const useOnlineStore = defineStore('online', () => {
   function syncTeamControl(): void {
     const on = active.value && isTeamRoom.value
     workbench.setTeamModeActive(on)
+    // 联机四席一人一席；清掉离线四席演练可能留下的“两席同控”投影
+    workbench.setTeamControlledSeats([])
     workbench.setTeamMySeatId(on ? mySeatId.value : null)
   }
   const teamWindowSeatId = computed<OnlineSeatId | null>(() =>

@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+import { createPinia, setActivePinia } from 'pinia'
+import { describe, expect, it } from 'vitest'
+
+import { useWorkbenchStore } from '@/stores'
+
+/**
+ * PVE 四席演练：本机控制两席的投影。
+ *
+ * 联机四席一人一席，仍走 `teamMySeatId`；离线 PVE 由同一名玩家控制本方北/南，
+ * 必须把“两席都算本机”接进地图写权闸门，否则同方第二席的单位会被当成敌方挡掉。
+ */
+
+function readSource(relative: string): string {
+  return readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8')
+}
+
+describe('PVE 四席：两席同控投影', () => {
+  it('多席名单去重；关闭团队模式时一并清空', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    workbench.setTeamModeActive(true)
+    workbench.setTeamMySeatId('axis-hoth')
+    workbench.setTeamControlledSeats(['axis-hoth', 'axis-guderian', 'axis-hoth'])
+    expect(workbench.teamControlledSeatIds).toEqual(['axis-hoth', 'axis-guderian'])
+    // 归属表里查不到的单位仍放行，避免残缺快照把整盘锁死
+    expect(workbench.canControlUnit('not-in-assignment')).toBe(true)
+    workbench.setTeamModeActive(false)
+    expect(workbench.teamControlledSeatIds).toEqual([])
+  })
+
+  it('两席同控时即便初设快照未提交，也按当前归属表过滤', () => {
+    const source = readSource('../../src/stores/workbench-boundary.ts')
+    expect(source).toContain('controlled.length > 1')
+    expect(source).toContain('controlled.includes(seat)')
+  })
+
+  it('棋桌只在离线 PVE 挂两席，联机仍由 online store 接管', () => {
+    const view = readSource('../../src/views/GameTableView.vue')
+    const wiring = readSource('../../src/views/use-team-pve-seats.ts')
+    expect(wiring).toContain('const localTeamPve = computed<boolean>')
+    expect(wiring).toContain('!online.active &&')
+    expect(wiring).toContain('workbench.setTeamControlledSeats(hotseat.teamPvePlayerSeats)')
+    expect(view).toContain('useTeamPveSeats()')
+    expect(view).toContain('data-testid="team-pve-seats"')
+    expect(wiring).toContain('workbench.setTeamModeActive(false)')
+    const online = readSource('../../src/stores/online.ts')
+    expect(online).toContain('workbench.setTeamControlledSeats([])')
+  })
+
+  it('初设页提供四席开关，且在 AI 方选定前不可勾', () => {
+    const view = readSource('../../src/views/ScenarioSetupView.vue')
+    expect(view).toContain('data-testid="team-pve-toggle"')
+    expect(view).toContain('hotseat.setTeamPve')
+    expect(view).toContain('hotseat.aiSide === null')
+  })
+})

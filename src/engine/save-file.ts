@@ -48,12 +48,19 @@ export const SAVE_HOTSEAT_MODES: readonly SaveHotseatMode[] = ['solo', 'pvp', 'p
 /**
  * 对局组织方式（存档字段 `hotseat`）
  *
- * `pve` 时 `aiSide` 为 AI 控制的一方；`pvp` / `solo` 时为 `null`。
+ * `pve` 时 `aiSide` 为 AI 控制的一方；`teamPve` 为 PVE 四席演练（玩家控本方两席）。
+ * `pvp` / `solo` 时 `aiSide` 为 `null`，`teamPve` 不得为 `true`。
  * 引擎只做「形状校验 + 透传」，谁操作哪一方由 store / 界面决定。
  */
 export interface SaveHotseat {
   mode: SaveHotseatMode
   aiSide: Side | null
+  /**
+   * PVE 四席演练：玩家控制本方两席、AI 补对方两席。
+   *
+   * 仅 `mode='pve'` 时允许为 `true`；旧档缺省按 `false` 读取，不拒读。
+   */
+  teamPve?: boolean
 }
 
 /** 存档文件（可直接 `JSON.stringify` 落盘） */
@@ -86,7 +93,7 @@ export interface SaveFile {
    */
   board?: unknown
   /**
-   * **对局组织方式**（`mode` + PVE 的 `aiSide`；见 `SaveHotseat`）
+   * **对局组织方式**（`mode` + PVE 的 `aiSide` + 四席演练 `teamPve`；见 `SaveHotseat`）
    *
    * 只记录"谁操作哪一方"，不参与规则判定。缺省表示存档里没有记录（读成「未设置」，
    * 由界面要求玩家重选），**不是拒读理由**。
@@ -196,7 +203,18 @@ function readHotseat(value: unknown): SaveHotseat | undefined {
       `AI 控制方非法：${JSON.stringify(aiSide)}（应为 axis / soviet / null）`,
     )
   }
-  return { mode: mode as SaveHotseatMode, aiSide: aiSide as Side | null }
+  const teamPve = root['teamPve']
+  if (teamPve !== undefined && typeof teamPve !== 'boolean') {
+    throw new SaveFileError('#/hotseat/teamPve', '四席演练标记必须是 boolean')
+  }
+  if (teamPve === true && mode !== 'pve') {
+    throw new SaveFileError('#/hotseat/teamPve', '只有 PVE 对局可以启用四席演练')
+  }
+  return {
+    mode: mode as SaveHotseatMode,
+    aiSide: aiSide as Side | null,
+    ...(teamPve === true ? { teamPve: true } : {}),
+  }
 }
 
 /**

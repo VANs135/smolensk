@@ -69,6 +69,46 @@ describe('对局模式：随存档保存与恢复', () => {
     expect(first.hotseat.modeReady).toBe(false)
     expect(first.hotseat.hotseatEnabled).toBe(false)
   })
+
+  it('PVE 四席演练随档保存；读回后两席名单与 AI 补位席位不变', () => {
+    const first = boot()
+    expect(first.hotseat.setMode('pve')).toBe(true)
+    expect(first.hotseat.setAiSide('soviet')).toBe(true)
+    expect(first.hotseat.setTeamPve(true)).toBe(true)
+    expect(first.hotseat.teamPvePlayerSeats).toEqual(['axis-hoth', 'axis-guderian'])
+    expect(first.hotseat.teamPveAiSeats).toEqual(['soviet-western', 'soviet-reserve'])
+    first.session.startGame()
+    expect(first.session.saveNow()).toBe(true)
+
+    const text = first.storage.getItem(SAVE_SLOT_KEY) ?? ''
+    expect((JSON.parse(text) as Record<string, unknown>)['hotseat']).toEqual({
+      mode: 'pve',
+      aiSide: 'soviet',
+      teamPve: true,
+    })
+
+    const second = boot()
+    second.session.setSaveStorage(first.storage)
+    expect(second.session.loadNow()).toBe(true)
+    expect(second.hotseat.mode).toBe('pve')
+    expect(second.hotseat.teamPve).toBe(true)
+    expect(second.hotseat.teamPveActive).toBe(true)
+    expect(second.hotseat.teamPvePlayerSeats).toEqual(['axis-hoth', 'axis-guderian'])
+    expect(second.hotseat.setupLocked).toBe(true)
+  })
+
+  it('四席演练只允许 PVE；换模式时自动收回', () => {
+    const { hotseat } = boot()
+    expect(hotseat.setMode('solo')).toBe(true)
+    expect(hotseat.setTeamPve(true)).toBe(false)
+    expect(hotseat.setMode('pve')).toBe(true)
+    expect(hotseat.setTeamPve(true)).toBe(false)
+    expect(hotseat.setAiSide('axis')).toBe(true)
+    expect(hotseat.setTeamPve(true)).toBe(true)
+    expect(hotseat.teamPveActive).toBe(true)
+    expect(hotseat.setMode('pvp')).toBe(true)
+    expect(hotseat.teamPve).toBe(false)
+  })
 })
 
 describe('读档：观察方归位到档内行动方', () => {

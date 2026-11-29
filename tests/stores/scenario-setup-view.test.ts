@@ -247,9 +247,9 @@ describe('选剧本页：教学模式单列成栏（2026-11-23 第 6 批，源�
     expect(view).toContain('normalChoices')
     expect(view).toContain('教学模式')
     expect(view).toContain('常规剧本')
-    // 勾选框没了
+    // 教学勾选框没了（四席演练等对局设置复选框不在此列）
     expect(view).not.toContain('逐步引导 UI')
-    expect(view).not.toContain('type="checkbox"')
+    expect(view).not.toContain('v-model="tutorialMode"')
     // 点教学卡即落教学开局（不是"再勾一下"）
     expect(view).toContain('chooseScenarioCard')
     expect(view).toContain('onTutorialChange(true)')

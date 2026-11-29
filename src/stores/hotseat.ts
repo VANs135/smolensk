@@ -17,12 +17,14 @@ import {
   sideLabel,
   STACK_ORDER_RULE,
   stackOrderIssues as engineStackOrderIssues,
+  TEAM_SEAT_BY_SIDE_COMMAND,
   visibleUnitIds,
   type CombatReveal,
   type FogUnitView,
   type HexDisplay,
   type StackFacts,
   type StackOrderIssue,
+  type TeamSeatId,
 } from '@/engine/rules'
 
 import { useGameSessionStore } from './session'
@@ -71,6 +73,39 @@ export const useHotseatStore = defineStore('hotseat', () => {
 
   /** PVE 下 AI 控制的一方（PVP/solo 恒为 null；换模式即清空，逼出一次显式选择） */
   const aiSide = ref<Side | null>(null)
+
+  /**
+   * PVE 四席演练：玩家控制本方北/南两席，AI 补对方两席。
+   *
+   * 这是**席位投影**，不是新的规则模式：仍由 `mode='pve'` 决定 AI 驱动，
+   * 四席只影响初设归属、战斗主导席与地图写权（两席都归同一名玩家）。
+   * 联机/教学/纯 PVE 剧本不启用；旧档缺省 false。
+   */
+  const teamPve = ref(false)
+
+  /** 四席演练是否真正生效（模式、AI 方、开关三者齐备） */
+  const teamPveActive = computed<boolean>(
+    () => mode.value === 'pve' && teamPve.value && aiSide.value !== null,
+  )
+
+  /** 玩家在四席演练里控制的两席；未生效时为空 */
+  const teamPvePlayerSeats = computed<readonly TeamSeatId[]>(() => {
+    if (!teamPveActive.value || aiSide.value === null) return []
+    const playerSide = otherSide(aiSide.value)
+    return [
+      TEAM_SEAT_BY_SIDE_COMMAND[playerSide].north,
+      TEAM_SEAT_BY_SIDE_COMMAND[playerSide].south,
+    ]
+  })
+
+  /** AI 在四席演练里补位的两席；未生效时为空 */
+  const teamPveAiSeats = computed<readonly TeamSeatId[]>(() => {
+    if (!teamPveActive.value || aiSide.value === null) return []
+    return [
+      TEAM_SEAT_BY_SIDE_COMMAND[aiSide.value].north,
+      TEAM_SEAT_BY_SIDE_COMMAND[aiSide.value].south,
+    ]
+  })
 
   /**
    * 初设已开始 ⇒ 模式锁定（用户口径：初设一旦开始就不可再改）
@@ -446,9 +481,20 @@ export const useHotseatStore = defineStore('hotseat', () => {
   function setMode(next: HotseatMode | null): boolean {
     if (setupLocked.value) return false
     mode.value = next
-    if (next !== 'pve') aiSide.value = null
+    if (next !== 'pve') {
+      aiSide.value = null
+      teamPve.value = false
+    }
     // 用户 2026-11-18：模式一变就把视角默认值跟上（PVE 选定 AI 方时再同步一次）
     syncViewerToDefault()
+    return true
+  }
+
+  /** 开关 PVE 四席演练；必须是已选 AI 方的 PVE，初设锁定后不可改 */
+  function setTeamPve(next: boolean): boolean {
+    if (setupLocked.value) return false
+    if (next && (mode.value !== 'pve' || aiSide.value === null)) return false
+    teamPve.value = next
     return true
   }
 
@@ -473,6 +519,7 @@ export const useHotseatStore = defineStore('hotseat', () => {
   function resetModeLock(): void {
     setupLocked.value = false
     viewerLockedTo.value = null
+    // 四席演练沿用玩家上一次的选择；只有换出 PVE 或进联机/教学外壳时才清
     // 用户 2026-11-18：换局不留上一局的旧视角（随后 `lockMode` 进初设时还会再同步一次）
     syncViewerToDefault()
   }
@@ -484,7 +531,11 @@ export const useHotseatStore = defineStore('hotseat', () => {
    */
   function snapshotForSave(): SaveHotseat | undefined {
     if (mode.value === null) return undefined
-    return { mode: mode.value, aiSide: aiSide.value }
+    return {
+      mode: mode.value,
+      aiSide: aiSide.value,
+      ...(teamPve.value && mode.value === 'pve' ? { teamPve: true } : {}),
+    }
   }
 
   /**
@@ -507,11 +558,13 @@ export const useHotseatStore = defineStore('hotseat', () => {
     if (saved === undefined) {
       mode.value = null
       aiSide.value = null
+      teamPve.value = false
       setupLocked.value = false
       return
     }
     mode.value = saved.mode
     aiSide.value = saved.mode === 'pve' ? saved.aiSide : null
+    teamPve.value = saved.mode === 'pve' && saved.teamPve === true
     setupLocked.value = true
     /*
      * 用户 2026-11-18：读档也按**玩家阵营**归位视角（PVE ⇒ 非 AI 方）。
@@ -531,7 +584,11 @@ export const useHotseatStore = defineStore('hotseat', () => {
       label: 'PVP（双人热坐）',
       note: '换手不遮屏、不自动切视角（玩家自选看哪一方）；信息纪律按 4.9a 裁剪',
     },
-    { key: 'pve', label: 'PVE（人机）', note: 'AI 打一方、玩家打另一方；AI 只走既有具名入口' },
+    {
+      key: 'pve',
+      label: 'PVE（人机）',
+      note: 'AI 打一方、玩家打另一方；可勾四席演练（你控本方两席、AI 补对方两席）',
+    },
   ]
 
   /**
@@ -557,6 +614,7 @@ export const useHotseatStore = defineStore('hotseat', () => {
   function adoptTutorialShell(): void {
     mode.value = 'pve'
     aiSide.value = 'soviet'
+    teamPve.value = false
     syncViewerToDefault()
   }
 
@@ -576,6 +634,7 @@ export const useHotseatStore = defineStore('hotseat', () => {
   function adoptOnlineShell(side: Side): void {
     mode.value = 'pvp'
     aiSide.value = null
+    teamPve.value = false
     setupLocked.value = true
     scriptedSide.value = null
     lockViewer(side)
@@ -593,6 +652,7 @@ export const useHotseatStore = defineStore('hotseat', () => {
   function adoptObserverShell(): void {
     mode.value = 'solo'
     aiSide.value = null
+    teamPve.value = false
     setupLocked.value = true
     scriptedSide.value = null
     unlockViewer()
@@ -644,6 +704,12 @@ export const useHotseatStore = defineStore('hotseat', () => {
     // 教学入口专用：直接落定 PvE 外壳（玩家不必另选模式）
     adoptTutorialShell,
     aiSide,
+    // PVE 四席演练：席位投影，不改变 AI 驱动本身
+    teamPve,
+    teamPveActive,
+    teamPvePlayerSeats,
+    teamPveAiSeats,
+    setTeamPve,
     setupLocked,
     modeIssue,
     modeReady,

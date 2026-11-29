@@ -61,6 +61,7 @@ import {
 import type { AiControlMode } from '@/ai/policy'
 import { createAiPlayLoop } from './ai-play'
 import { useAutosave } from './use-autosave'
+import { useTeamPveSeats } from './use-team-pve-seats'
 import { isAndroidPlatform } from '@/shared/platform'
 
 /** 安卓壳专用布局开关：教学卡内联顶栏（桌面保持悬浮独立卡） */
@@ -146,14 +147,7 @@ const aiPlay = createAiPlayLoop({
   log: (text, rule) => workbench.pushLog('danger', text, rule),
 })
 
-const modeLabel = computed<string>(() => {
-  if (hotseat.mode === null) return '未设置'
-  if (online.active) return `ONLINE · ${online.mySideLabel}`
-  if (hotseat.mode === 'pvp') return 'PVP · 双人热坐'
-  if (hotseat.mode === 'solo') return 'SOLO · 单人'
-  const aiSide = hotseat.aiSide === 'axis' ? '轴心国' : '苏联'
-  return `PVE · AI 打${aiSide}`
-})
+const { modeLabel, teamPveSeatText } = useTeamPveSeats()
 
 /**
  * 继续闸门：读档后模式未设置（或 PVE 缺 AI 方）⇒ 必须先重选才能继续
@@ -942,6 +936,9 @@ onBeforeUnmount(() => {
             <!-- 2026-11-09：模式在选剧本页定下、初设后锁定 ⇒ 这里只读展示，不再给 AI 开关 -->
             <p class="gt__mode" data-testid="match-mode">
               对局模式 <strong>{{ modeLabel }}</strong>
+            </p>
+            <p v-if="hotseat.teamPveActive" class="gt__mode" data-testid="team-pve-seats">
+              席位 <strong>{{ teamPveSeatText }}</strong>
             </p>
             <!--
               用户 2026-11-11：换手不自动切视角，看哪一方由玩家自己点。

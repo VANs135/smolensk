@@ -148,19 +148,31 @@ const cursorWindowForViewer = computed(() => {
 const waitingSideName = computed(() => (cursorSide.value === 'axis' ? '轴心国' : '苏联'))
 
 /** 2v2 团队初设：顶部席位条，提示本席控制的南北两半与线上平衡池规模。 */
-const teamSetupLive = computed(() => online.isTeamRoom && workbench.teamModeActive)
+const teamSetupLive = computed(
+  () =>
+    workbench.teamModeActive &&
+    ((online.isTeamRoom && !online.isObserver) || hotseat.teamPveActive),
+)
+const teamOwnerSide = computed(() =>
+  online.isTeamRoom ? online.mySide : hotseat.teamPveActive ? hotseat.playerSide : null,
+)
+const teamOwnerLabel = computed(() => {
+  if (teamOwnerSide.value === 'axis') return '轴心国'
+  if (teamOwnerSide.value === 'soviet') return '苏联'
+  return '未定'
+})
 const teamSideCounts = computed(() => {
   const counts = workbench.teamSeatCounts
-  if (online.mySide === 'axis') {
+  if (teamOwnerSide.value === 'axis') {
     return { north: counts['axis-hoth'], south: counts['axis-guderian'] }
   }
-  if (online.mySide === 'soviet') {
+  if (teamOwnerSide.value === 'soviet') {
     return { north: counts['soviet-western'], south: counts['soviet-reserve'] }
   }
   return { north: 0, south: 0 }
 })
 const teamBalanceCount = computed(
-  () => workbench.teamBalanceGroups.filter((group) => group.side === online.mySide).length,
+  () => workbench.teamBalanceGroups.filter((group) => group.side === teamOwnerSide.value).length,
 )
 /** 轴心专属义务（ch10 西移 / 专规 3.4b SP 归属 / 13.2h 卡车满载）只在轴心窗口露出 */
 const axisWindow = computed(() => cursorSide.value === null || cursorSide.value === 'axis')
@@ -467,7 +479,7 @@ function onPointerUp(): void {
     </header>
 
     <div v-if="teamSetupLive" class="queue__team" data-testid="queue-team-seats">
-      <span class="queue__team-seat">2v2 · {{ online.mySideLabel }}</span>
+      <span class="queue__team-seat">2v2 · {{ teamOwnerLabel }}</span>
       <span class="queue__team-count num"
         >北 {{ teamSideCounts.north }} / 南 {{ teamSideCounts.south }}</span
       >
