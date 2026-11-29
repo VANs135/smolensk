@@ -229,26 +229,72 @@ export function useTeamPveSeats() {
    * 环节推进要先交两席窗口（`window/advance`），再本地推进阶段；直接执行 `advanceSegment`
    * 会跳窗口，服务端按新窗口指针把包退回。其余动作照原样执行。
    */
+  /**
+   * 14.5 的联机拦截是**交互协议**：目标主守席先答 → 同方另一席再答 → 两席都接受才二选一 → 收束。
+   *
+   * AI 策略里的 `interceptAnswer` 直接调 `declareInterceptionNow()`，那等于替整方一次性表态，
+   * 另一席永远收不到询问（真机 smoke 复现：ask-primary 一笔就跳到 flak）。AI 席在团队房里
+   * 必须走 `respondTeamInterception` / `chooseTeamInterceptor` / `finalizeTeamInterception`
+   * 这三个带席位凭证的入口。
+   */
+  async function aiTeamInterceptionStep(seat: OnlineSeatId): Promise<boolean> {
+    const interaction = online.teamInteraction
+    if (interaction === null || interaction.kind !== 'interception') return false
+    const step = interaction.step
+    if (step === 'ask-primary' || step === 'ask-secondary') {
+      const fighter = workbench.airInterceptorCandidates[0]
+      const ok = await online.respondTeamInterception(
+        fighter !== undefined,
+        fighter?.instanceId ?? null,
+        seat,
+      )
+      if (!ok) aiStall('AI 席拦截应答写房失败')
+      return true
+    }
+    if (step === 'choose-interceptor') {
+      const pick = (interaction.interceptionResponses ?? []).find(
+        (response) => response.declared && response.fighterId !== undefined,
+      )?.fighterId
+      const ok =
+        pick === undefined
+          ? await online.finalizeTeamInterception(seat)
+          : await online.chooseTeamInterceptor(pick, seat)
+      if (!ok) aiStall('AI 席拦截二选一写房失败')
+      return true
+    }
+    if (step === 'done') {
+      const ok = await online.finalizeTeamInterception(seat)
+      if (!ok) aiStall('AI 席拦截收束写房失败')
+      return true
+    }
+    return false
+  }
+
   async function aiGameTick(seat: OnlineSeatId): Promise<void> {
+    if (await aiTeamInterceptionStep(seat)) return
     const side = ONLINE_SEAT_META[seat].side
     const key = `${seat}|${String(workbench.turn)}|${workbench.phase}|${String(
       workbench.segmentStepIndex,
     )}`
     const memory = memoryFor(seat, key)
-    const hold: { advance: boolean } = { advance: false }
-    const result = runAiStep(aiContext(), {
-      memory,
-      control: side,
-      decider: (snapshot) => {
-        const picked = decideAiAction(snapshot)
-        if (picked.kind === 'advance') {
-          hold.advance = true
-          return { kind: 'wait', reason: '' }
-        }
-        return picked
-      },
-    })
-    if (hold.advance) {
+    /*
+     * 团队房不能在本机直接换环节：必须先交服务端窗口（`aiAdvanceTurn` 里的
+     * `advanceTeamWindow`）。但 `advance` 动作里还有增援段的 1.6b/1.6c 兜底
+     * （放弃手牌 + 1.6c 独立一掷 + `endRollSegmentNow`），那一段**必须照跑**：
+     * 旧实现把整个 `advance` 拦成 wait，兜底就没机会执行，AI 会在增援段被
+     * 「第二段还有待放项没落位」的闸门卡死（真机 smoke 复现，窗口席 120s 不动）。
+     * 这里只禁用“本地换环节”这一半（`localAdvance: () => null`），兜底与否由驱动回报 `ok`。
+     */
+    const result = runAiStep(
+      { ...aiContext(), localAdvance: () => null },
+      { memory, control: side },
+    )
+    if (result.intent === 'advance') {
+      if (result.ok) {
+        // 兜底把本段收掉了（本地子步已换）：按本席写房，下一拍继续走窗口交棒。
+        await online.publishAsSeat(seat)
+        return
+      }
       await aiAdvanceTurn(seat)
       return
     }

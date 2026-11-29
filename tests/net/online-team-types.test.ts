@@ -11,6 +11,7 @@ import {
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
+  teamOtherActorSeat,
   type OnlineRoomRecord,
   type OnlineState,
   type OnlineTeamInteraction,
@@ -221,6 +222,34 @@ describe('online 2v2 seat helpers', () => {
     }
     const chosen = teamInterceptionAfterChoice(duplicate, 'F-1', 'soviet-western')
     expect(chosen.interceptorSeatId).toBe('soviet-western')
+  })
+
+  it('14.5 第二席判据算 AI 补位席，不算同方兼控席', () => {
+    const seats = teamRoom().seats ?? []
+    // 两名真人：取同方另一席。
+    expect(teamOtherActorSeat('axis-hoth', seats)).toBe('axis-guderian')
+
+    // 第二席是 AI 补位（playerId 为 null、ai: true）：它是独立对手方，必须算第二席。
+    const withAi = seats.map((seat) =>
+      seat.seatId === 'axis-guderian' ? { ...seat, playerId: null, ai: true } : seat,
+    )
+    expect(teamOtherActorSeat('axis-hoth', withAi)).toBe('axis-guderian')
+
+    // 同方兼控席是同一个真人在操作两席：不另计，仍按单席问一次。
+    const withProxy = seats.map((seat) =>
+      seat.seatId === 'axis-guderian'
+        ? { ...seat, playerId: null, proxy: true, proxyOf: 'axis-hoth' as const }
+        : seat,
+    )
+    expect(teamOtherActorSeat('axis-hoth', withProxy)).toBe('axis-hoth')
+
+    // 同方只有一席：返回主席本身，交互按单席收束。
+    expect(
+      teamOtherActorSeat(
+        'soviet-western',
+        seats.filter((seat) => seat.seatId === 'soviet-western'),
+      ),
+    ).toBe('soviet-western')
   })
 
   it('轰炸步骤把横移/结果交给目标席，其余步骤留给发起席', () => {

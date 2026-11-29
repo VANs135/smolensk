@@ -1013,8 +1013,18 @@ function decideMoveBranches(snapshot: AiSnapshot): AiAction | null {
 function decideBarrageSettlement(snapshot: AiSnapshot): AiAction | null {
   const state = snapshot.barrage.state
   if (state === null || state.step === 'done') return null
-  // 炮击是**当前行动方**的动作；玩家侧的炮击结算不得由 AI 代办
-  if (!snapshot.control.activeSide) return waitForSide(snapshot.activeSide, '结算本次炮击（10.0）')
+  /*
+   * 炮击的 supply / shifts / dice 是**发起方**的动作；但 10.0a 的战果由**目标席**统一分配，
+   * 所以 outcome 必须按“谁控制目标方”判，而不是按“谁控制当前行动方”判。
+   * 旧判据只看 `control.activeSide`：真人炮击、AI 守目标时 outcome 会被判成“玩家侧的动作”，
+   * AI 返回 wait，交互永远停在 outcome（真机 smoke 已复现）。
+   */
+  if (state.step === 'outcome') {
+    if (!snapshot.control.defender)
+      return waitForSide(snapshot.defenderSide, '分配本次炮击战果（10.0a）')
+  } else if (!snapshot.control.activeSide) {
+    return waitForSide(snapshot.activeSide, '结算本次炮击（10.0）')
+  }
   switch (state.step) {
     case 'supply':
       if (

@@ -24,6 +24,7 @@ import {
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
+  teamOtherActorSeat,
   type OnlineLobbyState,
   type OnlineChatMessage,
   type OnlineRoomMode,
@@ -282,17 +283,14 @@ export const useOnlineStore = defineStore('online', () => {
   const teamSeats = computed<readonly OnlineTeamSeat[]>(() => room.value?.seats ?? [])
   /** 2v2 房间聊天；旧房间行没有 `chat` 字段按空表处理。 */
   const chatMessages = computed<readonly OnlineChatMessage[]>(() => room.value?.chat ?? [])
-  /** 同方另一名已落座玩家；没有第二席时返回主席本身。 */
-  const otherTeamSeatFor = (seatId: OnlineSeatId): OnlineSeatId => {
-    const side = ONLINE_SEAT_META[seatId].side
-    const other = teamSeats.value.find(
-      (seat) =>
-        ONLINE_SEAT_META[seat.seatId].side === side &&
-        seat.seatId !== seatId &&
-        typeof seat.playerId === 'string',
-    )
-    return other?.seatId ?? seatId
-  }
+  /**
+   * 同方另一名独立操作者的席；没有第二席时返回主席本身。
+   *
+   * 判据见 `teamOtherActorSeat`：AI 补位席（`playerId` 为 null、`ai: true`）必须算第二席，
+   * 否则 14.5 两席询问会退化成单席（真机 smoke 复现：ask-primary 一问即到 flak）。
+   */
+  const otherTeamSeatFor = (seatId: OnlineSeatId): OnlineSeatId =>
+    teamOtherActorSeat(seatId, teamSeats.value)
   const mySeat = computed<OnlineTeamSeat | null>(() =>
     onlineSeatOfPlayer(room.value, playerId.value),
   )
@@ -1731,11 +1729,15 @@ export const useOnlineStore = defineStore('online', () => {
   }
 
   /** 把一份待写的交互指针放进 `publishNow` 的捕获；服务端确认后由回包覆盖。 */
-  async function publishTeamInteraction(next: OnlineTeamInteraction): Promise<boolean> {
-    if (!canPublish.value) return failTeamInteraction('当前席位没有交互写权')
+  async function publishTeamInteraction(
+    next: OnlineTeamInteraction,
+    asSeat?: OnlineSeatId,
+  ): Promise<boolean> {
+    if (asSeat === undefined && !canPublish.value)
+      return failTeamInteraction('当前席位没有交互写权')
     clearError()
     teamInteractionDraft.value = next
-    await publishNow()
+    await publishNow(asSeat)
     // 本地传输会立即用回包覆盖草稿；远程写入失败时草稿保留，供玩家重试。
     return error.value === null
   }
@@ -1750,15 +1752,16 @@ export const useOnlineStore = defineStore('online', () => {
   async function respondTeamInterception(
     declared: boolean,
     fighterId: string | null,
+    asSeat?: OnlineSeatId,
   ): Promise<boolean> {
     const interaction = teamInteraction.value
-    const seatId = writeSeatId.value
+    const seatId = asSeat ?? writeSeatId.value
     if (
       !isTeamRoom.value ||
       interaction === null ||
       interaction.kind !== 'interception' ||
       seatId === null ||
-      !isInteractionSeat.value
+      (asSeat === undefined && !isInteractionSeat.value)
     ) {
       return false
     }
@@ -1781,13 +1784,13 @@ export const useOnlineStore = defineStore('online', () => {
       ...(declared && fighterId !== null ? { fighterId } : {}),
     }
     const next = teamInterceptionAfterResponse(interaction, response, targetSeatId, secondarySeatId)
-    return publishTeamInteraction(next)
+    return publishTeamInteraction(next, asSeat)
   }
 
   /** 两席都接受后，目标主守席从两项提名中二选一；仍只升空 1 架。 */
-  async function chooseTeamInterceptor(fighterId: string): Promise<boolean> {
+  async function chooseTeamInterceptor(fighterId: string, asSeat?: OnlineSeatId): Promise<boolean> {
     const interaction = teamInteraction.value
-    const seatId = writeSeatId.value
+    const seatId = asSeat ?? writeSeatId.value
     if (
       !isTeamRoom.value ||
       interaction === null ||
@@ -1795,7 +1798,7 @@ export const useOnlineStore = defineStore('online', () => {
       interaction.step !== 'choose-interceptor' ||
       seatId === null ||
       seatId !== interaction.targetSeatId ||
-      !isInteractionSeat.value
+      (asSeat === undefined && !isInteractionSeat.value)
     ) {
       return false
     }
@@ -1807,7 +1810,7 @@ export const useOnlineStore = defineStore('online', () => {
       return failTeamInteraction('该架战斗机不在两席提名中')
     }
     const next = teamInterceptionAfterChoice(interaction, fighterId, interaction.targetSeatId)
-    return publishTeamInteraction(next)
+    return publishTeamInteraction(next, asSeat)
   }
 
   /**
@@ -1816,9 +1819,9 @@ export const useOnlineStore = defineStore('online', () => {
    * 0 席接受时 `interceptorUnitId` 不存在，`declareInterceptionNow()` 会按放弃处理并
    * 进入自动 flak；只有 1/2 席接受时由此前的二选一结果指定唯一一架。
    */
-  async function finalizeTeamInterception(): Promise<boolean> {
+  async function finalizeTeamInterception(asSeat?: OnlineSeatId): Promise<boolean> {
     const interaction = teamInteraction.value
-    const seatId = writeSeatId.value
+    const seatId = asSeat ?? writeSeatId.value
     if (
       !isTeamRoom.value ||
       interaction === null ||
@@ -1826,7 +1829,7 @@ export const useOnlineStore = defineStore('online', () => {
       interaction.step !== 'done' ||
       seatId === null ||
       seatId !== interaction.targetSeatId ||
-      !isInteractionSeat.value
+      (asSeat === undefined && !isInteractionSeat.value)
     ) {
       return false
     }
@@ -1842,7 +1845,7 @@ export const useOnlineStore = defineStore('online', () => {
     }
     clearError()
     teamInteractionDraft.value = null
-    await publishNow()
+    await publishNow(asSeat)
     return error.value === null
   }
 

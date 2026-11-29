@@ -80,6 +80,28 @@ export function onlineTeamSeatOccupied(seat: OnlineTeamSeat): boolean {
   return typeof seat.playerId === 'string' || seat.ai === true || seat.proxy === true
 }
 
+/**
+ * 同方另一名**独立操作者**的席（真人或 AI 补位席）；没有就返回主席本身。
+ *
+ * 14.5 两席询问（`ask-primary` → `ask-secondary`）要问的是“两个能各自表态的人”：
+ * · AI 补位席 `playerId` 是 null、以 `ai: true` 占座 —— 它是独立的对手方，必须问；
+ *   旧判据只看 `playerId`，AI 席会被当成不存在，第一席一放弃就直接收束（真机已复现）。
+ * · 同方兼控席（`proxy`）是同一个真人在操作两席，仍按单席问一次。
+ */
+export function teamOtherActorSeat(
+  seatId: OnlineSeatId,
+  seats: readonly OnlineTeamSeat[],
+): OnlineSeatId {
+  const side = ONLINE_SEAT_META[seatId].side
+  const other = seats.find(
+    (seat) =>
+      ONLINE_SEAT_META[seat.seatId].side === side &&
+      seat.seatId !== seatId &&
+      (typeof seat.playerId === 'string' || seat.ai === true),
+  )
+  return other?.seatId ?? seatId
+}
+
 /** 普通环节第一窗口的基准方向：A/C 北、D 南、E 北、F 南、G 北。 */
 const TEAM_FIRST_WINDOW_BASE: Readonly<Partial<Record<string, 'north' | 'south'>>> = {
   aircraftRefit: 'north',

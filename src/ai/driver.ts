@@ -24,6 +24,7 @@ import { useContainersStore } from '@/stores/containers'
 import { useMapViewStore } from '@/stores/map-view'
 import { formatHexPath, needsFuelOf } from '@/stores/workbench-model'
 import type { useGameSessionStore } from '@/stores/session'
+import type { AdvanceOutcome as SessionAdvanceOutcome } from '@/stores/session'
 import type { useSetupStore } from '@/stores/setup'
 import type { useWorkbenchStore } from '@/stores/workbench'
 
@@ -60,6 +61,17 @@ export interface AiContext {
   scenarioId?: string
   /** 档位覆盖（仅测试用：规则覆盖回归要跑完整档；运行时取 `aiProfileOf(scenarioId)`） */
   aiProfile?: AiProfile
+  /**
+   * 本地环节推进的替换入口（仅联机 2v2 的 AI 席循环用）。
+   *
+   * `advance` 这个动作在驱动里有两段：先 `advanceSegmentNow()`（本地换环节），
+   * 再兜底处理 1.6b/1.6c 的补员手牌（`endRollSegmentNow(true)`）。
+   * 团队房必须先交服务端窗口（`window/advance`），本地换环节不能抢跑；但兜底那段
+   * （放弃手牌 / 1.6c 独立一掷）必须照跑，否则 AI 会在增援段被 1.6b 闸门卡死
+   * （真机 smoke 复现：`phase:'reinforcement'`、窗口席不动、日志「AI 席无法推进本环节小步」）。
+   * 传 `() => null` 表示“本地换环节这一半禁用”，驱动会继续走兜底逻辑并如实回报是否做成。
+   */
+  localAdvance?: () => SessionAdvanceOutcome | null
 }
 
 export interface AiMemory {
@@ -1379,7 +1391,8 @@ function execute(
     case 'answer':
       return ctx.session.answerNow(action.optionId)
     case 'advance': {
-      if (w.advanceSegmentNow() !== null) return true
+      const advanced = ctx.localAdvance === undefined ? w.advanceSegmentNow() : ctx.localAdvance()
+      if (advanced !== null) return true
       /*
        * 1.6b：第二段有未落位手牌时，流程条按规则挡住（补员不得跨方串账）。
        * 基线 AI 不做补员落位 ⇒ 走面板的「结束本段」并确认放弃上场；
