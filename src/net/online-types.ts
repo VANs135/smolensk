@@ -63,9 +63,21 @@ export const ONLINE_SEAT_META: Readonly<
 /** 房间公开席位：不含 `secret`。 */
 export interface OnlineTeamSeat {
   seatId: OnlineSeatId
+  /** 真人玩家；AI / 同方兼控席为 null（座位仍算已占用） */
   playerId: string | null
   side: OnlineSide
   command: 'north' | 'south'
+  /** 房主客户端代打的 AI 席；只会在整方都无人时出现 */
+  ai?: boolean
+  /** 同方唯一人类代打本方另一席（在线版「单人控两席」） */
+  proxy?: boolean
+  /** `proxy` 席由哪一席的人类代打；AI 席不发送 */
+  proxyOf?: OnlineSeatId
+}
+
+/** 该席是否已有操作者（真人 / AI / 同方兼控都算）；空席才返回 false。 */
+export function onlineTeamSeatOccupied(seat: OnlineTeamSeat): boolean {
+  return typeof seat.playerId === 'string' || seat.ai === true || seat.proxy === true
 }
 
 /** 普通环节第一窗口的基准方向：A/C 北、D 南、E 北、F 南、G 北。 */
@@ -533,6 +545,24 @@ export function isOnlineLiveState(state: OnlineState): state is OnlineLiveState 
   return state.stage === 'setup' || state.stage === 'game'
 }
 
+/**
+ * 空席补位声明（AI / 同方兼控）
+ *
+ * `ai`：房主替**整方无人**的席位补 AI，凭证由房主凭证授权；
+ * `proxy`：同方唯一人类替本方另一空席出牌，凭证由该人类本席授权。
+ * 两种补位都不会在公开席位里出现真人 `playerId`，但座位算已占用。
+ */
+export interface SeatAgentClaimInput {
+  code: string
+  token: string
+  seatId: OnlineSeatId
+  kind: 'ai' | 'proxy'
+  /** `kind=ai` 必填。房主凭证（团队房即房主席的 `seatSecret`）。 */
+  hostSecret?: string
+  /** `kind=proxy` 必填。发起代打的同方人类本席凭证。 */
+  seatSecret?: string
+}
+
 /** 房间读写抽象；本机双标签与 HTTP 中继共用同一套 store 逻辑。 */
 export interface LeaveRoomInput {
   code: string
@@ -594,6 +624,10 @@ export interface RoomTransport {
     seatSecret: string,
     text: string,
   ): Promise<OnlineRoomRecord>
+  /** 把空席补成 AI / 同方兼控席；响应里带回该席 `seatSecret`（只给发起方）。 */
+  claimSeat(input: SeatAgentClaimInput): Promise<OnlineRoomRecord>
+  /** 撤销补位，席位回到空席；只允许发起方本人。 */
+  releaseSeat(input: SeatAgentClaimInput): Promise<OnlineRoomRecord>
   leaveRoom(input: LeaveRoomInput): Promise<void>
 }
 
@@ -641,6 +675,9 @@ export class OnlineError extends Error {
     | 'emptyState'
     | 'invalidInput'
     | 'invalidChatText'
+    | 'seatAgentMixedSide'
+    | 'seatAgentNotOwner'
+    | 'seatAgentStageLocked'
 
   constructor(code: OnlineError['code'], message: string) {
     super(message)

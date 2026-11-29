@@ -95,8 +95,19 @@ function teamObserverOf(room) {
   return typeof observer?.playerId === 'string' ? observer : null
 }
 
+/** 席位是否已被占用：真人、AI 补位、同方兼控都算；空席才 false。 */
+function seatOccupied(seat) {
+  return typeof seat?.playerId === 'string' || seat?.ai === true || seat?.proxy === true
+}
+
 function occupiedTeamSeats(room) {
-  return TEAM_SEAT_IDS.filter((seatId) => typeof room.seats?.[seatId]?.playerId === 'string')
+  return TEAM_SEAT_IDS.filter((seatId) => seatOccupied(room.seats?.[seatId]))
+}
+
+function humanSeatsOfSide(room, side) {
+  return occupiedTeamSeats(room).filter(
+    (seatId) => TEAM_SEATS[seatId].side === side && typeof room.seats[seatId].playerId === 'string',
+  )
 }
 
 function teamSeatOfPlayer(room, playerId) {
@@ -125,6 +136,30 @@ function teamSetupSeatForSide(team, side, room = null) {
   // 指定方向席尚无人时，交给同方另一名已落座玩家；全空才退回静态默认，
   // 让服务端保持“每方至少一名玩家才能初设”的最小不变量。
   return occupied.includes(preferred) ? preferred : (occupied[0] ?? preferred)
+}
+
+/**
+ * 席位变空（离开 / 撤销补位）后修团队指针
+ *
+ * 初设席、增援席、主窗口席先交同方另一已占席，没有就置空；交互直接取消。
+ * 否则指针会停在一个没有任何客户端能提交的空席上，把整局锁死。
+ */
+function repairTeamPointersAfterVacancy(room, seatId) {
+  const team =
+    typeof room.state?.team === 'object' && room.state.team !== null ? room.state.team : null
+  if (team === null) return
+  const otherSeatId = otherTeamSeatId(seatId)
+  const otherOccupied = otherSeatId !== null && seatOccupied(room.seats[otherSeatId])
+  for (const role of ['setupSeatId', 'reinforcementSeatId', 'turnSeatId']) {
+    if (team[role] === seatId) team[role] = otherOccupied ? otherSeatId : null
+  }
+  if (typeof team.interaction === 'object' && team.interaction !== null) {
+    team.interaction = undefined
+  }
+  if (team.turnSeatId === null) {
+    team.windowIndex = 1
+    team.segmentDone = otherOccupied ? false : true
+  }
 }
 
 /** 交互里的席位数组：只保留合法席、去重、最多四席。 */
@@ -232,7 +267,7 @@ function readTeamSeat(request, body, room, response) {
     return null
   }
   const occupant = room.seats?.[seatId]
-  if (typeof occupant?.playerId !== 'string' || !verifySeatSecret(seatSecret, occupant.secret)) {
+  if (!seatOccupied(occupant) || !verifySeatSecret(seatSecret, occupant.secret)) {
     fail(response, 403, 'badSeatClaim')
     return null
   }
@@ -246,6 +281,16 @@ function publicTeamSeats(room) {
       typeof room.seats?.[seatId]?.playerId === 'string' ? room.seats[seatId].playerId : null,
     side: TEAM_SEATS[seatId].side,
     command: TEAM_SEATS[seatId].command,
+    ...(room.seats?.[seatId]?.ai === true
+      ? { ai: true }
+      : room.seats?.[seatId]?.proxy === true
+        ? {
+            proxy: true,
+            ...(isTeamSeatId(room.seats[seatId].proxyOf)
+              ? { proxyOf: room.seats[seatId].proxyOf }
+              : {}),
+          }
+        : {}),
   }))
 }
 
@@ -382,7 +427,7 @@ function pruneExpired() {
 function publicRoom(room) {
   const team = isTeamRoom(room)
   const publicSeats = team ? publicTeamSeats(room) : []
-  const occupied = team ? publicSeats.filter((seat) => seat.playerId !== null).length : 0
+  const occupied = team ? publicSeats.filter((seat) => seatOccupied(seat)).length : 0
   const observer = team ? teamObserverOf(room) : null
   return {
     code: room.code,
@@ -439,6 +484,13 @@ function wireRoom(room, seat = null) {
       const occupant = room.seats?.[seat]
       wire.seatId = seat
       if (typeof occupant?.secret === 'string') wire.seatSecret = occupant.secret
+      /*
+       * 房主凭证只回给**房主自己的席位**持有者：空席 AI 补位要它（`hostSecret`），
+       * 别的席/公开轮询都拿不到。团队房没有 host/guest 外壳，凭证必须随席发。
+       */
+      if (typeof occupant?.playerId === 'string' && occupant.playerId === room.hostId) {
+        wire.hostSecret = room.hostSecret
+      }
     }
     return wire
   }
@@ -760,6 +812,28 @@ const server = http.createServer(async (request, response) => {
           fail(response, 409, 'playerIdTaken')
           return
         }
+        // AI / 同方兼控席在开局前可以被真人接管：人来即撤补位，凭证换成新人的。
+        // 但**整方规则**不能被接管打破：本方只要还有别的 AI/兼控席，接管就会变成
+        // 一真人 + 一 AI 混编（同一窗口既有人玩又有 AI 玩）。这种局面要求房主先撤销本方
+        // 补位，再让人坐下，然后再按“同方唯一人类”给另一席补兼控。
+        const sideAgentSeats = TEAM_SEAT_IDS.filter(
+          (candidate) =>
+            TEAM_SEATS[candidate].side === TEAM_SEATS[seatId].side &&
+            (room.seats?.[candidate]?.ai === true || room.seats?.[candidate]?.proxy === true),
+        )
+        if (sideAgentSeats.length > 0) {
+          fail(response, 409, 'seatAgentMixedSide')
+          return
+        }
+        // 开局后接管会让窗口指针与 AI 凭证悬空，直接按占席拒绝。
+        if (seatOccupied(seat) && room.state?.stage === 'game') {
+          fail(response, 409, 'seatTaken')
+          return
+        }
+        delete seat.ai
+        delete seat.proxy
+        delete seat.proxyOf
+        delete seat.agentBy
         seat.playerId = playerId
         seat.secret = randomToken()
         room.updatedAt = new Date().toISOString()
@@ -846,9 +920,15 @@ const server = http.createServer(async (request, response) => {
           return
         }
         room.seats[seatId] = { playerId: null, secret: null }
+        // 该玩家亲手补位的 AI / 兼控席随人一起撤销：这些席位没有别的客户端能驱动，
+        // 留着会占住窗口把剩下的人锁死。
+        for (const [agentSeatId, agentSeat] of Object.entries(room.seats)) {
+          if (agentSeat?.agentBy === playerId) {
+            room.seats[agentSeatId] = { playerId: null, secret: null }
+          }
+        }
         const otherSeatId = otherTeamSeatId(seatId)
-        const otherOccupied =
-          otherSeatId !== null && typeof room.seats[otherSeatId]?.playerId === 'string'
+        const otherOccupied = otherSeatId !== null && seatOccupied(room.seats[otherSeatId])
         const team = typeof room.state?.team === 'object' ? room.state.team : null
         if (team !== null) {
           for (const role of ['setupSeatId', 'reinforcementSeatId', 'turnSeatId']) {
@@ -866,11 +946,14 @@ const server = http.createServer(async (request, response) => {
           }
         }
         const remaining = occupiedTeamSeats(room)
-        if (remaining.length === 0) {
+        const remainingHumans = remaining.filter(
+          (remainingSeatId) => typeof room.seats[remainingSeatId]?.playerId === 'string',
+        )
+        if (remainingHumans.length === 0) {
           rooms.delete(code)
         } else {
           if (playerId === room.hostId || seatId === room.hostSeatId) {
-            const nextSeatId = remaining[0]
+            const nextSeatId = remainingHumans[0]
             room.hostId = room.seats[nextSeatId].playerId
             room.hostSide = TEAM_SEATS[nextSeatId].side
             room.guestSide = room.hostSide === 'axis' ? 'soviet' : 'axis'
@@ -1076,7 +1159,8 @@ const server = http.createServer(async (request, response) => {
       const message = {
         id: randomToken(),
         seatId,
-        playerId: room.seats[seatId].playerId,
+        playerId:
+          room.seats[seatId].playerId ?? (room.seats[seatId].ai === true ? 'AI' : '同方兼控'),
         text,
         at,
       }
@@ -1090,6 +1174,101 @@ const server = http.createServer(async (request, response) => {
       rooms.set(code, next)
       persistRooms()
       json(response, 200, wireRoom(next))
+    } catch (error) {
+      fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
+    }
+    return
+  }
+
+  const seatAgentMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]+)\/seat\/(claim|release)$/u)
+  if (seatAgentMatch !== null && request.method === 'POST') {
+    const code = seatAgentMatch[1].toUpperCase()
+    const action = seatAgentMatch[2]
+    try {
+      const body = await readBody(request)
+      const room = readAuthedRoom(request, response, code)
+      if (room === null) return
+      if (!isTeamRoom(room)) {
+        fail(response, 400, 'teamRoomRequired')
+        return
+      }
+      if (room.state?.stage === 'game') {
+        fail(response, 409, 'seatAgentStageLocked')
+        return
+      }
+      const seatId = normalizeText(body.seatId, 32)
+      const kind = body.kind === 'proxy' ? 'proxy' : body.kind === 'ai' ? 'ai' : null
+      if (!isTeamSeatId(seatId) || kind === null) {
+        fail(response, 400, 'invalidInput')
+        return
+      }
+      const side = TEAM_SEATS[seatId].side
+      const seat = room.seats[seatId]
+      const hostSecret = normalizeSecret(body.hostSecret)
+      const seatSecret = normalizeSecret(body.seatSecret)
+
+      if (action === 'release') {
+        if (!seatOccupied(seat) || seat[kind] !== true) {
+          fail(response, 409, 'seatAgentNotOwner')
+          return
+        }
+        const ownerOk =
+          kind === 'ai'
+            ? verifySeatSecret(hostSecret, room.hostSecret)
+            : isTeamSeatId(seat.proxyOf) &&
+              verifySeatSecret(seatSecret, room.seats[seat.proxyOf]?.secret)
+        if (!ownerOk) {
+          fail(response, 403, 'seatAgentNotOwner')
+          return
+        }
+        room.seats[seatId] = { playerId: null, secret: null }
+        repairTeamPointersAfterVacancy(room, seatId)
+      } else {
+        if (seatOccupied(seat)) {
+          fail(response, 409, 'seatTaken')
+          return
+        }
+        const humans = humanSeatsOfSide(room, side)
+        if (kind === 'ai') {
+          // AI 补位只用于整方无人：同方只要有一名真人，空席就必须由该玩家兼控，
+          // 否则 AI 与真人共用一个窗口，AI 会替人动同方另一席的单位。
+          if (!verifySeatSecret(hostSecret, room.hostSecret)) {
+            fail(response, 403, 'badHostClaim')
+            return
+          }
+          if (humans.length > 0) {
+            fail(response, 409, 'seatAgentMixedSide')
+            return
+          }
+          room.seats[seatId] = {
+            playerId: null,
+            secret: randomToken(),
+            ai: true,
+            agentBy: room.hostId,
+          }
+        } else {
+          // 同方兼控：同方必须恰好一名真人；由该真人本席凭证授权。
+          if (humans.length !== 1) {
+            fail(response, 409, 'seatAgentMixedSide')
+            return
+          }
+          const humanSeatId = humans[0]
+          if (!verifySeatSecret(seatSecret, room.seats[humanSeatId]?.secret)) {
+            fail(response, 403, 'badSeatClaim')
+            return
+          }
+          room.seats[seatId] = {
+            playerId: null,
+            secret: randomToken(),
+            proxy: true,
+            proxyOf: humanSeatId,
+            agentBy: room.seats[humanSeatId].playerId,
+          }
+        }
+      }
+      room.updatedAt = new Date().toISOString()
+      persistRooms()
+      json(response, 200, wireRoom(room, seatId))
     } catch (error) {
       fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
     }
@@ -1157,10 +1336,7 @@ const server = http.createServer(async (request, response) => {
           return
         }
         const occupant = room.seats?.[writerSeatId]
-        if (
-          typeof occupant?.playerId !== 'string' ||
-          !verifySeatSecret(seatSecret, occupant.secret)
-        ) {
+        if (!seatOccupied(occupant) || !verifySeatSecret(seatSecret, occupant.secret)) {
           fail(response, 403, 'badSeatClaim')
           return
         }
@@ -1222,12 +1398,28 @@ const server = http.createServer(async (request, response) => {
               // 首次 lobby→setup 的写房由发起进入初设的任一已落座席提交（房主通常不是先布设方）；
               // 一旦房间已进入初设，后续只允许当前初设阵营/初设席写。
               const bootstrapping = room.state?.stage !== 'setup'
+              const previousCursor = room.state?.setup?.setupSideCursor
               const cursor = body.state.setup?.setupSideCursor
-              if (!bootstrapping && validSide(cursor) && cursor !== side) {
+              /**
+               * 交棒包放行：本方确认后 `setupSideCursor` 立刻切给对方，这一包仍由**刚提交完的
+               * 那一方**写（否则服务端会按新手游标把“本方已完成”退回，双方永远换不了手）。
+               * 判据：上一包游标在本方 + 本方 `setupSideConfirmed` 已置真 + 新游标已不是本方。
+               */
+              const finishingSetup =
+                validSide(previousCursor) &&
+                previousCursor === side &&
+                body.state.setup?.setupSideConfirmed?.[side] === true &&
+                cursor !== side
+              if (!bootstrapping && !finishingSetup && validSide(cursor) && cursor !== side) {
                 fail(response, 409, 'notYourWindow')
                 return
               }
-              const setupSeatId = teamSetupSeatForSide(body.state.team ?? {}, side, room)
+              // 交棒包沿用**上一包**的初设席判据：新包里的 `team.setupSeatId` 已指向对方。
+              const setupSeatId = finishingSetup
+                ? isTeamSeatId(room.state?.team?.setupSeatId)
+                  ? room.state.team.setupSeatId
+                  : teamSetupSeatForSide(body.state.team ?? {}, side, room)
+                : teamSetupSeatForSide(body.state.team ?? {}, side, room)
               if (!bootstrapping && setupSeatId !== null && setupSeatId !== writerSeatId) {
                 fail(response, 409, 'notSetupSeat')
                 return
@@ -1236,7 +1428,20 @@ const server = http.createServer(async (request, response) => {
               // 初设收束由房主发起，但房主不必是游戏首窗席（例如先布设方为苏方，
               // 房主坐轴心北席）。只对这一包 setup→game 的房主写发放行，之后恢复窗口闸门。
               const hostStart = startingGame && teamSeatOfPlayer(room, room.hostId) === writerSeatId
-              if (!hostStart) {
+              /**
+               * 换环节放行：两窗口已完成（`segmentDone`）后，下一环节的首窗可能落到对方席。
+               * 若仍按新指针校验，刚打完本环节的一方永远交不出去（2v2 跨方换环节即死锁）。
+               * 只对“上一笔写房同一方 + `segmentKey` 已变”的换环节包放行，单元动作仍走窗口闸门。
+               */
+              const previousSegmentKey = room.state?.team?.segmentKey
+              const nextSegmentKey = body.state.team?.segmentKey
+              const openingSegment =
+                room.state?.team?.segmentDone === true &&
+                typeof previousSegmentKey === 'string' &&
+                typeof nextSegmentKey === 'string' &&
+                previousSegmentKey !== nextSegmentKey &&
+                room.writerSide === body.writerSide
+              if (!hostStart && !openingSegment) {
                 const windowSeatId = teamWindowSeatId(body.state)
                 if (windowSeatId !== null && windowSeatId !== writerSeatId) {
                   fail(response, 409, 'notYourWindow')

@@ -26,7 +26,15 @@ interface WireRoom {
   hostId: string
   playerCount: number
   joinable: boolean
-  seats?: readonly { seatId: SeatId; playerId: string | null; side: string; command: string }[]
+  seats?: readonly {
+    seatId: SeatId
+    playerId: string | null
+    side: string
+    command: string
+    ai?: boolean
+    proxy?: boolean
+    proxyOf?: SeatId
+  }[]
   token: string
   seq: number
   writerSide: string
@@ -1068,6 +1076,341 @@ describe('中继 team-pvp 四席房', () => {
     )
     expect(final.status).toBe(200)
     expect(final.body.interaction).toBeUndefined()
+  }, 12_000)
+
+  it('空席 AI / 同方兼控补位：整方规则、凭证写房与跨方换环节放行', async () => {
+    const password = 'seat-agent-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '补位测试',
+        password,
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 'a0',
+      }),
+    })
+    expect(created.status).toBe(201)
+    const code = created.body.code
+    const token = created.body.token
+    let seq = 1
+    const hostSecret = created.body.seatSecret!
+    const claim = (seatId: SeatId, kind: 'ai' | 'proxy', secret: string, by: SeatId = seatId) =>
+      call(`/rooms/${code}/seat/claim`, {
+        method: 'POST',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': by,
+          'x-seat-secret': by === 'axis-hoth' ? hostSecret : secret,
+        },
+        body: JSON.stringify({
+          seatId,
+          kind,
+          ...(kind === 'ai' ? { hostSecret } : { seatSecret: secret }),
+        }),
+      })
+
+    // 同方已有真人时不能补 AI：AI 与真人共用窗口会替人动另一席单位。
+    const mixed = await claim('axis-guderian', 'ai', hostSecret)
+    expect(mixed.status).toBe(409)
+    expect(mixed.body.error).toBe('seatAgentMixedSide')
+
+    // 非房主不能补 AI。
+    const sovietAi = await claim('soviet-western', 'ai', hostSecret)
+    expect(sovietAi.status).toBe(200)
+    expect(sovietAi.body.seatSecret).toEqual(expect.any(String))
+    expect(sovietAi.body.seats?.find((seat) => seat.seatId === 'soviet-western')?.ai).toBe(true)
+    const westernSecret = sovietAi.body.seatSecret!
+    const reserveAi = await claim('soviet-reserve', 'ai', hostSecret)
+    expect(reserveAi.status).toBe(200)
+    const reserveSecret = reserveAi.body.seatSecret!
+    // 三席已占（房主 + 两个 AI 席），本方另一席还空着。
+    expect(reserveAi.body.playerCount).toBe(3)
+    expect(reserveAi.body.joinable).toBe(true)
+
+    // 同方唯一人类把本方空席补成兼控席：用本席凭证，席位标记 proxyOf。
+    const proxy = await claim('axis-guderian', 'proxy', hostSecret)
+    expect(proxy.status).toBe(200)
+    expect(proxy.body.seats?.find((seat) => seat.seatId === 'axis-guderian')?.proxy).toBe(true)
+    expect(proxy.body.seats?.find((seat) => seat.seatId === 'axis-guderian')?.proxyOf).toBe(
+      'axis-hoth',
+    )
+    const proxySecret = proxy.body.seatSecret!
+    expect(proxy.body.playerCount).toBe(4)
+    expect(proxy.body.joinable).toBe(false)
+
+    const secrets: Record<string, string> = {
+      'axis-hoth': hostSecret,
+      'axis-guderian': proxySecret,
+      'soviet-western': westernSecret,
+      'soviet-reserve': reserveSecret,
+    }
+    const put = (seatId: SeatId, state: Record<string, unknown>, hash: string) =>
+      call(`/rooms/${code}`, {
+        method: 'PUT',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': seatId,
+          'x-seat-secret': secrets[seatId]!,
+          'if-match': String(seq),
+        },
+        body: JSON.stringify({
+          state,
+          stateHash: hash,
+          writerSide: seatId.startsWith('axis') ? 'axis' : 'soviet',
+        }),
+      })
+
+    const boot = await put('axis-hoth', setupState('axis-hoth', '1', 'axis'), 's1')
+    expect(boot.status).toBe(200)
+    seq = 2
+
+    // 初设确认：两方各由本方初设席提交；AI 席用自己的凭证。
+    const readyAxis = await call(`/rooms/${code}/ready`, {
+      method: 'POST',
+      headers: { 'x-room-token': token, 'x-seat-id': 'axis-hoth', 'x-seat-secret': hostSecret },
+      body: JSON.stringify({ side: 'axis' }),
+    })
+    expect(readyAxis.status).toBe(200)
+    seq = 3
+    const readySoviet = await call(`/rooms/${code}/ready`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'soviet-western',
+        'x-seat-secret': westernSecret,
+      },
+      body: JSON.stringify({ side: 'soviet' }),
+    })
+    expect(readySoviet.status).toBe(200)
+    seq = 4
+
+    // 四席已满（含 AI/兼控），房主收束初设进入 game：首窗给苏联北 AI 席。
+    const start = await put(
+      'axis-hoth',
+      gameState(
+        { turnSeatId: 'soviet-western', windowIndex: 1, segmentDone: false, segmentKey: 'k1' },
+        '1',
+      ),
+      's4',
+    )
+    expect(start.status).toBe(200)
+    seq = 5
+
+    // AI 席用该席凭证写房；房主自己的凭证在同一窗口被拒。
+    const aiWrite = await put(
+      'soviet-western',
+      gameState(
+        { turnSeatId: 'soviet-western', windowIndex: 1, segmentDone: false, segmentKey: 'k1' },
+        '1',
+      ),
+      's5',
+    )
+    expect(aiWrite.status).toBe(200)
+    seq = 6
+    const wrongSeat = await put(
+      'axis-hoth',
+      gameState(
+        { turnSeatId: 'soviet-western', windowIndex: 1, segmentDone: false, segmentKey: 'k1' },
+        '1',
+      ),
+      's6',
+    )
+    expect(wrongSeat.status).toBe(409)
+    expect(wrongSeat.body.error).toBe('notYourWindow')
+
+    // 两窗口完成（segmentDone）后换环节：新环节首窗可能落到对面席，
+    // 刚打完本环节的一方必须能把新环节开出来，否则 2v2 跨方换环节死锁。
+    const advance1 = await call(`/rooms/${code}/window/advance`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'soviet-western',
+        'x-seat-secret': westernSecret,
+      },
+    })
+    expect(advance1.status).toBe(200)
+    seq = 7
+    const advance2 = await call(`/rooms/${code}/window/advance`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'soviet-reserve',
+        'x-seat-secret': reserveSecret,
+      },
+    })
+    expect(advance2.status).toBe(200)
+    expect((advance2.body.state.team as Record<string, unknown>).segmentDone).toBe(true)
+    seq = 8
+
+    // 苏联（上一笔写房方）把新环节开成轴心首窗：放行。
+    const openNext = await put(
+      'soviet-reserve',
+      gameState(
+        { turnSeatId: 'axis-hoth', windowIndex: 1, segmentDone: false, segmentKey: 'k2' },
+        '1',
+      ),
+      's8',
+    )
+    expect(openNext.status).toBe(200)
+    seq = 9
+
+    // 反向：轴心不是上一笔写房方，不能替苏联开环节。
+    const steal = await put(
+      'axis-hoth',
+      gameState(
+        { turnSeatId: 'soviet-western', windowIndex: 1, segmentDone: false, segmentKey: 'k3' },
+        '1',
+      ),
+      's9',
+    )
+    expect(steal.status).toBe(409)
+    expect(steal.body.error).toBe('notYourWindow')
+  }, 20_000)
+
+  it('初设交棒包由刚确认的一方写出，之后恢复初设游标闸门', async () => {
+    const password = 'handoff-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '交棒测试',
+        password,
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 'h0',
+      }),
+    })
+    const code = created.body.code
+    const token = created.body.token
+    const secrets: Record<string, string> = { 'axis-hoth': created.body.seatSecret! }
+    for (const [playerId, seatId] of [
+      ['GUDER', 'axis-guderian'],
+      ['WESTERN', 'soviet-western'],
+    ] as const) {
+      const response = await call(`/rooms/${code}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ password, playerId, seatId }),
+      })
+      expect(response.status).toBe(200)
+      secrets[seatId] = response.body.seatSecret!
+    }
+    let seq = 1
+    const put = (seatId: SeatId, state: Record<string, unknown>) =>
+      call(`/rooms/${code}`, {
+        method: 'PUT',
+        headers: {
+          'x-room-token': token,
+          'x-seat-id': seatId,
+          'x-seat-secret': secrets[seatId]!,
+          'if-match': String(seq),
+        },
+        body: JSON.stringify({
+          state,
+          stateHash: `${seatId}-${seq}`,
+          writerSide: seatId.startsWith('axis') ? 'axis' : 'soviet',
+        }),
+      })
+
+    const boot = await put('axis-hoth', setupState('axis-hoth', '1', 'axis'))
+    expect(boot.status).toBe(200)
+    seq = 2
+
+    // 轴心确认：游标切到苏联，这一包仍由刚确认的轴心初设席写。
+    const finishing = await put('axis-hoth', {
+      ...setupState('soviet-western', '1', 'soviet'),
+      setup: { setupSideCursor: 'soviet', setupSideConfirmed: { axis: true } },
+    })
+    expect(finishing.status).toBe(200)
+    seq = 3
+
+    // 轮到苏联：苏联初设席正常写。
+    const soviet = await put('soviet-western', {
+      ...setupState('soviet-western', '1', 'soviet'),
+      setup: { setupSideCursor: 'soviet', setupSideConfirmed: { axis: true } },
+    })
+    expect(soviet.status).toBe(200)
+    seq = 4
+
+    // 游标已在苏联后，轴心再拿同形状的包写就要按初始游标闸门拒绝。
+    const stale = await put('axis-hoth', {
+      ...setupState('soviet-western', '1', 'soviet'),
+      setup: { setupSideCursor: 'soviet', setupSideConfirmed: { axis: true } },
+    })
+    expect(stale.status).toBe(409)
+    expect(stale.body.error).toBe('notYourWindow')
+  }, 12_000)
+
+  it('有 AI 补位的阵营不接受真人直接接管（先撤销补位再落座）', async () => {
+    const password = 'takeover-pass'
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '接管测试',
+        password,
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        scenarioId: null,
+        state: { stage: 'lobby', protocol: 4, dataVersion: 'test', scenarioId: null },
+        stateHash: 't0',
+      }),
+    })
+    const code = created.body.code
+    const hostSecret = created.body.seatSecret!
+    const claim = (seatId: SeatId) =>
+      call(`/rooms/${code}/seat/claim`, {
+        method: 'POST',
+        headers: { 'x-room-token': created.body.token },
+        body: JSON.stringify({ seatId, kind: 'ai', hostSecret }),
+      })
+    expect((await claim('soviet-western')).status).toBe(200)
+    expect((await claim('soviet-reserve')).status).toBe(200)
+
+    const takeover = await call(`/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'WESTERN', seatId: 'soviet-western' }),
+    })
+    expect(takeover.status).toBe(409)
+    expect(takeover.body.error).toBe('seatAgentMixedSide')
+
+    // 房主先撤销本方补位，真人才能落座。
+    for (const seatId of ['soviet-western', 'soviet-reserve'] as const) {
+      const released = await call(`/rooms/${code}/seat/release`, {
+        method: 'POST',
+        headers: { 'x-room-token': created.body.token },
+        body: JSON.stringify({ seatId, kind: 'ai', hostSecret }),
+      })
+      expect(released.status).toBe(200)
+    }
+    const joined = await call(`/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'WESTERN', seatId: 'soviet-western' }),
+    })
+    expect(joined.status).toBe(200)
+
+    // 新真人可以把本方另一席补成兼控。
+    const proxy = await call(`/rooms/${code}/seat/claim`, {
+      method: 'POST',
+      headers: { 'x-room-token': created.body.token },
+      body: JSON.stringify({
+        seatId: 'soviet-reserve',
+        kind: 'proxy',
+        seatSecret: joined.body.seatSecret,
+      }),
+    })
+    expect(proxy.status).toBe(200)
+    expect(proxy.body.seats?.find((seat) => seat.seatId === 'soviet-reserve')?.proxyOf).toBe(
+      'soviet-western',
+    )
   }, 12_000)
 
   it('旧双人房（无 mode）行为不变', async () => {

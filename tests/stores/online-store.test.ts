@@ -427,6 +427,52 @@ describe('online store team room projection', () => {
     expect(state.team?.lastInteraction?.interceptorUnitId).toBe('F-2')
   })
 
+  it('★ 增援段换环节包带自己的段键（否则服务端按同段越窗退回）', async () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord('soviet-western')
+    record.playerCount = 4
+    record.joinable = false
+    record.seats = (record.seats ?? []).map((seat) =>
+      seat.seatId === 'soviet-reserve' ? { ...seat, playerId: '南预备' } : seat,
+    )
+    record.stage = 'game'
+    record.state = {
+      ...record.state,
+      stage: 'game',
+      team: { segmentKey: '1|axis|aircraftRefit', segmentDone: true, turnSeatId: null },
+    } as unknown as OnlineRoomRecord['state']
+    online.setPlayerId('北霍特')
+    online.room = record
+    online.mySide = 'axis'
+    online.seq = record.seq
+    localStorage.setItem(
+      'smolensk-online-room:TEAM',
+      JSON.stringify({ ...record, password: 'pass1234', hostSecret: 'hs', guestSecret: null }),
+    )
+    stores.workbench.setScenarioId('1')
+    stores.setup.$patch({
+      applied: true,
+      finished: true,
+      setupSideCursor: null,
+      setupSideConfirmed: { axis: true, soviet: true },
+    })
+    expect(stores.session.startGame(stores.workbench.seed)).toBe(true)
+
+    // 本段两个窗口交完 → 本机推进到 B 增援：这一包是“换环节包”，段键必须换新。
+    stores.workbench.phase = 'reinforcement'
+    expect(stores.workbench.phase).toBe('reinforcement')
+    await online.publishNow()
+
+    expect(online.errorLabel).toBeNull()
+    const state = online.room?.state
+    if (state?.stage !== 'game') throw new Error('expected game state')
+    expect(state.team?.segmentKey).toBe('1|axis|reinforcement')
+    expect(state.team?.segmentDone).toBe(false)
+    expect(state.team?.turnSeatId).toBeNull()
+    expect(state.team?.reinforcementSeatId).toBe('axis-hoth')
+  })
+
   it('★ 房主在本机建立 session 后，即使不是初设/首窗席也能发布 game 首包', async () => {
     const stores = freshStores()
     const online = stores.online

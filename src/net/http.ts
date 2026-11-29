@@ -8,6 +8,7 @@ import {
   type OnlineRoomSummary,
   type RoomPollCursor,
   type RoomTransport,
+  type SeatAgentClaimInput,
   type WriteRoomInput,
 } from './online-types'
 
@@ -83,6 +84,18 @@ export class HttpRoomTransport implements RoomTransport {
     }
     if (error === 'seatTaken') {
       return new OnlineError('seatTaken', '该席位已经有人了，请换一个空席')
+    }
+    if (error === 'seatAgentMixedSide') {
+      return new OnlineError(
+        'seatAgentMixedSide',
+        '同方已有真人玩家，空席只能由该玩家兼控；AI 补位只用于整方无人的情况',
+      )
+    }
+    if (error === 'seatAgentNotOwner') {
+      return new OnlineError('seatAgentNotOwner', '这个补位席不是你发起的，不能撤销')
+    }
+    if (error === 'seatAgentStageLocked') {
+      return new OnlineError('seatAgentStageLocked', '开局后不能再补位或撤销补位')
     }
     if (error === 'playerIdTaken') {
       return new OnlineError('playerIdTaken', '这个玩家 ID 已经坐在另一席，不能重复占席')
@@ -312,5 +325,35 @@ export class HttpRoomTransport implements RoomTransport {
     return this.teamAction(`/rooms/${encodeURIComponent(code)}/chat`, token, seatId, seatSecret, {
       text,
     })
+  }
+
+  async claimSeat(input: SeatAgentClaimInput): Promise<OnlineRoomRecord> {
+    return this.teamAction(
+      `/rooms/${encodeURIComponent(input.code)}/seat/claim`,
+      input.token,
+      input.seatId,
+      input.seatSecret ?? '',
+      {
+        seatId: input.seatId,
+        kind: input.kind,
+        ...(input.hostSecret === undefined ? {} : { hostSecret: input.hostSecret }),
+        ...(input.seatSecret === undefined ? {} : { seatSecret: input.seatSecret }),
+      },
+    )
+  }
+
+  async releaseSeat(input: SeatAgentClaimInput): Promise<OnlineRoomRecord> {
+    return this.teamAction(
+      `/rooms/${encodeURIComponent(input.code)}/seat/release`,
+      input.token,
+      input.seatId,
+      input.seatSecret ?? '',
+      {
+        seatId: input.seatId,
+        kind: input.kind,
+        ...(input.hostSecret === undefined ? {} : { hostSecret: input.hostSecret }),
+        ...(input.seatSecret === undefined ? {} : { seatSecret: input.seatSecret }),
+      },
+    )
   }
 }

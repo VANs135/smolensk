@@ -15,6 +15,7 @@ import {
   isOnlineLiveState,
   onlineSeatOfPlayer,
   onlineTeamInteractionOf,
+  onlineTeamSeatOccupied,
   onlineTeamWindowSeatId,
   otherOnlineSide,
   teamBarrageActiveSeat,
@@ -50,6 +51,8 @@ const PLAYER_ID_KEY = 'smolensk-online-player-id'
 const HOST_SECRET_PREFIX = 'smolensk-online-host-secret:'
 const GUEST_SECRET_PREFIX = 'smolensk-online-guest-secret:'
 const TEAM_SEAT_SECRET_PREFIX = 'smolensk-online-team-seat-secret:'
+/** 本客户端代打的补位席凭证（AI / 同方兼控）；按房间 + 席位存，不进公开房间行。 */
+const SEAT_AGENT_SECRET_PREFIX = 'smolensk-online-seat-agent:'
 const OBSERVER_SECRET_PREFIX = 'smolensk-online-observer-secret:'
 const CURRENT_ROOM_KEY = 'smolensk-online-current-room'
 const CURRENT_SEAT_KEY = 'smolensk-online-current-seat'
@@ -223,6 +226,18 @@ export const useOnlineStore = defineStore('online', () => {
   const teamSeatSecret = ref<string | null>(null)
   /** `team-pvp` 观察者/裁判席凭证；不占四席，拿到房间 token 也只读。 */
   const observerSecret = ref<string | null>(null)
+  /**
+   * 本客户端代打的补位席
+   *
+   * `ai`：整方无人的空席，由房主客户端跑 AI 并按该席凭证写房；
+   * `proxy`：同方唯一人类替本方另一席出牌（在线版“单人控两席”），人玩、不跑 AI。
+   * 只保存在本标签的 sessionStorage；别的客户端拿不到该席凭证，也就驱动不了。
+   */
+  const seatAgentSecrets = ref<
+    Partial<Record<OnlineSeatId, { secret: string; kind: 'ai' | 'proxy' }>>
+  >({})
+  /** 本客户端正在代 AI 席出牌：暂停自动发布，改由 AI 循环按该席凭证显式提交。 */
+  const aiActing = ref<boolean>(false)
   /** 当前客户端是否以观察者身份加入；观察者没有 `mySeatId`，也不能写房。 */
   const isObserver = ref<boolean>(loadResumeInfo()?.role === 'observer')
   /**
@@ -287,8 +302,11 @@ export const useOnlineStore = defineStore('online', () => {
   function syncTeamControl(): void {
     const on = active.value && isTeamRoom.value
     workbench.setTeamModeActive(on)
-    // 联机四席一人一席；清掉离线四席演练可能留下的“两席同控”投影
-    workbench.setTeamControlledSeats([])
+    /*
+     * 联机四席原则上仍是一人一席；只有“同方唯一人类兼控本方另一席”时把代打席并进
+     * 控制投影，让该玩家能操作两席单位（在线版单人控两席）。AI 席永远不并入。
+     */
+    workbench.setTeamControlledSeats(on ? writableSeatIds.value : [])
     workbench.setTeamMySeatId(on ? mySeatId.value : null)
   }
   const teamWindowSeatId = computed<OnlineSeatId | null>(() =>
@@ -305,18 +323,18 @@ export const useOnlineStore = defineStore('online', () => {
     if (isObserver.value) return false
     if (!isTeamRoom.value) return true
     const interaction = teamInteraction.value
-    return interaction === null || interaction.activeSeatId === mySeatId.value
+    if (interaction === null) return true
+    return writeSeatId.value === interaction.activeSeatId
   })
   const isSetupSeat = computed<boolean>(() => {
     if (isObserver.value) return false
     if (!isTeamRoom.value) return true
-    const windowSeatId = teamWindowSeatId.value
-    if (windowSeatId !== null) return windowSeatId === mySeatId.value
     /*
-     * 团队房的首包还没有 `team.setupSeatId`：按本阵营北席兜底。
-     * 不能让南北两席同时拿到初设写权——这会重演“同方两人同时写状态”的旧坑。
+     * `writeSeatId` 已按初设席解析：本席或同方兼控席持有初设席时非空。
+     * 团队房首包还没有 `team.setupSeatId` 时它按本侧北席兜底，不让南北两席
+     * 同时拿到初设写权（旧坑：同方两人同时写状态）。
      */
-    return mySeatId.value !== null && ONLINE_SEAT_META[mySeatId.value].command === 'north'
+    return writeSeatId.value !== null
   })
   const teamSetupReadySides = computed<Partial<Record<OnlineSide, boolean>>>(() => {
     const state = room.value?.state
@@ -327,17 +345,23 @@ export const useOnlineStore = defineStore('online', () => {
     if (!isTeamRoom.value) return true
     const state = room.value?.state
     return (
-      state !== undefined && 'team' in state && state.team?.reinforcementSeatId === mySeatId.value
+      state !== undefined &&
+      'team' in state &&
+      state.team?.reinforcementSeatId !== undefined &&
+      state.team.reinforcementSeatId !== null &&
+      state.team.reinforcementSeatId === writeSeatId.value
     )
   })
-  /** 团队房里当前窗口是否属于本席；双人房恒为 true。 */
+  /** 团队房里当前窗口是否属于本客户端（本席或同方兼控席）；双人房恒为 true。 */
   const isWindowSeat = computed<boolean>(() => {
     if (isObserver.value) return false
     if (!isTeamRoom.value) return true
     const interaction = teamInteraction.value
-    if (interaction !== null) return interaction.activeSeatId === mySeatId.value
+    if (interaction !== null) return writeSeatId.value === interaction.activeSeatId
     const windowSeatId = teamWindowSeatId.value
-    return windowSeatId === null || windowSeatId === mySeatId.value
+    // 还没开窗（旧记录/换环节空档）不按窗口闸门限制；有窗口才要求一致。
+    if (windowSeatId === null) return true
+    return writeSeatId.value === windowSeatId
   })
   const canChat = computed<boolean>(
     () => active.value && isTeamRoom.value && !isObserver.value && mySeatId.value !== null,
@@ -519,9 +543,129 @@ export const useOnlineStore = defineStore('online', () => {
     return teamSeatSecret.value ?? loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code)
   }
 
+  /** 房主凭证：补位 AI 席要的是建房/接管时发给房主的 `hostSecret`，不是本席凭证。 */
+  function currentHostSecret(code: string): string | null {
+    const normalized = code.trim().toUpperCase()
+    const live = room.value?.code === normalized ? hostSecret.value : null
+    return live ?? loadSeatSecret(HOST_SECRET_PREFIX, normalized)
+  }
+
   function currentObserverSecret(code: string): string | null {
     return observerSecret.value ?? loadSeatSecret(OBSERVER_SECRET_PREFIX, code)
   }
+
+  /** 补位席凭证在标签存储里的键：一个房间一个席一条，避免和本席凭证混用。 */
+  function seatAgentKey(code: string, seatId: OnlineSeatId): string {
+    return `${SEAT_AGENT_SECRET_PREFIX}${code.trim().toUpperCase()}:${seatId}`
+  }
+
+  function loadSeatAgentSecrets(
+    code: string,
+  ): Partial<Record<OnlineSeatId, { secret: string; kind: 'ai' | 'proxy' }>> {
+    const loaded: Partial<Record<OnlineSeatId, { secret: string; kind: 'ai' | 'proxy' }>> = {}
+    for (const seatId of ONLINE_SEATS) {
+      try {
+        const raw = globalThis.sessionStorage?.getItem(seatAgentKey(code, seatId))
+        if (raw === undefined || raw === null || raw === '') continue
+        const parsed = JSON.parse(raw) as { secret?: unknown; kind?: unknown }
+        if (
+          typeof parsed.secret === 'string' &&
+          parsed.secret !== '' &&
+          (parsed.kind === 'ai' || parsed.kind === 'proxy')
+        ) {
+          loaded[seatId] = { secret: parsed.secret, kind: parsed.kind }
+        }
+      } catch {
+        // 存储不可用时补位席只在当前页面生命周期内有效。
+      }
+    }
+    return loaded
+  }
+
+  function saveSeatAgentSecret(
+    code: string,
+    seatId: OnlineSeatId,
+    agent: { secret: string; kind: 'ai' | 'proxy' } | null,
+  ): void {
+    try {
+      const key = seatAgentKey(code, seatId)
+      if (agent === null) globalThis.sessionStorage?.removeItem(key)
+      else globalThis.sessionStorage?.setItem(key, JSON.stringify(agent))
+    } catch {
+      // 同上
+    }
+  }
+
+  function setSeatAgentSecrets(
+    code: string,
+    agents: Partial<Record<OnlineSeatId, { secret: string; kind: 'ai' | 'proxy' }>>,
+  ): void {
+    for (const seatId of ONLINE_SEATS) saveSeatAgentSecret(code, seatId, null)
+    for (const [seatId, agent] of Object.entries(agents)) {
+      if (agent !== undefined) saveSeatAgentSecret(code, seatId as OnlineSeatId, agent)
+    }
+  }
+
+  /** 本席 + 同方兼控席；这是真人这一侧能写房的全部席位。AI 席不并入，避免误触 AI 窗口。 */
+  const seatAgentEntries = computed<
+    readonly { seatId: OnlineSeatId; secret: string; kind: 'ai' | 'proxy' }[]
+  >(() => {
+    const entries: { seatId: OnlineSeatId; secret: string; kind: 'ai' | 'proxy' }[] = []
+    for (const seat of teamSeats.value) {
+      const kind = seat.ai === true ? 'ai' : seat.proxy === true ? 'proxy' : null
+      if (kind === null) continue
+      const agent = seatAgentSecrets.value[seat.seatId]
+      if (agent === undefined || agent.kind !== kind) continue
+      // 同方兼控席只在本人仍是该席的代打人时有效（房主迁移/真人接管后自动失效）。
+      if (kind === 'proxy' && seat.proxyOf !== mySeatId.value) continue
+      entries.push({ seatId: seat.seatId, secret: agent.secret, kind })
+    }
+    return entries
+  })
+  const aiSeatIds = computed<readonly OnlineSeatId[]>(() =>
+    seatAgentEntries.value.filter((entry) => entry.kind === 'ai').map((entry) => entry.seatId),
+  )
+  const proxySeatIds = computed<readonly OnlineSeatId[]>(() =>
+    seatAgentEntries.value.filter((entry) => entry.kind === 'proxy').map((entry) => entry.seatId),
+  )
+  /** 本客户端可写的席位：本席 + 同方兼控席。 */
+  const writableSeatIds = computed<readonly OnlineSeatId[]>(() => {
+    const ids: OnlineSeatId[] = []
+    if (mySeatId.value !== null) ids.push(mySeatId.value)
+    for (const seatId of proxySeatIds.value) if (!ids.includes(seatId)) ids.push(seatId)
+    return ids
+  })
+  /** 该席的写房凭证：本席 / 兼控席 / AI 席。 */
+  function seatSecretFor(seatId: OnlineSeatId, code: string): string | null {
+    if (seatId === mySeatId.value) return currentTeamSeatSecret(code)
+    const agent = seatAgentSecrets.value[seatId]
+    if (agent !== undefined) return agent.secret
+    return null
+  }
+  /**
+   * 本客户端此刻应当以哪一席写房
+   *
+   * 预备顺序：初设席 → 交互应答席 → 主窗口席 → 本席（无窗口的换环节包）。
+   * 窗口落在对方席或 AI 席时返回 null：真人 UI 只读，AI 席由 AI 循环单独提交。
+   */
+  const writeSeatId = computed<OnlineSeatId | null>(() => {
+    if (isObserver.value) return null
+    const ids = writableSeatIds.value
+    if (ids.length === 0) return null
+    const interaction = teamInteraction.value
+    if (interaction !== null) {
+      return ids.includes(interaction.activeSeatId) ? interaction.activeSeatId : null
+    }
+    if (stage.value === 'setup') {
+      const windowSeatId = teamWindowSeatId.value
+      if (windowSeatId !== null) return ids.includes(windowSeatId) ? windowSeatId : null
+      // 首包还没有 `team.setupSeatId`：本侧北席兜底（兼控席时就是代打的那一席）。
+      return ids.find((seatId) => ONLINE_SEAT_META[seatId].command === 'north') ?? null
+    }
+    const windowSeatId = teamWindowSeatId.value
+    if (windowSeatId !== null) return ids.includes(windowSeatId) ? windowSeatId : null
+    return mySeatId.value
+  })
 
   function setPlayerId(value: string): void {
     const next = value.trim().slice(0, PLAYER_ID_MAX)
@@ -613,6 +757,9 @@ export const useOnlineStore = defineStore('online', () => {
 
   function schedulePublish(delay = 180): void {
     if (!active.value || applyingRemote.value) return
+    // AI 席行动期间由 AI 循环攒完一步、按该席凭证显式提交；自动发布会把
+    // AI 的改动错记到本席，服务端会按窗口闸门退回。
+    if (aiActing.value) return
     if (publishTimer !== null) clearTimeout(publishTimer)
     publishTimer = setTimeout(() => {
       publishTimer = null
@@ -653,12 +800,26 @@ export const useOnlineStore = defineStore('online', () => {
     }
   }
 
-  async function publishNow(): Promise<void> {
+  /**
+   * 把本机状态写进房间
+   *
+   * `asSeat` 只由 AI 席循环使用：房主客户端替 AI 席出牌后，必须按**该席凭证**写房，
+   * 否则服务端会按窗口闸门退回，或把 AI 的动作错记到房主自己那一席。
+   */
+  async function publishNow(asSeat?: OnlineSeatId): Promise<void> {
     const current = room.value
     const side = mySide.value
-    if (current === null || side === null || !canPublish.value) return
+    if (current === null || side === null) return
+    const writingAs = asSeat ?? writeSeatId.value
+    if (asSeat === undefined) {
+      if (aiActing.value) return
+      if (!canPublish.value) return
+    } else if (seatSecretFor(asSeat, current.code) === null) {
+      return
+    }
+    const writerSide = writingAs === null ? side : ONLINE_SEAT_META[writingAs].side
     const epoch = lifecycleEpoch
-    const finishingSetup = pendingSetupWriteSide.value === side
+    const finishingSetup = asSeat === undefined && pendingSetupWriteSide.value === side
     if (publishing) {
       pendingPublish = true
       return
@@ -686,17 +847,16 @@ export const useOnlineStore = defineStore('online', () => {
     }
     publishing = true
     try {
-      const seatId = mySeatId.value
-      const seatSecret =
-        isTeamRoom.value && seatId !== null ? currentTeamSeatSecret(current.code) : null
+      const seatId = isTeamRoom.value ? writingAs : null
+      const seatSecret = seatId === null ? null : seatSecretFor(seatId, current.code)
       const record = await transport.writeRoom({
         code: current.code,
         token: current.token,
         expectedSeq: seq.value,
         state,
         stateHash: hash,
-        writerSide: side,
-        writerSeatId: isTeamRoom.value && seatId !== null ? seatId : undefined,
+        writerSide,
+        writerSeatId: seatId ?? undefined,
         seatSecret: seatSecret ?? undefined,
       })
       if (!isSameRoom(current.code, epoch)) return
@@ -892,7 +1052,8 @@ export const useOnlineStore = defineStore('online', () => {
           throw new OnlineError('badSeatClaim', '房间创建响应缺少席位凭证，请重新建房')
         }
         setTeamSeatSecret(record.code, record.seatSecret)
-        setSeatSecrets(record.code, null, null)
+        // 房主席位会额外带回 `hostSecret`（空席 AI 补位要用）；普通队友没有这一项。
+        setSeatSecrets(record.code, record.hostSecret ?? null, null)
         setObserverSecret(record.code, null)
       } else {
         if (typeof record.hostSecret !== 'string' || record.hostSecret === '') {
@@ -903,6 +1064,9 @@ export const useOnlineStore = defineStore('online', () => {
       }
       isObserver.value = false
       room.value = record
+      // 新房没有历史补位席；旧房间残留的 AI/兼控凭证一律作废。
+      seatAgentSecrets.value = {}
+      setSeatAgentSecrets(record.code, {})
       mySide.value = input.side
       roomPassword.value = password
       rememberResume(record.code, password, mode === 'team-pvp' ? record.seatId : undefined)
@@ -987,7 +1151,8 @@ export const useOnlineStore = defineStore('online', () => {
           throw new OnlineError('badSeatClaim', '房间响应缺少席位凭证，请重新选席加入')
         }
         setTeamSeatSecret(record.code, record.seatSecret)
-        setSeatSecrets(record.code, null, null)
+        // 房主换席/重连时同样要拿回房主凭证，否则补位能力会随刷新丢失。
+        setSeatSecrets(record.code, record.hostSecret ?? null, null)
         rememberResume(record.code, password, teamSeat.seatId)
       } else {
         setObserverSecret(record.code, null)
@@ -1012,6 +1177,8 @@ export const useOnlineStore = defineStore('online', () => {
           ? record.hostSide
           : otherOnlineSide(record.hostSide))
       room.value = record
+      // 同一标签刷新/重连时复用本机补位席凭证；换房后由房间号隔离。
+      seatAgentSecrets.value = loadSeatAgentSecrets(record.code)
       mySide.value = side
       roomPassword.value = password
       seq.value = record.seq
@@ -1157,7 +1324,7 @@ export const useOnlineStore = defineStore('online', () => {
         : { ...stored, interaction: teamInteractionDraft.value }
     const seats = room.value?.seats ?? []
     const occupiedSeatIds = new Set(
-      seats.filter((seat) => typeof seat.playerId === 'string').map((seat) => seat.seatId),
+      seats.filter((seat) => onlineTeamSeatOccupied(seat)).map((seat) => seat.seatId),
     )
     /**
      * 空席不能承接初设/增援/首窗：优先取本阵营的指定方向席，该席空缺时退回
@@ -1325,15 +1492,32 @@ export const useOnlineStore = defineStore('online', () => {
     const carriedLastInteraction =
       endedInterception === undefined ? {} : { lastInteraction: endedInterception }
     const side = workbench.segmentGateQuery.side ?? workbench.activeSide
+    /*
+     * 增援段没有主窗口，只有 `reinforcementSeatId` 一席；但**段键必须照旧前进**：
+     * 换环节包靠 `segmentKey` 变化在服务端放行，缺键会被当成“同一环节”的越窗写入退回。
+     * 同键重发（例如 AI 落完补员再写一次）保留 `existing` 的 `segmentDone`，别把服务端的
+     * “本段已完成”重置回 false。
+     */
     if (workbench.phase === 'reinforcement') {
+      const reinforcementSeatId = seatOf(side, 'north')
+      const segmentKey = `${workbench.turn}|${side}|${workbench.phase}`
+      if (existing.segmentKey === segmentKey) {
+        return {
+          ...existing,
+          interaction,
+          ...carriedLastInteraction,
+          reinforcementSeatId,
+        }
+      }
       return {
         ...existing,
         interaction,
         ...carriedLastInteraction,
-        reinforcementSeatId: seatOf(side, 'north'),
+        reinforcementSeatId,
         turnSeatId: null,
         windowIndex: 1,
         segmentDone: false,
+        segmentKey,
       }
     }
     const segmentKey = `${workbench.turn}|${side}|${workbench.phase}`
@@ -1378,12 +1562,13 @@ export const useOnlineStore = defineStore('online', () => {
       seatId: OnlineSeatId,
       secret: string,
     ) => Promise<OnlineRoomRecord>,
+    asSeat?: OnlineSeatId,
   ): Promise<boolean> {
     clearError()
     const current = room.value
     const token = roomToken.value
-    const seatId = mySeatId.value
-    const secret = current === null ? null : currentTeamSeatSecret(current.code)
+    const seatId = asSeat ?? writeSeatId.value
+    const secret = current === null || seatId === null ? null : seatSecretFor(seatId, current.code)
     if (
       !isTeamRoom.value ||
       current === null ||
@@ -1409,15 +1594,17 @@ export const useOnlineStore = defineStore('online', () => {
     }
   }
 
-  function advanceTeamWindow(): Promise<boolean> {
-    return applyTeamAction((code, token, seatId, secret) =>
-      transport.advanceWindow(code, token, seatId, secret),
+  function advanceTeamWindow(asSeat?: OnlineSeatId): Promise<boolean> {
+    return applyTeamAction(
+      (code, token, seatId, secret) => transport.advanceWindow(code, token, seatId, secret),
+      asSeat,
     )
   }
 
-  function completeTeamReinforcement(): Promise<boolean> {
-    return applyTeamAction((code, token, seatId, secret) =>
-      transport.completeReinforcement(code, token, seatId, secret),
+  function completeTeamReinforcement(asSeat?: OnlineSeatId): Promise<boolean> {
+    return applyTeamAction(
+      (code, token, seatId, secret) => transport.completeReinforcement(code, token, seatId, secret),
+      asSeat,
     )
   }
 
@@ -1438,6 +1625,7 @@ export const useOnlineStore = defineStore('online', () => {
     clearError()
     const current = room.value
     const token = roomToken.value
+    // 聊天永远用本人本席：兼控席也以本席身份发言，不替 AI / 代打席说话。
     const seatId = mySeatId.value
     const secret = current === null ? null : currentTeamSeatSecret(current.code)
     if (
@@ -1502,7 +1690,7 @@ export const useOnlineStore = defineStore('online', () => {
     fighterId: string | null,
   ): Promise<boolean> {
     const interaction = teamInteraction.value
-    const seatId = mySeatId.value
+    const seatId = writeSeatId.value
     if (
       !isTeamRoom.value ||
       interaction === null ||
@@ -1537,7 +1725,7 @@ export const useOnlineStore = defineStore('online', () => {
   /** 两席都接受后，目标主守席从两项提名中二选一；仍只升空 1 架。 */
   async function chooseTeamInterceptor(fighterId: string): Promise<boolean> {
     const interaction = teamInteraction.value
-    const seatId = mySeatId.value
+    const seatId = writeSeatId.value
     if (
       !isTeamRoom.value ||
       interaction === null ||
@@ -1568,7 +1756,7 @@ export const useOnlineStore = defineStore('online', () => {
    */
   async function finalizeTeamInterception(): Promise<boolean> {
     const interaction = teamInteraction.value
-    const seatId = mySeatId.value
+    const seatId = writeSeatId.value
     if (
       !isTeamRoom.value ||
       interaction === null ||
@@ -1596,12 +1784,130 @@ export const useOnlineStore = defineStore('online', () => {
     return error.value === null
   }
 
-  function markSetupReady(): Promise<boolean> {
-    const side = mySide.value
+  function markSetupReady(asSeat?: OnlineSeatId): Promise<boolean> {
+    const side = asSeat === undefined ? mySide.value : ONLINE_SEAT_META[asSeat].side
     if (side === null) return Promise.resolve(false)
-    return applyTeamAction((code, token, seatId, secret) =>
-      transport.markReady(code, token, seatId, secret, side),
+    return applyTeamAction(
+      (code, token, seatId, secret) => transport.markReady(code, token, seatId, secret, side),
+      asSeat,
     )
+  }
+
+  /**
+   * 空席补位
+   *
+   * 规则：一方要么全人、要么全 AI；同方只剩一名真人时，本方空席补成该玩家的兼控席。
+   * 这样 AI 席永远独占整方，不会出现“AI 与真人共用一个窗口，AI 替人动同方另一席单位”。
+   */
+  async function fillEmptySeats(): Promise<boolean> {
+    clearError()
+    const epoch = lifecycleEpoch
+    if (!isTeamRoom.value || stage.value === 'game' || isObserver.value) return false
+    const initial = room.value
+    if (initial === null) return false
+    try {
+      for (const side of ['axis', 'soviet'] as const) {
+        let current = room.value
+        if (current === null) return false
+        const sideSeats = (current.seats ?? []).filter((seat) => seat.side === side)
+        const empties = sideSeats.filter((seat) => !onlineTeamSeatOccupied(seat))
+        if (empties.length === 0) continue
+        const humans = sideSeats.filter((seat) => typeof seat.playerId === 'string')
+        if (humans.length > 1) continue
+        if (humans.length === 1) {
+          // 兼控只能由该真人本人发起；别人的客户端没有他的席位凭证。
+          if (humans[0]!.seatId !== mySeatId.value) continue
+        } else if (!host.value) {
+          // AI 补位用房主凭证，只有房主能补整方无人的席。
+          continue
+        }
+        const kind: 'ai' | 'proxy' = humans.length === 0 ? 'ai' : 'proxy'
+        for (const seat of empties) {
+          current = room.value
+          if (current === null || !isSameRoom(initial.code, epoch)) return false
+          const auth =
+            kind === 'ai'
+              ? { hostSecret: currentHostSecret(current.code) ?? undefined }
+              : { seatSecret: currentTeamSeatSecret(current.code) ?? undefined }
+          if (kind === 'ai' && auth.hostSecret === undefined) return false
+          if (kind === 'proxy' && auth.seatSecret === undefined) return false
+          const record = await transport.claimSeat({
+            code: current.code,
+            token: current.token,
+            seatId: seat.seatId,
+            kind,
+            ...auth,
+          })
+          if (!isSameRoom(record.code, epoch)) return false
+          if (typeof record.seatSecret !== 'string' || record.seatSecret === '') {
+            throw new OnlineError('badSeatClaim', '补位响应缺少该席凭证，请重试')
+          }
+          room.value = record
+          seq.value = record.seq
+          lastHash.value = record.stateHash
+          seatAgentSecrets.value = {
+            ...seatAgentSecrets.value,
+            [seat.seatId]: { secret: record.seatSecret, kind },
+          }
+          saveSeatAgentSecret(record.code, seat.seatId, {
+            secret: record.seatSecret,
+            kind,
+          })
+          syncTeamControl()
+        }
+      }
+      notice.value =
+        aiSeatIds.value.length > 0
+          ? `空席已补位：AI ${String(aiSeatIds.value.length)} 席`
+          : '本方空席已改为兼控'
+      status.value = 'synced'
+      return true
+    } catch (cause) {
+      fail(cause, '空席补位失败')
+      return false
+    }
+  }
+
+  /** 撤销本客户端发起的补位席（把人机/兼控席放回空席）；开局后不允许。 */
+  async function releaseSeat(seatId: OnlineSeatId): Promise<boolean> {
+    clearError()
+    const current = room.value
+    const agent = seatAgentSecrets.value[seatId]
+    if (current === null || agent === undefined || stage.value === 'game') return false
+    try {
+      const record = await transport.releaseSeat({
+        code: current.code,
+        token: current.token,
+        seatId,
+        kind: agent.kind,
+        ...(agent.kind === 'ai'
+          ? { hostSecret: currentHostSecret(current.code) ?? undefined }
+          : { seatSecret: currentTeamSeatSecret(current.code) ?? undefined }),
+      })
+      room.value = record
+      seq.value = record.seq
+      lastHash.value = record.stateHash
+      const next = { ...seatAgentSecrets.value }
+      delete next[seatId]
+      seatAgentSecrets.value = next
+      saveSeatAgentSecret(record.code, seatId, null)
+      syncTeamControl()
+      return true
+    } catch (cause) {
+      fail(cause, '撤销补位失败')
+      return false
+    }
+  }
+
+  /** AI 席行动闸门：行动期间停自动发布，由循环按该席凭证显式提交。 */
+  function setAiActing(on: boolean): void {
+    aiActing.value = on
+  }
+
+  /** 替某个补位席提交当前盘面；只有本客户端持有该席凭证时生效。 */
+  async function publishAsSeat(seatId: OnlineSeatId): Promise<boolean> {
+    await publishNow(seatId)
+    return error.value === null
   }
 
   function leaveRoom(): void {
@@ -1644,6 +1950,7 @@ export const useOnlineStore = defineStore('online', () => {
       setSeatSecrets(current.code, null, null)
       setTeamSeatSecret(current.code, null)
       setObserverSecret(current.code, null)
+      setSeatAgentSecrets(current.code, {})
     }
     if (current !== null) forgetResume(current.code)
     if (pollTimer !== null) clearTimeout(pollTimer)
@@ -1660,6 +1967,8 @@ export const useOnlineStore = defineStore('online', () => {
     guestSecret.value = null
     teamSeatSecret.value = null
     observerSecret.value = null
+    seatAgentSecrets.value = {}
+    aiActing.value = false
     isObserver.value = false
     seq.value = 0
     lastHash.value = ''
@@ -1776,6 +2085,12 @@ export const useOnlineStore = defineStore('online', () => {
     teamSetupReadySides,
     mySeat,
     mySeatId,
+    /** 本客户端的补位席：AI 席由本机 AI 循环代打，兼控席由本人代打。 */
+    seatAgentEntries,
+    aiSeatIds,
+    proxySeatIds,
+    writableSeatIds,
+    writeSeatId,
     roomToken,
     mySide,
     mySideLabel,
@@ -1798,6 +2113,10 @@ export const useOnlineStore = defineStore('online', () => {
     joinRoom,
     reassertShell,
     publishNow,
+    publishAsSeat,
+    setAiActing,
+    fillEmptySeats,
+    releaseSeat,
     refreshNow,
     advanceTeamWindow,
     completeTeamReinforcement,

@@ -5,7 +5,7 @@ import { AIR_INTERACTION_STEP_LABELS, BARRAGE_STEP_LABELS, BATTLE_SEQUENCE } fro
 import { AirTeamInterception } from '@/components/air'
 import { BaseButton } from '@/components/base'
 import OnlineChat from '@/components/online/OnlineChat.vue'
-import { ONLINE_SEAT_META } from '@/net/online-types'
+import { ONLINE_SEAT_META, onlineTeamSeatOccupied } from '@/net/online-types'
 import { useOnlineStore, useWorkbenchStore } from '@/stores'
 
 const props = withDefaults(defineProps<{ variant?: 'game' | 'scenario' }>(), {
@@ -28,8 +28,10 @@ const rosterRows = computed<
     return online.teamSeats.map((seat) => ({
       key: seat.seatId,
       label: ONLINE_SEAT_META[seat.seatId].commandLabel,
-      playerId: seat.playerId,
-      mine: seat.seatId === online.mySeatId,
+      playerId: seat.ai === true ? 'AI 补位' : seat.proxy === true ? '同方兼控' : seat.playerId,
+      mine:
+        seat.seatId === online.mySeatId ||
+        online.seatAgentEntries.some((entry) => entry.seatId === seat.seatId),
       host: seat.playerId !== null && seat.playerId === room.hostId,
     }))
   }
@@ -54,6 +56,36 @@ const roomCapacity = computed<number>(() => (online.isTeamRoom ? 4 : 2))
 const roomFull = computed<boolean>(() => online.roomPlayerCount >= roomCapacity.value)
 
 const teamLive = computed<boolean>(() => online.active && online.isTeamRoom)
+
+/**
+ * 还有本客户端能补的空席
+ *
+ * 整方无人：只有房主能补 AI（凭证在房主手里）；
+ * 同方只剩本人：本人把本方另一席补成兼控，别人没有本席凭证。
+ */
+const canFillSeats = computed<boolean>(() => {
+  if (!online.active || !online.isTeamRoom || online.isObserver) return false
+  if (online.stage === 'game') return false
+  for (const seat of online.teamSeats) {
+    if (onlineTeamSeatOccupied(seat)) continue
+    const sideSeats = online.teamSeats.filter((item) => item.side === seat.side)
+    const humans = sideSeats.filter((item) => typeof item.playerId === 'string')
+    if (humans.length === 0 && online.host) return true
+    if (humans.length === 1 && humans[0]!.seatId === online.mySeatId) return true
+  }
+  return false
+})
+
+/** 本客户端当前代打的补位席；空串时不显示。 */
+const agentSeatLine = computed<string>(() => {
+  const proxy = online.proxySeatIds.length
+  const ai = online.aiSeatIds.length
+  if (proxy === 0 && ai === 0) return ''
+  const parts: string[] = []
+  if (proxy > 0) parts.push(`同方兼控 ${proxy} 席`)
+  if (ai > 0) parts.push(`AI 补位 ${ai} 席`)
+  return parts.join(' · ')
+})
 /** 2v2 防空交互窗在房间栏也显示一份：目标席通常没有发起席的空军任务面板。 */
 const teamAirInteractionActive = computed<boolean>(
   () => teamLive.value && online.teamInteraction?.kind === 'interception',
@@ -157,7 +189,9 @@ function seatLabel(seatId: string): string {
   if (seat === undefined) return seatId
   const side = seat.side === 'axis' ? '轴心' : '苏联'
   const command = seat.command === 'north' ? '北' : '南'
-  return `${seat.playerId ?? '空席'}（${side}${command}）`
+  const owner =
+    seat.ai === true ? 'AI' : seat.proxy === true ? '同方兼控' : (seat.playerId ?? '空席')
+  return `${owner}（${side}${command}）`
 }
 
 async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
@@ -210,6 +244,9 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
       <p v-if="online.isObserver" class="online__hint">
         观察者只读：可看双方盘面与聊天，不能操作单位、写初设或发聊天。
       </p>
+      <p v-else-if="waitingForHost && online.host && !roomFull" class="online__hint">
+        还有空席：点“空席补位”让 AI 或同方兼控接手，也可以等玩家从大厅加入。
+      </p>
       <p v-else-if="waitingForHost && online.host && roomFull" class="online__hint">
         房间已满，各席已就座。去选剧本并进入初设。
       </p>
@@ -256,6 +293,9 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
         <p v-if="teamLive" class="online__team-info num">
           算子环：N 北席 · S 南席 · 紫虚 待移交 · 灰虚 3.4 冻结
         </p>
+        <p v-if="agentSeatLine !== ''" class="online__team-info num" data-testid="seat-agent-line">
+          {{ agentSeatLine }} · 由本机代打
+        </p>
         <p v-if="online.teamInteraction !== null" class="online__team-info num">
           {{ teamInteractionLine }}
         </p>
@@ -270,6 +310,16 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
         </p>
         <AirTeamInterception v-if="teamAirInteractionActive" />
         <div class="online__team-actions">
+          <BaseButton
+            v-if="canFillSeats"
+            variant="secondary"
+            size="sm"
+            data-testid="fill-empty-seats"
+            :disabled="teamBusy"
+            @click="runTeamAction(online.fillEmptySeats)"
+          >
+            空席补位
+          </BaseButton>
           <BaseButton
             v-if="online.stage === 'setup' && online.isSetupSeat && !setupReady"
             variant="primary"

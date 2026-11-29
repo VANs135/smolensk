@@ -47,7 +47,8 @@ describe('PVE 四席：两席同控投影', () => {
     expect(view).toContain('data-testid="team-pve-seats"')
     expect(wiring).toContain('workbench.setTeamModeActive(false)')
     const online = readSource('../../src/stores/online.ts')
-    expect(online).toContain('workbench.setTeamControlledSeats([])')
+    // 联机：本席 + 同方兼控席一起投影；AI 席永不并入（写权仍按该席凭证单写）。
+    expect(online).toContain('workbench.setTeamControlledSeats(on ? writableSeatIds.value : [])')
   })
 
   it('初设页提供四席开关，且在 AI 方选定前不可勾', () => {
@@ -55,5 +56,13 @@ describe('PVE 四席：两席同控投影', () => {
     expect(view).toContain('data-testid="team-pve-toggle"')
     expect(view).toContain('hotseat.setTeamPve')
     expect(view).toContain('hotseat.aiSide === null')
+  })
+
+  it('AI 席在本段两窗口交完后接管换环节（否则 segmentDone 后无人发新环节包）', () => {
+    const wiring = readSource('../../src/views/use-team-pve-seats.ts')
+    // 增援指针在服务端完成后不清，AI 只应发一次 complete，之后改走本地换段。
+    expect(wiring).toContain('team?.segmentDone !== true')
+    expect(wiring).toContain('if (team?.segmentDone === true)')
+    expect(wiring).toContain('ids.includes(writer)')
   })
 })

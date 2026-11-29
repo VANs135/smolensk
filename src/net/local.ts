@@ -348,6 +348,14 @@ export class LocalRoomTransport implements RoomTransport {
   async appendChat(): Promise<OnlineRoomRecord> {
     throw new OnlineError('teamRoomRequired', '本机双标签通道不支持房间聊天')
   }
+
+  async claimSeat(): Promise<OnlineRoomRecord> {
+    throw new OnlineError('transportUnavailable', '本机双标签通道不支持空席 AI 补位')
+  }
+
+  async releaseSeat(): Promise<OnlineRoomRecord> {
+    throw new OnlineError('transportUnavailable', '本机双标签通道不支持撤销补位')
+  }
 }
 
 /** 测试/嵌入式用：同一进程内共享一张房间表，不写 localStorage。 */
@@ -489,5 +497,13 @@ export class MemoryRoomTransport implements RoomTransport {
 
   async appendChat(): Promise<OnlineRoomRecord> {
     throw new OnlineError('teamRoomRequired', '本机双标签通道不支持房间聊天')
+  }
+
+  async claimSeat(): Promise<OnlineRoomRecord> {
+    throw new OnlineError('transportUnavailable', '本机双标签通道不支持空席 AI 补位')
+  }
+
+  async releaseSeat(): Promise<OnlineRoomRecord> {
+    throw new OnlineError('transportUnavailable', '本机双标签通道不支持撤销补位')
   }
 }

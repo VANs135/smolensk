@@ -1,12 +1,26 @@
 import { computed, onBeforeUnmount, watch } from 'vue'
 
-import { useHotseatStore, useOnlineStore, useWorkbenchStore } from '@/stores'
+import { createAiMemory, runAiStep, type AiMemory } from '@/ai/driver'
+import { decideAiAction } from '@/ai/policy'
+import type { OnlineSeatId } from '@/net/online-types'
+import { ONLINE_SEAT_META } from '@/net/online-types'
+import {
+  useGameSessionStore,
+  useHotseatStore,
+  useOnlineStore,
+  useSetupStore,
+  useWorkbenchStore,
+} from '@/stores'
+import { setPvpViewerLocked } from '@/stores/pvp-gate'
 
 /**
- * 离线 PVE 四席演练接线
+ * 团队席接线（离线四席演练 + 联机 AI 补位）
  *
- * 只把本机“控制本方两席”的投影挂到 workbench；AI 仍由棋桌的 `aiControlMode`
+ * 离线：只把本机“控制本方两席”的投影挂到 workbench；AI 仍由棋桌的 `aiControlMode`
  * 按整方驱动，不改 AI 的决策入口。联机时由 `online` store 接管，这里必须让位。
+ *
+ * 联机：房主客户端替**整方无人**的空席跑 AI，窗口/交互/增援落到 AI 席时按该席凭证
+ * 写房；同方唯一人类代打本方另一席（`proxy`），只扩工作台控制投影，不跑 AI。
  *
  * 单独成文件是给 `GameTableView.vue` 留出行数余量；这里不渲染任何界面。
  */
@@ -14,6 +28,8 @@ export function useTeamPveSeats() {
   const workbench = useWorkbenchStore()
   const hotseat = useHotseatStore()
   const online = useOnlineStore()
+  const gameSession = useGameSessionStore()
+  const setup = useSetupStore()
 
   const localTeamPve = computed<boolean>(
     () =>
@@ -66,7 +82,246 @@ export function useTeamPveSeats() {
     },
   )
 
+  /*
+   * 联机 AI 补位循环
+   *
+   * 只有持有 AI 席凭证的客户端（房主）会跑：`online.aiSeatIds` 非空。
+   * 用轮询而不是 store 订阅：AI 一步会连续改多个 store，逐键发布会把一步拆成十几包。
+   * 每一步按**该席凭证**写房，服务端的窗口/交互闸门照旧生效。
+   */
+  const AI_TICK_MS = 650
+  const AI_STALL_LIMIT = 6
+  let aiTimer: ReturnType<typeof setInterval> | null = null
+  let aiBusy = false
+  let aiStallKey = ''
+  let aiStallCount = 0
+  const aiMemories = new Map<OnlineSeatId, AiMemory>()
+
+  const aiContext = () => ({ workbench, session: gameSession, setup })
+
+  function onlineTeamState() {
+    const state = online.room?.state
+    if (state === undefined || state === null || !('team' in state)) return null
+    return state.team ?? null
+  }
+
+  function aiSeatOfSide(side: 'axis' | 'soviet', command: 'north' | 'south'): OnlineSeatId | null {
+    return (
+      online.aiSeatIds.find(
+        (seatId) =>
+          ONLINE_SEAT_META[seatId].side === side && ONLINE_SEAT_META[seatId].command === command,
+      ) ?? null
+    )
+  }
+
+  /** 当前该由 AI 席作答/行动的那一席；没有就 null（真人窗口留给真人自己打）。 */
+  function activeAiSeat(): OnlineSeatId | null {
+    const ids = online.aiSeatIds
+    if (ids.length === 0) return null
+    const interaction = online.teamInteraction
+    if (interaction !== null) {
+      return ids.includes(interaction.activeSeatId) ? interaction.activeSeatId : null
+    }
+    const team = onlineTeamState()
+    const reinforcement = team?.reinforcementSeatId ?? null
+    if (reinforcement !== null && reinforcement !== undefined && team?.segmentDone !== true) {
+      return ids.includes(reinforcement) ? reinforcement : null
+    }
+    const windowSeat = online.teamWindowSeatId
+    if (windowSeat !== null && ids.includes(windowSeat)) return windowSeat
+    /*
+     * 本段两个窗口都交完（`segmentDone`）时服务端把 `turnSeatId` 清空，最后写房的那一席
+     * 负责发“换环节包”。若那一席是 AI 席，必须继续由 AI 接管，否则整段停在这里等不到人。
+     */
+    if (team?.segmentDone === true) {
+      const writer = online.room?.writerSeatId ?? null
+      if (writer !== null && ids.includes(writer)) return writer
+    }
+    return null
+  }
+
+  /** 每个席一份记忆；换回合/环节/小步即重置，避免上一段的目标污染下一段。 */
+  function memoryFor(seatId: OnlineSeatId, key: string): AiMemory {
+    const memory = aiMemories.get(seatId)
+    if (memory !== undefined && memory.token === key) return memory
+    const fresh = createAiMemory()
+    fresh.token = key
+    aiMemories.set(seatId, fresh)
+    return fresh
+  }
+
+  /** 同一根因连续卡住 N 次才报一次，避免 AI 每 650 ms 刷屏。 */
+  function aiStall(reason: string): void {
+    const key = `${reason}|${String(workbench.turn)}|${workbench.phase}|${String(
+      workbench.segmentStepIndex,
+    )}|${String(online.seq)}`
+    if (key === aiStallKey) aiStallCount += 1
+    else {
+      aiStallKey = key
+      aiStallCount = 1
+    }
+    if (aiStallCount === AI_STALL_LIMIT) console.warn('[ai-seat] 暂停推进：', reason)
+  }
+
+  /**
+   * AI 席在初设阶段的落子与确认
+   *
+   * 驱动层已有 `preset` / `confirmSideSetup` 两个既有入口，这里只按整方跑一步，
+   * 再按该席凭证把状态写进房；初设确认后补一次服务端 `ready`。
+   */
+  /**
+   * AI 席在初设阶段的落子与确认
+   *
+   * 初设游标是**全房共用**的一支：轮到 AI 席那一方时，由持该席凭证的客户端按整方
+   * 预设（`presetSelfSetupNow({onlySide})` 只在游标等于该方时才动），清完自由项后
+   * 用 `confirmSideSetup()` 交棒给另一方。`runAiStep` 的 `setupConfirm` 会直接调
+   * `startGameNow()`（那是房主的开局动作），所以这里拦成 wait，改由本方确认。
+   * 本方确认后立刻向服务端报 `ready`，房主才能在两边就绪后开局。
+   */
+  async function aiSetupTick(): Promise<void> {
+    const ids = online.aiSeatIds
+    const side = ONLINE_SEAT_META[ids[0]!].side
+    // AI 席的初设/ready 一律用**本侧初设席**：`teamWindowSeatId` 在游标轮到对面时
+    // 指的是对面那一席，拿它报 ready 会替真人那一方提前标记就绪。
+    const seat = aiSeatOfSide(side, 'north') ?? ids[0]!
+
+    if (setup.setupSideConfirmed[side] !== true) {
+      if (setup.setupSideCursor !== side) return
+      const memory = memoryFor(seat, `setup|${side}`)
+      const hold = { confirm: false }
+      const result = runAiStep(aiContext(), {
+        memory,
+        control: side,
+        decider: (snapshot) => {
+          const picked = decideAiAction(snapshot)
+          if (picked.kind === 'setupConfirm') {
+            hold.confirm = true
+            return { kind: 'wait', reason: '' }
+          }
+          return picked
+        },
+      })
+      if (hold.confirm && !setup.confirmSideSetup()) aiStall('AI 席初设确认失败')
+      await online.publishAsSeat(seat)
+      if (!result.ok && (result.waiting ?? '') !== '') aiStall(result.waiting ?? '')
+      return
+    }
+
+    if (online.teamSetupReadySides[side] !== true) {
+      const ok = await online.markSetupReady(seat)
+      if (!ok) aiStall('AI 席初设确认提交失败')
+    }
+  }
+
+  /**
+   * AI 席一步
+   *
+   * `decider` 只做一件事：把脚本策略的“推进环节”拦下来，不执行。原因是在线 2v2 的
+   * 环节推进要先交两席窗口（`window/advance`），再本地推进阶段；直接执行 `advanceSegment`
+   * 会跳窗口，服务端按新窗口指针把包退回。其余动作照原样执行。
+   */
+  async function aiGameTick(seat: OnlineSeatId): Promise<void> {
+    const side = ONLINE_SEAT_META[seat].side
+    const key = `${seat}|${String(workbench.turn)}|${workbench.phase}|${String(
+      workbench.segmentStepIndex,
+    )}`
+    const memory = memoryFor(seat, key)
+    const hold: { advance: boolean } = { advance: false }
+    const result = runAiStep(aiContext(), {
+      memory,
+      control: side,
+      decider: (snapshot) => {
+        const picked = decideAiAction(snapshot)
+        if (picked.kind === 'advance') {
+          hold.advance = true
+          return { kind: 'wait', reason: '' }
+        }
+        return picked
+      },
+    })
+    if (hold.advance) {
+      await aiAdvanceTurn(seat)
+      return
+    }
+    await online.publishAsSeat(seat)
+    if (!result.ok && (result.waiting ?? '') !== '') aiStall(result.waiting ?? '')
+  }
+
+  /** 本环节小步 → 同方第二窗口 → `segmentDone` → 下一环节，三步按顺序收束。 */
+  async function aiAdvanceTurn(seat: OnlineSeatId): Promise<void> {
+    const team = onlineTeamState()
+    /*
+     * 增援段没有主窗口，只有 `reinforcementSeatId` 一席：由该席直接“完成增援段”。
+     * ★ 服务端完成增援后**不清**该指针（`segmentDone` 才算完成标志），所以这里必须用
+     *   `segmentDone !== true` 兜住，否则每一步都会再发一次 complete，永远走不到下面的换段。
+     */
+    if (team?.reinforcementSeatId !== null && team?.reinforcementSeatId !== undefined) {
+      if (team?.segmentDone !== true) {
+        const done = await online.completeTeamReinforcement(seat)
+        if (!done) {
+          aiStall('AI 席完成增援段失败')
+          return
+        }
+        // 完成增援只是把服务端本段收尾；本地阶段仍停在增援段，继续往下走换段。
+      }
+    }
+    const stepCount = workbench.playerSegmentSteps.length
+    if (workbench.segmentStepIndex < stepCount - 1) {
+      const stepped = workbench.advanceSegmentNow()
+      if (stepped === null) {
+        aiStall('AI 席无法推进本环节小步')
+        return
+      }
+      await online.publishAsSeat(seat)
+      return
+    }
+    if (team?.segmentDone !== true) {
+      const advanced = await online.advanceTeamWindow(seat)
+      if (!advanced) aiStall('AI 席窗口交棒失败')
+      return
+    }
+    const advanced = workbench.advanceSegmentNow()
+    if (advanced === null) {
+      aiStall('AI 席无法推进到下一环节')
+      return
+    }
+    await online.publishAsSeat(seat)
+  }
+
+  async function aiTick(): Promise<void> {
+    if (aiBusy || !online.active || online.isObserver) return
+    if (online.aiSeatIds.length === 0 || online.stage === 'lobby') return
+    aiBusy = true
+    // AI 席行动期间服务端仍按该席窗口校验；这里只是放开本机 PVP 只读位，
+    // 否则 store 的具名入口会按“真人不在窗口”把 AI 的动作拒掉。
+    online.setAiActing(true)
+    setPvpViewerLocked(false)
+    try {
+      if (online.stage === 'setup') {
+        await aiSetupTick()
+        return
+      }
+      const seat = activeAiSeat()
+      if (seat === null) return
+      await aiGameTick(seat)
+    } catch (cause) {
+      console.debug('[ai-seat] tick failed', cause)
+    } finally {
+      online.setAiActing(false)
+      setPvpViewerLocked(online.active && !online.canWrite)
+      aiBusy = false
+    }
+  }
+
+  aiTimer = setInterval(() => {
+    void aiTick()
+  }, AI_TICK_MS)
+  void aiTick()
+
   onBeforeUnmount(() => {
+    if (aiTimer !== null) clearInterval(aiTimer)
+    aiTimer = null
+    online.setAiActing(false)
     if (!online.active && workbench.teamControlledSeatIds.length > 0) {
       workbench.setTeamModeActive(false)
     }
