@@ -416,12 +416,27 @@ export interface OnlineRoomSummary {
   updatedAt: string
 }
 
+/** 2v2 房间聊天的一条消息；只随房间行下发，不进入对局 `state`。 */
+export interface OnlineChatMessage {
+  /** 服务端分配的消息 ID（同一房间内单调唯一） */
+  id: string
+  /** 发送席；四席房必有 */
+  seatId: OnlineSeatId
+  /** 发送玩家显示 ID（落座时由服务端抄写，客户端不能伪造） */
+  playerId: string
+  text: string
+  /** ISO 时间戳 */
+  at: string
+}
+
 /** 房间行；服务端无需理解对局内容。令牌只发给已通过密码校验的客户端。 */
 export interface OnlineRoomRecord extends OnlineRoomSummary {
   /** 写房令牌；只在创建或加入成功后下发 */
   token: string
   /** 单调递增；每次成功写房间 +1 */
   seq: number
+  /** 2v2 房间的聊天记录；与对局 `state` 分开，发消息不推进 `seq` */
+  chat?: readonly OnlineChatMessage[]
   /** 最后一次成功写入的阵营（只作诊断/界面显示） */
   writerSide: OnlineSide
   /** 最后一次成功写入的席位（team-pvp 专用） */
@@ -556,6 +571,14 @@ export interface RoomTransport {
     seatSecret: string,
     side: OnlineSide,
   ): Promise<OnlineRoomRecord>
+  /** 2v2 房间发一条聊天；服务端按席位凭证落发送人，不推进 `seq`。 */
+  appendChat(
+    code: string,
+    token: string,
+    seatId: OnlineSeatId,
+    seatSecret: string,
+    text: string,
+  ): Promise<OnlineRoomRecord>
   leaveRoom(input: LeaveRoomInput): Promise<void>
 }
 
@@ -600,6 +623,7 @@ export class OnlineError extends Error {
     | 'scenarioMismatch'
     | 'emptyState'
     | 'invalidInput'
+    | 'invalidChatText'
 
   constructor(code: OnlineError['code'], message: string) {
     super(message)

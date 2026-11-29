@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { AIR_INTERACTION_STEP_LABELS, BARRAGE_STEP_LABELS, BATTLE_SEQUENCE } from '@/engine/rules'
 import { AirTeamInterception } from '@/components/air'
 import { BaseButton } from '@/components/base'
+import OnlineChat from '@/components/online/OnlineChat.vue'
 import { ONLINE_SEAT_META } from '@/net/online-types'
 import { useOnlineStore, useWorkbenchStore } from '@/stores'
 
@@ -286,6 +287,7 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
           </span>
         </div>
       </section>
+      <OnlineChat />
       <div class="online__actions">
         <BaseButton v-if="online.remote" variant="secondary" size="sm" @click="online.refreshNow()">
           立即同步

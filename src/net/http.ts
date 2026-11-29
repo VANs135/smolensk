@@ -120,6 +120,9 @@ export class HttpRoomTransport implements RoomTransport {
     if (error === 'roomNameTaken') {
       return new OnlineError('roomNameTaken', '这个房间名已经有人用了，请换一个')
     }
+    if (error === 'invalidChatText') {
+      return new OnlineError('invalidChatText', '聊天内容为空或超过 120 字')
+    }
     if (error === 'invalidRoomInput' || error === 'invalidInput' || status === 400) {
       return new OnlineError('invalidInput', '房间信息不完整或格式不正确')
     }
@@ -283,6 +286,18 @@ export class HttpRoomTransport implements RoomTransport {
   ): Promise<OnlineRoomRecord> {
     return this.teamAction(`/rooms/${encodeURIComponent(code)}/ready`, token, seatId, seatSecret, {
       side,
+    })
+  }
+
+  async appendChat(
+    code: string,
+    token: string,
+    seatId: string,
+    seatSecret: string,
+    text: string,
+  ): Promise<OnlineRoomRecord> {
+    return this.teamAction(`/rooms/${encodeURIComponent(code)}/chat`, token, seatId, seatSecret, {
+      text,
     })
   }
 }

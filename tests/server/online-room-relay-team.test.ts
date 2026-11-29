@@ -34,6 +34,13 @@ interface WireRoom {
   seatId?: SeatId
   seatSecret?: string
   interaction?: { activeSeatId?: string }
+  chat?: readonly {
+    id: string
+    seatId: SeatId
+    playerId: string
+    text: string
+    at: string
+  }[]
   error?: string
   rooms?: readonly WireRoom[]
 }
@@ -175,6 +182,50 @@ describe('中继 team-pvp 四席房', () => {
       expect(response.body.playerCount).toBeGreaterThanOrEqual(2)
       joined[seatId] = { secret: response.body.seatSecret!, token: response.body.token }
     }
+
+    // 2v2 聊天：按席位凭证认发送人，不推进写房 seq；空文本拒绝。
+    const chat = await call(`/rooms/${code}/chat`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'axis-guderian',
+        'x-seat-secret': joined['axis-guderian']!.secret,
+      },
+      body: JSON.stringify({ text: '  南集群已就位  ' }),
+    })
+    expect(chat.status).toBe(200)
+    expect(chat.body.seq).toBe(1)
+    expect(chat.body.chat).toHaveLength(1)
+    expect(chat.body.chat?.[0]).toMatchObject({
+      seatId: 'axis-guderian',
+      playerId: 'GUDER',
+      text: '南集群已就位',
+    })
+    const badChatSecret = await call(`/rooms/${code}/chat`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'axis-guderian',
+        'x-seat-secret': 'not-a-secret',
+      },
+      body: JSON.stringify({ text: '冒充' }),
+    })
+    expect(badChatSecret.status).toBe(403)
+    const emptyChat = await call(`/rooms/${code}/chat`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'axis-guderian',
+        'x-seat-secret': joined['axis-guderian']!.secret,
+      },
+      body: JSON.stringify({ text: '   ' }),
+    })
+    expect(emptyChat.status).toBe(400)
+    expect(emptyChat.body.error).toBe('invalidChatText')
+    const readChat = await call(`/rooms/${code}`, {
+      headers: { 'x-room-token': token },
+    })
+    expect(readChat.body.chat?.[0]?.text).toBe('南集群已就位')
 
     const listed = await call('/rooms')
     const row = listed.body.rooms?.find((room: { code: string }) => room.code === code) as

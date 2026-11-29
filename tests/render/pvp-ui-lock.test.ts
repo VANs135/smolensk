@@ -17,6 +17,7 @@ const scenario = readFileSync('src/views/ScenarioSetupView.vue', 'utf8')
 const app = readFileSync('src/App.vue', 'utf8')
 const questionPrompt = readFileSync('src/components/session/QuestionPrompt.vue', 'utf8')
 const roomPanel = readFileSync('src/components/online/OnlineRoomPanel.vue', 'utf8')
+const onlineChat = readFileSync('src/components/online/OnlineChat.vue', 'utf8')
 const lobby = readFileSync('src/views/OnlineLobbyView.vue', 'utf8')
 const combatPanel = readFileSync('src/components/combat/CombatPanel.vue', 'utf8')
 const onlineStore = readFileSync('src/stores/online.ts', 'utf8')
@@ -74,6 +75,18 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(lobby).not.toContain('邀请链接')
     expect(lobby).not.toContain('copyInvite')
     expect(lobby).toContain('· 房主')
+  })
+
+  it('2v2 聊天只在团队房出现，发送走席位凭证且不与盘面写房混在一起', () => {
+    expect(onlineChat).toContain('data-testid="online-team-chat"')
+    expect(onlineChat).toContain('v-if="teamLive"')
+    expect(onlineChat).toContain('v-for="message in chatMessages"')
+    expect(onlineChat).toContain('sendChat(quick)')
+    expect(roomPanel).toContain('<OnlineChat />')
+    expect(lobby).toContain('<OnlineChat />')
+    expect(onlineStore).toContain('function sendTeamChat')
+    expect(onlineStore).toContain('transport.appendChat')
+    expect(onlineStore).toContain('latest.chat?.[latest.chat.length - 1]?.id')
   })
 
   it('只读小窗只保留图面：芯片不可点，特殊战斗/整备/转场段不渲染', () => {

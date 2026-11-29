@@ -341,6 +341,10 @@ export class LocalRoomTransport implements RoomTransport {
   async markReady(): Promise<OnlineRoomRecord> {
     throw new OnlineError('transportUnavailable', '本机双标签通道不支持 2v2 初设确认')
   }
+
+  async appendChat(): Promise<OnlineRoomRecord> {
+    throw new OnlineError('teamRoomRequired', '本机双标签通道不支持房间聊天')
+  }
 }
 
 /** 测试/嵌入式用：同一进程内共享一张房间表，不写 localStorage。 */
@@ -475,5 +479,9 @@ export class MemoryRoomTransport implements RoomTransport {
 
   async markReady(): Promise<OnlineRoomRecord> {
     throw new OnlineError('transportUnavailable', '本机双标签通道不支持 2v2 初设确认')
+  }
+
+  async appendChat(): Promise<OnlineRoomRecord> {
+    throw new OnlineError('teamRoomRequired', '本机双标签通道不支持房间聊天')
   }
 }

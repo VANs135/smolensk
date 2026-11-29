@@ -204,7 +204,7 @@ describe('online store team room projection', () => {
       playerCount: 2,
       joinable: true,
       seq: 1,
-      updatedAt: '2026-11-28T00:00:00.000Z',
+      updatedAt: new Date().toISOString(),
       stateHash: 'hash',
       state: {
         stage: 'setup',
@@ -307,6 +307,41 @@ describe('online store team room projection', () => {
     expect(online.teamInteraction).toBeNull()
     expect(online.teamLastInteraction?.interceptorSeatId).toBe('soviet-reserve')
     expect(online.teamLastInteraction?.interceptorUnitId).toBe('F-2')
+  })
+
+  it('团队房聊天表满 40 条后仍按最后一条 ID 追新', async () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord()
+    const messages = Array.from({ length: 40 }, (_, index) => ({
+      id: `c${String(index)}`,
+      seatId: 'axis-hoth' as const,
+      playerId: '北霍特',
+      text: `第 ${String(index)} 条`,
+      at: new Date().toISOString(),
+    }))
+    record.chat = messages
+    online.setPlayerId('北霍特')
+    online.room = record
+    online.mySide = 'axis'
+    online.seq = record.seq
+    localStorage.setItem(
+      'smolensk-online-room:TEAM',
+      JSON.stringify({
+        ...record,
+        password: 'pass1234',
+        hostSecret: 'hs',
+        guestSecret: null,
+        updatedAt: new Date(Date.now() + 1000).toISOString(),
+        chat: [...messages.slice(1), { ...messages[39]!, id: 'c40', text: '第 40 条' }],
+      }),
+    )
+
+    await online.refreshNow()
+
+    expect(online.chatMessages).toHaveLength(40)
+    expect(online.chatMessages[39]?.id).toBe('c40')
+    expect(online.chatMessages[39]?.text).toBe('第 40 条')
   })
 
   it('拦截收束发布时把最后一帧留在 lastInteraction', async () => {

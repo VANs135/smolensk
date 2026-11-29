@@ -50,6 +50,9 @@ const PASSWORD_MIN = 4
 const PASSWORD_MAX = 64
 const JOIN_FAIL_LIMIT = 8
 const JOIN_FAIL_WINDOW_MS = 60_000
+/** 2v2 房间聊天：单条上限与保留条数；聊天不进入对局 state，也不推进 seq。 */
+const CHAT_TEXT_MAX = 120
+const CHAT_KEEP = 40
 
 /**
  * 2v2 固定席位；与 `src/engine/rules/team-assignment.ts` 的 `TEAM_SEATS` 同序同义。
@@ -305,6 +308,14 @@ function normalizeText(value, maxLength) {
   return text
 }
 
+/** 聊天单行化：换行折叠为空格，保留文字但不接受空串/超长。 */
+function normalizeChatText(value) {
+  if (typeof value !== 'string') return ''
+  const text = value.replace(/\s+/gu, ' ').trim()
+  if (text.length === 0 || text.length > CHAT_TEXT_MAX) return ''
+  return text
+}
+
 function normalizePassword(value) {
   if (typeof value !== 'string') return ''
   const text = value.trim()
@@ -391,6 +402,7 @@ function wireRoom(room, seat = null) {
     writerSeatId: room.writerSeatId ?? null,
     stateHash: room.stateHash,
     state: room.state,
+    ...(Array.isArray(room.chat) && room.chat.length > 0 ? { chat: room.chat } : {}),
     ...(typeof room.interaction === 'object' && room.interaction !== null
       ? { interaction: room.interaction }
       : {}),
@@ -944,6 +956,48 @@ const server = http.createServer(async (request, response) => {
             setupReadySides: { ...(team.setupReadySides ?? {}), [side]: true },
           },
         },
+      }
+      rooms.set(code, next)
+      persistRooms()
+      json(response, 200, wireRoom(next))
+    } catch (error) {
+      fail(response, error.message === 'bodyTooLarge' ? 413 : 400, error.message)
+    }
+    return
+  }
+
+  const chatMatch = url.pathname.match(/^\/rooms\/([A-Za-z0-9]+)\/chat$/u)
+  if (chatMatch !== null && request.method === 'POST') {
+    const code = chatMatch[1].toUpperCase()
+    const room = readAuthedRoom(request, response, code)
+    if (room === null) return
+    if (!isTeamRoom(room)) {
+      fail(response, 400, 'teamRoomRequired')
+      return
+    }
+    try {
+      const body = await readBody(request)
+      const seatId = readTeamSeat(request, body, room, response)
+      if (seatId === null) return
+      const text = normalizeChatText(body.text)
+      if (text === '') {
+        fail(response, 400, 'invalidChatText')
+        return
+      }
+      const at = new Date().toISOString()
+      const message = {
+        id: randomToken(),
+        seatId,
+        playerId: room.seats[seatId].playerId,
+        text,
+        at,
+      }
+      const previous = Array.isArray(room.chat) ? room.chat : []
+      const next = {
+        ...room,
+        // 聊天只刷新 updatedAt，让其他席的轮询取到新行；不改 seq，避免打乱写房 CAS。
+        updatedAt: at,
+        chat: [...previous, message].slice(-CHAT_KEEP),
       }
       rooms.set(code, next)
       persistRooms()

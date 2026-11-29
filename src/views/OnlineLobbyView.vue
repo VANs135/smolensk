@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { BaseButton, BaseDialog } from '@/components/base'
+import OnlineChat from '@/components/online/OnlineChat.vue'
 import { scenarios } from '@/data'
 import {
   ONLINE_SEATS,
@@ -478,6 +479,8 @@ onBeforeUnmount(() => {
           <dd>{{ online.roomPlayerCount }} / {{ roomCapacity }}</dd>
         </div>
       </dl>
+
+      <OnlineChat />
 
       <div class="lobby__actions">
         <BaseButton

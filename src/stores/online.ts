@@ -23,6 +23,7 @@ import {
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
   type OnlineLobbyState,
+  type OnlineChatMessage,
   type OnlineRoomMode,
   type OnlineRoomRecord,
   type OnlineRoomSummary,
@@ -244,6 +245,8 @@ export const useOnlineStore = defineStore('online', () => {
   const roomMode = computed<OnlineRoomMode>(() => room.value?.mode ?? 'duel')
   const isTeamRoom = computed<boolean>(() => roomMode.value === 'team-pvp')
   const teamSeats = computed<readonly OnlineTeamSeat[]>(() => room.value?.seats ?? [])
+  /** 2v2 房间聊天；旧房间行没有 `chat` 字段按空表处理。 */
+  const chatMessages = computed<readonly OnlineChatMessage[]>(() => room.value?.chat ?? [])
   /** 同方另一名已落座玩家；没有第二席时返回主席本身。 */
   const otherTeamSeatFor = (seatId: OnlineSeatId): OnlineSeatId => {
     const side = ONLINE_SEAT_META[seatId].side
@@ -695,7 +698,9 @@ export const useOnlineStore = defineStore('online', () => {
           latest.guestId !== current.guestId ||
           latest.name !== current.name ||
           latest.joinable !== current.joinable ||
-          latest.playerCount !== current.playerCount
+          latest.playerCount !== current.playerCount ||
+          (latest.chat?.[latest.chat.length - 1]?.id ?? '') !==
+            (current.chat?.[current.chat.length - 1]?.id ?? '')
         ) {
           room.value = latest
         }
@@ -1305,6 +1310,15 @@ export const useOnlineStore = defineStore('online', () => {
     )
   }
 
+  /** 2v2 房间聊天；消息不进入对局 state，回包只覆盖房间顶部聊天表。 */
+  function sendTeamChat(text: string): Promise<boolean> {
+    const body = text.trim()
+    if (body === '') return Promise.resolve(false)
+    return applyTeamAction((code, token, seatId, secret) =>
+      transport.appendChat(code, token, seatId, secret, body),
+    )
+  }
+
   function failTeamInteraction(message: string): false {
     error.value = message
     status.value = 'error'
@@ -1579,6 +1593,7 @@ export const useOnlineStore = defineStore('online', () => {
     roomMode,
     isTeamRoom,
     teamSeats,
+    chatMessages,
     teamWindowSeatId,
     teamInteraction,
     teamLastInteraction,
@@ -1614,6 +1629,7 @@ export const useOnlineStore = defineStore('online', () => {
     refreshNow,
     advanceTeamWindow,
     completeTeamReinforcement,
+    sendTeamChat,
     respondTeamInterception,
     chooseTeamInterceptor,
     finalizeTeamInterception,
