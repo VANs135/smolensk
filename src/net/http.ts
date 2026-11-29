@@ -127,6 +127,9 @@ export class HttpRoomTransport implements RoomTransport {
     if (error === 'interactionAlreadyActive') {
       return new OnlineError('interactionAlreadyActive', '同一时间只允许一个交互')
     }
+    if (error === 'reinforcementDone') {
+      return new OnlineError('reinforcementDone', '增援段已经完成，等待进入下一环节')
+    }
     if (error === 'teamRoomRequired') {
       return new OnlineError('teamRoomRequired', '这个操作只适用于 2v2 团队房')
     }

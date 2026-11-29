@@ -1065,6 +1065,10 @@ const server = http.createServer(async (request, response) => {
         fail(response, 409, 'interactionActive')
         return
       }
+      if (team.segmentDone === true) {
+        fail(response, 409, 'reinforcementDone')
+        return
+      }
       if (!isTeamSeatId(team.reinforcementSeatId) || team.reinforcementSeatId !== seatId) {
         fail(response, 409, 'notReinforcementSeat')
         return

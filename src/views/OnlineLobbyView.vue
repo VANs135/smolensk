@@ -8,9 +8,11 @@ import {
   ONLINE_SEATS,
   ONLINE_SEAT_META,
   ONLINE_SIDE_LABEL,
+  onlineTeamSeatOccupied,
   type OnlineRoomSummary,
   type OnlineSeatId,
   type OnlineSide,
+  type OnlineTeamSeat,
 } from '@/net/online-types'
 import { useGameSessionStore, useOnlineStore, useSetupStore, useUiStore } from '@/stores'
 
@@ -117,6 +119,12 @@ const joinSeatLabel = computed<string>(() => {
     }
     const seat = target.seats?.find((item) => item.seatId === joinSeatDraft.value)
     const meta = ONLINE_SEAT_META[joinSeatDraft.value]
+    if (seat?.ai === true) {
+      return `${meta.commandLabel} · ${meta.label} 已有 AI 补位；需先撤销补位，真人才能落座。`
+    }
+    if (seat?.proxy === true) {
+      return `${meta.commandLabel} · ${meta.label} 已有同方兼控；需由代打人撤销补位，真人才能落座。`
+    }
     if (seat?.playerId === playerDraft.value.trim() && online.hasTeamSeatSecret(target.code)) {
       return `你将以 ${meta.commandLabel} · ${meta.label} 的席位重连。`
     }
@@ -127,6 +135,24 @@ const joinSeatLabel = computed<string>(() => {
     ? `房主 ${target.hostId} · 你将以 ${ONLINE_SIDE_LABEL[target.hostSide]} 房主身份重连。`
     : `房主 ${target.hostId} · 你将以 ${ONLINE_SIDE_LABEL[target.guestSide]} 加入。`
 })
+
+/** 四席的当前操作者：AI/兼控不能当成空席，否则大厅和加入弹窗的口径会互相打架。 */
+function seatOwnerLabel(seat: OnlineTeamSeat): string {
+  if (seat.ai === true) return 'AI 补位'
+  if (seat.proxy === true) return '同方兼控'
+  return seat.playerId ?? '空席'
+}
+
+function joinSeatButtonLabel(seat: OnlineTeamSeat & { own: boolean }): string {
+  const suffix = seat.own
+    ? ' · 重连'
+    : seat.ai === true
+      ? ' · AI 补位'
+      : seat.proxy === true
+        ? ' · 同方兼控'
+        : ''
+  return `${ONLINE_SEAT_META[seat.seatId].commandLabel}${suffix}`
+}
 
 const joinSeatOptions = computed(() => {
   const target = joinTarget.value
@@ -142,7 +168,11 @@ const joinSeatBlocked = computed<boolean>(() => {
   const target = joinTarget.value
   if (target === null || target.mode !== 'team-pvp' || joinAsObserver.value) return false
   const seat = joinSeatOptions.value.find((item) => item.seatId === joinSeatDraft.value)
-  return seat !== undefined && seat.playerId !== null && !seat.own
+  return (
+    seat !== undefined &&
+    !seat.own &&
+    (seat.playerId !== null || seat.ai === true || seat.proxy === true)
+  )
 })
 
 const resumeLabel = computed<string>(() => {
@@ -280,13 +310,15 @@ async function doCreate(): Promise<void> {
 
 function openJoin(room: OnlineRoomSummary): void {
   const id = playerDraft.value.trim()
+  online.clearError()
   if (room.mode === 'team-pvp') {
     if (!canJoinRoom(room)) {
       ui.pushToast('warning', '四席和观察席都已满；只有持本机凭证的玩家/观察者能重连')
       return
     }
     const ownSeat = room.seats?.find((seat) => seat.playerId === id)
-    const vacantSeat = room.seats?.find((seat) => seat.playerId === null)
+    // AI / 同方兼控的 playerId 也是 null，必须按“操作者已占用”判空席，不能只看 playerId。
+    const vacantSeat = room.seats?.find((seat) => !onlineTeamSeatOccupied(seat))
     const ownObserver = room.observerId === id && online.hasObserverSecret(room.code)
     joinAsObserver.value =
       ownObserver ||
@@ -500,7 +532,7 @@ onBeforeUnmount(() => {
         <div v-for="seat in online.teamSeats" :key="seat.seatId">
           <dt>{{ ONLINE_SEAT_META[seat.seatId].commandLabel }}</dt>
           <dd>
-            {{ seat.playerId ?? '空席' }}
+            {{ seatOwnerLabel(seat) }}
             <span v-if="seat.seatId === online.mySeatId"> · 你</span>
             <span v-if="seat.playerId !== null && seat.playerId === online.room?.hostId">
               · 房主
@@ -703,7 +735,7 @@ onBeforeUnmount(() => {
       </aside>
     </div>
 
-    <BaseDialog v-model:open="joinOpen" title="加入联机房间" width="440px">
+    <BaseDialog v-model:open="joinOpen" title="加入联机房间" width="440px" :closable="!joinBusy">
       <template v-if="joinTarget !== null">
         <p class="lobby__room-title">
           <strong>{{ joinTarget.name }}</strong>
@@ -753,13 +785,17 @@ onBeforeUnmount(() => {
               :key="seat.seatId"
               :variant="joinSeatDraft === seat.seatId ? 'primary' : 'secondary'"
               size="sm"
-              :disabled="seat.playerId !== null && !seat.own"
+              :disabled="
+                !seat.own && (seat.playerId !== null || seat.ai === true || seat.proxy === true)
+              "
               @click="joinSeatDraft = seat.seatId"
             >
-              {{ seat.meta.commandLabel }}{{ seat.own ? ' · 重连' : '' }}
+              {{ joinSeatButtonLabel(seat) }}
             </BaseButton>
           </div>
-          <p v-if="joinSeatBlocked" class="lobby__warn">该席位已经有人，请选空席。</p>
+          <p v-if="joinSeatBlocked" class="lobby__warn">
+            该席位已有操作者（真人 / AI / 同方兼控），请选空席；AI 或兼控席要先撤销补位。
+          </p>
         </div>
         <label class="lobby__label" for="lobby-join-password">房间密码</label>
         <input
@@ -775,7 +811,9 @@ onBeforeUnmount(() => {
         <p v-if="online.errorLabel" class="lobby__error">{{ online.errorLabel }}</p>
       </template>
       <template #footer>
-        <BaseButton variant="secondary" size="sm" @click="joinOpen = false">取消</BaseButton>
+        <BaseButton variant="secondary" size="sm" :disabled="joinBusy" @click="joinOpen = false"
+          >取消</BaseButton
+        >
         <BaseButton
           :disabled="!canJoin"
           :loading="joinBusy"

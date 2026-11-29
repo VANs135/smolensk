@@ -5,7 +5,7 @@ import { AIR_INTERACTION_STEP_LABELS, BARRAGE_STEP_LABELS, BATTLE_SEQUENCE } fro
 import { AirTeamInterception } from '@/components/air'
 import { BaseButton } from '@/components/base'
 import OnlineChat from '@/components/online/OnlineChat.vue'
-import { ONLINE_SEAT_META, onlineTeamSeatOccupied } from '@/net/online-types'
+import { ONLINE_SEAT_META, onlineTeamSeatOccupied, type OnlineSeatId } from '@/net/online-types'
 import { useOnlineStore, useWorkbenchStore } from '@/stores'
 
 const props = withDefaults(defineProps<{ variant?: 'game' | 'scenario' }>(), {
@@ -20,7 +20,14 @@ const waitingForHost = computed<boolean>(() => online.stage === 'lobby')
 
 /** 房间席位的公开名单：双人房列房主/客人，2v2 列四席；所有玩家同屏可见。 */
 const rosterRows = computed<
-  { key: string; label: string; playerId: string | null; mine: boolean; host: boolean }[]
+  {
+    key: string
+    label: string
+    playerId: string | null
+    mine: boolean
+    host: boolean
+    releaseable: boolean
+  }[]
 >(() => {
   const room = online.room
   if (!online.active || room === null) return []
@@ -33,6 +40,13 @@ const rosterRows = computed<
         seat.seatId === online.mySeatId ||
         online.seatAgentEntries.some((entry) => entry.seatId === seat.seatId),
       host: seat.playerId !== null && seat.playerId === room.hostId,
+      /*
+       * 只给本客户端持有补位凭证的席显示撤销：房主持 AI 席串，兼控人持本席串。
+       * 别人的 AI/兼控席只能看，不能由房主跨权撤销。
+       */
+      releaseable:
+        online.stage !== 'game' &&
+        online.seatAgentEntries.some((entry) => entry.seatId === seat.seatId),
     }))
   }
   return [
@@ -42,6 +56,7 @@ const rosterRows = computed<
       playerId: room.hostId,
       mine: online.host,
       host: true,
+      releaseable: false,
     },
     {
       key: 'guest',
@@ -49,6 +64,7 @@ const rosterRows = computed<
       playerId: room.guestId,
       mine: !online.host,
       host: false,
+      releaseable: false,
     },
   ]
 })
@@ -130,7 +146,9 @@ const canCompleteReinforcement = computed<boolean>(
     online.stage === 'game' &&
     online.isTeamRoom &&
     online.isReinforcementSeat &&
-    online.teamInteraction === null,
+    online.teamInteraction === null &&
+    // 服务端完成增援后不清 reinforcementSeatId，segmentDone 才是“已交棒”的事实来源。
+    teamWindow.value?.segmentDone !== true,
 )
 /** 最近一次过线重算：已移交与 3.4 冻结两条只在本回合开始时出现。 */
 const teamTransferLine = computed<string>(() => {
@@ -203,7 +221,7 @@ function seatLabel(seatId: string): string {
   const side = seat.side === 'axis' ? '轴心' : '苏联'
   const command = seat.command === 'north' ? '北' : '南'
   const owner =
-    seat.ai === true ? 'AI' : seat.proxy === true ? '同方兼控' : (seat.playerId ?? '空席')
+    seat.ai === true ? 'AI 补位' : seat.proxy === true ? '同方兼控' : (seat.playerId ?? '空席')
   return `${owner}（${side}${command}）`
 }
 
@@ -215,6 +233,11 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
   } finally {
     teamBusy.value = false
   }
+}
+
+/** 房间名单里只给本客户端持有的补位席显示撤销入口。 */
+function releaseSeatNow(seatId: string): void {
+  void runTeamAction(() => online.releaseSeat(seatId as OnlineSeatId))
 }
 </script>
 
@@ -246,6 +269,18 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
             <span class="online__roster-player num">{{ row.playerId ?? '空席' }}</span>
             <span v-if="row.mine" class="online__roster-tag">你</span>
             <span v-if="row.host" class="online__roster-tag">房主</span>
+            <BaseButton
+              v-if="row.releaseable"
+              class="online__roster-release"
+              variant="ghost"
+              size="sm"
+              data-testid="release-agent-seat"
+              :aria-label="`撤销 ${row.label} 的补位`"
+              :disabled="teamBusy"
+              @click="releaseSeatNow(row.key)"
+            >
+              撤销补位
+            </BaseButton>
           </li>
           <li v-if="online.observerId !== null" class="online__roster-row">
             <span class="online__roster-seat">观察者</span>
@@ -258,7 +293,10 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
         观察者只读：可看双方盘面与聊天，不能操作单位、写初设或发聊天。
       </p>
       <p v-else-if="waitingForHost && online.host && !roomFull" class="online__hint">
-        还有空席：点“空席补位”让 AI 或同方兼控接手，也可以等玩家从大厅加入。
+        <template v-if="canFillSeats">
+          还有空席：点“空席补位”让 AI 或同方兼控接手，也可以等玩家从大厅加入。
+        </template>
+        <template v-else> 空席在对方席位：等对方补位，或等持该席的玩家从大厅加入。 </template>
       </p>
       <p v-else-if="waitingForHost && online.host && roomFull" class="online__hint">
         房间已满，各席已就座。去选剧本并进入初设。
@@ -489,6 +527,15 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
   padding-inline: var(--space-1);
   color: var(--color-command-teal);
   font-size: var(--text-xs);
+}
+
+.online__roster-release {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 .online__team {

@@ -910,6 +910,10 @@ describe('中继 team-pvp 四席房', () => {
     const complete = await post('/reinforcement/complete', 'axis-hoth')
     expect(complete.status).toBe(200)
     expect((complete.body.state.team as Record<string, unknown>).segmentDone).toBe(true)
+    // segmentDone 后仍保留 reinforcementSeatId，服务端必须自己拒绝重复完成，不能靠 UI。
+    const again = await post('/reinforcement/complete', 'axis-hoth')
+    expect(again.status).toBe(409)
+    expect(again.body.error).toBe('reinforcementDone')
   }, 12_000)
 
   it('交互窗保留步骤与两席拦截应答，active 按目标席交接', async () => {

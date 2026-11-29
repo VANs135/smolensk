@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { createAiMemory, runAiStep, type AiMemory } from '@/ai/driver'
 import { decideAiAction } from '@/ai/policy'
@@ -383,4 +383,39 @@ export function useTeamPveSeats() {
   })
 
   return { localTeamPve, modeLabel, teamPveSeatText }
+}
+
+/**
+ * 2v2 防空拦截的应答面板挂在“设置 → 联机”抽屉里。
+ *
+ * 目标席通常没有发起席的空军任务面板，只看到一条提示却找不到入口；这里在本机成为
+ * 拦截 active 席（含同方兼控席）且交互 id/席变化时自动打开一次设置抽屉。
+ * 用户手动收起后不重复抢焦点：同一 `id + activeSeatId` 只自动开一次。
+ */
+export function useOnlineInterceptionDrawer(openDrawer: (drawer: 'settings') => void): void {
+  const online = useOnlineStore()
+  const openedKey = ref('')
+  function interceptionKey(): string {
+    const interaction = online.teamInteraction
+    if (interaction === null || interaction.kind !== 'interception') return ''
+    if (!online.isInteractionSeat) return ''
+    return `${interaction.id}:${interaction.activeSeatId}`
+  }
+  function applyKey(key: string): void {
+    if (key === '') {
+      openedKey.value = ''
+      return
+    }
+    if (key === openedKey.value) return
+    openedKey.value = key
+    openDrawer('settings')
+  }
+  watch(interceptionKey, applyKey, { immediate: false })
+  /*
+   * 初次挂载不能立刻开抽屉：`GameTableView.onMounted` 会把 `panelCollapsed` 置 true，
+   * setup 阶段 immediate 打开会被随后的 onMounted 收回去。等挂载钩子跑完再补一次。
+   */
+  onMounted(() => {
+    void nextTick(() => applyKey(interceptionKey()))
+  })
 }

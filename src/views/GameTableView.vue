@@ -61,7 +61,7 @@ import {
 import type { AiControlMode } from '@/ai/policy'
 import { createAiPlayLoop } from './ai-play'
 import { useAutosave } from './use-autosave'
-import { useTeamPveSeats } from './use-team-pve-seats'
+import { useTeamPveSeats, useOnlineInterceptionDrawer } from './use-team-pve-seats'
 import { isAndroidPlatform } from '@/shared/platform'
 
 /** 安卓壳专用布局开关：教学卡内联顶栏（桌面保持悬浮独立卡） */
@@ -231,14 +231,13 @@ const sessionTitle = computed(() => {
   return current.kind === 'air' ? `${current.title} · ${airStageTitle.value}` : current.title
 })
 const panelCollapsedOnEnter = hotkeys.panelCollapsed
-
 function openDrawer(next: TableDrawer): void {
   drawer.value = next
   openedDrawers.add(next)
   hotkeys.panelCollapsed = false
 }
+useOnlineInterceptionDrawer(openDrawer)
 
-/*
 /*
  * 2026-11-25：盒面常驻地图下方（托盘只剩盒段），重建教学的「开盒 / 关盒」不再需要代劳——
  * 引导只指卡头，玩家不必在抽屉与地图之间来回切。原 `openDrawer('cards')` 的自动开合已删。
@@ -803,7 +802,11 @@ onBeforeUnmount(() => {
               <CombatPanel v-if="session.kind === 'combat'" />
               <OpsFlowPanel v-else-if="session.kind === 'ops'" />
               <BarragePanel v-else-if="session.kind === 'barrage'" />
-              <AirPanel v-else-if="session.kind === 'air'" only="mission" />
+              <AirPanel
+                v-else-if="session.kind === 'air'"
+                only="mission"
+                @open-online="openDrawer('settings')"
+              />
               <SupplyPanel v-else-if="session.kind === 'supply'" only="check" />
               <ReinforcementPanel v-else-if="session.kind === 'reinforce'" />
               <BreakoutPanel v-else-if="session.kind === 'breakout'" />

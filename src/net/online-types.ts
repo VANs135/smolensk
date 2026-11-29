@@ -698,6 +698,7 @@ export class OnlineError extends Error {
     | 'invalidInteractionInput'
     | 'interactionActive'
     | 'interactionAlreadyActive'
+    | 'reinforcementDone'
     | 'teamRoomRequired'
     | 'transportUnavailable'
     | 'protocolMismatch'

@@ -2191,6 +2191,7 @@ export const useOnlineStore = defineStore('online', () => {
     setAiActing,
     fillEmptySeats,
     releaseSeat,
+    clearError,
     refreshNow,
     advanceTeamWindow,
     completeTeamReinforcement,

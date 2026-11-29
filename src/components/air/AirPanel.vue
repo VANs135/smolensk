@@ -335,7 +335,9 @@ const teamInterceptionActiveLabel = computed<string>(() => {
   if (seatId === undefined) return ''
   const seat = online.teamSeats.find((item) => item.seatId === seatId)
   if (seat === undefined) return seatId
-  return `${seat.playerId ?? '空席'}（${seat.side === 'axis' ? '轴心' : '苏联'}${
+  const owner =
+    seat.ai === true ? 'AI 补位' : seat.proxy === true ? '同方兼控' : (seat.playerId ?? '空席')
+  return `${owner}（${seat.side === 'axis' ? '轴心' : '苏联'}${
     seat.command === 'north' ? '北' : '南'
   }）`
 })
@@ -405,6 +407,10 @@ const props = withDefaults(
     stepwise: false,
   },
 )
+
+const emit = defineEmits<{
+  openOnline: []
+}>()
 
 /** 本实例是否要画"任务链"那一段 */
 const showsMission = computed(() => props.only === null || props.only === 'mission')
@@ -1037,10 +1043,20 @@ const displayedBases = computed(() => {
           <SessionStep v-if="workbench.airState.step === 'interception'" item="air:interception">
             <p v-if="teamInterceptionActive" class="num">
               <BaseTag kind="info">2v2 交互窗</BaseTag>
-              防空拦截的两席询问在右侧「联机」房间栏处理；当前步骤
+              防空拦截的两席询问在「设置 → 联机」房间栏处理；当前步骤
               {{ online.teamInteraction?.step ?? '' }}，等待
               {{ teamInterceptionActiveLabel }} 应答。
             </p>
+            <div v-if="teamInterceptionActive" class="row">
+              <BaseButton
+                variant="secondary"
+                size="sm"
+                data-testid="open-online-room"
+                @click="emit('openOnline')"
+              >
+                打开联机房间栏
+              </BaseButton>
+            </div>
             <template v-else>
               <p class="num">
                 <BaseTag kind="neutral">由对手操作</BaseTag>

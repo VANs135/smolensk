@@ -52,10 +52,15 @@ const teamInterceptionStepLabel = computed<string>(() => {
       return teamInterceptionStep.value
   }
 })
-const teamInterceptionMine = computed<boolean>(
-  () =>
-    online.isInteractionSeat && online.mySeatId === (teamInterception.value?.activeSeatId ?? null),
-)
+const teamInterceptionMine = computed<boolean>(() => {
+  const interaction = teamInterception.value
+  if (interaction === null || !online.isInteractionSeat) return false
+  /*
+   * 不能拿 `mySeatId` 比：同方兼控席的 playerId 是 null，本席仍在北席；
+   * `writeSeatId` 才是按 interaction.activeSeatId 解析后的“这一拍该谁写”。
+   */
+  return online.writeSeatId === interaction.activeSeatId
+})
 const teamInterceptionResponses = computed(
   () => teamInterception.value?.interceptionResponses ?? [],
 )
@@ -106,7 +111,9 @@ watch(
 function teamSeatName(seatId: string): string {
   const seat = online.teamSeats.find((item) => item.seatId === seatId)
   if (seat === undefined) return seatId
-  return `${seat.playerId ?? '空席'}（${seat.side === 'axis' ? '轴心' : '苏联'}${
+  const owner =
+    seat.ai === true ? 'AI 补位' : seat.proxy === true ? '同方兼控' : (seat.playerId ?? '空席')
+  return `${owner}（${seat.side === 'axis' ? '轴心' : '苏联'}${
     seat.command === 'north' ? '北' : '南'
   }）`
 }
@@ -155,7 +162,7 @@ async function finalizeTeamInterceptionNow(): Promise<void> {
       v-if="teamInterceptionStep === 'ask-primary' || teamInterceptionStep === 'ask-secondary'"
     >
       <p class="num">
-        轮到你应答：{{ teamSeatName(online.mySeatId ?? '') }}。候选为全方激活战斗机。
+        轮到你应答：{{ teamSeatName(teamInterception?.activeSeatId ?? '') }}。候选为全方激活战斗机。
       </p>
       <p v-if="interceptorItems.length === 0" class="muted">
         无候选，自动放弃；仍需记录本席应答后进入下一席询问。

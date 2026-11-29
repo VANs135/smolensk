@@ -323,7 +323,7 @@ describe('B15d/B15e：分段渲染与视图接线（源码守卫）', () => {
     // 空军任务 / 补给检查仍各按"动作段"进会话
     expect(view).toContain("session.kind === 'air'")
     expect(view).toContain("session.kind === 'supply'")
-    expect(view).toContain('<AirPanel v-else-if="session.kind === \'air\'" only="mission" />')
+    expect(view).toMatch(/<AirPanel\s+v-else-if="session\.kind === 'air'"\s+only="mission"/)
     expect(view).toContain('<SupplyPanel v-else-if="session.kind === \'supply\'" only="check" />')
 
     // UnitPanel 把右栏原可写面板按单位类型收进会话（sp/运输点/延补队⇒ledger；基地⇒操作菜单+分段；工事⇒actions）

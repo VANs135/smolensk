@@ -13,12 +13,20 @@ const props = withDefaults(
     zIndex?: string
     /** 标题附加类：安卓壳用 ::after 提供短标题（「仅安卓改短」口径）时挂钩 */
     titleClass?: string
+    /**
+     * 是否允许遮罩、×、Esc 关闭。
+     *
+     * 异步提交进行中传 `false`：关闭弹窗不会取消底层请求，若结果迟到并落到新上下文，
+     * 用户会看到“已经取消却仍然加入/提交”的结果。请求方负责在结束后恢复可关闭。
+     */
+    closable?: boolean
   }>(),
   {
     title: '',
     width: '480px',
     zIndex: 'var(--z-panel)',
     titleClass: '',
+    closable: true,
   },
 )
 
@@ -27,8 +35,9 @@ const emit = defineEmits<{
   close: []
 }>()
 
-/** 统一关闭入口：同步 v-model 并广播 close */
+/** 统一关闭入口：同步 v-model 并广播 close；不可关闭期间直接吞掉遮罩/×/Esc。 */
 function onClose(): void {
+  if (!props.closable) return
   emit('update:open', false)
   emit('close')
 }
@@ -63,7 +72,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div class="dialog__panel theme-command" :style="{ width: props.width }">
           <header class="dialog__header">
             <h3 class="dialog__title" :class="props.titleClass">{{ props.title }}</h3>
-            <button class="dialog__close-btn" type="button" aria-label="关闭" @click="onClose">
+            <button
+              class="dialog__close-btn"
+              type="button"
+              aria-label="关闭"
+              :disabled="!props.closable"
+              @click="onClose"
+            >
               ×
             </button>
           </header>
@@ -139,6 +154,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .dialog__close-btn:hover {
   background: var(--color-bg-2);
   color: var(--color-ink);
+}
+
+.dialog__close-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.dialog__close-btn:disabled:hover {
+  background: transparent;
+  color: var(--color-muted);
 }
 
 .dialog__body {
