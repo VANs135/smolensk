@@ -812,7 +812,15 @@ export const useOnlineStore = defineStore('online', () => {
     if (current === null || side === null) return
     const writingAs = asSeat ?? writeSeatId.value
     if (asSeat === undefined) {
-      if (aiActing.value) return
+      /*
+       * AI 席正在跑一步时，本机此刻的发布会把 AI 还没提交的中间态记到**本席**。
+       * 但真人刚点的按钮（开局/确认）也不能就此丢掉：排到 AI 收工后由
+       * `setAiActing(false)` 补发，而不是静默 return。
+       */
+      if (aiActing.value) {
+        pendingPublish = true
+        return
+      }
       if (!canPublish.value) return
     } else if (seatSecretFor(asSeat, current.code) === null) {
       return
@@ -1902,6 +1910,11 @@ export const useOnlineStore = defineStore('online', () => {
   /** AI 席行动闸门：行动期间停自动发布，由循环按该席凭证显式提交。 */
   function setAiActing(on: boolean): void {
     aiActing.value = on
+    // 真人这一拍被推迟的写房（例如 AI 正跑一步时点了开局）在 AI 收工后补发。
+    if (!on && pendingPublish && !publishing) {
+      pendingPublish = false
+      void publishNow()
+    }
   }
 
   /** 替某个补位席提交当前盘面；只有本客户端持有该席凭证时生效。 */

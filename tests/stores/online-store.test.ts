@@ -427,6 +427,79 @@ describe('online store team room projection', () => {
     expect(state.team?.lastInteraction?.interceptorUnitId).toBe('F-2')
   })
 
+  it('窗口落在对方/AI 席时本机只读；写权只含本席（补位席要凭证才生效）', () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord()
+    record.seats = [
+      { seatId: 'axis-hoth', playerId: '北霍特', side: 'axis', command: 'north' },
+      { seatId: 'axis-guderian', playerId: null, side: 'axis', command: 'south' },
+      { seatId: 'soviet-western', playerId: '西北方面', side: 'soviet', command: 'north' },
+      {
+        seatId: 'soviet-reserve',
+        playerId: null,
+        side: 'soviet',
+        command: 'south',
+        proxy: true,
+        proxyOf: 'soviet-western',
+      },
+    ]
+    online.setPlayerId('西北方面')
+    online.room = record
+    online.mySide = 'soviet'
+    stores.setup.$patch({ applied: true, setupSideCursor: 'soviet', setupSideConfirmed: {} })
+
+    expect(online.mySeatId).toBe('soviet-western')
+    // 没有补位席凭证时，兼控席不并入写权（凭证缺失就不该代打）。
+    expect(online.proxySeatIds).toEqual([])
+    expect(online.aiSeatIds).toEqual([])
+    expect(online.writableSeatIds).toEqual(['soviet-western'])
+
+    // 初设席在本席：本人可写。
+    expect(online.writeSeatId).toBe('soviet-western')
+    expect(online.isSetupSeat).toBe(true)
+
+    // 初设席在对方：本机只读，且不能冒用对方席位写房。
+    online.room = {
+      ...record,
+      state: {
+        ...record.state,
+        team: { setupSeatId: 'axis-hoth' },
+      } as unknown as OnlineRoomRecord['state'],
+    }
+    expect(online.writeSeatId).toBeNull()
+    expect(online.isSetupSeat).toBe(false)
+    expect(online.canWrite).toBe(false)
+
+    // 对局窗口落在苏联南席（无凭证的兼控席）：本机同样只读，避免替空席写房。
+    online.room = {
+      ...record,
+      stage: 'game',
+      state: {
+        ...record.state,
+        stage: 'game',
+        team: { turnSeatId: 'soviet-reserve', windowIndex: 1, segmentDone: false },
+      } as unknown as OnlineRoomRecord['state'],
+    }
+    expect(online.teamWindowSeatId).toBe('soviet-reserve')
+    expect(online.writeSeatId).toBeNull()
+    expect(online.isWindowSeat).toBe(false)
+    expect(online.canWrite).toBe(false)
+
+    // 对局窗口落在本席：可写。
+    online.room = {
+      ...record,
+      stage: 'game',
+      state: {
+        ...record.state,
+        stage: 'game',
+        team: { turnSeatId: 'soviet-western', windowIndex: 1, segmentDone: false },
+      } as unknown as OnlineRoomRecord['state'],
+    }
+    expect(online.writeSeatId).toBe('soviet-western')
+    expect(online.isWindowSeat).toBe(true)
+  })
+
   it('★ 增援段换环节包带自己的段键（否则服务端按同段越窗退回）', async () => {
     const stores = freshStores()
     const online = stores.online
