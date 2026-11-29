@@ -94,6 +94,19 @@ const teamWindow = computed(() => {
   const state = online.room?.state
   return state !== undefined && 'team' in state ? state.team : undefined
 })
+/**
+ * AI 席状态行
+ *
+ * 房主客户端替 AI 席出牌期间，其他席只能看牌桌窗口文字等它；这里把“该 AI 席正在行动”
+ * 显式写出来，避免被当成卡死。`aiSeatPending` 只投影“本轮轮到哪一 AI 席”，
+ * 不代表本客户端一定持有该席凭证（只有房主有）。
+ */
+const aiSeatStatus = computed<string>(() => {
+  const seat = online.aiSeatPending
+  if (seat === null) return ''
+  const label = ONLINE_SEAT_META[seat].label
+  return online.aiActing ? `AI 席行动中：${label}…` : `等待 AI 席：${label} 行动…`
+})
 const teamWindowSeatLabel = computed<string>(() => {
   if (online.teamInteraction !== null) return seatLabel(online.teamInteraction.activeSeatId)
   const windowSeatId = online.teamWindowSeatId
@@ -295,6 +308,9 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
         </p>
         <p v-if="agentSeatLine !== ''" class="online__team-info num" data-testid="seat-agent-line">
           {{ agentSeatLine }} · 由本机代打
+        </p>
+        <p v-if="aiSeatStatus !== ''" class="online__team-info num" data-testid="ai-seat-status">
+          {{ aiSeatStatus }}
         </p>
         <p v-if="online.teamInteraction !== null" class="online__team-info num">
           {{ teamInteractionLine }}

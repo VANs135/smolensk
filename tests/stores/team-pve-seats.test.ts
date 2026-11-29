@@ -65,4 +65,17 @@ describe('PVE 四席：两席同控投影', () => {
     expect(wiring).toContain('if (team?.segmentDone === true)')
     expect(wiring).toContain('ids.includes(writer)')
   })
+
+  it('房间栏显示“等待 AI 席 / AI 席行动中”，状态源只读投影', () => {
+    const panel = readSource('../../src/components/online/OnlineRoomPanel.vue')
+    const online = readSource('../../src/stores/online.ts')
+    expect(panel).toContain('data-testid="ai-seat-status"')
+    expect(panel).toContain('online.aiSeatPending')
+    expect(panel).toContain('AI 席行动中')
+    expect(panel).toContain('等待 AI 席')
+    // 交互应答席优先于增援席与主窗口；只认 ai 席标记，不看本机是否持有凭证。
+    expect(online).toContain('const aiSeatPending = computed<OnlineSeatId | null>')
+    expect(online).toContain('teamInteraction.value?.activeSeatId ??')
+    expect(online).toContain('occupant?.ai === true ? seatId : null')
+  })
 })

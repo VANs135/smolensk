@@ -498,6 +498,75 @@ describe('online store team room projection', () => {
     }
     expect(online.writeSeatId).toBe('soviet-western')
     expect(online.isWindowSeat).toBe(true)
+
+    // AI 席接手时的状态投影：窗口 → 增援席 → 交互应答席 依次优先。
+    const aiRecord = teamRecord()
+    aiRecord.seats = [
+      { seatId: 'axis-hoth', playerId: '北霍特', side: 'axis', command: 'north' },
+      { seatId: 'axis-guderian', playerId: null, side: 'axis', command: 'south' },
+      { seatId: 'soviet-western', playerId: null, side: 'soviet', command: 'north', ai: true },
+      { seatId: 'soviet-reserve', playerId: null, side: 'soviet', command: 'south', ai: true },
+    ]
+    online.setPlayerId('北霍特')
+    online.room = aiRecord
+    online.mySide = 'axis'
+    // 初设游标在 AI 方（此时还没有 `team.setupSeatId`）：按游标阵营北席兜底显示等待。
+    expect(online.aiSeatPending).toBe('soviet-western')
+    stores.setup.$patch({ setupSideCursor: 'axis' })
+    expect(online.aiSeatPending).toBeNull()
+
+    online.room = {
+      ...aiRecord,
+      stage: 'game',
+      state: {
+        ...aiRecord.state,
+        stage: 'game',
+        team: { turnSeatId: 'soviet-western', windowIndex: 1, segmentDone: false },
+      } as unknown as OnlineRoomRecord['state'],
+    }
+    expect(online.aiSeatPending).toBe('soviet-western')
+
+    online.room = {
+      ...online.room,
+      state: {
+        ...online.room.state,
+        team: {
+          reinforcementSeatId: 'soviet-reserve',
+          turnSeatId: null,
+          windowIndex: 1,
+          segmentDone: false,
+        },
+      } as unknown as OnlineRoomRecord['state'],
+    }
+    expect(online.aiSeatPending).toBe('soviet-reserve')
+
+    online.room = {
+      ...online.room,
+      interaction: {
+        id: 'i1',
+        kind: 'combat',
+        initiatorSeatId: 'axis-hoth',
+        targetSeatId: 'soviet-western',
+        activeSeatId: 'soviet-western',
+        step: 'losses',
+        participantSeatIds: ['axis-hoth', 'soviet-western'],
+      },
+    }
+    expect(online.aiSeatPending).toBe('soviet-western')
+    // 交互落在真人席时不再显示 AI 状态。
+    online.room = {
+      ...online.room,
+      interaction: {
+        id: 'i1',
+        kind: 'combat',
+        initiatorSeatId: 'axis-hoth',
+        targetSeatId: 'soviet-western',
+        activeSeatId: 'axis-hoth',
+        step: 'losses',
+        participantSeatIds: ['axis-hoth', 'soviet-western'],
+      },
+    }
+    expect(online.aiSeatPending).toBeNull()
   })
 
   it('★ 增援段换环节包带自己的段键（否则服务端按同段越窗退回）', async () => {

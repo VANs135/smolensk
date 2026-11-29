@@ -340,6 +340,13 @@ export const useOnlineStore = defineStore('online', () => {
     const state = room.value?.state
     return state !== undefined && 'team' in state ? (state.team?.setupReadySides ?? {}) : {}
   })
+  /** 增援段那一席（`null` 表示不在增援段）。 */
+  const teamReinforcementSeat = computed<OnlineSeatId | null>(() => {
+    const state = room.value?.state
+    if (state === undefined || !('team' in state)) return null
+    const seat = state.team?.reinforcementSeatId
+    return seat !== undefined && seat !== null ? seat : null
+  })
   const isReinforcementSeat = computed<boolean>(() => {
     if (isObserver.value) return false
     if (!isTeamRoom.value) return true
@@ -665,6 +672,32 @@ export const useOnlineStore = defineStore('online', () => {
     const windowSeatId = teamWindowSeatId.value
     if (windowSeatId !== null) return ids.includes(windowSeatId) ? windowSeatId : null
     return mySeatId.value
+  })
+
+  /**
+   * 当前由 AI 席接手的那一席（等待它行动时非空）
+   *
+   * 只做“本轮该谁出牌”的只读投影：交互应答席 → 增援席 → 主窗口席。给界面用
+   * “等待 AI 席（霍特）行动…”这类文案；AI 是否真的会走由房主客户端的 AI 循环负责，
+   * 观察者/非房主席也能看到这条状态。
+   */
+  const aiSeatPending = computed<OnlineSeatId | null>(() => {
+    if (isObserver.value || !isTeamRoom.value) return null
+    const seats = teamSeats.value
+    if (seats.length === 0) return null
+    let seatId: OnlineSeatId | null =
+      teamInteraction.value?.activeSeatId ?? teamReinforcementSeat.value ?? teamWindowSeatId.value
+    // 初设首包还没有 `team.setupSeatId`：按游标阵营的北席兜底（与 `writeSeatId` 同一口径）。
+    if (seatId === null && stage.value === 'setup') {
+      const cursor = setup.setupSideCursor
+      seatId =
+        cursor === null
+          ? null
+          : (seats.find((seat) => seat.side === cursor && seat.command === 'north')?.seatId ?? null)
+    }
+    if (seatId === null) return null
+    const occupant = seats.find((seat) => seat.seatId === seatId)
+    return occupant?.ai === true ? seatId : null
   })
 
   function setPlayerId(value: string): void {
@@ -2096,6 +2129,10 @@ export const useOnlineStore = defineStore('online', () => {
     isSetupSeat,
     isReinforcementSeat,
     teamSetupReadySides,
+    teamReinforcementSeat,
+    aiSeatPending,
+    /** AI 席正在跑一步（房间栏据此显示“AI 席行动中”）。 */
+    aiActing,
     mySeat,
     mySeatId,
     /** 本客户端的补位席：AI 席由本机 AI 循环代打，兼控席由本人代打。 */
