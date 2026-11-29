@@ -50,8 +50,10 @@ const PLAYER_ID_KEY = 'smolensk-online-player-id'
 const HOST_SECRET_PREFIX = 'smolensk-online-host-secret:'
 const GUEST_SECRET_PREFIX = 'smolensk-online-guest-secret:'
 const TEAM_SEAT_SECRET_PREFIX = 'smolensk-online-team-seat-secret:'
+const OBSERVER_SECRET_PREFIX = 'smolensk-online-observer-secret:'
 const CURRENT_ROOM_KEY = 'smolensk-online-current-room'
 const CURRENT_SEAT_KEY = 'smolensk-online-current-seat'
+const CURRENT_ROLE_KEY = 'smolensk-online-current-role'
 const ROOM_PASSWORD_PREFIX = 'smolensk-online-room-password:'
 const PLAYER_ID_MAX = 16
 
@@ -61,6 +63,8 @@ interface OnlineResumeInfo {
   password: string
   /** team-pvp 上次落座的席；duel 缺省 */
   seatId?: OnlineSeatId
+  /** `observer` 表示上次是观察者；缺省为四席玩家/双人房 */
+  role?: 'observer'
 }
 
 function loadRoomPassword(code: string): string | null {
@@ -148,14 +152,21 @@ function loadResumeInfo(): OnlineResumeInfo | null {
     const hasSeat =
       loadSeatSecret(HOST_SECRET_PREFIX, code) !== null ||
       loadSeatSecret(GUEST_SECRET_PREFIX, code) !== null ||
-      loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code) !== null
+      loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code) !== null ||
+      loadSeatSecret(OBSERVER_SECRET_PREFIX, code) !== null
     if (!hasSeat) return null
     const seatRaw = globalThis.sessionStorage?.getItem(CURRENT_SEAT_KEY) ?? ''
     const seatId =
       seatRaw !== '' && (ONLINE_SEATS as readonly string[]).includes(seatRaw)
         ? (seatRaw as OnlineSeatId)
         : undefined
-    return { code, password, ...(seatId === undefined ? {} : { seatId }) }
+    const roleRaw = globalThis.sessionStorage?.getItem(CURRENT_ROLE_KEY) ?? ''
+    return {
+      code,
+      password,
+      ...(seatId === undefined ? {} : { seatId }),
+      ...(roleRaw === 'observer' ? { role: 'observer' as const } : {}),
+    }
   } catch {
     return null
   }
@@ -210,6 +221,10 @@ export const useOnlineStore = defineStore('online', () => {
   const guestSecret = ref<string | null>(null)
   /** `team-pvp` 本席凭证；与 host/guest 凭证互斥。 */
   const teamSeatSecret = ref<string | null>(null)
+  /** `team-pvp` 观察者/裁判席凭证；不占四席，拿到房间 token 也只读。 */
+  const observerSecret = ref<string | null>(null)
+  /** 当前客户端是否以观察者身份加入；观察者没有 `mySeatId`，也不能写房。 */
+  const isObserver = ref<boolean>(loadResumeInfo()?.role === 'observer')
   /**
    * 初设交棒后的一次性写权
    *
@@ -237,12 +252,16 @@ export const useOnlineStore = defineStore('online', () => {
   /** 房间生命周期代际：离开/创建/加入后递增，丢弃上一房间的在途回包。 */
   let lifecycleEpoch = 0
 
-  const active = computed<boolean>(() => room.value !== null && mySide.value !== null)
+  const active = computed<boolean>(
+    () => room.value !== null && (mySide.value !== null || isObserver.value),
+  )
   const roomCode = computed<string | null>(() => room.value?.code ?? null)
   const roomName = computed<string | null>(() => room.value?.name ?? null)
   const roomGuestId = computed<string | null>(() => room.value?.guestId ?? null)
   const guestPresent = computed<boolean>(() => room.value?.guestId !== null)
   const roomPlayerCount = computed<number>(() => room.value?.playerCount ?? 0)
+  const observerId = computed<string | null>(() => room.value?.observerId ?? null)
+  const observerPresent = computed<boolean>(() => observerId.value !== null)
   const roomMode = computed<OnlineRoomMode>(() => room.value?.mode ?? 'duel')
   const isTeamRoom = computed<boolean>(() => roomMode.value === 'team-pvp')
   const teamSeats = computed<readonly OnlineTeamSeat[]>(() => room.value?.seats ?? [])
@@ -281,11 +300,13 @@ export const useOnlineStore = defineStore('online', () => {
     return state.team?.lastInteraction ?? null
   })
   const isInteractionSeat = computed<boolean>(() => {
+    if (isObserver.value) return false
     if (!isTeamRoom.value) return true
     const interaction = teamInteraction.value
     return interaction === null || interaction.activeSeatId === mySeatId.value
   })
   const isSetupSeat = computed<boolean>(() => {
+    if (isObserver.value) return false
     if (!isTeamRoom.value) return true
     const windowSeatId = teamWindowSeatId.value
     if (windowSeatId !== null) return windowSeatId === mySeatId.value
@@ -300,6 +321,7 @@ export const useOnlineStore = defineStore('online', () => {
     return state !== undefined && 'team' in state ? (state.team?.setupReadySides ?? {}) : {}
   })
   const isReinforcementSeat = computed<boolean>(() => {
+    if (isObserver.value) return false
     if (!isTeamRoom.value) return true
     const state = room.value?.state
     return (
@@ -308,18 +330,23 @@ export const useOnlineStore = defineStore('online', () => {
   })
   /** 团队房里当前窗口是否属于本席；双人房恒为 true。 */
   const isWindowSeat = computed<boolean>(() => {
+    if (isObserver.value) return false
     if (!isTeamRoom.value) return true
     const interaction = teamInteraction.value
     if (interaction !== null) return interaction.activeSeatId === mySeatId.value
     const windowSeatId = teamWindowSeatId.value
     return windowSeatId === null || windowSeatId === mySeatId.value
   })
+  const canChat = computed<boolean>(
+    () => active.value && isTeamRoom.value && !isObserver.value && mySeatId.value !== null,
+  )
   const roomToken = computed<string | null>(() => room.value?.token ?? null)
   const remote = computed<boolean>(() => transport.kind === 'remote')
   const transportKind = computed<string>(() =>
     transport.kind === 'remote' ? '远程房间' : '本机双标签',
   )
   const mySideLabel = computed<string>(() => {
+    if (isObserver.value) return '观察者 · 只读'
     if (isTeamRoom.value && mySeat.value !== null) {
       return `${ONLINE_SEAT_META[mySeat.value.seatId].commandLabel} · ${ONLINE_SEAT_META[mySeat.value.seatId].label}`
     }
@@ -340,6 +367,7 @@ export const useOnlineStore = defineStore('online', () => {
    * 就只有谁能动——房主不能替客人布设，客人也不能替房主布设。
    */
   const canWrite = computed<boolean>(() => {
+    if (isObserver.value) return false
     const side = mySide.value
     if (side === null) return false
     if (!isWindowSeat.value) return false
@@ -377,6 +405,7 @@ export const useOnlineStore = defineStore('online', () => {
    * 其余时刻仍只允许当前操作方写，防止挂机方因本地鼠标/浮窗变化覆盖对方正在进行的初设。
    */
   const canPublish = computed<boolean>(() => {
+    if (isObserver.value) return false
     const side = mySide.value
     if (side === null) return false
     if (stage.value === 'lobby') return host.value
@@ -392,6 +421,7 @@ export const useOnlineStore = defineStore('online', () => {
   })
 
   const turnLabel = computed<string>(() => {
+    if (isObserver.value) return '观察者只读'
     if (stage.value === 'setup') {
       if (setup.setupSideCursor === null) {
         return host.value ? '轮到你完成初设' : '等待房主开局'
@@ -404,6 +434,12 @@ export const useOnlineStore = defineStore('online', () => {
   const statusLabel = computed<string>(() => {
     if (status.value === 'creating') return '正在创建房间…'
     if (status.value === 'joining') return '正在加入房间…'
+    if (isObserver.value) {
+      if (stage.value === 'lobby') return '观察者已加入 · 等待房主选剧本'
+      if (stage.value === 'setup') return '观察者只读 · 同步初设'
+      if (stage.value === 'game') return '观察者只读 · 同步对局'
+      return '观察者'
+    }
     if (stage.value === 'lobby') {
       if (mySide.value === null) return '未联机'
       return host.value ? '房间已建立 · 等待进入初设' : '已加入房间 · 等待房主选剧本'
@@ -453,6 +489,12 @@ export const useOnlineStore = defineStore('online', () => {
     return loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, normalized) !== null
   }
 
+  function hasObserverSecret(code: string): boolean {
+    const normalized = code.trim().toUpperCase()
+    if (room.value?.code === normalized && observerSecret.value !== null) return true
+    return loadSeatSecret(OBSERVER_SECRET_PREFIX, normalized) !== null
+  }
+
   function setSeatSecrets(code: string, host: string | null, guest: string | null): void {
     hostSecret.value = host
     guestSecret.value = guest
@@ -465,9 +507,18 @@ export const useOnlineStore = defineStore('online', () => {
     saveSeatSecret(TEAM_SEAT_SECRET_PREFIX, code, secret)
   }
 
+  function setObserverSecret(code: string, secret: string | null): void {
+    observerSecret.value = secret
+    saveSeatSecret(OBSERVER_SECRET_PREFIX, code, secret)
+  }
+
   /** 当前团队房的本席凭证；内存没有时从当前标签存储补读。 */
   function currentTeamSeatSecret(code: string): string | null {
     return teamSeatSecret.value ?? loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code)
+  }
+
+  function currentObserverSecret(code: string): string | null {
+    return observerSecret.value ?? loadSeatSecret(OBSERVER_SECRET_PREFIX, code)
   }
 
   function setPlayerId(value: string): void {
@@ -481,16 +532,28 @@ export const useOnlineStore = defineStore('online', () => {
     }
   }
 
-  function rememberResume(code: string, password: string, seatId?: OnlineSeatId): void {
+  function rememberResume(
+    code: string,
+    password: string,
+    seatId?: OnlineSeatId,
+    role?: 'observer',
+  ): void {
     try {
       globalThis.sessionStorage?.setItem(CURRENT_ROOM_KEY, code)
       if (seatId === undefined) globalThis.sessionStorage?.removeItem(CURRENT_SEAT_KEY)
       else globalThis.sessionStorage?.setItem(CURRENT_SEAT_KEY, seatId)
+      if (role === 'observer') globalThis.sessionStorage?.setItem(CURRENT_ROLE_KEY, 'observer')
+      else globalThis.sessionStorage?.removeItem(CURRENT_ROLE_KEY)
     } catch {
       // 无 sessionStorage 时只影响刷新恢复。
     }
     saveRoomPassword(code, password)
-    resume.value = { code, password, ...(seatId === undefined ? {} : { seatId }) }
+    resume.value = {
+      code,
+      password,
+      ...(seatId === undefined ? {} : { seatId }),
+      ...(role === undefined ? {} : { role }),
+    }
   }
 
   function forgetResume(code?: string): void {
@@ -500,6 +563,7 @@ export const useOnlineStore = defineStore('online', () => {
       if (code === undefined || current === code.toUpperCase()) {
         globalThis.sessionStorage?.removeItem(CURRENT_ROOM_KEY)
         globalThis.sessionStorage?.removeItem(CURRENT_SEAT_KEY)
+        globalThis.sessionStorage?.removeItem(CURRENT_ROLE_KEY)
       }
     } catch {
       // 同上
@@ -523,6 +587,7 @@ export const useOnlineStore = defineStore('online', () => {
       code: info.code,
       password: info.password,
       playerId: playerId.value,
+      role: info.role,
     })
     if (ok) {
       notice.value = '已恢复上次房间'
@@ -570,8 +635,10 @@ export const useOnlineStore = defineStore('online', () => {
     }
     applyingRemote.value = true
     try {
-      applyOnlineState({ session, workbench, setup, hotseat }, record.state, side)
-      hotseat.lockViewer(side)
+      applyOnlineState({ session, workbench, setup, hotseat }, record.state, side, {
+        observer: isObserver.value,
+      })
+      if (!isObserver.value) hotseat.lockViewer(side)
       syncTeamControl()
       status.value = 'synced'
       if (note !== undefined) notice.value = note
@@ -700,6 +767,7 @@ export const useOnlineStore = defineStore('online', () => {
           latest.name !== current.name ||
           latest.joinable !== current.joinable ||
           latest.playerCount !== current.playerCount ||
+          (latest.observerId ?? null) !== (current.observerId ?? null) ||
           (latest.chat?.[latest.chat.length - 1]?.id ?? '') !==
             (current.chat?.[current.chat.length - 1]?.id ?? '')
         ) {
@@ -823,12 +891,15 @@ export const useOnlineStore = defineStore('online', () => {
         }
         setTeamSeatSecret(record.code, record.seatSecret)
         setSeatSecrets(record.code, null, null)
+        setObserverSecret(record.code, null)
       } else {
         if (typeof record.hostSecret !== 'string' || record.hostSecret === '') {
           throw new OnlineError('badHostClaim', '房间创建响应缺少房主凭证，请重新建房')
         }
         setSeatSecrets(record.code, record.hostSecret, null)
+        setObserverSecret(record.code, null)
       }
+      isObserver.value = false
       room.value = record
       mySide.value = input.side
       roomPassword.value = password
@@ -850,6 +921,8 @@ export const useOnlineStore = defineStore('online', () => {
     password: string
     playerId?: string
     seatId?: OnlineSeatId
+    /** `observer` 时以不占四席的只读观察者/裁判席加入 */
+    role?: 'observer'
   }): Promise<boolean> {
     clearError()
     notice.value = null
@@ -869,12 +942,17 @@ export const useOnlineStore = defineStore('online', () => {
     lifecycleEpoch += 1
     pendingPublish = false
     try {
+      const requestedRole =
+        input.role ?? (resume.value?.code === code ? resume.value.role : undefined)
       const requestedSeat =
-        input.seatId ?? (resume.value?.code === code ? resume.value.seatId : undefined)
+        requestedRole === 'observer'
+          ? undefined
+          : (input.seatId ?? (resume.value?.code === code ? resume.value.seatId : undefined))
       const record = await transport.joinRoom({
         code,
         password,
         playerId: id,
+        role: requestedRole,
         hostSecret: loadSeatSecret(HOST_SECRET_PREFIX, code) ?? undefined,
         guestSecret: loadSeatSecret(GUEST_SECRET_PREFIX, code) ?? undefined,
         seatId: requestedSeat,
@@ -882,9 +960,24 @@ export const useOnlineStore = defineStore('online', () => {
           loadSeatSecret(TEAM_SEAT_SECRET_PREFIX, code) ??
           (room.value?.code === code ? teamSeatSecret.value : null) ??
           undefined,
+        observerSecret: loadSeatSecret(OBSERVER_SECRET_PREFIX, code) ?? undefined,
       })
-      const teamSeat = onlineSeatOfPlayer(record, id)
-      if (record.mode === 'team-pvp') {
+      const joinedAsObserver =
+        record.mode === 'team-pvp' &&
+        (requestedRole === 'observer' ||
+          (record.observerId === id && typeof record.observerSecret === 'string'))
+      const teamSeat = joinedAsObserver ? null : onlineSeatOfPlayer(record, id)
+      isObserver.value = joinedAsObserver
+      if (joinedAsObserver) {
+        if (typeof record.observerSecret !== 'string' || record.observerSecret === '') {
+          throw new OnlineError('badObserverClaim', '房间响应缺少观察者凭证，请重新加入')
+        }
+        setObserverSecret(record.code, record.observerSecret)
+        setTeamSeatSecret(record.code, null)
+        setSeatSecrets(record.code, null, null)
+        rememberResume(record.code, password, undefined, 'observer')
+      } else if (record.mode === 'team-pvp') {
+        setObserverSecret(record.code, null)
         if (teamSeat === null) {
           throw new OnlineError('badSeatClaim', '房间响应没有你的席位，请重新选席加入')
         }
@@ -893,7 +986,9 @@ export const useOnlineStore = defineStore('online', () => {
         }
         setTeamSeatSecret(record.code, record.seatSecret)
         setSeatSecrets(record.code, null, null)
+        rememberResume(record.code, password, teamSeat.seatId)
       } else {
+        setObserverSecret(record.code, null)
         const isHost = record.hostId === id
         if (isHost) {
           if (typeof record.hostSecret !== 'string' || record.hostSecret === '') {
@@ -906,27 +1001,36 @@ export const useOnlineStore = defineStore('online', () => {
           }
           setSeatSecrets(record.code, null, record.guestSecret)
         }
+        rememberResume(record.code, password, undefined)
       }
-      rememberResume(record.code, password, teamSeat?.seatId)
-      // 团队房按席位阵营；双人房按房主/客人凭证。
+      // 团队房按席位阵营；观察者按房主阵营落一个本地兜底视角（不参与写权判定）。
       const side =
         teamSeat?.side ??
-        (record.hostId === id ? record.hostSide : otherOnlineSide(record.hostSide))
+        (joinedAsObserver || record.hostId === id
+          ? record.hostSide
+          : otherOnlineSide(record.hostSide))
       room.value = record
       mySide.value = side
       roomPassword.value = password
       seq.value = record.seq
       lastHash.value = record.stateHash
       pendingSetupWriteSide.value = null
+      if (joinedAsObserver) {
+        hotseat.adoptObserverShell()
+        // 首次进入观察席时落到房主阵营作起点；后续轮询不覆盖，观察者可自行切双方视角。
+        hotseat.setViewerSide(side)
+      }
       if (!isOnlineLiveState(record.state)) {
         // lobby 阶段不碰本机盘面：对方还没进入初设/开局，加入只是占座等待。
         status.value = 'synced'
       } else {
-        hotseat.adoptOnlineShell(side)
+        if (!joinedAsObserver) hotseat.adoptOnlineShell(side)
         applyingRemote.value = true
         try {
-          applyOnlineState({ session, workbench, setup, hotseat }, record.state, side)
-          hotseat.lockViewer(side)
+          applyOnlineState({ session, workbench, setup, hotseat }, record.state, side, {
+            observer: joinedAsObserver,
+          })
+          if (!joinedAsObserver) hotseat.lockViewer(side)
         } finally {
           applyingRemote.value = false
         }
@@ -946,6 +1050,10 @@ export const useOnlineStore = defineStore('online', () => {
    * 初设阶段也锁在本人阵营：双方各自布设本方，不能靠切换视角替对方落子。
    */
   function reassertShell(): void {
+    if (isObserver.value) {
+      hotseat.adoptObserverShell()
+      return
+    }
     const side = mySide.value
     if (side === null) return
     hotseat.adoptOnlineShell(side)
@@ -1356,6 +1464,7 @@ export const useOnlineStore = defineStore('online', () => {
   }
 
   function sendTeamChat(text: string): Promise<boolean> {
+    if (isObserver.value) return Promise.resolve(false)
     const body = text.trim()
     if (body === '') return Promise.resolve(false)
     return applyChatResult((code, token, seatId, secret) =>
@@ -1508,22 +1617,31 @@ export const useOnlineStore = defineStore('online', () => {
           code: current.code,
           password,
           playerId: playerId.value,
-          hostSecret: isHost
-            ? (hostSecret.value ?? loadSeatSecret(HOST_SECRET_PREFIX, current.code) ?? undefined)
-            : undefined,
-          guestSecret: !isHost
-            ? (guestSecret.value ?? loadSeatSecret(GUEST_SECRET_PREFIX, current.code) ?? undefined)
-            : undefined,
+          role: isObserver.value ? 'observer' : undefined,
+          hostSecret:
+            !isObserver.value && isHost
+              ? (hostSecret.value ?? loadSeatSecret(HOST_SECRET_PREFIX, current.code) ?? undefined)
+              : undefined,
+          guestSecret:
+            !isObserver.value && !isHost
+              ? (guestSecret.value ??
+                loadSeatSecret(GUEST_SECRET_PREFIX, current.code) ??
+                undefined)
+              : undefined,
           seatSecret:
-            current.mode === 'team-pvp'
+            !isObserver.value && current.mode === 'team-pvp'
               ? (currentTeamSeatSecret(current.code) ?? undefined)
               : undefined,
+          observerSecret: isObserver.value
+            ? (currentObserverSecret(current.code) ?? undefined)
+            : undefined,
         })
         .catch(() => undefined)
     }
     if (current !== null) {
       setSeatSecrets(current.code, null, null)
       setTeamSeatSecret(current.code, null)
+      setObserverSecret(current.code, null)
     }
     if (current !== null) forgetResume(current.code)
     if (pollTimer !== null) clearTimeout(pollTimer)
@@ -1539,6 +1657,8 @@ export const useOnlineStore = defineStore('online', () => {
     hostSecret.value = null
     guestSecret.value = null
     teamSeatSecret.value = null
+    observerSecret.value = null
+    isObserver.value = false
     seq.value = 0
     lastHash.value = ''
     pendingSetupWriteSide.value = null
@@ -1569,6 +1689,7 @@ export const useOnlineStore = defineStore('online', () => {
     () => {
       if (
         !active.value ||
+        isObserver.value ||
         stage.value !== 'game' ||
         !isTeamRoom.value ||
         !workbench.teamModeActive ||
@@ -1602,7 +1723,7 @@ export const useOnlineStore = defineStore('online', () => {
     () => setup.setupSideCursor,
     (cursor, previous) => {
       const side = mySide.value
-      if (!active.value || applyingRemote.value || side === null) return
+      if (!active.value || isObserver.value || applyingRemote.value || side === null) return
       if (stage.value !== 'setup' || setup.finished) return
       if (previous !== side || cursor === side) return
       if (setup.setupSideConfirmed[side] !== true) return
@@ -1619,6 +1740,7 @@ export const useOnlineStore = defineStore('online', () => {
     hasHostSecret,
     hasGuestSecret,
     hasTeamSeatSecret,
+    hasObserverSecret,
     resume,
     restoreLastRoom,
     discardResume,
@@ -1634,8 +1756,12 @@ export const useOnlineStore = defineStore('online', () => {
     roomGuestId,
     guestPresent,
     roomPlayerCount,
+    observerId,
+    observerPresent,
     roomMode,
     isTeamRoom,
+    isObserver,
+    canChat,
     teamSeats,
     chatMessages,
     teamWindowSeatId,

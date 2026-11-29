@@ -26,6 +26,7 @@ const hostSide = ref<OnlineSide>('axis')
 const roomModeDraft = ref<'duel' | 'team-pvp'>('duel')
 const hostSeatDraft = ref<OnlineSeatId>('axis-hoth')
 const joinSeatDraft = ref<OnlineSeatId>('axis-guderian')
+const joinAsObserver = ref(false)
 const createBusy = ref(false)
 const createConfirmOpen = ref(false)
 const joinOpen = ref(false)
@@ -63,10 +64,17 @@ const canCreate = computed<boolean>(() => {
   )
 })
 
+const joinObserverBlocked = computed<boolean>(() => {
+  const target = joinTarget.value
+  if (target === null || target.mode !== 'team-pvp' || !joinAsObserver.value) return false
+  return target.observerId !== null && target.observerId !== playerDraft.value.trim()
+})
+
 const canJoin = computed<boolean>(() => {
+  const roleFree = joinAsObserver.value ? !joinObserverBlocked.value : !joinSeatBlocked.value
   return (
     !joinBusy.value &&
-    !joinSeatBlocked.value &&
+    roleFree &&
     joinPassword.value.trim() !== '' &&
     playerDraft.value.trim().length >= 1 &&
     playerDraft.value.trim().length <= 16
@@ -100,6 +108,13 @@ const joinSeatLabel = computed<string>(() => {
   const target = joinTarget.value
   if (target === null) return ''
   if (target.mode === 'team-pvp') {
+    if (joinAsObserver.value) {
+      const ownObserver =
+        target.observerId === playerDraft.value.trim() && online.hasObserverSecret(target.code)
+      return ownObserver
+        ? '你将以观察者身份重连；只读，不占四席。'
+        : '你将以观察者身份加入；可看双方盘面与聊天，不能操作任何单位。'
+    }
     const seat = target.seats?.find((item) => item.seatId === joinSeatDraft.value)
     const meta = ONLINE_SEAT_META[joinSeatDraft.value]
     if (seat?.playerId === playerDraft.value.trim() && online.hasTeamSeatSecret(target.code)) {
@@ -125,7 +140,7 @@ const joinSeatOptions = computed(() => {
 
 const joinSeatBlocked = computed<boolean>(() => {
   const target = joinTarget.value
-  if (target === null || target.mode !== 'team-pvp') return false
+  if (target === null || target.mode !== 'team-pvp' || joinAsObserver.value) return false
   const seat = joinSeatOptions.value.find((item) => item.seatId === joinSeatDraft.value)
   return seat !== undefined && seat.playerId !== null && !seat.own
 })
@@ -137,6 +152,9 @@ const resumeLabel = computed<string>(() => {
 })
 
 const activeHint = computed<string>(() => {
+  if (online.isObserver) {
+    return '观察者只读：可看双方盘面与聊天；不能操作单位、写初设或发聊天。'
+  }
   if (online.stage === 'game') {
     return online.isTeamRoom
       ? '四席按窗口轮转；当前窗口席操作，其余席只读等待。'
@@ -168,6 +186,7 @@ function stageLabel(room: OnlineRoomSummary): string {
 function isOwnSeat(room: OnlineRoomSummary): boolean {
   const id = playerDraft.value.trim()
   if (room.mode === 'team-pvp') {
+    if (room.observerId === id && online.hasObserverSecret(room.code)) return true
     return (
       room.seats?.some((seat) => seat.playerId === id) === true &&
       online.hasTeamSeatSecret(room.code)
@@ -180,7 +199,12 @@ function isOwnSeat(room: OnlineRoomSummary): boolean {
 
 function canJoinRoom(room: OnlineRoomSummary): boolean {
   const id = playerDraft.value.trim()
-  if (room.mode === 'team-pvp') return room.joinable || isOwnSeat(room)
+  if (room.mode === 'team-pvp') {
+    if (isOwnSeat(room)) return true
+    if (room.joinable) return true
+    // 满房仍可加入观察席；观察席空着即可。
+    return room.observerId === null || room.observerId === undefined
+  }
   if (room.hostId === id && !online.hasHostSecret(room.code)) return false
   return room.joinable || isOwnSeat(room)
 }
@@ -188,8 +212,11 @@ function canJoinRoom(room: OnlineRoomSummary): boolean {
 function joinLabel(room: OnlineRoomSummary): string {
   const id = playerDraft.value.trim()
   if (room.mode === 'team-pvp') {
-    if (!room.joinable && !isOwnSeat(room)) return '已满'
-    return isOwnSeat(room) ? '重连' : '加入'
+    if (room.observerId === id && online.hasObserverSecret(room.code)) return '观察重连'
+    if (isOwnSeat(room)) return '重连'
+    if (room.joinable) return '加入'
+    if (room.observerId === null || room.observerId === undefined) return '观察'
+    return '已满'
   }
   if (room.hostId === id && !online.hasHostSecret(room.code)) return '改 ID'
   if (room.joinable) return '加入'
@@ -254,8 +281,18 @@ async function doCreate(): Promise<void> {
 function openJoin(room: OnlineRoomSummary): void {
   const id = playerDraft.value.trim()
   if (room.mode === 'team-pvp') {
+    if (!canJoinRoom(room)) {
+      ui.pushToast('warning', '四席和观察席都已满；只有持本机凭证的玩家/观察者能重连')
+      return
+    }
     const ownSeat = room.seats?.find((seat) => seat.playerId === id)
     const vacantSeat = room.seats?.find((seat) => seat.playerId === null)
+    const ownObserver = room.observerId === id && online.hasObserverSecret(room.code)
+    joinAsObserver.value =
+      ownObserver ||
+      (ownSeat === undefined &&
+        vacantSeat === undefined &&
+        (room.observerId === null || room.observerId === undefined))
     joinSeatDraft.value = ownSeat?.seatId ?? vacantSeat?.seatId ?? ONLINE_SEATS[0]
     savePlayerId()
     joinTarget.value = room
@@ -263,6 +300,7 @@ function openJoin(room: OnlineRoomSummary): void {
     joinOpen.value = true
     return
   }
+  joinAsObserver.value = false
   if (room.hostId === id && !online.hasHostSecret(room.code)) {
     ui.pushToast(
       'warning',
@@ -297,7 +335,8 @@ async function onJoin(): Promise<void> {
       code: target.code,
       password: joinPassword.value,
       playerId: playerDraft.value,
-      seatId: target.mode === 'team-pvp' ? joinSeatDraft.value : undefined,
+      ...(target.mode === 'team-pvp' && joinAsObserver.value ? { role: 'observer' as const } : {}),
+      seatId: target.mode === 'team-pvp' && !joinAsObserver.value ? joinSeatDraft.value : undefined,
     })
     if (!joined) return
     joinOpen.value = false
@@ -453,6 +492,10 @@ onBeforeUnmount(() => {
         <div>
           <dt>四席</dt>
           <dd>{{ online.roomPlayerCount }} / {{ roomCapacity }}</dd>
+        </div>
+        <div>
+          <dt>观察者</dt>
+          <dd>{{ online.observerId ?? '空位' }}<span v-if="online.isObserver"> · 你</span></dd>
         </div>
         <div v-for="seat in online.teamSeats" :key="seat.seatId">
           <dt>{{ ONLINE_SEAT_META[seat.seatId].commandLabel }}</dt>
@@ -682,7 +725,27 @@ onBeforeUnmount(() => {
           placeholder="1–16 个字符"
           @blur="savePlayerId"
         />
-        <div v-if="joinTarget.mode === 'team-pvp'">
+        <div v-if="joinTarget.mode === 'team-pvp'" class="lobby__observer-switch">
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :disabled="
+              joinTarget.observerId !== null &&
+              joinTarget.observerId !== playerDraft.trim() &&
+              !joinAsObserver
+            "
+            @click="joinAsObserver = !joinAsObserver"
+          >
+            {{ joinAsObserver ? '改为按四席加入' : '以观察者加入（只读）' }}
+          </BaseButton>
+          <p v-if="joinAsObserver" class="lobby__hint">
+            观察者不占四席，可看双方盘面与聊天，不能操作单位或写初设。
+          </p>
+          <p v-if="joinObserverBlocked" class="lobby__warn">
+            观察席已经有人了；请等其离开，或改为按四席加入。
+          </p>
+        </div>
+        <div v-if="joinTarget.mode === 'team-pvp' && !joinAsObserver">
           <label class="lobby__label">选择席位</label>
           <div class="lobby__segmented lobby__segmented--wrap">
             <BaseButton

@@ -34,6 +34,8 @@ interface WireRoom {
   state: Record<string, unknown>
   seatId?: SeatId
   seatSecret?: string
+  observerId?: string | null
+  observerSecret?: string
   interaction?: { activeSeatId?: string }
   chat?: readonly {
     id: string
@@ -346,6 +348,145 @@ describe('中继 team-pvp 四席房', () => {
     expect(after.body.seats?.find((seat) => seat.seatId === 'axis-guderian')?.playerId).toBe(
       'GUDER',
     )
+  }, 12_000)
+
+  it('观察者满房加入、只读、重连与离开释放槽', async () => {
+    const password = 'observer-pass'
+    const lobby: LobbyState = {
+      stage: 'lobby',
+      protocol: 4,
+      dataVersion: 'test',
+      scenarioId: null,
+    }
+    const created = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '观察者测试',
+        password,
+        hostId: 'HOTH',
+        hostSide: 'axis',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        scenarioId: null,
+        state: lobby,
+        stateHash: 'h0',
+      }),
+    })
+    expect(created.status).toBe(201)
+    const code = created.body.code
+    const token = created.body.token
+    const seats: readonly [SeatId, string][] = [
+      ['axis-guderian', 'GUDER'],
+      ['soviet-western', 'WESTERN'],
+      ['soviet-reserve', 'RESERVE'],
+    ]
+    for (const [seatId, playerId] of seats) {
+      const response = await call(`/rooms/${code}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ password, playerId, seatId }),
+      })
+      expect(response.status).toBe(200)
+    }
+    const full = await call(`/rooms/${code}`, { headers: { 'x-room-token': token } })
+    expect(full.body.playerCount).toBe(4)
+    expect(full.body.joinable).toBe(false)
+    expect(full.body.observerId).toBeNull()
+
+    const joinedObserver = await call(`/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'REF', role: 'observer' }),
+    })
+    expect(joinedObserver.status).toBe(200)
+    expect(joinedObserver.body.observerId).toBe('REF')
+    expect(joinedObserver.body.observerSecret).toEqual(expect.any(String))
+    expect(joinedObserver.body.seatId).toBeUndefined()
+    expect(joinedObserver.body.seatSecret).toBeUndefined()
+    // 观察席不占四席：房间仍是四人满席，不能从公开入口再进第五名玩家。
+    expect(joinedObserver.body.playerCount).toBe(4)
+    expect(joinedObserver.body.joinable).toBe(false)
+    const observerSecret = joinedObserver.body.observerSecret!
+
+    const read = await call(`/rooms/${code}`, { headers: { 'x-room-token': token } })
+    expect(read.body.observerId).toBe('REF')
+    expect(read.body.observerSecret).toBeUndefined()
+    expect(read.body.seats?.every((seat) => seat.playerId !== 'REF')).toBe(true)
+
+    // 观察者拿房间 token 只能读；任何写房/聊天仍按四席凭证鉴权。
+    const observerWrite = await call(`/rooms/${code}`, {
+      method: 'PUT',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'axis-hoth',
+        'x-seat-secret': observerSecret,
+        'if-match': '1',
+      },
+      body: JSON.stringify({
+        state: setupState('axis-hoth'),
+        stateHash: 'observer-write',
+        writerSide: 'axis',
+      }),
+    })
+    expect(observerWrite.status).toBe(403)
+    expect(observerWrite.body.error).toBe('badSeatClaim')
+    const observerChat = await call(`/rooms/${code}/chat`, {
+      method: 'POST',
+      headers: {
+        'x-room-token': token,
+        'x-seat-id': 'axis-hoth',
+        'x-seat-secret': observerSecret,
+      },
+      body: JSON.stringify({ text: '观察者不应发消息' }),
+    })
+    expect(observerChat.status).toBe(403)
+    expect(observerChat.body.error).toBe('badSeatClaim')
+
+    // 观察席单占：同 ID 无凭证不能重连，异 ID 不能顶替。
+    const badReclaim = await call(`/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'REF', role: 'observer' }),
+    })
+    expect(badReclaim.status).toBe(403)
+    expect(badReclaim.body.error).toBe('badObserverClaim')
+    const taken = await call(`/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'OTHER-REF', role: 'observer' }),
+    })
+    expect(taken.status).toBe(409)
+    expect(taken.body.error).toBe('observerTaken')
+    const resumed = await call(`/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({
+        password,
+        playerId: 'REF',
+        role: 'observer',
+        observerSecret,
+      }),
+    })
+    expect(resumed.status).toBe(200)
+    expect(resumed.body.observerId).toBe('REF')
+
+    // 观察者离开不释放四席，也不触发房主迁移；槽位可被新观察者接管。
+    const badLeave = await call(`/rooms/${code}/leave`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'REF', role: 'observer', observerSecret: 'bad' }),
+    })
+    expect(badLeave.status).toBe(403)
+    expect(badLeave.body.error).toBe('badObserverClaim')
+    const leave = await call(`/rooms/${code}/leave`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'REF', role: 'observer', observerSecret }),
+    })
+    expect(leave.status).toBe(200)
+    const after = await call(`/rooms/${code}`, { headers: { 'x-room-token': token } })
+    expect(after.body.hostId).toBe('HOTH')
+    expect(after.body.playerCount).toBe(4)
+    expect(after.body.observerId).toBeNull()
+    const replacement = await call(`/rooms/${code}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password, playerId: 'REF2', role: 'observer' }),
+    })
+    expect(replacement.status).toBe(200)
+    expect(replacement.body.observerId).toBe('REF2')
   }, 12_000)
 
   it('聊天与写房读体交错时不丢聊天也不回退对局状态', async () => {

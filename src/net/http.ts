@@ -69,6 +69,15 @@ export class HttpRoomTransport implements RoomTransport {
     if (error === 'badSeatClaim') {
       return new OnlineError('badSeatClaim', '该席凭证不匹配；请用原浏览器标签重连，或换一个空席')
     }
+    if (error === 'badObserverClaim') {
+      return new OnlineError(
+        'badObserverClaim',
+        '观察者凭证不匹配；请用原浏览器标签重连，或换一个 ID 重新观察',
+      )
+    }
+    if (error === 'observerTaken') {
+      return new OnlineError('observerTaken', '观察席已经有人了；请换一个房间或等其离开')
+    }
     if (error === 'seatRequired') {
       return new OnlineError('seatRequired', '2v2 房间必须选择一个席位')
     }
@@ -167,10 +176,12 @@ export class HttpRoomTransport implements RoomTransport {
       body: JSON.stringify({
         password: input.password,
         playerId: input.playerId,
+        role: input.role,
         hostSecret: input.hostSecret,
         guestSecret: input.guestSecret,
         seatId: input.seatId,
         seatSecret: input.seatSecret,
+        observerSecret: input.observerSecret,
       }),
     })
     return this.assertRoomResponse(response)
@@ -199,9 +210,11 @@ export class HttpRoomTransport implements RoomTransport {
       body: JSON.stringify({
         password: input.password,
         playerId: input.playerId,
+        role: input.role,
         hostSecret: input.hostSecret,
         guestSecret: input.guestSecret,
         seatSecret: input.seatSecret,
+        observerSecret: input.observerSecret,
       }),
     })
     if (!response.ok) {

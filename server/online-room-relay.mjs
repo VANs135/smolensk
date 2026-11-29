@@ -21,6 +21,11 @@
  *   · 房主离开时把房主身份迁给仍在座的第一席，房间不因单席离开而关闭；
  *   · 全部座位空出后才删除房间。旧双人房（`mode` 缺省 `duel`）字段与行为不变。
  *
+ * 观察者/裁判席（`role: 'observer'`，仅 team-pvp）：
+ *   · 不占四席，最多 1 人；满房也可加入，带独立 `observerSecret`；
+ *   · 只能凭共享 token 读取房间，不能 PUT / 交棒 / 初设确认 / 发聊天；
+ *   · 离开时凭 `observerSecret` 释放，不影响四席与房主迁移。
+ *
  * 运行：
  *   node server/online-room-relay.mjs
  *   PORT=8787 ROOMS_FILE=./server/online-rooms.json node server/online-room-relay.mjs
@@ -82,6 +87,12 @@ function emptyTeamSeats() {
 
 function isTeamRoom(room) {
   return room?.mode === 'team-pvp'
+}
+
+/** 队伍房唯一观察者；旧记录没有该字段时按空位处理。 */
+function teamObserverOf(room) {
+  const observer = room?.observer
+  return typeof observer?.playerId === 'string' ? observer : null
 }
 
 function occupiedTeamSeats(room) {
@@ -372,6 +383,7 @@ function publicRoom(room) {
   const team = isTeamRoom(room)
   const publicSeats = team ? publicTeamSeats(room) : []
   const occupied = team ? publicSeats.filter((seat) => seat.playerId !== null).length : 0
+  const observer = team ? teamObserverOf(room) : null
   return {
     code: room.code,
     name: room.name,
@@ -384,7 +396,12 @@ function publicRoom(room) {
     stage: room.state?.stage ?? 'lobby',
     playerCount: team ? occupied : typeof room.guestId === 'string' ? 2 : 1,
     joinable: team ? occupied < TEAM_SEAT_IDS.length : typeof room.guestId !== 'string',
-    ...(team ? { seats: publicSeats } : {}),
+    ...(team
+      ? {
+          seats: publicSeats,
+          observerId: observer?.playerId ?? null,
+        }
+      : {}),
     updatedAt: room.updatedAt,
   }
 }
@@ -408,6 +425,16 @@ function wireRoom(room, seat = null) {
       : {}),
   }
   if (isTeamRoom(room)) {
+    if (seat === 'observer') {
+      const observer = teamObserverOf(room)
+      if (observer !== null) {
+        wire.seatId = undefined
+        wire.seatSecret = undefined
+        wire.observerId = observer.playerId
+        wire.observerSecret = observer.secret
+      }
+      return wire
+    }
     if (typeof seat === 'string' && isTeamSeatId(seat)) {
       const occupant = room.seats?.[seat]
       wire.seatId = seat
@@ -626,6 +653,7 @@ const server = http.createServer(async (request, response) => {
         record.hostSeatId = hostSeatId
         record.seats = emptyTeamSeats()
         record.seats[hostSeatId] = { playerId: hostId, secret: hostSeatSecret }
+        record.observer = null
       } else {
         record.hostSecret = randomToken()
       }
@@ -669,7 +697,41 @@ const server = http.createServer(async (request, response) => {
         return
       }
       clearJoinFailures(ip)
+      const role = normalizeText(body.role, 16)
+      if (role !== '' && role !== 'observer' && role !== 'player') {
+        fail(response, 400, 'invalidInput')
+        return
+      }
+      if (role === 'observer' && !isTeamRoom(room)) {
+        fail(response, 400, 'teamRoomRequired')
+        return
+      }
       if (isTeamRoom(room)) {
+        if (role === 'observer') {
+          const observerSecret = normalizeSecret(body.observerSecret)
+          const existing = teamObserverOf(room)
+          if (existing !== null) {
+            if (existing.playerId !== playerId) {
+              fail(response, 409, 'observerTaken')
+              return
+            }
+            if (!verifySeatSecret(observerSecret, existing.secret)) {
+              fail(response, 403, 'badObserverClaim')
+              return
+            }
+            json(response, 200, wireRoom(room, 'observer'))
+            return
+          }
+          if (teamSeatOfPlayer(room, playerId) !== null) {
+            fail(response, 409, 'playerIdTaken')
+            return
+          }
+          room.observer = { playerId, secret: randomToken() }
+          room.updatedAt = new Date().toISOString()
+          persistRooms()
+          json(response, 200, wireRoom(room, 'observer'))
+          return
+        }
         const seatId = normalizeText(body.seatId, 32)
         const seatSecret = normalizeSecret(body.seatSecret)
         if (!isTeamSeatId(seatId)) {
@@ -691,6 +753,10 @@ const server = http.createServer(async (request, response) => {
           return
         }
         if (teamSeatOfPlayer(room, playerId) !== null) {
+          fail(response, 409, 'playerIdTaken')
+          return
+        }
+        if (teamObserverOf(room)?.playerId === playerId) {
           fail(response, 409, 'playerIdTaken')
           return
         }
@@ -754,6 +820,25 @@ const server = http.createServer(async (request, response) => {
         return
       }
       if (isTeamRoom(room)) {
+        const role = normalizeText(body.role, 16)
+        const observerSecret = normalizeSecret(body.observerSecret)
+        if (role === 'observer' || observerSecret !== '') {
+          const observer = teamObserverOf(room)
+          if (
+            observer === null ||
+            observer.playerId !== playerId ||
+            !verifySeatSecret(observerSecret, observer.secret)
+          ) {
+            fail(response, 403, 'badObserverClaim')
+            return
+          }
+          room.observer = null
+          room.updatedAt = new Date().toISOString()
+          if (occupiedTeamSeats(room).length === 0) rooms.delete(code)
+          persistRooms()
+          json(response, 200, { ok: true })
+          return
+        }
         const seatSecret = normalizeSecret(body.seatSecret)
         const seatId = teamSeatOfPlayer(room, playerId)
         if (seatId === null || !verifySeatSecret(seatSecret, room.seats[seatId].secret)) {

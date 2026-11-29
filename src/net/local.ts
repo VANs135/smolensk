@@ -239,6 +239,9 @@ export class LocalRoomTransport implements RoomTransport {
   }
 
   async joinRoom(input: JoinRoomInput): Promise<OnlineRoomRecord> {
+    if (input.role === 'observer') {
+      throw new OnlineError('teamRoomRequired', '本机双标签通道不支持观察者加入')
+    }
     const current = readStored(input.code)
     if (current.password !== input.password.trim()) {
       throw new OnlineError('badPassword', '房间密码不正确')
@@ -374,6 +377,9 @@ export class MemoryRoomTransport implements RoomTransport {
   }
 
   async joinRoom(input: JoinRoomInput): Promise<OnlineRoomRecord> {
+    if (input.role === 'observer') {
+      throw new OnlineError('teamRoomRequired', '本机双标签通道不支持观察者加入')
+    }
     const current = this.rooms.get(input.code.trim().toUpperCase())
     if (current === undefined) throw new OnlineError('roomNotFound', `房间 ${input.code} 不存在`)
     if (current.password !== input.password.trim()) {

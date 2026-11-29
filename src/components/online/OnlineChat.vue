@@ -17,6 +17,7 @@ const chatList = ref<HTMLElement | null>(null)
 const stickToBottom = ref(true)
 
 const teamLive = computed<boolean>(() => online.active && online.isTeamRoom)
+const canSend = computed<boolean>(() => online.canChat)
 const chatMessages = computed(() => online.chatMessages.slice(-8))
 const lastMessageId = computed(() => online.chatMessages[online.chatMessages.length - 1]?.id ?? '')
 const CHAT_QUICK = ['收到', '等我一下', '需要支援'] as const
@@ -43,7 +44,7 @@ onMounted(() => {
 })
 
 async function sendChat(text: string = chatDraft.value): Promise<void> {
-  if (chatBusy.value) return
+  if (chatBusy.value || !canSend.value) return
   const body = text.trim()
   if (body === '') return
   chatBusy.value = true
@@ -81,7 +82,7 @@ async function sendChat(text: string = chatDraft.value): Promise<void> {
       </li>
     </ol>
     <p v-else class="online-chat__empty">还没有消息；发一句给同桌。</p>
-    <div class="online-chat__quick" aria-label="快捷短语">
+    <div v-if="canSend" class="online-chat__quick" aria-label="快捷短语">
       <button
         v-for="quick in CHAT_QUICK"
         :key="quick"
@@ -93,7 +94,7 @@ async function sendChat(text: string = chatDraft.value): Promise<void> {
         {{ quick }}
       </button>
     </div>
-    <form class="online-chat__form" @submit.prevent="sendChat()">
+    <form v-if="canSend" class="online-chat__form" @submit.prevent="sendChat()">
       <input
         v-model="chatDraft"
         class="online-chat__input"
@@ -112,6 +113,7 @@ async function sendChat(text: string = chatDraft.value): Promise<void> {
         发送
       </BaseButton>
     </form>
+    <p v-else class="online-chat__empty">观察者只读，不能发消息。</p>
   </section>
 </template>
 

@@ -199,11 +199,15 @@ export function assertOnlineState(state: OnlineLiveState, expectedScenarioId?: s
  * 观察方**不取房间里的值**：每个客户端只认自己的 `mySide`，由 `hotseat.lockViewer`
  * 固定；这正是“双方 UI/视角隔离”的落点。写入顺序不依赖 Vue 的异步 watcher 顺序：
  * 四个 `$patch` 都在同一同步栈内完成，界面在下一帧看到的是完整的新状态。
+ *
+ * `observer` 为真时是 2v2 的只读观察者/裁判席：不锁视角，并把外壳落成 `solo`
+ * （双方盘面都可见），但 `online.canWrite` 恒假，所有写入口仍被 PVP 总闸拦下。
  */
 export function applyOnlineState(
   stores: OnlineStoreBundle,
   state: OnlineLiveState,
   mySide: OnlineSide,
+  options: { observer?: boolean } = {},
 ): void {
   assertOnlineState(state, state.scenarioId)
   stores.session.$patch({
@@ -212,6 +216,18 @@ export function applyOnlineState(
   })
   stores.workbench.$patch(state.workbench)
   stores.setup.$patch(state.setup)
+  if (options.observer === true) {
+    stores.hotseat.$patch({
+      ...state.hotseat,
+      mode: 'solo',
+      aiSide: null,
+      setupLocked: true,
+      scriptedSide: null,
+      // 观察者可切双方视角；这里不写 viewerSide，避免每次轮询把其选择拉回兜底阵营。
+      viewerLockedTo: null,
+    })
+    return
+  }
   stores.hotseat.$patch({
     ...state.hotseat,
     viewerSide: mySide,

@@ -445,6 +445,7 @@ function onPointerUp(): void {
     class="queue"
     :style="{ transform: 'translate(' + offset.dx + 'px, ' + offset.dy + 'px)' }"
     aria-label="初设"
+    :inert="online.isObserver"
     @pointerdown.stop
     @click.stop
     @wheel.stop

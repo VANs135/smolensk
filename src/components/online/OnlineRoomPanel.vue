@@ -68,6 +68,7 @@ const teamWindowSeatLabel = computed<string>(() => {
   return windowSeatId === null ? '未开窗' : seatLabel(windowSeatId)
 })
 const setupReady = computed<boolean>(() => {
+  if (online.isObserver) return false
   const side = online.mySide
   return side !== null && online.teamSetupReadySides[side] === true
 })
@@ -187,7 +188,10 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
       <section v-if="rosterRows.length > 0" class="online__roster" aria-label="房间成员">
         <p class="online__roster-head">
           <strong>房间成员</strong>
-          <span class="num">{{ online.roomPlayerCount }} / {{ roomCapacity }}</span>
+          <span class="num">
+            {{ online.roomPlayerCount }} / {{ roomCapacity }}
+            <template v-if="online.observerPresent"> · 观察 1</template>
+          </span>
         </p>
         <ul class="online__roster-list">
           <li v-for="row in rosterRows" :key="row.key" class="online__roster-row">
@@ -196,9 +200,17 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
             <span v-if="row.mine" class="online__roster-tag">你</span>
             <span v-if="row.host" class="online__roster-tag">房主</span>
           </li>
+          <li v-if="online.observerId !== null" class="online__roster-row">
+            <span class="online__roster-seat">观察者</span>
+            <span class="online__roster-player num">{{ online.observerId }}</span>
+            <span v-if="online.isObserver" class="online__roster-tag">你</span>
+          </li>
         </ul>
       </section>
-      <p v-if="waitingForHost && online.host && roomFull" class="online__hint">
+      <p v-if="online.isObserver" class="online__hint">
+        观察者只读：可看双方盘面与聊天，不能操作单位、写初设或发聊天。
+      </p>
+      <p v-else-if="waitingForHost && online.host && roomFull" class="online__hint">
         房间已满，各席已就座。去选剧本并进入初设。
       </p>
       <p v-else-if="waitingForHost && online.host" class="online__hint">
@@ -223,9 +235,12 @@ async function runTeamAction(action: () => Promise<boolean>): Promise<void> {
           <strong>2v2 团队房</strong>
           <span class="num"> · 4 席</span>
         </p>
-        <p v-if="online.stage === 'setup'" class="online__team-info num">
+        <p v-if="online.stage === 'setup' && !online.isObserver" class="online__team-info num">
           初设方：{{ online.mySideLabel }} · 本席确认
           {{ setupReady ? '已确认' : '未确认' }}
+        </p>
+        <p v-else-if="online.stage === 'setup'" class="online__team-info num">
+          初设进行中 · 观察者只读
         </p>
         <p v-else class="online__team-info num">
           当前窗口：{{ teamWindowSeatLabel }} ·

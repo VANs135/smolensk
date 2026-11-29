@@ -413,6 +413,8 @@ export interface OnlineRoomSummary {
   joinable: boolean
   /** `team-pvp` 的公开席位表；`duel` 不发送 */
   seats?: readonly OnlineTeamSeat[]
+  /** `team-pvp` 的唯一观察者/裁判席公开 ID；空位为 null */
+  observerId?: string | null
   updatedAt: string
 }
 
@@ -460,6 +462,8 @@ export interface OnlineRoomRecord extends OnlineRoomSummary {
   seatId?: OnlineSeatId
   /** `team-pvp`：该席的私有重连凭证；只在建房/加入/重连响应下发 */
   seatSecret?: string
+  /** `team-pvp`：观察者/裁判席的私有重连凭证；只在观察者加入/重连响应下发 */
+  observerSecret?: string
 }
 
 export interface CreateRoomInput {
@@ -485,6 +489,11 @@ export interface JoinRoomInput {
   password: string
   /** 加入者显示 ID */
   playerId: string
+  /**
+   * `team-pvp` 加入身份：缺省按四席加入；`observer` 为不占席的只读观察者，
+   * 满房也能加入，只能读取房间与聊天。
+   */
+  role?: 'player' | 'observer'
   /** 房主重连凭证；只有房主原标签/原浏览器持有 */
   hostSecret?: string
   /** 已落座客人重连凭证；新客人首次加入时由服务端生成并返回 */
@@ -493,6 +502,8 @@ export interface JoinRoomInput {
   seatId?: OnlineSeatId
   /** `team-pvp` 已落座席的重连凭证 */
   seatSecret?: string
+  /** `team-pvp` 观察者重连凭证 */
+  observerSecret?: string
 }
 
 export interface WriteRoomInput {
@@ -527,12 +538,16 @@ export interface LeaveRoomInput {
   code: string
   password: string
   playerId: string
+  /** `team-pvp` 离房身份：`observer` 时只释放观察席 */
+  role?: 'player' | 'observer'
   /** 房主离开时必填；客人离开时忽略 */
   hostSecret?: string
   /** 客人离开时必填；房主离开时忽略 */
   guestSecret?: string
   /** `team-pvp` 离席凭证 */
   seatSecret?: string
+  /** `team-pvp` 观察者离房凭证 */
+  observerSecret?: string
 }
 
 /** 轮询游标：`seq` 覆盖对局写入，`updatedAt` 覆盖加入/离开等元信息变化。 */
@@ -601,8 +616,10 @@ export class OnlineError extends Error {
     | 'badHostClaim'
     | 'badGuestClaim'
     | 'badSeatClaim'
+    | 'badObserverClaim'
     | 'badPassword'
     | 'roomFull'
+    | 'observerTaken'
     | 'roomNameTaken'
     | 'seatRequired'
     | 'seatTaken'

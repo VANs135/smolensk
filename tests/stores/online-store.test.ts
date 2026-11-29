@@ -309,6 +309,37 @@ describe('online store team room projection', () => {
     expect(online.teamLastInteraction?.interceptorUnitId).toBe('F-2')
   })
 
+  it('观察者按只读外壳投影双方盘面，不占席也不能写房/聊天', () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord('axis-hoth')
+    record.observerId = '裁判'
+    online.room = record
+    online.mySide = 'axis'
+    online.isObserver = true
+    stores.hotseat.adoptObserverShell()
+
+    expect(online.active).toBe(true)
+    expect(online.isObserver).toBe(true)
+    expect(online.observerPresent).toBe(true)
+    expect(online.observerId).toBe('裁判')
+    expect(online.mySeat).toBeNull()
+    expect(online.mySideLabel).toBe('观察者 · 只读')
+    expect(online.isSetupSeat).toBe(false)
+    expect(online.isWindowSeat).toBe(false)
+    expect(online.isInteractionSeat).toBe(false)
+    expect(online.isReinforcementSeat).toBe(false)
+    expect(online.canWrite).toBe(false)
+    expect(online.canChat).toBe(false)
+    expect(pvpViewerLocked.value).toBe(true)
+    // 观察者能看双方内容，但视角锁定已解除，可手动切阵营核对盘面。
+    expect(stores.hotseat.mode).toBe('solo')
+    expect(stores.hotseat.fogDisabled).toBe(true)
+    expect(stores.hotseat.viewerLockedTo).toBeNull()
+    expect(stores.hotseat.setViewerSide('soviet')).toBe(true)
+    expect(stores.hotseat.viewerSide).toBe('soviet')
+  })
+
   it('团队房聊天表满 40 条后仍按最后一条 ID 追新', async () => {
     const stores = freshStores()
     const online = stores.online

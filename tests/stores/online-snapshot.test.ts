@@ -98,6 +98,29 @@ describe('online state replication', () => {
     expect(stores.hotseat.viewerSide).toBe('soviet')
   })
 
+  it('applies a game state to an observer shell without locking their view', () => {
+    const host = hostStores()
+    expect(host.session.startGame(host.workbench.seed)).toBe(true)
+    const state = captureOnlineState(host)
+    if (state.stage !== 'game') throw new Error('expected a game state')
+
+    const observer = hostStores()
+    observer.hotseat.setViewerSide('axis')
+    applyOnlineState(observer, state, 'axis', { observer: true })
+    expect(observer.session.session?.state.scenarioId).toBe(host.session.session?.state.scenarioId)
+    expect(observer.hotseat.mode).toBe('solo')
+    expect(observer.hotseat.aiSide).toBeNull()
+    expect(observer.hotseat.fogDisabled).toBe(true)
+    expect(observer.hotseat.setupLocked).toBe(true)
+    expect(observer.hotseat.viewerSide).toBe('axis')
+    expect(observer.hotseat.viewerLockedTo).toBeNull()
+    // 观察者可以切双方视角核对盘面；后续轮询不能把其选择拉回兜底阵营。
+    expect(observer.hotseat.setViewerSide('soviet')).toBe(true)
+    expect(observer.hotseat.viewerSide).toBe('soviet')
+    applyOnlineState(observer, state, 'axis', { observer: true })
+    expect(observer.hotseat.viewerSide).toBe('soviet')
+  })
+
   it('hashes the same content deterministically and notices a state change', async () => {
     const stores = hostStores()
     expect(stores.session.startGame(stores.workbench.seed)).toBe(true)

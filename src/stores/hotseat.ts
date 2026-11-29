@@ -581,6 +581,23 @@ export const useHotseatStore = defineStore('hotseat', () => {
     lockViewer(side)
   }
 
+  /**
+   * 联机观察者/裁判席外壳：不占四席、只读，但要能看双方盘面。
+   *
+   *   · `mode='solo'` ⇒ `fogDisabled=true`，双方堆叠明细都可见；
+   *   · 不锁 `viewerLockedTo`，观察者可自由切看轴心/苏联；
+   *   · `setupLocked` 仍为 true，观察者不能改对局组织方式。
+   *
+   * 写权不在这里判：`online.canWrite` 对观察者恒假，PVP 总闸仍锁死所有写入口。
+   */
+  function adoptObserverShell(): void {
+    mode.value = 'solo'
+    aiSide.value = null
+    setupLocked.value = true
+    scriptedSide.value = null
+    unlockViewer()
+  }
+
   /*
    * 2026-11-21：拦截由拦截方自己决定（14.5）
    *
@@ -651,6 +668,7 @@ export const useHotseatStore = defineStore('hotseat', () => {
     lockViewer,
     unlockViewer,
     adoptOnlineShell,
+    adoptObserverShell,
     playerSide,
     defaultViewerSide,
     syncViewerToDefault,

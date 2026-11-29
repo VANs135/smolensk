@@ -19,6 +19,8 @@ const questionPrompt = readFileSync('src/components/session/QuestionPrompt.vue',
 const roomPanel = readFileSync('src/components/online/OnlineRoomPanel.vue', 'utf8')
 const onlineChat = readFileSync('src/components/online/OnlineChat.vue', 'utf8')
 const lobby = readFileSync('src/views/OnlineLobbyView.vue', 'utf8')
+const setupPanel = readFileSync('src/components/setup/SetupPanel.vue', 'utf8')
+const decisionQueue = readFileSync('src/components/game/DecisionQueue.vue', 'utf8')
 const combatPanel = readFileSync('src/components/combat/CombatPanel.vue', 'utf8')
 const onlineStore = readFileSync('src/stores/online.ts', 'utf8')
 const pvpGate = readFileSync('src/stores/pvp-gate.ts', 'utf8')
@@ -67,7 +69,7 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(roomPanel).toContain('aria-label="房间成员"')
     expect(roomPanel).toContain('v-for="row in rosterRows"')
     expect(roomPanel).toContain('ONLINE_SEAT_META')
-    expect(roomPanel).toContain('v-if="waitingForHost && online.host && roomFull"')
+    expect(roomPanel).toContain('v-else-if="waitingForHost && online.host && roomFull"')
     expect(roomPanel).not.toContain('邀请链接')
     expect(roomPanel).not.toContain('copyInvite')
     expect(lobby).toContain('const roomCapacity = computed')
@@ -90,6 +92,20 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(onlineStore).toContain('latest.chat?.[latest.chat.length - 1]?.id')
     expect(onlineChat).toContain('list.scrollTop = list.scrollHeight')
     expect(onlineChat).toContain('@scroll="onChatScroll"')
+  })
+
+  it('观察者入口不占四席、房间名单可见，聊天与初设全只读', () => {
+    expect(lobby).toContain('const joinAsObserver = ref(false)')
+    expect(lobby).toContain("role: 'observer' as const")
+    expect(lobby).toContain('以观察者加入（只读）')
+    expect(lobby).toContain('观察者只读：可看双方盘面与聊天')
+    expect(roomPanel).toContain('v-if="online.observerId !== null"')
+    expect(roomPanel).toContain('观察者只读')
+    expect(onlineChat).toContain('const canSend = computed<boolean>(() => online.canChat)')
+    expect(onlineChat).toContain('v-if="canSend"')
+    expect(onlineChat).toContain('观察者只读，不能发消息。')
+    expect(setupPanel).toContain(':inert="online.isObserver"')
+    expect(decisionQueue).toContain(':inert="online.isObserver"')
   })
 
   it('只读小窗只保留图面：芯片不可点，特殊战斗/整备/转场段不渲染', () => {
