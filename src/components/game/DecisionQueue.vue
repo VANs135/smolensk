@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { BaseButton, BaseIcon } from '@/components/base'
 import { clampDockOffset } from '@/components/map/dock-position'
+import { onlineTeamSeatOccupied } from '@/net/online-types'
 import { isAndroidPlatform } from '@/shared/platform'
 import {
   useHotseatStore,
@@ -319,7 +320,12 @@ const allPlaced = computed(() => setup.initialPlacementsComplete)
  * 房间仍停在 setup，且客人没有写 game 的权限，会把自己的界面推进到一半却无法通知房主。
  */
 const onlineTeamRosterFull = computed<boolean>(
-  () => online.teamSeats.length === 4 && online.teamSeats.every((seat) => seat.playerId !== null),
+  /*
+   * 四席“坐满”按操作者算：AI / 同方兼控席的 `playerId` 也是 null，但它们是有效席位；
+   * 只看 playerId 会把补位后的满房误判成还有空席，房主永远点不到「完成初设」。
+   */
+  () =>
+    online.teamSeats.length === 4 && online.teamSeats.every((seat) => onlineTeamSeatOccupied(seat)),
 )
 const canFinishOnlineSetup = computed<boolean>(
   () =>

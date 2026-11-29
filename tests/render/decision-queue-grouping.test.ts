@@ -47,4 +47,11 @@ describe('P4 UI1-b：初设队列按必做/可放弃/已完成分组（源码守
     // 卡车装载已改地图点选，卡片上不得再出现勾选入口
     expect(queue).not.toContain('setup.toggleTruckFull(')
   })
+
+  it('★ 四席满房按操作者占用判定：AI / 同方兼控不是空席', () => {
+    // 真机复现：AI 补位后 4/4，但补位席 playerId 为 null，只看 playerId 会误判“还有空席”，
+    // 房主因此点不到「完成初设」。判据必须与大厅/服务端共用 onlineTeamSeatOccupied。
+    expect(queue).toContain('onlineTeamSeatOccupied(seat)')
+    expect(queue).not.toContain('seat.playerId !== null')
+  })
 })

@@ -4,6 +4,7 @@ import {
   ONLINE_SEATS,
   ONLINE_SEAT_META,
   onlineSeatOfPlayer,
+  onlineTeamSeatOccupied,
   onlineTeamWindowSeatId,
   teamBarrageActiveSeat,
   teamCombatActiveSeat,
@@ -78,6 +79,22 @@ describe('online 2v2 seat helpers', () => {
     expect(onlineSeatOfPlayer(teamRoom(), '路人')).toBeNull()
     expect(onlineSeatOfPlayer(teamRoom({ mode: 'duel' }), '北霍特')).toBeNull()
     expect(onlineSeatOfPlayer(null, '北霍特')).toBeNull()
+  })
+
+  it('AI / 同方兼控席的 playerId 为 null 但仍算已占用，不能当成空席', () => {
+    const filled = teamRoom({
+      seats: [
+        { seatId: 'axis-hoth', playerId: '北霍特', side: 'axis', command: 'north' },
+        { seatId: 'axis-guderian', playerId: null, proxy: true, side: 'axis', command: 'south' },
+        { seatId: 'soviet-western', playerId: null, ai: true, side: 'soviet', command: 'north' },
+        { seatId: 'soviet-reserve', playerId: null, ai: true, side: 'soviet', command: 'south' },
+      ],
+    })
+    expect(filled.seats?.every((seat) => onlineTeamSeatOccupied(seat))).toBe(true)
+
+    const empty = teamRoom()
+    expect(empty.seats?.every((seat) => onlineTeamSeatOccupied(seat))).toBe(false)
+    expect(empty.seats?.filter((seat) => !onlineTeamSeatOccupied(seat))).toHaveLength(2)
   })
 
   it('读取团队房窗口席；非团队房或缺窗口返回 null', () => {
