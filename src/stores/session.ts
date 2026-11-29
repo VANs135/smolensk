@@ -925,6 +925,8 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   /** 重置：清空会话（保留剧本选择） */
   function resetGame(preserveConsensus = false): void {
     session.value = null
+    // 上一局的自动存档时间不能带进新局（否则存档窗会显示旧时间）
+    lastAutoSaveAt.value = null
     lastAdvanceKind.value = null
     earlyDecisionMet.value = false
     error.value = null
@@ -937,6 +939,8 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   /** 注入存档介质（测试用内存实现；`null` 表示禁用持久化） */
   function setSaveStorage(adapter: KeyValueStorage | null): void {
     storage.value = adapter
+    // 换存储介质后，旧介质上的自动存档时间不再代表当前槽
+    lastAutoSaveAt.value = null
     saveError.value = null
   }
 
@@ -1120,6 +1124,8 @@ export const useGameSessionStore = defineStore('gameSession', () => {
         throw cause
       }
       slot.value = describeSaveFile(text)
+      // 读档后当前槽已是档里的内容；页面级自动存档时间不再代表本槽
+      lastAutoSaveAt.value = null
       /*
        * 对局组织方式**最后**恢复：它只影响界面（AI 是否接管、热坐是否遮屏），
        * 不参与规则；档里没有该字段 ⇒ 传 undefined，读成「未设置」，由界面要求重选。
@@ -1150,6 +1156,8 @@ export const useGameSessionStore = defineStore('gameSession', () => {
       return false
     }
     slot.value = null
+    // 槽已不存在；上一份自动存档时间不能再挂在界面上
+    lastAutoSaveAt.value = null
     saveError.value = null
     return true
   }

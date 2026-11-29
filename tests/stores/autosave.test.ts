@@ -1,6 +1,9 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, nextTick, reactive } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
+import { createMemoryStorage } from '@/shared'
+import { useGameSessionStore } from '@/stores'
 import { useAutosave } from '@/views/use-autosave'
 
 describe('useAutosave', () => {
@@ -34,5 +37,29 @@ describe('useAutosave', () => {
     expect(gameSession.autoSaveNow).toHaveBeenCalledTimes(1)
 
     scope.stop()
+  })
+})
+
+describe('自动存档时间清理', () => {
+  it('换局 / 读档 / 清档后不残留上一份自动存档时间', () => {
+    setActivePinia(createPinia())
+    const store = useGameSessionStore()
+    store.setSaveStorage(createMemoryStorage())
+
+    store.startGame()
+    expect(store.autoSaveNow()).toBe(true)
+    expect(store.lastAutoSaveAt).not.toBeNull()
+
+    store.resetGame()
+    expect(store.lastAutoSaveAt).toBeNull()
+
+    store.startGame()
+    expect(store.autoSaveNow()).toBe(true)
+    expect(store.loadNow()).toBe(true)
+    expect(store.lastAutoSaveAt).toBeNull()
+
+    expect(store.autoSaveNow()).toBe(true)
+    expect(store.clearSlotNow()).toBe(true)
+    expect(store.lastAutoSaveAt).toBeNull()
   })
 })
