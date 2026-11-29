@@ -315,12 +315,25 @@ export interface AiMoveBranchSnapshot {
   dumpBlow: { dumpId: string } | null
 }
 
+/** 死亡堆重建的一个合法落点及其当前地面 RE 负载 */
+export interface AiRebuildHex {
+  hex: AiHex
+  /** 该格当前的地面 RE 负载（重建单位尚不在图上；只用于「别压出超堆叠」的先后） */
+  load: number
+}
+
 /** B 增援：重建 / 整编候选（一次只给一个，避免每步全量预演） */
 export interface AiRebuildSnapshot {
   unitId: string
   kind: 'airBox' | 'dead' | 'onMap'
   /** 死亡堆重建的合法落点（`kind==='dead'` 时必有） */
   hex: AiHex | null
+  /**
+   * 死亡堆重建的**全部**合法落点（稳定序已按负载升序；策略只在同负载档内再挑）
+   *
+   * 缺省 / 空数组＝退回 `hex`（老夹具与非死亡堆分支不填）。
+   */
+  hexes?: readonly AiRebuildHex[]
   consolidate: { keepId: string; removeId: string } | null
   /**
    * 13.5：该枚此刻该走的重建表行键（玩家已选优先，否则按类型自动映射；映射不出 / 整编为 `''`）
@@ -975,13 +988,82 @@ function decideReinSupply(snapshot: AiSnapshot): AiAction | null {
   return null
 }
 
-/** 批 1：B 重建 / 整编（13.5 / 13.9） */
-function decideRebuild(snapshot: AiSnapshot): AiAction | null {
-  if (!snapshot.can.has('rein.rebuild')) return null
+/**
+ * 13.5a：最靠近前线的友方 HQ 格（只用于落点先后，不替代合法格判据）
+ *
+ * 「前线」取快照里的敌格事实；没有敌格事实时返回 `null`，不做「最前」的假判断。
+ * 并列按格号稳定——`rebuildHqHexes` 来自 store 的数组顺序，不能当先后判据。
+ */
+function frontmostHqHex(hqHexes: readonly AiHex[], enemyHexes: readonly AiHex[]): AiHex | null {
+  if (hqHexes.length === 0 || enemyHexes.length === 0) return null
+  const sorted = hqHexes.slice().sort(compareHex)
+  let best = sorted[0]!
+  let bestDistance = nearestEnemyDistance(best, enemyHexes)
+  for (const hex of sorted) {
+    const distance = nearestEnemyDistance(hex, enemyHexes)
+    if (distance < bestDistance) {
+      best = hex
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
+/**
+ * 13.5a：死亡堆重建的落点选择（策略层唯一一处）
+ *
+ * 先用 `hexes[].load` 保留「不压出超堆叠」的轻载档（与驱动原先的 `sortByLoad` 同口径），
+ * 再在同档内挑**离最前线 HQ 最近**的一格：重建出的兵力归队到最可能受攻的指挥部，
+ * 而不是散在圆心圈的后缘。`rebuildHqHexes` 为空 / 无敌军事实时退回稳定格号序。
+ */
+export function pickDeadRebuildHex(
+  rebuild: AiRebuildSnapshot,
+  hqHexes: readonly AiHex[],
+  enemyHexes: readonly AiHex[],
+): AiHex | null {
+  const hexes = rebuild.hexes ?? []
+  if (hexes.length === 0) return rebuild.hex
+  const minLoad = Math.min(...hexes.map((item) => item.load))
+  const lightest = hexes.filter((item) => item.load === minLoad)
+  const frontHq = frontmostHqHex(hqHexes, enemyHexes)
+  const picked = lightest.slice().sort((a, b) => {
+    if (frontHq !== null) {
+      const distance = hexDistance(frontHq, a.hex) - hexDistance(frontHq, b.hex)
+      if (distance !== 0) return distance
+    }
+    return compareHex(a.hex, b.hex)
+  })[0]
+  return picked?.hex ?? rebuild.hex
+}
+
+/** 批 1：B 重建 / 整编（13.5 / 13.9）—— 纯函数，供策略与训练候选共用同一份闸门 */
+export function rebuildActionOf(snapshot: AiSnapshot): AiAction | null {
   const rebuild = snapshot.rein.rebuild
   if (rebuild === null) return null
   if (rebuild.consolidate !== null) return { kind: 'consolidate', ...rebuild.consolidate }
-  return { kind: 'rebuild', unitId: rebuild.unitId, mode: rebuild.kind, hex: rebuild.hex }
+  /*
+   * 13.5 的两条只读事实在这里当**闸门**用（不是再判一次规则）：
+   * · `rebuildRow === ''` ⇒ 该枚没有可走的重建表行，驱动不必再试；
+   * · `rebuildHqHexes` 为空 ⇒ 地面重建连圆心都没有（飞机走 13.5f 空军基地，不受此限）。
+   * 两者都只在快照与提交之间可能变（例如 HQ 刚被摧毁 / 换模式），故策略层先挡一次。
+   */
+  if (rebuild.kind === 'airBox') {
+    if (rebuild.rebuildRow !== 'Aircraft') return null
+  } else {
+    if (rebuild.rebuildRow === '' || rebuild.rebuildRow === 'Aircraft') return null
+    if (snapshot.rebuildHqHexes.length === 0) return null
+  }
+  const hex =
+    rebuild.kind === 'dead'
+      ? pickDeadRebuildHex(rebuild, snapshot.rebuildHqHexes, snapshot.move.enemyHexes)
+      : rebuild.hex
+  if (rebuild.kind === 'dead' && hex === null) return null
+  return { kind: 'rebuild', unitId: rebuild.unitId, mode: rebuild.kind, hex }
+}
+
+function decideRebuild(snapshot: AiSnapshot): AiAction | null {
+  if (!snapshot.can.has('rein.rebuild')) return null
+  return rebuildActionOf(snapshot)
 }
 
 /** 批 2：C 段支线（建造标记 → 换模式 → 铁路 → 装卸；都在逐格移动之前） */

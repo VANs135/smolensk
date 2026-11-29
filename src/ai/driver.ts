@@ -306,8 +306,19 @@ function rebuildSnapshotOf(
   const candidates = w.rebuildCandidates
     .slice()
     .sort((a, b) => compareHex(a.hex, b.hex) || compareText(a.name, b.name))
+  /*
+   * 13.5：两条只读事实在**快照构造**处就用起来——
+   * · `rebuildRow === ''` ⇒ 没有可走的重建表行，直接记「已试」，不再进逐格预演；
+   * · `rebuildHqHexes` 为空 ⇒ 地面重建没有圆心，死亡堆的全图扫描必为空，跳过。
+   * 死堆的全图预演是这一步最贵的一段（`rebuildLegalHexes` 逐格 planRebuild），
+   * 预先用事实挡掉「注定为空」的扫描；真正的合法性仍由各入口再判。
+   */
+  const loads = loadMapOf(w)
+  const hqCenters = w.rebuildHqHexes
+  const loadOf = (hex: AiHex): number => loads.get(hexKeyOf(hex)) ?? 0
   for (const unit of candidates) {
     if (memory.rebuildUnitIds.includes(unit.instanceId)) continue
+    const row = w.rebuildRowOf(unit.instanceId)
     if ('aircraftId' in unit) {
       if (w.canRebuildAircraftIntoBoxNow(unit.instanceId))
         return {
@@ -315,8 +326,12 @@ function rebuildSnapshotOf(
           kind: 'airBox',
           hex: null,
           consolidate: null,
-          rebuildRow: w.rebuildRowOf(unit.instanceId),
+          rebuildRow: row,
         }
+      memory.rebuildUnitIds.push(unit.instanceId)
+      continue
+    }
+    if (row === '') {
       memory.rebuildUnitIds.push(unit.instanceId)
       continue
     }
@@ -326,19 +341,25 @@ function rebuildSnapshotOf(
         kind: 'onMap',
         hex: null,
         consolidate: null,
-        rebuildRow: w.rebuildRowOf(unit.instanceId),
+        rebuildRow: row,
       }
+    if (hqCenters.length === 0) {
+      memory.rebuildUnitIds.push(unit.instanceId)
+      continue
+    }
     const legal = sortByLoad(
       w.rebuildLegalHexes(unit.instanceId).map((hex) => ({ col: hex.col, row: hex.row })),
-      loadMapOf(w),
+      loads,
     )
     if (legal.length > 0 && legal[0] !== undefined)
       return {
         unitId: unit.instanceId,
         kind: 'dead',
         hex: legal[0],
+        // 负载升序的完整清单：策略只在同负载档内按「最前线 HQ」再挑（`pickDeadRebuildHex`）
+        hexes: legal.map((hex) => ({ hex, load: loadOf(hex) })),
         consolidate: null,
-        rebuildRow: w.rebuildRowOf(unit.instanceId),
+        rebuildRow: row,
       }
     memory.rebuildUnitIds.push(unit.instanceId)
   }

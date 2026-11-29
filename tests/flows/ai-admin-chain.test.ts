@@ -319,6 +319,7 @@ describe('批 1 AI 行政链：纯决策', () => {
       decideAiAction(
         snap({
           ...rebuildBase,
+          rebuildHqHexes: [{ col: 7, row: 7 }],
           rein: {
             ...snap().rein,
             rebuild: {
@@ -349,6 +350,70 @@ describe('批 1 AI 行政链：纯决策', () => {
         }),
       ),
     ).toEqual({ kind: 'consolidate', keepId: 'u2', removeId: 'u3' })
+  })
+
+  it('B 重建：无圆心 / 无行键不提案；死堆落点在同负载档里选最前线 HQ 最近', () => {
+    const base = {
+      segment: 'reinforcement.rebuild',
+      can: new Set(['rein.rebuild']),
+    }
+    const dead = {
+      unitId: 'u1',
+      kind: 'dead' as const,
+      hex: { col: 7, row: 7 },
+      consolidate: null,
+      rebuildRow: 'Infantry',
+    }
+
+    // `rebuildHqHexes` 为空 ⇒ 地面重建连圆心都没有，策略不派一个注定被拒的动作
+    expect(
+      decideAiAction(
+        snap({ ...base, rebuildHqHexes: [], rein: { ...snap().rein, rebuild: dead } }),
+      ),
+    ).toEqual({ kind: 'advance' })
+    // 行键为空 ⇒ 该枚没有可走的重建表行
+    expect(
+      decideAiAction(
+        snap({
+          ...base,
+          rebuildHqHexes: [{ col: 7, row: 7 }],
+          rein: { ...snap().rein, rebuild: { ...dead, rebuildRow: '' } },
+        }),
+      ),
+    ).toEqual({ kind: 'advance' })
+
+    /*
+     * 两座 HQ：后方的 (5,4) 与前线的 (9,9)；敌格 (10,9)。
+     * 轻载档（load 0）有后方 (5,5) 与前方 (9,8)；重载档 (9,9) 有 load 1，先被轻载档挡掉。
+     * ⇒ 取离最前线 HQ (9,9) 最近的 (9,8)。
+     */
+    const action = decideAiAction(
+      snap({
+        ...base,
+        rebuildHqHexes: [
+          { col: 5, row: 4 },
+          { col: 9, row: 9 },
+        ],
+        move: { ...snap().move, enemyHexes: [{ col: 10, row: 9 }] },
+        rein: {
+          ...snap().rein,
+          rebuild: {
+            ...dead,
+            hexes: [
+              { hex: { col: 5, row: 5 }, load: 0 },
+              { hex: { col: 9, row: 9 }, load: 1 },
+              { hex: { col: 9, row: 8 }, load: 0 },
+            ],
+          },
+        },
+      }),
+    )
+    expect(action).toEqual({
+      kind: 'rebuild',
+      unitId: 'u1',
+      mode: 'dead',
+      hex: { col: 9, row: 8 },
+    })
   })
 
   it('玩家控制当前行动方时，行政动作一律让给玩家（wait）', () => {

@@ -17,6 +17,7 @@
  */
 import {
   hexKeyOf,
+  rebuildActionOf,
   type AiAction,
   type AiCombatSnapshot,
   type AiHex,
@@ -313,11 +314,8 @@ export function candidateActionsOf(
     }
   }
 
-  const rebuild = snapshot.rein.rebuild
-  if (rebuild !== null) {
-    add({ kind: 'rebuild', unitId: rebuild.unitId, mode: rebuild.kind, hex: rebuild.hex })
-    if (rebuild.consolidate !== null) add({ kind: 'consolidate', ...rebuild.consolidate })
-  }
+  const rebuildAction = rebuildActionOf(snapshot)
+  if (rebuildAction !== null) add(rebuildAction)
   if (snapshot.overstack.active) add({ kind: 'overstackDestroy' })
 
   if (snapshot.air.inProgress) {
