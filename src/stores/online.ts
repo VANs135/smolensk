@@ -285,7 +285,7 @@ export const useOnlineStore = defineStore('online', () => {
   /**
    * 防空拦截应答模式。
    *
-   * 新房间默认 `primary`（只问主席位）；旧房间行没有字段时按 `both` 兼容，
+   * 新房间默认 `primary`（只问守方固定北席）；旧房间行没有字段时按 `both` 兼容，
    * 避免正在 `ask-secondary` 的存档被新默认值截断。
    */
   const teamInterceptionMode = computed<OnlineTeamInterceptionMode>(() =>
@@ -1438,11 +1438,12 @@ export const useOnlineStore = defineStore('online', () => {
       )
     }
     /**
-     * 防空拦截交互：`primary` 模式只问目标主守席（主席位），一次表态后直接收束；
-     * `both` 模式才再问同方另一席。两席都接受仍只升空 1 架。
+     * 防空拦截交互：14.5 空袭没有“目标主守席”这个可判定对象，固定由守方北席
+     * 先答；`primary` 模式答完直接收束，`both` 模式再问同方另一席。两席都接受
+     * 仍只升空 1 架，由北席二选一。
      *
-     * 目标格无地面单位时 `teamTargetSeatOf` 按本地段主方席回退；若该席空缺，
-     * 再退回同方另一名已落座席，避免把询问交给空席。
+     * 旧档已有 interaction 时沿用其 `targetSeatId`，避免把进行中的 `ask-secondary`
+     * 改到别的席；新交互一律从守方北席起问，北席空缺时 `seatOf` 回退到同方已落座席。
      */
     const airInteractionFor = (state: OnlineTeamWindowState): OnlineTeamInteraction | undefined => {
       const air = workbench.airState
@@ -1460,12 +1461,7 @@ export const useOnlineStore = defineStore('online', () => {
       const initiator = state.interaction?.initiatorSeatId ?? state.turnSeatId ?? null
       if (initiator === null) return undefined
       const targetSide = otherOnlineSide(air.side)
-      const preferredTarget =
-        state.interaction?.targetSeatId ??
-        workbench.teamTargetSeatOf(air.targetHex, targetSide)?.seatId ??
-        null
-      if (preferredTarget === null) return undefined
-      const target = seatOf(targetSide, ONLINE_SEAT_META[preferredTarget].command)
+      const target = state.interaction?.targetSeatId ?? seatOf(targetSide, 'north')
       const secondary = teamInterceptionMode.value === 'both' ? otherOccupiedSeat(target) : target
       const step = state.interaction?.step ?? 'ask-primary'
       const activeSeatId = step === 'ask-secondary' ? secondary : target
@@ -1763,8 +1759,8 @@ export const useOnlineStore = defineStore('online', () => {
   /**
    * 防空拦截应答。
    *
-   * `primary` 模式只由目标主守席（主席位）答一次，答完直接进入 `done`；
-   * `both` 模式仍先问目标席、再问同方另一席，两席都接受才进入二选一。
+   * `primary` 模式只由守方固定北席答一次，答完直接进入 `done`；
+   * `both` 模式仍先问北席、再问同方另一席，两席都接受才进入二选一。
    * 无候选时也要求点一次“放弃”，保证 `both` 模式第二席仍会收到询问。
    */
   async function respondTeamInterception(
@@ -1809,7 +1805,7 @@ export const useOnlineStore = defineStore('online', () => {
     return publishTeamInteraction(next, asSeat)
   }
 
-  /** 两席都接受后，目标主守席从两项提名中二选一；仍只升空 1 架。 */
+  /** 两席都接受后，守方固定北席从两项提名中二选一；仍只升空 1 架。 */
   async function chooseTeamInterceptor(fighterId: string, asSeat?: OnlineSeatId): Promise<boolean> {
     const interaction = teamInteraction.value
     const seatId = asSeat ?? writeSeatId.value
@@ -1836,7 +1832,7 @@ export const useOnlineStore = defineStore('online', () => {
   }
 
   /**
-   * 交互收束：目标主守席按最终指针写入真实拦截决定，然后清空交互回到主窗口。
+   * 交互收束：守方固定北席按最终指针写入真实拦截决定，然后清空交互回到主窗口。
    *
    * 0 席接受时 `interceptorUnitId` 不存在，`declareInterceptionNow()` 会按放弃处理并
    * 进入自动 flak；只有 1/2 席接受时由此前的二选一结果指定唯一一架。

@@ -533,7 +533,7 @@ onBeforeUnmount(() => {
         <div>
           <dt>拦截应答</dt>
           <dd>
-            {{ online.teamInterceptionMode === 'primary' ? '主席位一人' : '两席协商' }}
+            {{ online.teamInterceptionMode === 'primary' ? '固定北席一人' : '两席协商' }}
           </dd>
         </div>
         <div>
@@ -719,7 +719,7 @@ onBeforeUnmount(() => {
               size="sm"
               @click="interceptionModeDraft = 'primary'"
             >
-              主席位应答
+              北席应答
             </BaseButton>
             <BaseButton
               :variant="interceptionModeDraft === 'both' ? 'primary' : 'secondary'"
@@ -732,8 +732,8 @@ onBeforeUnmount(() => {
           <p class="lobby__hint">
             {{
               interceptionModeDraft === 'primary'
-                ? '默认：只由目标主守席（主席位）一人应答，答完直接进入防空。'
-                : '两席都问：目标席先答、同方另一席再答；两席都接受时由目标席二选一。'
+                ? '默认：只由守方固定北席一人应答，答完直接进入防空。'
+                : '两席都问：北席先答、同方另一席再答；两席都接受时由北席二选一。'
             }}
           </p>
         </div>

@@ -1043,7 +1043,7 @@ const displayedBases = computed(() => {
           <SessionStep v-if="workbench.airState.step === 'interception'" item="air:interception">
             <p v-if="teamInterceptionActive" class="num">
               <BaseTag kind="info">2v2 交互窗</BaseTag>
-              防空拦截的{{ online.teamInterceptionMode === 'both' ? '两席询问' : '主席位应答' }}
+              防空拦截的{{ online.teamInterceptionMode === 'both' ? '两席询问' : '固定北席应答' }}
               在「设置 → 联机」房间栏处理；当前步骤
               {{ online.teamInteraction?.step ?? '' }}，等待
               {{ teamInterceptionActiveLabel }} 应答。

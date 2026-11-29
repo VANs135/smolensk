@@ -143,31 +143,31 @@ describe('online 2v2 seat helpers', () => {
     expect(first(3, 'movement', 'soviet')).toBe('north')
   })
 
-  it('主席位模式只问目标席一次，答完直接收束；旧房间缺省仍按两席', () => {
-    const target = 'soviet-western'
+  it('北席模式只问北席一次，答完直接收束；旧房间缺省仍按两席', () => {
+    const primarySeat = 'soviet-western'
     const other = 'soviet-reserve'
-    expect(teamInterceptionSecondarySeat('primary', target, other)).toBe(target)
-    expect(teamInterceptionSecondarySeat('both', target, other)).toBe(other)
+    expect(teamInterceptionSecondarySeat('primary', primarySeat, other)).toBe(primarySeat)
+    expect(teamInterceptionSecondarySeat('both', primarySeat, other)).toBe(other)
     // 旧房间没有 `interceptionMode` 字段时按 both 兼容，避免错过 `ask-secondary`。
-    expect(teamInterceptionSecondarySeat(undefined, target, other)).toBe(other)
+    expect(teamInterceptionSecondarySeat(undefined, primarySeat, other)).toBe(other)
 
     const primary = teamInterceptionAfterResponse(
       interceptionWindow(),
-      { seatId: target, declared: true, fighterId: 'F-1' },
-      target,
-      teamInterceptionSecondarySeat('primary', target, other),
+      { seatId: primarySeat, declared: true, fighterId: 'F-1' },
+      primarySeat,
+      teamInterceptionSecondarySeat('primary', primarySeat, other),
     )
     expect(primary.step).toBe('done')
-    expect(primary.activeSeatId).toBe(target)
-    expect(primary.interceptorSeatId).toBe(target)
+    expect(primary.activeSeatId).toBe(primarySeat)
+    expect(primary.interceptorSeatId).toBe(primarySeat)
     expect(primary.interceptorUnitId).toBe('F-1')
     expect(primary.interceptionResponses).toHaveLength(1)
 
     const declined = teamInterceptionAfterResponse(
       interceptionWindow(),
-      { seatId: target, declared: false },
-      target,
-      teamInterceptionSecondarySeat('primary', target, other),
+      { seatId: primarySeat, declared: false },
+      primarySeat,
+      teamInterceptionSecondarySeat('primary', primarySeat, other),
     )
     expect(declined.step).toBe('done')
     expect(declined.interceptorSeatId).toBeUndefined()

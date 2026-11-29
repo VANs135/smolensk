@@ -222,7 +222,7 @@ describe('online store team room projection', () => {
     }
   }
 
-  it('团队房拦截模式按房间字段投影：新房默认主席位，旧房缺省两席', () => {
+  it('团队房拦截模式按房间字段投影：新房默认北席，旧房缺省两席', () => {
     const stores = freshStores()
     const online = stores.online
     online.room = teamRecord()
@@ -235,6 +235,54 @@ describe('online store team room projection', () => {
     online.room = { ...teamRecord(), mode: 'duel' }
     expect(online.teamInterceptionMode).toBe('primary')
     expect(online.isTeamRoom).toBe(false)
+  })
+
+  it('防空拦截固定守方北席：目标格在南也由北席应答', async () => {
+    const stores = freshStores()
+    const online = stores.online
+    const record = teamRecord()
+    record.interceptionMode = 'primary'
+    record.state = {
+      ...record.state,
+      team: { turnSeatId: 'axis-hoth' },
+    } as unknown as OnlineRoomRecord['state']
+    online.setPlayerId('北霍特')
+    online.room = record
+    online.mySide = 'axis'
+    online.seq = record.seq
+    localStorage.setItem(
+      'smolensk-online-room:TEAM',
+      JSON.stringify({ ...record, password: 'pass1234', hostSecret: 'hs', guestSecret: null }),
+    )
+    stores.workbench.setScenarioId('1')
+    stores.setup.$patch({
+      applied: true,
+      finished: true,
+      setupSideCursor: null,
+      setupSideConfirmed: { axis: true, soviet: true },
+    })
+    expect(stores.session.startGame(stores.workbench.seed)).toBe(true)
+    // 先把房间推进到 game；`airInteractionFor` 只认房间已落地的 stage。
+    await online.publishNow()
+    // 14.5 的拦截对象是来袭任务，不是目标格地面单位；目标格在南不影响应答席。
+    stores.workbench.airState = {
+      step: 'interception',
+      side: 'axis',
+      phase: 'A',
+      kind: 'barrage',
+      targetHex: { col: 20, row: 50 },
+      finished: false,
+    } as unknown as NonNullable<typeof stores.workbench.airState>
+    expect(stores.workbench.airState?.step).toBe('interception')
+
+    await online.publishNow()
+
+    const state = online.room?.state
+    if (state?.stage !== 'game') throw new Error('expected game state')
+    expect(state.team?.interaction?.targetSeatId).toBe('soviet-western')
+    expect(state.team?.interaction?.activeSeatId).toBe('soviet-western')
+    expect(state.team?.interaction?.step).toBe('ask-primary')
+    expect(state.team?.interaction?.participantSeatIds).toEqual(['axis-hoth', 'soviet-western'])
   })
 
   it('团队房按席位投影阵营、席位与窗口闸门', () => {

@@ -21,8 +21,8 @@ export type OnlineRoomMode = 'duel' | 'team-pvp'
 /**
  * 2v2 防空拦截的应答模式。
  *
- * `primary`（默认）：只问目标主守席/主席位，一人表态后直接收束；
- * `both`：沿用两席都问，两席都接受再由主席位二选一。
+ * `primary`（默认）：只问守方固定北席，一人表态后直接收束；
+ * `both`：北席先答，再问同方另一席；两席都接受仍由北席二选一。
  */
 export type OnlineTeamInterceptionMode = 'primary' | 'both'
 
@@ -115,17 +115,17 @@ export function teamOtherActorSeat(
 /**
  * 拦截询问的第二席。
  *
- * `primary` 模式把目标席本身当作“第二席”，`teamInterceptionAfterResponse`
- * 会因此直接收束为 `done`；`both` 模式才返回同方另一名独立操作者。
- * 旧房间没有 `interceptionMode` 字段时按 `both` 处理，避免存档里的
- * `ask-secondary` 被新默认值截断。
+ * `primary` 模式把第一应答席（守方固定北席）本身当作“第二席”，
+ * `teamInterceptionAfterResponse` 会因此直接收束为 `done`；`both` 模式才返回
+ * 同方另一名独立操作者。旧房间没有 `interceptionMode` 字段时按 `both` 处理，
+ * 避免存档里的 `ask-secondary` 被新默认值截断。
  */
 export function teamInterceptionSecondarySeat(
   mode: OnlineTeamInterceptionMode | undefined,
-  targetSeatId: OnlineSeatId,
+  primarySeatId: OnlineSeatId,
   otherSeatId: OnlineSeatId,
 ): OnlineSeatId {
-  return mode === 'primary' ? targetSeatId : otherSeatId
+  return mode === 'primary' ? primarySeatId : otherSeatId
 }
 
 /** 普通环节第一窗口的基准方向：A/C 北、D 南、E 北、F 南、G 北。 */
@@ -175,8 +175,8 @@ export interface OnlineTeamInteraction {
   /**
    * 参与本交互、需要看到同一份信息的席位。
    *
-   * 战斗含攻方席、守方主席与混编守方从席；拦截含任务席、目标主守席与同方另一席。
-   * 旧记录可省略；服务端只做席位合法性校验，不解释业务。
+   * 战斗含攻方席、守方主席与混编守方从席；拦截含任务席、守方固定北席，`both`
+   * 模式再加同方另一席。旧记录可省略；服务端只做席位合法性校验，不解释业务。
    */
   participantSeatIds?: OnlineSeatId[]
   /** 联合进攻时实际参战的所有攻方席（含发起席）；单席时省略 */
@@ -196,9 +196,9 @@ export interface OnlineTeamInteraction {
 /**
  * 防空拦截的一席应答。
  *
- * `ask-primary` 只接受目标主守席的应答；`ask-secondary` 只接受第二席。
- * 两席都问是 `both` 模式；`primary` 模式把 `secondarySeatId` 传成目标席，
- * 第一次应答后直接收束为 `done`。两席都接受时进入 `choose-interceptor`，
+ * `ask-primary` 只接受第一应答席（守方固定北席）；`ask-secondary` 只接受同方
+ * 另一席。两席都问是 `both` 模式；`primary` 模式把 `secondarySeatId` 传成第一
+ * 应答席，第一次应答后直接收束为 `done`。两席都接受时进入 `choose-interceptor`，
  * 仍只升空 1 架。
  */
 export function teamInterceptionAfterResponse(
@@ -234,9 +234,9 @@ export function teamInterceptionAfterResponse(
 }
 
 /**
- * 两席都接受后由目标主守席二选一；仍只升空 1 架。
+ * 两席都接受后由守方固定北席二选一；仍只升空 1 架。
  *
- * 若两席提名同一架，按目标主守席的提名记（先找目标席自己的应答）。
+ * 若两席提名同一架，按北席的提名记（先找北席自己的应答）。
  */
 export function teamInterceptionAfterChoice(
   interaction: OnlineTeamInteraction,
@@ -485,7 +485,7 @@ export interface OnlineRoomSummary {
   seats?: readonly OnlineTeamSeat[]
   /**
    * `team-pvp` 防空拦截应答模式；旧房间行缺省按 `both` 兼容。
-   * 新房间默认 `primary`（主席位一人应答）。
+   * 新房间默认 `primary`（守方固定北席一人应答）。
    */
   interceptionMode?: OnlineTeamInterceptionMode
   /** `team-pvp` 的唯一观察者/裁判席公开 ID；空位为 null */
