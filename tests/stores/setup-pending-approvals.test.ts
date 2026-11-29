@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { mapLayers, scenarios } from '@/data'
 import type { HexRef } from '@/data'
-import { hexesWithin } from '@/engine/hex-geometry'
+import { hexesWithin, onMapNeighbors } from '@/engine/hex-geometry'
 import {
   STACKING_LIMIT_RE,
+  createMapFacts,
   findUnitRecord,
   resolveModeStats,
   scenarioTurnRange,
@@ -46,30 +47,45 @@ const SWAMP_HEX: HexRef | null = (() => {
   return found === undefined ? null : { col: found.col, row: found.row }
 })()
 
-/** 该条目里存在**移动面为 truck/tracked**的棋子（沼泽对这两类是 P，leg 可进） */
-function hasWheeledOrTrackedPiece(entry: {
+const MAP_FACTS = createMapFacts()
+
+/** 该沼泽格是否有可沿路进入的相邻格边（6.2a / 9.1f） */
+function swampHasRoad(hex: HexRef): boolean {
+  return onMapNeighbors(hex).some(({ hex: from }) => {
+    const crossing = MAP_FACTS.crossingBetween(from, hex)
+    return (crossing?.routes ?? []).length > 0
+  })
+}
+
+const SWAMPS: readonly HexRef[] = mapLayers.hexes
+  .filter((hex) => /swamp/i.test(hex.terrain))
+  .map((hex) => ({ col: hex.col, row: hex.row }))
+
+/** 该条目的**全部**地面棋子移动面都是轮式/履带（沼泽对这两类是 P） */
+function onlyWheeledOrTracked(entry: {
   pieces: readonly { unitId: string | null; unitIdKind: string | null }[]
 }): boolean {
+  let seen = 0
   for (const piece of entry.pieces) {
     if (piece.unitId === null || piece.unitIdKind === 'aircraft') continue
     const record = findUnitRecord(piece.unitId)
-    if (record === undefined) continue
+    if (record === undefined) return false
     const cls = record.mobilityByFace?.move ?? record.classes?.movementClass
-    if (cls === 'truck' || cls === 'tracked') return true
+    if (cls !== 'truck' && cls !== 'tracked') return false
+    seen += 1
   }
-  return false
+  return seen > 0
 }
 
 /** 一条"移动面为轮式/履带"的自由项，且某沼泽格在其 `w/i X` 范围（含边界）内 */
 function wheeledEntryCoveringSwamp(
   setup: ReturnType<typeof newStores>['setup'],
+  withRoad: boolean,
 ): { index: number; hex: HexRef } | null {
-  const swamps: HexRef[] = mapLayers.hexes
-    .filter((hex) => /swamp/i.test(hex.terrain))
-    .map((hex) => ({ col: hex.col, row: hex.row }))
+  const swamps = SWAMPS.filter((hex) => swampHasRoad(hex) === withRoad)
   for (const entry of setup.selfChoiceEntries) {
     if (entry.placement !== 'radius' || entry.radius === null) continue
-    if (!hasWheeledOrTrackedPiece(entry)) continue
+    if (!onlyWheeledOrTracked(entry)) continue
     for (const anchor of entry.anchors) {
       const within = hexesWithin(anchor, entry.radius, { onMapOnly: true })
       const hit = within.find((hex) =>
@@ -154,15 +170,33 @@ describe('⑭ IV-F：初设不得超堆叠（通规 IV-F + 4.8 的 10 RE）', ()
 })
 
 describe('⑭-IV-I：不可进入格', () => {
-  it('IV-I：目标格为沼泽（轮式/履带禁入）⇒ 拒绝放置，规则号 IV-I', () => {
-    if (SWAMP_HEX === null) throw new Error('地图上没有沼泽格，无法构成 IV-I 用例')
+  it('IV-I：目标格为无路沼泽（轮式/履带禁入）⇒ 拒绝放置，规则号 IV-I', () => {
     const { setup } = newStores()
     setup.selectScenario('1')
-    const hit = wheeledEntryCoveringSwamp(setup)
-    if (hit === null) throw new Error('没有"移动面轮式/履带"且范围覆盖沼泽格的自由项')
+    const hit = wheeledEntryCoveringSwamp(setup, false)
+    if (hit === null) throw new Error('没有"移动面轮式/履带"且范围覆盖无路沼泽格的自由项')
 
+    expect(
+      setup
+        .candidatesOf(hit.index)
+        .some((hex) => hex.col === hit.hex.col && hex.row === hit.hex.row),
+    ).toBe(false)
     expect(setup.placeSelfEntry(hit.index, hit.hex)).toBe(false)
     expect(setup.lastAction?.rule).toBe('IV-I')
+  })
+
+  it('IV-I / 6.2a / 9.1f：沼泽格边有可走的路 ⇒ 轮式/履带可沿路初设', () => {
+    const { setup } = newStores()
+    setup.selectScenario('1')
+    const hit = wheeledEntryCoveringSwamp(setup, true)
+    if (hit === null) throw new Error('没有"移动面轮式/履带"且范围覆盖有路沼泽格的自由项')
+
+    expect(
+      setup
+        .candidatesOf(hit.index)
+        .some((hex) => hex.col === hit.hex.col && hex.row === hit.hex.row),
+    ).toBe(true)
+    expect(setup.placeSelfEntry(hit.index, hit.hex)).toBe(true)
   })
 })
 

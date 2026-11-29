@@ -11,6 +11,7 @@ import {
   STACKING_RULE,
   WITHIN_RULE,
   airSetupPolicyOf,
+  canEnterSetupTerrain,
   isSetupWiggleMotEntry,
   normalizeAircraftKey,
   parseSetupRadius,
@@ -339,6 +340,34 @@ describe('W7 C14：玩家自定义初设的落位校验（通规 IV-A / F / I）
     if (!rejected.ok) expect(rejected.reason).toContain('setupHexNotEnterable')
     // 候选也随之被过滤掉
     expect(setupCandidates(entry, { canEnter: () => false })).toEqual([])
+  })
+
+  it('C14：IV-I 地形判据 —— 无路沼泽对轮式仍拒，有路可沿路进入（6.2a / 9.1f）', () => {
+    const noRoad = canEnterSetupTerrain({
+      terrainsPresent: ['Swamp'],
+      mobility: 'truck',
+      crossings: [null, { river: 'Minor River' }],
+    })
+    expect(noRoad).toBe(false)
+
+    const byTrack = canEnterSetupTerrain({
+      terrainsPresent: ['Swamp'],
+      mobility: 'truck',
+      crossings: [{ routes: ['Track'] }],
+    })
+    expect(byTrack).toBe(true)
+
+    const bySecondary = canEnterSetupTerrain({
+      terrainsPresent: ['Swamp', 'Woods'],
+      mobility: 'track',
+      crossings: [{ river: 'Major River', routes: ['Secondary Road'] }],
+    })
+    expect(bySecondary).toBe(true)
+
+    // 徒步直接可进沼泽（TEC Leg=3），无需借路
+    expect(
+      canEnterSetupTerrain({ terrainsPresent: ['Swamp'], mobility: 'leg', crossings: [] }),
+    ).toBe(true)
   })
 
   it('C14：IV-F —— 注入格内既有 RE 后，超 4.8 的 10 RE 上限即拒', () => {

@@ -19,6 +19,7 @@ import { isWithinStackingLimit } from './movement'
 import { isPanzerGroupConstraintLifted } from './timing'
 import { panzerGroupRulesActive } from './panzer-groups'
 import { scenarioTurnRange } from './victory'
+import { selectMovementTerrain, type HexsideCrossing, type MobilityType } from './terrain'
 
 /**
  * 条文索引（本文件与本仓库实现的对应）
@@ -415,6 +416,46 @@ export interface SetupCandidateFacts {
   canEnter?: (hex: HexRef, piece: SetupPieceRef | null) => boolean
   /** IV-F：该格当前已有的 RE 合计（缺省不校验超堆叠） */
   existingRe?: (hex: HexRef) => number
+}
+
+/**
+ * IV-I 的地形判据：该格能否按常规移动进入
+ *
+ * 直接进入优先（6.2d 取最贵，含 P 禁入）；直接判为 P 且 TEC 允许沿路进入时
+ * （9.1f：沼泽/山地等格对轮式/履带是 P，但该格边有可走的路/铁时允许沿路进入），
+ * 再逐条格边试「沿路进入」。**无路可沿的 P 格仍拒绝**，不因单位类型放宽。
+ *
+ * `crossings` 只传与目标格相邻、且邻格在图内的格边；`null` 表示该边无要素。
+ */
+export interface SetupEntryTerrainInput {
+  terrainsPresent: readonly string[]
+  mobility: MobilityType
+  crossings: readonly (HexsideCrossing | null)[]
+}
+
+export function canEnterSetupTerrain(input: SetupEntryTerrainInput): boolean {
+  const direct = selectMovementTerrain({
+    terrainsPresent: input.terrainsPresent,
+    mobility: input.mobility,
+  })
+  if (direct.ok) return true
+  // 只有「P 且 TEC 写明可沿路进入」才有沿路例外；未知地形/无地形不猜
+  if (direct.reason !== 'prohibited' || !direct.requiresRoad) return false
+
+  for (const crossing of input.crossings) {
+    if (crossing === null || (crossing.routes ?? []).length === 0) continue
+    if (
+      selectMovementTerrain({
+        terrainsPresent: input.terrainsPresent,
+        mobility: input.mobility,
+        crossing,
+        followingRoad: true,
+      }).ok
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /** 去重 + 稳定排序（距离锚格近者先；同距按列、行） */

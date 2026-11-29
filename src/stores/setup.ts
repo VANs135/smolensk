@@ -9,6 +9,8 @@ import {
   airBoxEdgeColumn,
   assessSetupTruckLoad,
   assessSetupSpOwnership,
+  canEnterSetupTerrain,
+  createMapFacts,
   isSetupWiggleMotEntry,
   SETUP_WIGGLE_MOT_ANCHOR,
   SETUP_WIGGLE_MOT_RADIUS,
@@ -64,8 +66,7 @@ import {
   type SetupEffectPlacement,
   type SetupGap,
 } from '@/engine/rules/setup-effects'
-import { selectMovementTerrain } from '@/engine/rules/terrain'
-import { hexDistance, hexesWithin, isOnMap, sameHex } from '@/engine/hex-geometry'
+import { hexDistance, hexesWithin, isOnMap, onMapNeighbors, sameHex } from '@/engine/hex-geometry'
 import { createId } from '@/shared'
 import { counterDirOfSide, counterImageUrl } from '@/render/token-images'
 
@@ -432,16 +433,20 @@ export const useSetupStore = defineStore('setup', () => {
    *
    * 「常规移动」= **移动面**（3.1a 逐面机动类型；`mobilityOf(record, 'move')`）。
    * 判据只取地形禁止表（6.2d 的 `prohibited`），不看 MA——印刷 MA=0 的静态单位仍可初设。
+   * 6.2a / 9.1f：轮式/履带对沼泽等格是 P，但**该格边有可走的路/铁时可沿路进入** ⇒
+   * 逐条相邻格边再试一次；无路沼泽仍拒绝（不是对所有沼泽无条件放行）。
    * 库中找不到该记录 ⇒ 不拦（缺数据不伪造结论；缺口另有 `dataGaps` 记账）。
    */
+  const mapFacts = createMapFacts()
   function canEnterAt(hex: HexRef, piece: SetupPieceRef | null): boolean {
     if (piece === null || piece.unitId === null) return true
     const record = findUnitRecord(piece.unitId)
     if (record === undefined) return true
-    return selectMovementTerrain({
+    return canEnterSetupTerrain({
       terrainsPresent: terrainsAt(hex),
       mobility: mobilityOf(record, 'move'),
-    }).ok
+      crossings: onMapNeighbors(hex).map(({ hex: from }) => mapFacts.crossingBetween(from, hex)),
+    })
   }
 
   /** 注入给引擎的盘面事实（可指定按哪一方取 HQ / 空军基地） */
