@@ -6,11 +6,11 @@ import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import { counterImageUrlOf, hexLabel, useOnlineStore, useWorkbenchStore } from '@/stores'
 
 /**
- * 2v2 防空拦截两席应答（方案 §6.4.3）
+ * 2v2 防空拦截应答（方案 §6.4.3）
  *
- * 拦截方是目标主守席所在的**一方两席**：先问目标主守席，再问同方另一席；
- * 两席都接受仍只升空 1 架，由目标主守席在两项提名中二选一。真实升空仍走
- * 既有的 `declareInterceptionNow()`，本组件只负责询问、提名与收束。
+ * 默认 `primary`：只问目标主守席（主席位），一人表态即收束；房间创建时也可选
+ * `both`，才再问同方另一席。两席都接受仍只升空 1 架，由目标主守席在两项提名中
+ * 二选一。真实升空仍走既有的 `declareInterceptionNow()`，本组件只负责询问、提名与收束。
  */
 
 const online = useOnlineStore()
@@ -38,16 +38,19 @@ const teamInterception = computed(() =>
     : null,
 )
 const teamInterceptionStep = computed(() => teamInterception.value?.step ?? '')
+const teamInterceptionBoth = computed<boolean>(() => online.teamInterceptionMode === 'both')
 const teamInterceptionStepLabel = computed<string>(() => {
   switch (teamInterceptionStep.value) {
     case 'ask-primary':
-      return '拦截询问 1/2：目标主守席'
+      return teamInterceptionBoth.value
+        ? '拦截询问 1/2：目标主守席'
+        : '拦截询问：主席位（目标主守席）'
     case 'ask-secondary':
       return '拦截询问 2/2：同方另一席'
     case 'choose-interceptor':
       return '两席都接受：目标主守席二选一'
     case 'done':
-      return '应答已汇总'
+      return teamInterceptionBoth.value ? '应答已汇总' : '主席位应答已记录'
     default:
       return teamInterceptionStep.value
   }
@@ -149,8 +152,14 @@ async function finalizeTeamInterceptionNow(): Promise<void> {
 <template>
   <p class="num">
     <BaseTag kind="warning">2v2 防空拦截</BaseTag>
-    {{ teamInterceptionStepLabel }}。目标主守席先问，无论接受还是放弃都要再问同方另一席；
-    两席都接受仍只升空 1 架，由目标主守席二选一。
+    {{ teamInterceptionStepLabel }}。
+    <template v-if="teamInterceptionBoth">
+      目标主守席先问，无论接受还是放弃都要再问同方另一席；两席都接受仍只升空 1
+      架，由目标主守席二选一。
+    </template>
+    <template v-else>
+      只由目标主守席（主席位）一人应答；接受则提名 1 架，放弃则直接进入自动防空。
+    </template>
     <RuleTip rule="14.5">每任务只能拦截一次；不强制拦截，一次仅一架战斗机。</RuleTip>
   </p>
   <p v-if="teamInterceptionResponseLine !== ''" class="num">
@@ -165,7 +174,9 @@ async function finalizeTeamInterceptionNow(): Promise<void> {
         轮到你应答：{{ teamSeatName(teamInterception?.activeSeatId ?? '') }}。候选为全方激活战斗机。
       </p>
       <p v-if="interceptorItems.length === 0" class="muted">
-        无候选，自动放弃；仍需记录本席应答后进入下一席询问。
+        无候选，自动放弃；仍需记录本席应答后进入{{
+          teamInterceptionBoth ? '下一席询问' : '自动防空'
+        }}。
       </p>
       <template v-else>
         <label class="field">
@@ -175,7 +186,11 @@ async function finalizeTeamInterceptionNow(): Promise<void> {
         <CounterPicker
           v-if="teamNominationDeclared"
           title="本席提名 1 架拦截机（14.5）"
-          hint="两席各可提名 1 架；两席都接受时仍只升空 1 架"
+          :hint="
+            teamInterceptionBoth
+              ? '两席各可提名 1 架；两席都接受时仍只升空 1 架'
+              : '由主席位提名 1 架；接受后直接进入防空结算'
+          "
           :items="teamNominationItems"
           :size="32"
           @pick="teamNominationId = $event"
@@ -219,7 +234,7 @@ async function finalizeTeamInterceptionNow(): Promise<void> {
     </template>
     <template v-else-if="teamInterceptionStep === 'done'">
       <p class="num">
-        两席应答已汇总。实际拦截机：
+        {{ teamInterceptionBoth ? '两席应答已汇总' : '主席位应答已记录' }}。实际拦截机：
         {{
           teamInterception?.interceptorUnitId === undefined
             ? '无（放弃拦截，进入自动防空）'

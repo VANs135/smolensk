@@ -44,6 +44,7 @@ interface WireRoom {
   seatSecret?: string
   observerId?: string | null
   observerSecret?: string
+  interceptionMode?: 'primary' | 'both'
   interaction?: { activeSeatId?: string }
   chat?: readonly {
     id: string
@@ -175,6 +176,50 @@ afterAll(() => {
 })
 
 describe('中继 team-pvp 四席房', () => {
+  it('建房可选两席应答，非法拦截模式拒绝', async () => {
+    const lobby: LobbyState = {
+      stage: 'lobby',
+      protocol: 4,
+      dataVersion: 'test',
+      scenarioId: null,
+    }
+    const both = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '两席拦截模式房',
+        password: 'team-pass',
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        interceptionMode: 'both',
+        scenarioId: null,
+        state: lobby,
+        stateHash: 'h0',
+      }),
+    })
+    expect(both.status).toBe(201)
+    expect(both.body.interceptionMode).toBe('both')
+
+    const invalid = await call('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: '非法拦截模式房',
+        password: 'team-pass',
+        hostId: 'HOTH',
+        mode: 'team-pvp',
+        hostSeatId: 'axis-hoth',
+        hostSide: 'axis',
+        interceptionMode: 'sometimes',
+        scenarioId: null,
+        state: lobby,
+        stateHash: 'h0',
+      }),
+    })
+    expect(invalid.status).toBe(400)
+    expect(invalid.body.error).toBe('invalidRoomInput')
+  })
+
   it('四席加入、窗口闸门、写房与房主迁移', async () => {
     const password = 'team-pass'
     const lobby: LobbyState = {
@@ -199,6 +244,7 @@ describe('中继 team-pvp 四席房', () => {
     })
     expect(created.status).toBe(201)
     expect(created.body.mode).toBe('team-pvp')
+    expect(created.body.interceptionMode).toBe('primary')
     expect(created.body.seatId).toBe('axis-hoth')
     expect(created.body.seatSecret).toEqual(expect.any(String))
     expect(created.body.seats).toHaveLength(4)

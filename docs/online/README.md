@@ -106,7 +106,7 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
   `team.reinforcementSeatId` 优先于 `turnSeatId`，用于 B 增援单窗口；
 - 每席有独立凭证，保存在当前标签 `sessionStorage`；刷新后从大厅重进可选原席「重连」；
 - 房主离开时房主身份迁给仍在座第一席（按上表顺序），四席全空才删房；
-- 公开房间摘要只带 `mode` 与每席 `seatId/playerId/side/command`，不带任何 secret。
+- 公开房间摘要只带 `mode`、`interceptionMode` 与每席 `seatId/playerId/side/command`，不带任何 secret。
 
 客户端已接通建房、选席加入、四席当前房间卡、席位连接态与窗口/初设/增援/交互闸门；
 `POST /window/advance` 由当前窗口席交棒，`POST /reinforcement/complete` 由增援席完成 B 段，
@@ -119,10 +119,7 @@ TLS_CERT=/path/fullchain.pem TLS_KEY=/path/privkey.pem node server/online-room-r
 D/F 南起手，同一阵营下一玩家回合反向；战斗时按目标格守方地面单位数固定主守席，
 `interaction.step` 记录 9.2 当前步骤，`participantSeatIds` 标出攻方/守方参与席，
 `activeSeatId` 随步骤在发起席与主守席间切换，服务端允许当前 active 席写出同 id 的交接。
-防空拦截按两席都问的顺序：`ask-primary` 先问目标主守席、`ask-secondary` 再问同方另一席；
-两席各提名 1 架，两席都接受时进入 `choose-interceptor`，由目标主守席在 2 个提名中二选一，
-实际仍只升空 1 架。`interceptionResponses`、`interceptorSeatId`、`interceptorUnitId`
-随交互写入房间；顶栏横幅显示当前步骤、参与席与实际拦截席。
+防空拦截默认只问目标主守席（主席位）：`ask-primary` 一次应答后进入 `done`，由主席位提名 1 架或放弃。建房时可选 `interceptionMode:'both'` 恢复两席询问：`ask-primary` 先问目标主守席、`ask-secondary` 再问同方另一席；两席各提名 1 架，两席都接受时进入 `choose-interceptor`，由目标主守席在 2 个提名中二选一，实际仍只升空 1 架。`interceptionResponses`、`interceptorSeatId`、`interceptorUnitId` 随交互写入房间；顶栏横幅显示当前步骤、参与席与实际拦截席。
 每个玩家回合开始时只重算本方的过线单位：线上保留，3.4 有效期内轴心 `panzerGroup` 冻结，
 面板会显示“过线移交 N / 3.4 冻结 N”。本方地面算子画席位环：N 北席（青）、S 南席（橙）、
 紫虚环待移交、灰虚环 3.4 冻结；敌方顶牌不透露席位。9.1 选攻方与 9.5b 改名单时，同方另一席的算子可以
@@ -132,7 +129,7 @@ D/F 南起手，同一阵营下一玩家回合反向；战斗时按目标格守�
 
 1. 开始台点「联机大厅」；
 2. 设置自己的显示 ID；
-3. 房主填房间名、房间密码、选自己执的阵营，点「创建房间并选剧本」；
+3. 房主填房间名、房间密码、选自己执的阵营；2v2 房再选自己的席位与防空拦截应答模式（默认「主席位应答」，需要两席协商时选「两席应答」），点「创建房间并选剧本」；
 4. 房主进入选剧本页；客人刷新大厅，选中房名、输入密码加入；
 5. 房主选剧本并进入初设；房间转 `setup`，客人自动进入棋桌；
 6. 初设按剧本的先后手交棒：轮到苏联时客人布苏联，轮到轴心时房主布轴心；当前方点「确认」

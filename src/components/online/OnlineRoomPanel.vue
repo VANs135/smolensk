@@ -167,12 +167,20 @@ const teamInteractionStepLabel = computed<string>(() => {
   const step = interaction?.step ?? ''
   if (step === '') return ''
   if (interaction?.kind === 'interception') {
-    const labels: Record<string, string> = {
-      'ask-primary': '拦截询问 1/2（目标主守席）',
-      'ask-secondary': '拦截询问 2/2（同方另一席）',
-      'choose-interceptor': '请目标主守席从 2 个提名中选 1 架',
-      done: '拦截应答已汇总',
-    }
+    const both = online.teamInterceptionMode === 'both'
+    const labels: Record<string, string> = both
+      ? {
+          'ask-primary': '拦截询问 1/2（目标主守席）',
+          'ask-secondary': '拦截询问 2/2（同方另一席）',
+          'choose-interceptor': '请目标主守席从 2 个提名中选 1 架',
+          done: '拦截应答已汇总',
+        }
+      : {
+          'ask-primary': '拦截询问（主席位）',
+          'ask-secondary': '拦截询问（同方另一席）',
+          'choose-interceptor': '请主席位从 2 个提名中选 1 架',
+          done: '主席位应答已记录',
+        }
     return labels[step] ?? step
   }
   if (interaction?.kind === 'combat') {
@@ -343,6 +351,9 @@ function releaseSeatNow(seatId: string): void {
         </p>
         <p v-if="teamLive" class="online__team-info num">
           算子环：N 北席 · S 南席 · 紫虚 待移交 · 灰虚 3.4 冻结
+        </p>
+        <p v-if="teamLive" class="online__team-info num" data-testid="interception-mode-line">
+          拦截应答：{{ online.teamInterceptionMode === 'primary' ? '主席位一人' : '两席协商' }}
         </p>
         <p v-if="agentSeatLine !== ''" class="online__team-info num" data-testid="seat-agent-line">
           {{ agentSeatLine }} · 由本机代打

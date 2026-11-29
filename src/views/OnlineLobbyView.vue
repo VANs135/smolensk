@@ -5,6 +5,7 @@ import { BaseButton, BaseDialog } from '@/components/base'
 import OnlineChat from '@/components/online/OnlineChat.vue'
 import { scenarios } from '@/data'
 import {
+  DEFAULT_ONLINE_TEAM_INTERCEPTION_MODE,
   ONLINE_SEATS,
   ONLINE_SEAT_META,
   ONLINE_SIDE_LABEL,
@@ -12,6 +13,7 @@ import {
   type OnlineRoomSummary,
   type OnlineSeatId,
   type OnlineSide,
+  type OnlineTeamInterceptionMode,
   type OnlineTeamSeat,
 } from '@/net/online-types'
 import { useGameSessionStore, useOnlineStore, useSetupStore, useUiStore } from '@/stores'
@@ -27,6 +29,7 @@ const passwordDraft = ref('')
 const hostSide = ref<OnlineSide>('axis')
 const roomModeDraft = ref<'duel' | 'team-pvp'>('duel')
 const hostSeatDraft = ref<OnlineSeatId>('axis-hoth')
+const interceptionModeDraft = ref<OnlineTeamInterceptionMode>(DEFAULT_ONLINE_TEAM_INTERCEPTION_MODE)
 const joinSeatDraft = ref<OnlineSeatId>('axis-guderian')
 const joinAsObserver = ref(false)
 const createBusy = ref(false)
@@ -293,6 +296,8 @@ async function doCreate(): Promise<void> {
       playerId: playerDraft.value,
       mode: roomModeDraft.value,
       hostSeatId: roomModeDraft.value === 'team-pvp' ? hostSeatDraft.value : undefined,
+      interceptionMode:
+        roomModeDraft.value === 'team-pvp' ? interceptionModeDraft.value : undefined,
     })
     if (!created) return
     // 创建的是新的一局：旧对局/初设必须先清掉，否则剧本锁定会让选剧本页无法换剧本。
@@ -526,6 +531,12 @@ onBeforeUnmount(() => {
           <dd>{{ online.roomPlayerCount }} / {{ roomCapacity }}</dd>
         </div>
         <div>
+          <dt>拦截应答</dt>
+          <dd>
+            {{ online.teamInterceptionMode === 'primary' ? '主席位一人' : '两席协商' }}
+          </dd>
+        </div>
+        <div>
           <dt>观察者</dt>
           <dd>{{ online.observerId ?? '空位' }}<span v-if="online.isObserver"> · 你</span></dd>
         </div>
@@ -700,6 +711,31 @@ onBeforeUnmount(() => {
             </BaseButton>
           </div>
           <p class="lobby__hint">{{ ONLINE_SEAT_META[hostSeatDraft].label }}</p>
+
+          <label class="lobby__label">防空拦截应答模式</label>
+          <div class="lobby__segmented">
+            <BaseButton
+              :variant="interceptionModeDraft === 'primary' ? 'primary' : 'secondary'"
+              size="sm"
+              @click="interceptionModeDraft = 'primary'"
+            >
+              主席位应答
+            </BaseButton>
+            <BaseButton
+              :variant="interceptionModeDraft === 'both' ? 'primary' : 'secondary'"
+              size="sm"
+              @click="interceptionModeDraft = 'both'"
+            >
+              两席应答
+            </BaseButton>
+          </div>
+          <p class="lobby__hint">
+            {{
+              interceptionModeDraft === 'primary'
+                ? '默认：只由目标主守席（主席位）一人应答，答完直接进入防空。'
+                : '两席都问：目标席先答、同方另一席再答；两席都接受时由目标席二选一。'
+            }}
+          </p>
         </div>
 
         <label class="lobby__label">你执哪一方</label>

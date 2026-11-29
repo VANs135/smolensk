@@ -89,6 +89,13 @@ function isTeamRoom(room) {
   return room?.mode === 'team-pvp'
 }
 
+/** 2v2 防空拦截应答模式；旧房间行没有该字段时按 `both` 兼容。 */
+const TEAM_INTERCEPTION_MODES = new Set(['primary', 'both'])
+function teamInterceptionModeOf(room) {
+  const mode = room?.interceptionMode
+  return TEAM_INTERCEPTION_MODES.has(mode) ? mode : 'both'
+}
+
 /** 队伍房唯一观察者；旧记录没有该字段时按空位处理。 */
 function teamObserverOf(room) {
   const observer = room?.observer
@@ -445,6 +452,7 @@ function publicRoom(room) {
       ? {
           seats: publicSeats,
           observerId: observer?.playerId ?? null,
+          interceptionMode: teamInterceptionModeOf(room),
         }
       : {}),
     updatedAt: room.updatedAt,
@@ -661,7 +669,10 @@ const server = http.createServer(async (request, response) => {
         !validState(body.state) ||
         typeof body.stateHash !== 'string' ||
         (mode === 'team-pvp' &&
-          (!isTeamSeatId(hostSeatId) || teamSeatSide(hostSeatId) !== body.hostSide))
+          (!isTeamSeatId(hostSeatId) || teamSeatSide(hostSeatId) !== body.hostSide)) ||
+        (mode === 'team-pvp' &&
+          body.interceptionMode !== undefined &&
+          !TEAM_INTERCEPTION_MODES.has(body.interceptionMode))
       ) {
         fail(response, 400, 'invalidRoomInput')
         return
@@ -703,6 +714,7 @@ const server = http.createServer(async (request, response) => {
         const hostSeatSecret = randomToken()
         record.hostSecret = hostSeatSecret
         record.hostSeatId = hostSeatId
+        record.interceptionMode = body.interceptionMode ?? 'primary'
         record.seats = emptyTeamSeats()
         record.seats[hostSeatId] = { playerId: hostId, secret: hostSeatSecret }
         record.observer = null

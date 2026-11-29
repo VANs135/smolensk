@@ -11,6 +11,7 @@ import {
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
+  teamInterceptionSecondarySeat,
   teamOtherActorSeat,
   type OnlineRoomRecord,
   type OnlineState,
@@ -140,6 +141,38 @@ describe('online 2v2 seat helpers', () => {
     expect(first(1, 'movement', 'soviet')).toBe('north')
     expect(first(2, 'movement', 'soviet')).toBe('south')
     expect(first(3, 'movement', 'soviet')).toBe('north')
+  })
+
+  it('主席位模式只问目标席一次，答完直接收束；旧房间缺省仍按两席', () => {
+    const target = 'soviet-western'
+    const other = 'soviet-reserve'
+    expect(teamInterceptionSecondarySeat('primary', target, other)).toBe(target)
+    expect(teamInterceptionSecondarySeat('both', target, other)).toBe(other)
+    // 旧房间没有 `interceptionMode` 字段时按 both 兼容，避免错过 `ask-secondary`。
+    expect(teamInterceptionSecondarySeat(undefined, target, other)).toBe(other)
+
+    const primary = teamInterceptionAfterResponse(
+      interceptionWindow(),
+      { seatId: target, declared: true, fighterId: 'F-1' },
+      target,
+      teamInterceptionSecondarySeat('primary', target, other),
+    )
+    expect(primary.step).toBe('done')
+    expect(primary.activeSeatId).toBe(target)
+    expect(primary.interceptorSeatId).toBe(target)
+    expect(primary.interceptorUnitId).toBe('F-1')
+    expect(primary.interceptionResponses).toHaveLength(1)
+
+    const declined = teamInterceptionAfterResponse(
+      interceptionWindow(),
+      { seatId: target, declared: false },
+      target,
+      teamInterceptionSecondarySeat('primary', target, other),
+    )
+    expect(declined.step).toBe('done')
+    expect(declined.interceptorSeatId).toBeUndefined()
+    expect(declined.interceptorUnitId).toBeUndefined()
+    expect(declined.interceptionResponses).toHaveLength(1)
   })
 
   it('防空拦截两席都问，两席都接受仍只升空 1 架并记实际拦截席', () => {

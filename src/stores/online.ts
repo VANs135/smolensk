@@ -24,6 +24,7 @@ import {
   teamFirstWindowCommand,
   teamInterceptionAfterChoice,
   teamInterceptionAfterResponse,
+  teamInterceptionSecondarySeat,
   teamOtherActorSeat,
   type OnlineLobbyState,
   type OnlineChatMessage,
@@ -35,6 +36,7 @@ import {
   type OnlineStage,
   type OnlineState,
   type OnlineTeamInteraction,
+  type OnlineTeamInterceptionMode,
   type OnlineTeamInterceptionResponse,
   type OnlineTeamWindowState,
   type OnlineTeamSeat,
@@ -280,6 +282,15 @@ export const useOnlineStore = defineStore('online', () => {
   const observerPresent = computed<boolean>(() => observerId.value !== null)
   const roomMode = computed<OnlineRoomMode>(() => room.value?.mode ?? 'duel')
   const isTeamRoom = computed<boolean>(() => roomMode.value === 'team-pvp')
+  /**
+   * 防空拦截应答模式。
+   *
+   * 新房间默认 `primary`（只问主席位）；旧房间行没有字段时按 `both` 兼容，
+   * 避免正在 `ask-secondary` 的存档被新默认值截断。
+   */
+  const teamInterceptionMode = computed<OnlineTeamInterceptionMode>(() =>
+    isTeamRoom.value ? (room.value?.interceptionMode ?? 'both') : 'primary',
+  )
   const teamSeats = computed<readonly OnlineTeamSeat[]>(() => room.value?.seats ?? [])
   /** 2v2 房间聊天；旧房间行没有 `chat` 字段按空表处理。 */
   const chatMessages = computed<readonly OnlineChatMessage[]>(() => room.value?.chat ?? [])
@@ -1047,6 +1058,7 @@ export const useOnlineStore = defineStore('online', () => {
     playerId?: string
     mode?: OnlineRoomMode
     hostSeatId?: OnlineSeatId
+    interceptionMode?: OnlineTeamInterceptionMode
   }): Promise<boolean> {
     clearError()
     notice.value = null
@@ -1102,6 +1114,7 @@ export const useOnlineStore = defineStore('online', () => {
         hostSide: input.side,
         mode,
         hostSeatId: mode === 'team-pvp' ? input.hostSeatId : undefined,
+        interceptionMode: mode === 'team-pvp' ? (input.interceptionMode ?? 'primary') : undefined,
         state,
         stateHash: hash,
       })
@@ -1425,8 +1438,8 @@ export const useOnlineStore = defineStore('online', () => {
       )
     }
     /**
-     * 防空拦截交互：目标主守席先问，随后同方另一席再问；两席都接受才让目标席
-     * 在两项提名里二选一，实际仍只升空 1 架。
+     * 防空拦截交互：`primary` 模式只问目标主守席（主席位），一次表态后直接收束；
+     * `both` 模式才再问同方另一席。两席都接受仍只升空 1 架。
      *
      * 目标格无地面单位时 `teamTargetSeatOf` 按本地段主方席回退；若该席空缺，
      * 再退回同方另一名已落座席，避免把询问交给空席。
@@ -1453,10 +1466,9 @@ export const useOnlineStore = defineStore('online', () => {
         null
       if (preferredTarget === null) return undefined
       const target = seatOf(targetSide, ONLINE_SEAT_META[preferredTarget].command)
-      const secondary = otherOccupiedSeat(target)
+      const secondary = teamInterceptionMode.value === 'both' ? otherOccupiedSeat(target) : target
       const step = state.interaction?.step ?? 'ask-primary'
-      const activeSeatId =
-        step === 'ask-secondary' ? secondary : step === 'ask-primary' ? target : target
+      const activeSeatId = step === 'ask-secondary' ? secondary : target
       return {
         ...state.interaction,
         id:
@@ -1467,7 +1479,13 @@ export const useOnlineStore = defineStore('online', () => {
         targetSeatId: target,
         activeSeatId,
         step,
-        participantSeatIds: [...new Set<OnlineSeatId>([initiator, target, secondary])],
+        participantSeatIds: [
+          ...new Set<OnlineSeatId>([
+            initiator,
+            target,
+            ...(secondary === target ? [] : [secondary]),
+          ]),
+        ],
       }
     }
 
@@ -1743,11 +1761,11 @@ export const useOnlineStore = defineStore('online', () => {
   }
 
   /**
-   * 防空拦截：目标主守席先答，随后同方另一席再答。
+   * 防空拦截应答。
    *
-   * 两席都接受时只产生两项提名，不在这里决定实际升空机；由目标主守席在
-   * `chooseTeamInterceptor` 里二选一。无候选时也要求点一次“放弃”，保证
-   * 第二席仍会收到询问，而不是第一席放弃就跳过去。
+   * `primary` 模式只由目标主守席（主席位）答一次，答完直接进入 `done`；
+   * `both` 模式仍先问目标席、再问同方另一席，两席都接受才进入二选一。
+   * 无候选时也要求点一次“放弃”，保证 `both` 模式第二席仍会收到询问。
    */
   async function respondTeamInterception(
     declared: boolean,
@@ -1768,7 +1786,11 @@ export const useOnlineStore = defineStore('online', () => {
     const step = interaction.step
     if (step !== 'ask-primary' && step !== 'ask-secondary') return false
     const targetSeatId = interaction.targetSeatId
-    const secondarySeatId = otherTeamSeatFor(targetSeatId)
+    const secondarySeatId = teamInterceptionSecondarySeat(
+      teamInterceptionMode.value,
+      targetSeatId,
+      otherTeamSeatFor(targetSeatId),
+    )
     if (step === 'ask-primary' && seatId !== targetSeatId) return false
     if (step === 'ask-secondary' && seatId !== secondarySeatId) return false
     if (
@@ -2141,6 +2163,7 @@ export const useOnlineStore = defineStore('online', () => {
     observerPresent,
     roomMode,
     isTeamRoom,
+    teamInterceptionMode,
     isObserver,
     canChat,
     teamSeats,

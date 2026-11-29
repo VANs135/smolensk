@@ -222,6 +222,21 @@ describe('online store team room projection', () => {
     }
   }
 
+  it('团队房拦截模式按房间字段投影：新房默认主席位，旧房缺省两席', () => {
+    const stores = freshStores()
+    const online = stores.online
+    online.room = teamRecord()
+    // 旧房间行没有 interceptionMode：按 both 兼容，避免正在 ask-secondary 的存档被截断。
+    expect(online.teamInterceptionMode).toBe('both')
+    online.room = { ...teamRecord(), interceptionMode: 'primary' }
+    expect(online.teamInterceptionMode).toBe('primary')
+    online.room = { ...teamRecord(), interceptionMode: 'both' }
+    expect(online.teamInterceptionMode).toBe('both')
+    online.room = { ...teamRecord(), mode: 'duel' }
+    expect(online.teamInterceptionMode).toBe('primary')
+    expect(online.isTeamRoom).toBe(false)
+  })
+
   it('团队房按席位投影阵营、席位与窗口闸门', () => {
     const stores = freshStores()
     const online = stores.online

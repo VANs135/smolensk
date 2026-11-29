@@ -18,6 +18,16 @@ export type OnlineSide = Side
 /** 房间模式；缺省 `duel` 兼容旧双人房。 */
 export type OnlineRoomMode = 'duel' | 'team-pvp'
 
+/**
+ * 2v2 防空拦截的应答模式。
+ *
+ * `primary`（默认）：只问目标主守席/主席位，一人表态后直接收束；
+ * `both`：沿用两席都问，两席都接受再由主席位二选一。
+ */
+export type OnlineTeamInterceptionMode = 'primary' | 'both'
+
+export const DEFAULT_ONLINE_TEAM_INTERCEPTION_MODE: OnlineTeamInterceptionMode = 'primary'
+
 export const ONLINE_SEATS = [
   'axis-hoth',
   'axis-guderian',
@@ -102,6 +112,22 @@ export function teamOtherActorSeat(
   return other?.seatId ?? seatId
 }
 
+/**
+ * 拦截询问的第二席。
+ *
+ * `primary` 模式把目标席本身当作“第二席”，`teamInterceptionAfterResponse`
+ * 会因此直接收束为 `done`；`both` 模式才返回同方另一名独立操作者。
+ * 旧房间没有 `interceptionMode` 字段时按 `both` 处理，避免存档里的
+ * `ask-secondary` 被新默认值截断。
+ */
+export function teamInterceptionSecondarySeat(
+  mode: OnlineTeamInterceptionMode | undefined,
+  targetSeatId: OnlineSeatId,
+  otherSeatId: OnlineSeatId,
+): OnlineSeatId {
+  return mode === 'primary' ? targetSeatId : otherSeatId
+}
+
 /** 普通环节第一窗口的基准方向：A/C 北、D 南、E 北、F 南、G 北。 */
 const TEAM_FIRST_WINDOW_BASE: Readonly<Partial<Record<string, 'north' | 'south'>>> = {
   aircraftRefit: 'north',
@@ -170,9 +196,10 @@ export interface OnlineTeamInteraction {
 /**
  * 防空拦截的一席应答。
  *
- * `ask-primary` 只接受目标主守席的应答；`ask-secondary` 只接受同方另一席。
- * 两席都问是硬条件：第一席接受或放弃都不能跳过第二席。两席都接受时进入
- * `choose-interceptor`，仍只升空 1 架。
+ * `ask-primary` 只接受目标主守席的应答；`ask-secondary` 只接受第二席。
+ * 两席都问是 `both` 模式；`primary` 模式把 `secondarySeatId` 传成目标席，
+ * 第一次应答后直接收束为 `done`。两席都接受时进入 `choose-interceptor`，
+ * 仍只升空 1 架。
  */
 export function teamInterceptionAfterResponse(
   interaction: OnlineTeamInteraction,
@@ -456,6 +483,11 @@ export interface OnlineRoomSummary {
   joinable: boolean
   /** `team-pvp` 的公开席位表；`duel` 不发送 */
   seats?: readonly OnlineTeamSeat[]
+  /**
+   * `team-pvp` 防空拦截应答模式；旧房间行缺省按 `both` 兼容。
+   * 新房间默认 `primary`（主席位一人应答）。
+   */
+  interceptionMode?: OnlineTeamInterceptionMode
   /** `team-pvp` 的唯一观察者/裁判席公开 ID；空位为 null */
   observerId?: string | null
   updatedAt: string
@@ -522,6 +554,8 @@ export interface CreateRoomInput {
   mode?: OnlineRoomMode
   /** `team-pvp` 房主自选席；必须与 `hostSide` 同阵营 */
   hostSeatId?: OnlineSeatId
+  /** `team-pvp` 防空拦截应答模式；缺省 `primary` */
+  interceptionMode?: OnlineTeamInterceptionMode
   state: OnlineState
   stateHash: string
 }
