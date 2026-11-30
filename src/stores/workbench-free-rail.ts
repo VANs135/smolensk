@@ -1,0 +1,183 @@
+/**
+ * workbench-free-rail.ts —— 到货 SP 的落点（专规 2.1 / 3.1 免费铁运 + 3.6 补给列车落点）
+ *
+ * 2026-11-30 从 facade 搬出（解构：`freeRailCityHexes` / `freeRailCityCandidates` /
+ * `freeRailPicked` / `freeRailEdgeHex` / `freeRailPlan` / `freeRailError` /
+ * `toggleFreeRailPick` / `pickFreeRailEdgeHex` / `beginFreeRailEdgeHexPickNow`，
+ * **函数体零改写**），同时新增**余额拆分**：图边补给源格上的余量可拆成多处
+ * （`freeRailEdgeSplit`，用户 2026-11-30：掷骰得到的 SP 要能拆分放置）。
+ *
+ * 端口 5 项：`cargoDetrainableHexes`（运行期 13.3c 判据，唯一实现）、
+ * `openSupplySourceHexes`（2.1a 关停后的本方程）、`supplyArrivalSp`（facade 的 ref，掷骰后填）、
+ * `beginHexPick`（facade 的 `function` ⇒ 提升，按值传安全）、`hexLabelOf`。
+ */
+import { computed, ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
+
+import type { HexRef } from '@/data'
+import { mapLayers } from '@/data'
+import { planFreeRailArrivals } from '@/engine/rules'
+import type { FreeRailCandidate, FreeRailPlan } from '@/engine/rules'
+import { hexLabel, type PendingHexPick } from './workbench-model'
+
+/** 到货 SP 落点域的端口（5 项，2026-11-30 实测）。 */
+export interface FreeRailDeps {
+  /** 运行期 13.3c 的可卸货格（含货物版，U17 不接延补队） */
+  cargoDetrainableHexes: ComputedRef<HexRef[]>
+  /** 本剧本本方**当日仍开放**的图边补给源格（专规 2.1a） */
+  openSupplySourceHexes: ComputedRef<HexRef[]>
+  /** 当日到货 SP（补给表掷出后自动填；裁判也可手改） */
+  supplyArrivalSp: Ref<number>
+  /** 地图点格拾取（facade 的 `function beginHexPick`） */
+  beginHexPick: (pick: PendingHexPick) => void
+}
+
+/** 余额拆分的一处：图边补给源格 + 该处 SP（每处 ≥ 1） */
+export interface FreeRailEdgeSplit {
+  hex: HexRef
+  sp: number
+}
+
+export function createFreeRailDomain(deps: FreeRailDeps) {
+  const { cargoDetrainableHexes, openSupplySourceHexes, supplyArrivalSp, beginHexPick } = deps
+  const hexKey = hexLabel
+
+  /**
+   * 可卸载**城市**格的**静态**清单（专规 2.1/3.1 的免费铁运只适用城市格）
+   *
+   * 判据取两样静态事实（都与 13.3c 的第一条同源）：
+   *   ① `map-layers.json` 的 `city.level` ∈ {Minor City, Major City}（**村庄不在内** —— 原文写的是
+   *      "每个**可卸载城市格**"，村庄虽也是 13.3c 可卸货格，但不吃免费铁运）；
+   *   ② 该格**格内有铁路**（13.3c 首句就是 "A **railroad hex** is detrainable…"）——
+   *      斯摩棱斯克 34.17 是城市但格内无铁路，故按原文不是可卸货格。
+   * 与工程库 `detrainable_hexes.json → free_rail_cap_city=true` 的 9 格逐格一致（用例钉住）。
+   *
+   * ★ 这只是**静态**筛选；真正能不能放，还要过运行期的 13.3c（受控 / 免 EZOC 铁路路径回补给源）
+   *   —— 见下面的 `freeRailCityCandidates`，判据只有 `rail-supply` 那一处，不另立。
+   */
+  const freeRailCityHexes = computed<FreeRailCandidate[]>(() => {
+    const railKeys = new Set<string>()
+    for (const edge of mapLayers.edges) {
+      if (edge.rail !== true) continue
+      railKeys.add(`${edge.a.col}.${edge.a.row}`)
+      railKeys.add(`${edge.b.col}.${edge.b.row}`)
+    }
+    return mapLayers.hexes
+      .filter(
+        (hex) =>
+          hex.city !== undefined &&
+          /City/.test(hex.city.level ?? '') &&
+          railKeys.has(`${hex.col}.${hex.row}`),
+      )
+      .map((hex) => ({ hex: { col: hex.col, row: hex.row }, name: hex.city?.name ?? '' }))
+  })
+
+  /** 运行期的免费铁运候选＝静态城市格 ∩ 13.3c 可卸货格（U17：不接延补队，用 cargo 版） */
+  const freeRailCityCandidates = computed<FreeRailCandidate[]>(() => {
+    const detrainable = new Set(cargoDetrainableHexes.value.map((hex) => hexKey(hex)))
+    return freeRailCityHexes.value.filter((item) => detrainable.has(hexKey(item.hex)))
+  })
+
+  /** 玩家勾选的免费铁运格（每格 1 SP；换段/落账后清空） */
+  const freeRailPicked = ref<HexRef[]>([])
+  /** 余额的**主落点**：图边补给源格（缺省取本剧本本方源清单的第一格；余量默认全落这里） */
+  const freeRailEdgeHex = ref<HexRef | null>(null)
+  /**
+   * 余额**拆出**到其它图边补给源格的份额（每处 sp ≥ 1，不含主落点）
+   *
+   * 拆出后主落点自动只拿剩下的余量 ⇒ 合计恒等于余额（不会出现"分不完"的错配）。
+   */
+  const freeRailEdgeSplit = ref<FreeRailEdgeSplit[]>([])
+  /** 落账的拒绝原因（rule + reason，与补给/重建同形状） */
+  const freeRailError = ref<{ rule: string; reason: string } | null>(null)
+
+  /** 拆出份合计（主落点拿剩下的余额） */
+  const freeRailEdgeSplitSp = computed<number>(() =>
+    freeRailEdgeSplit.value.reduce((sum, item) => sum + item.sp, 0),
+  )
+
+  /** 免费铁运的落点计划（引擎判据；非法即 null，原因在 `freeRailError`） */
+  const freeRailPlan = computed<FreeRailPlan | null>(() => {
+    const sp = Math.max(0, Math.trunc(supplyArrivalSp.value))
+    const remain = sp - freeRailPicked.value.length
+    const main = freeRailEdgeHex.value ?? openSupplySourceHexes.value[0] ?? null
+    const rest = remain - freeRailEdgeSplitSp.value
+    const edgePlacements = [
+      ...(main !== null && rest > 0 ? [{ hex: { ...main }, sp: rest }] : []),
+      ...freeRailEdgeSplit.value.map((item) => ({ hex: { ...item.hex }, sp: item.sp })),
+    ]
+    const outcome = planFreeRailArrivals({
+      sp,
+      candidates: freeRailCityCandidates.value,
+      detrainableHexes: cargoDetrainableHexes.value,
+      picked: freeRailPicked.value,
+      // 专规 2.1a：余额只能落**当日仍开放**的图边补给源格；原文是复数（可拆多处）
+      edgePlacements,
+      edgeSourceHexes: openSupplySourceHexes.value,
+      // 3.6 补给列车已拆成独立环节（点铁路格直接落 2 SP），不再并入免费铁运落账
+    })
+    if (!outcome.ok) {
+      freeRailError.value = { rule: outcome.rule, reason: outcome.reason }
+      return null
+    }
+    freeRailError.value = null
+    return outcome.data
+  })
+
+  /** 专规 2.1/3.1：勾选/取消一个免费铁运城市格（每格 1 SP） */
+  function toggleFreeRailPick(hex: HexRef): void {
+    const text = hexKey(hex)
+    const found = freeRailPicked.value.some((item) => hexKey(item) === text)
+    freeRailPicked.value = found
+      ? freeRailPicked.value.filter((item) => hexKey(item) !== text)
+      : [...freeRailPicked.value, { ...hex }]
+  }
+
+  /** 专规 2.1/3.1：指定余额的主落点（图边补给源格；null ⇒ 回到缺省第一格） */
+  function pickFreeRailEdgeHex(hex: HexRef | null): void {
+    freeRailEdgeHex.value = hex === null ? null : { ...hex }
+  }
+
+  /** 专规 2.1/3.1：把余额拆一份到某图边补给源格（sp ≤ 0 ⇒ 去掉这一份） */
+  function setFreeRailEdgeSplitSp(hex: HexRef, sp: number): void {
+    const text = hexKey(hex)
+    const keep = freeRailEdgeSplit.value.filter((item) => hexKey(item.hex) !== text)
+    freeRailEdgeSplit.value = sp > 0 ? [...keep, { hex: { ...hex }, sp: Math.trunc(sp) }] : keep
+  }
+
+  /** 专规 2.1/3.1：清空所有拆出份（余额全部回到主落点） */
+  function clearFreeRailEdgeSplit(): void {
+    freeRailEdgeSplit.value = []
+  }
+
+  /** 专规 2.1/3.1：点地图选图边补给源格（候选＝当日本方仍开放的源格） */
+  function beginFreeRailEdgeHexPickNow(): void {
+    beginHexPick({
+      label: '余额落点（图边补给源格）',
+      rule: '专规 2.1 / 3.1',
+      candidates: openSupplySourceHexes.value,
+      apply: (hex) => {
+        pickFreeRailEdgeHex(hex)
+        return true
+      },
+    })
+  }
+
+  const publicSurface = {
+    freeRailCityHexes,
+    freeRailCityCandidates,
+    freeRailPicked,
+    toggleFreeRailPick,
+    freeRailEdgeHex,
+    pickFreeRailEdgeHex,
+    beginFreeRailEdgeHexPickNow,
+    freeRailEdgeSplit,
+    freeRailEdgeSplitSp,
+    setFreeRailEdgeSplitSp,
+    clearFreeRailEdgeSplit,
+    freeRailPlan,
+    freeRailError,
+  }
+
+  return { publicSurface, ...publicSurface }
+}

@@ -573,6 +573,15 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
     kind: 'playerStep',
     why: '专规 2.1 免费铁运的边缘格由玩家指定（落点不印在卡上）',
   },
+  // 用户 2026-11-30：余额可拆成多处（原文 "map-edge supply source hexes" 复数）
+  setFreeRailEdgeSplitSp: {
+    kind: 'playerStep',
+    why: '专规 2.1/3.1 余额拆分份同属落点选择，只改段内暂存，落账仍走 applySupplyArrivalsNow',
+  },
+  clearFreeRailEdgeSplit: {
+    kind: 'playerStep',
+    why: '专规 2.1/3.1 清空拆出份＝余额回到主落点，只改段内暂存',
+  },
   pickSupplyTrainHex: { kind: 'playerStep', why: '专规 3.6 补给列车的格由玩家指定' },
   // 3.6 改为「点地图高亮铁路格即落 2 SP」，入口加 `rein.supplyTrain` 环节闸
   placeSupplyTrainSpNow: {

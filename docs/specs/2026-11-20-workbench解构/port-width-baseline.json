@@ -20,6 +20,7 @@
     "workbench-construction.ts": 8,
     "workbench-core.ts": 9,
     "workbench-extenders.ts": 9,
+    "workbench-free-rail.ts": 4,
     "workbench-fuel.ts": 3,
     "workbench-gates.ts": 11,
     "workbench-hedgehogs.ts": 13,

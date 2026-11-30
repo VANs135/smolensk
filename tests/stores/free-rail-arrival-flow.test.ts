@@ -225,6 +225,49 @@ describe('批 F 切片 3：免费铁运候选（数据面 + 运行期 13.3c）',
     expect(store.applySupplyArrivalsNow()).toBe(false)
     expect(store.spDumps).toEqual([])
   })
+
+  it('★ 余额可拆成多处（用户 2026-11-30）：主落点拿剩余，拆出份各落各格；单机/联机同一路径', () => {
+    const store = newStore()
+    armAxisRail(store)
+    enterArrivalStep(store)
+
+    store.supplyArrivalSp = 5
+    expect(store.supplyTableUnplaced).toBe(5)
+    store.toggleFreeRailPick(CITY_HEX)
+    store.pickFreeRailEdgeHex(hex(1, 3))
+    expect(store.freeRailEdgeSplit).toEqual([])
+    // 有主落点后余额默认全落那里 ⇒ 未落数归零（拆出份只改分配、不改总数）
+    expect(store.supplyTableUnplaced).toBe(0)
+
+    // 拆 2 SP 到 8.0（另一处图边源格），主落点 1.3 只拿剩余 2
+    store.setFreeRailEdgeSplitSp(hex(8, 0), 2)
+    expect(store.freeRailEdgeSplitSp).toBe(2)
+    expect(
+      store.freeRailEdgeSplit.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['8.0:2'])
+    expect(store.freeRailPlan?.edgeSp).toBe(4)
+    expect(store.supplyTableUnplaced).toBe(0)
+    expect(
+      store.freeRailPlan?.placements.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['2.2:1', '1.3:2', '8.0:2'])
+
+    // 拆分合计超过余额 ⇒ 引擎以「合计＝余额」拒，不落账
+    store.setFreeRailEdgeSplitSp(hex(8, 0), 5)
+    expect(store.freeRailPlan).toBe(null)
+    expect(store.freeRailError?.reason).toContain('edgeSpSumMismatch')
+    expect(store.applySupplyArrivalsNow()).toBe(false)
+    expect(store.spDumps).toEqual([])
+
+    // 改回 2 ⇒ 落账：三处各一条、总额 5
+    store.setFreeRailEdgeSplitSp(hex(8, 0), 2)
+    expect(store.applySupplyArrivalsNow()).toBe(true)
+    const dumps = store.spDumps.map((dump) => `${dump.hex.col}.${dump.hex.row}:${dump.sp}`)
+    expect(dumps).toEqual(['2.2:1', '1.3:2', '8.0:2'])
+    expect(store.spDumps.reduce((sum, dump) => sum + dump.sp, 0)).toBe(5)
+    // 落完清空：拆出份一并归零（下一轮掷骰不继承上一轮的拆分）
+    expect(store.freeRailEdgeSplit).toEqual([])
+    expect(store.freeRailEdgeHex).toBe(null)
+  })
 })
 
 describe('批 F 切片 3：3.6 补给列车（2 SP，任一可卸货格，不用 Rail Cap）', () => {

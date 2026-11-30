@@ -22,6 +22,7 @@ import { createCombatIgnoreDomain } from './workbench-combat-ignore'
 import { createCombatAdvanceDomain } from './workbench-combat-advance'
 import { createSupplyDumpsDomain } from './workbench-supply-dumps'
 import { createTransportPointsDomain } from './workbench-transport-points'
+import { createFreeRailDomain } from './workbench-free-rail'
 import { createExtendersDomain } from './workbench-extenders'
 import { createHedgehogsDomain } from './workbench-hedgehogs'
 import { createConstructionDomain } from './workbench-construction'
@@ -248,7 +249,6 @@ import {
   planCleanUp,
   planConstructionMarkerUse,
   isConstructionMarkerDestroyed,
-  planFreeRailArrivals,
   railCapacitiesOn,
   removalAllowedNow,
   removalReasonOf,
@@ -282,7 +282,6 @@ import {
   type CombatUnitPatch,
   type ConsolidationPlan,
   type FacilityPatch,
-  type FreeRailCandidate,
   type FreeRailPlan,
   type FuelMethod,
   type FrontalReservesBatch,
@@ -8012,6 +8011,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     railCapSpentThisTurn.value = []
     // 专规 2.1/3.1：到货 SP 的落点按**回合**清（每回合的补给表到货各落各的）
     freeRailPicked.value = []
+    clearFreeRailEdgeSplit()
     supplyArrivalSp.value = 0
     supplyTrainHex.value = null
     clearArrivalSpGroups()
@@ -13538,53 +13538,36 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   /* ────────────────── 批 F 切片 3：到货 SP 的落点（专规 2.1 / 3.1 免费铁运 + 3.6） ────────────────── */
 
   /**
-   * 可卸载**城市**格的**静态**清单（专规 2.1/3.1 的免费铁运只适用城市格）
-   *
-   * 判据取两样静态事实（都与 13.3c 的第一条同源）：
-   *   ① `map-layers.json` 的 `city.level` ∈ {Minor City, Major City}（**村庄不在内** —— 原文写的是
-   *      "每个**可卸载城市格**"，村庄虽也是 13.3c 可卸货格，但不吃免费铁运）；
-   *   ② 该格**格内有铁路**（13.3c 首句就是 "A **railroad hex** is detrainable…"）——
-   *      斯摩棱斯克 34.17 是城市但格内无铁路，故按原文不是可卸货格。
-   * 与工程库 `detrainable_hexes.json → free_rail_cap_city=true` 的 9 格逐格一致（用例钉住）。
-   *
-   * ★ 这只是**静态**筛选；真正能不能放，还要过运行期的 13.3c（受控 / 免 EZOC 铁路路径回补给源）
-   *   —— 见下面的 `freeRailCityCandidates`，判据只有 `rail-supply` 那一处，不另立。
+   * 2026-11-30 解构：免费铁运落点（城市候选 / 勾选 / 余额主落点与拆出份 / 落账计划）搬进
+   * `workbench-free-rail.ts`，端口 4 项：运行期 13.3c 可卸货格、当日开放的图边补给源格、
+   * 到货 SP（本块的 ref，掷骰后自动填）、`beginHexPick`（`function` ⇒ 提升，按值传安全）。
    */
-  const freeRailCityHexes = computed<FreeRailCandidate[]>(() => {
-    const railKeys = new Set<string>()
-    for (const edge of mapLayers.edges) {
-      if (edge.rail !== true) continue
-      railKeys.add(`${edge.a.col}.${edge.a.row}`)
-      railKeys.add(`${edge.b.col}.${edge.b.row}`)
-    }
-    return mapLayers.hexes
-      .filter(
-        (hex) =>
-          hex.city !== undefined &&
-          /City/.test(hex.city.level ?? '') &&
-          railKeys.has(`${hex.col}.${hex.row}`),
-      )
-      .map((hex) => ({ hex: { col: hex.col, row: hex.row }, name: hex.city?.name ?? '' }))
-  })
-
-  /** 运行期的免费铁运候选＝静态城市格 ∩ 13.3c 可卸货格（U17：不接延补队，用 cargo 版） */
-  const freeRailCityCandidates = computed<FreeRailCandidate[]>(() => {
-    const detrainable = new Set(cargoDetrainableHexes.value.map((hex) => hexLabel(hex)))
-    return freeRailCityHexes.value.filter((item) => detrainable.has(hexLabel(item.hex)))
-  })
-
-  /** 玩家勾选的免费铁运格（每格 1 SP；换段/落账后清空） */
-  const freeRailPicked = ref<HexRef[]>([])
-  /** 余额的落点：图边补给源格（缺省取本剧本本方源清单的第一格） */
-  const freeRailEdgeHex = ref<HexRef | null>(null)
-  /** 落账用的到货 SP 总数（补给表掷出后自动填；裁判也可手改） */
   const supplyArrivalSp = ref<number>(0)
   /** 3.6 补给列车的落点（任一可卸货格；有额外 SP 时必填） */
   const supplyTrainHex = ref<HexRef | null>(null)
   /** 最近一次落账结论（供界面回显） */
   const lastFreeRailPlan = ref<FreeRailPlan | null>(null)
-  /** 落账的拒绝原因（rule + reason，与补给/重建同形状） */
-  const freeRailError = ref<{ rule: string; reason: string } | null>(null)
+  const freeRailDomain = createFreeRailDomain({
+    cargoDetrainableHexes,
+    openSupplySourceHexes,
+    supplyArrivalSp,
+    beginHexPick,
+  })
+  const {
+    freeRailCityHexes,
+    freeRailCityCandidates,
+    freeRailPicked,
+    toggleFreeRailPick,
+    freeRailEdgeHex,
+    pickFreeRailEdgeHex,
+    beginFreeRailEdgeHexPickNow,
+    freeRailEdgeSplit,
+    freeRailEdgeSplitSp,
+    setFreeRailEdgeSplitSp,
+    clearFreeRailEdgeSplit,
+    freeRailPlan,
+    freeRailError,
+  } = freeRailDomain
 
   /** 3.6：本回合补给列车给的额外 SP（未掷或非该结果即 0） */
   const supplyTrainSp = computed<number>(() =>
@@ -13592,54 +13575,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       ? (lastVariableRepl.value.randomEvent.sp ?? 0)
       : 0,
   )
-
-  /** 免费铁运的落点计划（引擎判据；非法即 null，原因在 `freeRailError`） */
-  const freeRailPlan = computed<FreeRailPlan | null>(() => {
-    const outcome = planFreeRailArrivals({
-      sp: Math.max(0, Math.trunc(supplyArrivalSp.value)),
-      candidates: freeRailCityCandidates.value,
-      detrainableHexes: cargoDetrainableHexes.value,
-      picked: freeRailPicked.value,
-      // 余额的落点缺省取本剧本**本方的图边补给源格第一处**（原文只说"放图边补给源格"，不指定哪一处）
-      // 专规 2.1a：余额只能落**当日仍开放**的图边补给源格
-      edgeHex: freeRailEdgeHex.value ?? openSupplySourceHexes.value[0] ?? null,
-      edgeSourceHexes: openSupplySourceHexes.value,
-      // 3.6 补给列车已拆成独立环节（点铁路格直接落 2 SP），不再并入免费铁运落账
-    })
-    if (!outcome.ok) {
-      freeRailError.value = { rule: outcome.rule, reason: outcome.reason }
-      return null
-    }
-    freeRailError.value = null
-    return outcome.data
-  })
-
-  /** 专规 2.1/3.1：勾选/取消一个免费铁运城市格（每格 1 SP） */
-  function toggleFreeRailPick(hex: HexRef): void {
-    const text = hexLabel(hex)
-    const found = freeRailPicked.value.some((item) => hexLabel(item) === text)
-    freeRailPicked.value = found
-      ? freeRailPicked.value.filter((item) => hexLabel(item) !== text)
-      : [...freeRailPicked.value, { ...hex }]
-  }
-
-  /** 专规 2.1/3.1：指定余额的落点（图边补给源格） */
-  function pickFreeRailEdgeHex(hex: HexRef | null): void {
-    freeRailEdgeHex.value = hex === null ? null : { ...hex }
-  }
-
-  /** 专规 2.1/3.1：点地图选图边补给源格（候选＝当日本方仍开放的源格） */
-  function beginFreeRailEdgeHexPickNow(): void {
-    beginHexPick({
-      label: '余额落点（图边补给源格）',
-      rule: '专规 2.1 / 3.1',
-      candidates: openSupplySourceHexes.value,
-      apply: (hex) => {
-        pickFreeRailEdgeHex(hex)
-        return true
-      },
-    })
-  }
 
   /** 3.6：指定补给列车的落点（任一可卸货格） */
   function pickSupplyTrainHex(hex: HexRef | null): void {
@@ -13964,6 +13899,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       },
     })
     freeRailPicked.value = []
+    clearFreeRailEdgeSplit()
+    freeRailEdgeHex.value = null
     supplyArrivalSp.value = 0
     clearArrivalSpGroups()
     return true
@@ -14934,7 +14871,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const sp = Math.max(0, Math.trunc(supplyArrivalSp.value))
     if (sp === 0) return 0
     if (freeRailEdgeHex.value !== null) return 0
-    return Math.max(0, sp - freeRailPicked.value.length)
+    return Math.max(0, sp - freeRailPicked.value.length - freeRailEdgeSplitSp.value)
   })
 
   /** 到货 SP：点地图落 1 SP（城市格每格 1 SP；图边源格＝余额全落那里） */
@@ -15071,7 +15008,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
             ? '到货 SP（1.6b 补给表 + 2.3c 方面军 2 SP）'
             : '到货 SP（1.6b 补给表）',
         rule: '专规 2.1 / 3.1',
-        detail: '点一下 → 城市格每格 1 SP；点图边补给源格＝其余全部落那里',
+        detail: '点一下 → 城市格每格 1 SP；点图边补给源格＝其余全落那里（还可再拆到别的图边源格）',
         count: supplyTableUnplaced.value,
         blocked:
           cityCount === 0 && openSupplySourceHexes.value.length === 0
@@ -15204,6 +15141,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       supplyArrivalSp.value = 0
       frontalReservesSpPending.value = 0
       freeRailPicked.value = []
+      clearFreeRailEdgeSplit()
       freeRailEdgeHex.value = null
       clearArrivalSpGroups()
       specialReplPending.value = []
@@ -16263,6 +16201,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     resetSupplyTrainPlacement()
     // 放置阶段的暂存（勾选 / 余额格 / 专规 3.4b 归属）逐轮重置，避免把上一轮的落点带进这一轮
     freeRailPicked.value = []
+    clearFreeRailEdgeSplit()
     freeRailEdgeHex.value = null
     clearArrivalSpGroups()
     frontalReservesSpPending.value = 0
@@ -21988,6 +21927,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         airBaseTurnLedger.value = {}
         railCapSpentThisTurn.value = []
         freeRailPicked.value = []
+        clearFreeRailEdgeSplit()
         supplyArrivalSp.value = 0
         supplyTrainHex.value = null
         clearArrivalSpGroups()
@@ -22605,6 +22545,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     freeRailEdgeHex,
     pickFreeRailEdgeHex,
     beginFreeRailEdgeHexPickNow,
+    // 专规 2.1/3.1（用户 2026-11-30）：余额可拆成多处落到图边补给源格
+    freeRailEdgeSplit,
+    freeRailEdgeSplitSp,
+    setFreeRailEdgeSplitSp,
+    clearFreeRailEdgeSplit,
     // 图边补给源格（专规 2.1 / 专规 3.1）：到货余额的落点候选，也是 专规 1.1b 安全边缘格的来源
     scenarioSupplySourceHexes,
     openSupplySourceHexes,

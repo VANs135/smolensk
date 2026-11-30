@@ -12,16 +12,13 @@ import { vLongPress } from '@/shared/long-press'
 import { counterImageUrlOf, hexLabel, recordNameOf } from '@/stores'
 import { tutorialFixedReinforcement } from '@/stores/tutorial-settings'
 import { useContainersStore, useWorkbenchStore, type UnitRecordView } from '@/stores'
+import SupplyEdgeSplitPanel from './SupplyEdgeSplitPanel.vue'
 
 /**
- * 增援面板（W6 B18：OCS 13.5 / 13.6 / 13.9 / 20.0 + Smolensk 专规 1.6 / 2.1 / 2.3b / 2.4）
- *
- * 覆盖用户要求的五件事，全部走引擎判定（本组件**不做任何规则计算**）：
- *   · **到达表执行**（13.6 / 13.6b / 专规 1.6a）：按当日到达卡列出投放需求与落点，逐条投放/强制执行移除；
- *   · **可变增援**（13.6b 补给表与补员表 / 专规 1.6c 特殊补员 / 专规 3.3c 可变撤离 / 专规 3.6 随机事件）；
- *   · **特殊补员**（专规 1.6c）：免费重建内容由引擎给出；
- *   · **重建与整编合并**（13.5 / 13.9）：补员账本、死亡堆重建、合并（拆分/吸收 20.0 走右键单位面板）；
- *   · **NKVD 强制担任行动值单位**（专规 2.3b）：战斗面板侧的裁定在本面板只做提示。
+ * 增援面板（W6 B18：OCS 13.5 / 13.6 / 13.9 / 20.0 + Smolensk 专规 1.6 / 2.1 / 2.3b / 2.4）：
+ * 到达表执行（13.6 / 13.6b / 专规 1.6a）、可变增援（13.6b / 专规 1.6c / 3.3c / 3.6）、
+ * 特殊补员（专规 1.6c）、重建与整编合并（13.5 / 13.9；拆分/吸收 20.0 走右键单位面板）、
+ * NKVD 强制担任行动值单位（专规 2.3b，本面板只做提示）。
  *
  * 分层纪律（CODE_SPEC）：落点、费用、可用性、合法性全部来自 store 对引擎的调用；
  * 这里只画表、收点击、把输入写回 store。 */
@@ -1065,6 +1062,8 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
               图边 {{ hexLabel(workbench.freeRailEdgeHex) }}（余额）↺
             </BaseButton>
           </div>
+          <!-- 专规 2.1/3.1：余额允许拆成多处落到图边源格（单机/联机同一条路径） -->
+          <SupplyEdgeSplitPanel />
           <!-- 13.5：Ftr / Tac 不可保存 ⇒ 只有确实还有存量时才给这一处清零点 -->
           <div
             v-if="workbench.replHoldings.ftr + workbench.replHoldings.tac > 0"
