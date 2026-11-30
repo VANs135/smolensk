@@ -44,25 +44,15 @@ const slowMobilizationCandidates = computed(() =>
 )
 
 /**
- * 专规 2.4：手动「锁定哪一枚」阵列 —— **侧 + 编制双重过滤**
+ * 专规 2.4 的唯一交互：**点窗口里的算子图来选中本回合要解锁的师**（用户 2026-11-30 定稿）
  *
- * 慢动员是苏联专规，只对到达卡标注 `30/28/24 Army HQ (see 2.4)` 的苏军集团军生效。
- * 修前这里直接用 `rebuildUnitItems`（＝图上**本方全部**算子），于是轴方增援阶段会列出德军
- * （用户 2026-11-07 ②）。这里只留**苏方且带 30/28/24 归属**的算子。
+ * 修前这里同时摆了两套：一个列"苏方 30/28/24 全部算子"的 `CounterPicker`（不过滤已解锁、
+ * 不过滤当前集团军）+ 一个"仍锁定"复选框列 ⇒ 同一批师出现两三遍（用户指出的重复）。
+ * 现在只留**算子图阵列**（口径⑪：选算子一律用算子图），复选框那套删掉；
+ * 阵列只列 `slowMobilizationSelectable`（本集团军仍锁定 / 已勾且未超配额），点一下选中、
+ * 再点取消，凑满「今日应解锁」后提交。
+ * 「锁定 / 解除锁定」那对按钮是第二套选择通道（且能绕过表 2-2 的配额），一并去掉。
  */
-const slowMobilizationUnitItems = computed(
-  () =>
-    (selectedId: string): readonly CounterPickerItem[] =>
-      workbench.ownUnitsOnMap
-        .filter((unit) => unit.side === 'soviet' && unit.slowMobilizationArmy !== null)
-        .map((unit) => ({
-          id: unit.instanceId,
-          imageUrl: counterImageUrlOf(unit),
-          name: `${unit.name} @ ${hexLabel(unit.hex)}（${String(unit.slowMobilizationArmy)} 集团军）`,
-          selected: selectedId === unit.instanceId,
-          hex: unit.hex,
-        })),
-)
 
 /** 当日可挑选数（引擎按表 2-2 算；界面只显示与置灰） */
 const slowMobilizationQuota = computed(() =>
@@ -88,6 +78,28 @@ const slowMobilizationSelectable = computed(() =>
       slowMobilizationPick.value.includes(unit.instanceId) || !slowMobilizationLimitReached.value,
   ),
 )
+
+/**
+ * 2.4 阵列的投影（纯数据；组件不判规则）
+ *
+ * `selected` 就是本回合已点中的那几枚；`hex` 供悬停同步地图高亮。
+ * 名字只进 `title`，不画到图上（口径⑪①）。
+ */
+const slowMobilizationItems = computed<CounterPickerItem[]>(() =>
+  slowMobilizationSelectable.value.map((unit) => ({
+    id: unit.instanceId,
+    imageUrl: counterImageUrlOf(unit),
+    name: `${unit.name}（${slowMobilizationArmy.value} 集团军，仍锁定）`,
+    selected: slowMobilizationPick.value.includes(unit.instanceId),
+    hex: unit.hex,
+  })),
+)
+
+/** 悬停阵列里的一枚 ⇒ 同步地图高亮它所在的格（与其余面板同一手感） */
+function hoverUnit(id: string | null): void {
+  const unit = id === null ? null : (workbench.units.find((item) => item.instanceId === id) ?? null)
+  workbench.setHoverHex(unit?.hex ?? null)
+}
 
 function toggleSlowMobilizationPick(instanceId: string): void {
   const index = slowMobilizationPick.value.indexOf(instanceId)
@@ -151,9 +163,6 @@ const ooaReady = computed(
 watchEffect(() => {
   if (ooaImageUrl.value !== null) void counterImages.preload([ooaImageUrl.value])
 })
-
-/** 合并 / 锁定 / 补员的表单输入 */
-const breakdownParentId = ref('')
 
 /**
  * 专规 1.6c + 专规 1.6b 的**一次掷骰检定**（用户 2026-11-13：判定只留一个入口）
@@ -336,12 +345,6 @@ function arrivalImageUrl(index: number): string | null {
   const first = workbench.resolveArrivalFormation(index)?.records[0]
   if (first === undefined) return null
   return tokenImageUrl({ side: workbench.activeSide, face: 'combat', images: first.images ?? null })
-}
-
-/** 悬停阵列里的一枚 ⇒ 同步地图高亮它所在的格（与其余面板同一手感） */
-function hoverUnit(id: string | null): void {
-  const unit = id === null ? null : (workbench.units.find((item) => item.instanceId === id) ?? null)
-  workbench.setHoverHex(unit?.hex ?? null)
 }
 
 /** 到达计划（当日到达卡） */
@@ -668,7 +671,7 @@ function rollErrorText(): string {
   if (code === 'badArrivalSp') return '到货 SP 点数不合法'
   if (reason === 'supplyArrivalRejected')
     return '到货 SP 还没落完：先按 3.4b 给 Guderian / Hoth 选归属并均分，再结束'
-  if (code.startsWith('edge') || code === 'duplicateEdgeSourceHex') return arrivalErrorText(reason)
+  if (code.startsWith('edge')) return arrivalErrorText(reason)
   return '当前不能结束第二段'
 }
 
@@ -1351,17 +1354,22 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       <div class="row">
         <span class="field">
           Pax <span class="num">{{ workbench.boardReplTotals.pax }}</span>
-          <BaseTag kind="info" data-testid="rebuild-free-pax">
-            免费重建 {{ workbench.rebuildFreeHint }}
-          </BaseTag>
         </span>
         <span class="field">
           Eq <span class="num">{{ workbench.boardReplTotals.eq }}</span>
-          <BaseTag kind="info" data-testid="rebuild-free-eq">
-            免费重建 {{ workbench.rebuildFreeHint }}
-          </BaseTag>
         </span>
+        <!-- 用户 2026-11-30：同一句「免费重建」修前在 Pax / Eq 两栏各印一遍 ⇒ 合并成一枚 -->
+        <BaseTag kind="info" data-testid="rebuild-free">
+          免费重建 {{ workbench.rebuildFreeHint }}
+        </BaseTag>
       </div>
+      <!-- 用户 2026-11-30：先告诉玩家"这一枚都没有就不必去做重建"，免得白跑死亡堆 -->
+      <p class="num" data-testid="rebuild-candidates">
+        可重建 / 可整编 {{ workbench.rebuildCandidates.length }} 个
+        <span v-if="workbench.rebuildCandidates.length === 0" class="muted">
+          （本回合没有可重建的单位，直接结束本段）
+        </span>
+      </p>
       <div class="row">
         <BaseButton
           variant="primary"
@@ -1400,32 +1408,10 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
           被锁的师**不能移动、不能拆 breakdown**；按表 2-2 逐日解锁（玩家在锁定师中自选）。
         </RuleTip>
       </div>
-      <div v-if="showsActions" class="row">
-        <CounterPicker
-          title="锁定哪一枚"
-          hint="点一枚选择要解锁的师"
-          :items="slowMobilizationUnitItems(breakdownParentId)"
-          :size="32"
-          @pick="breakdownParentId = $event"
-          @hover="hoverUnit"
-        />
-        <BaseButton
-          variant="secondary"
-          size="sm"
-          @click="workbench.setUnitLockedNow(breakdownParentId, true)"
-        >
-          锁定（2.4）
-        </BaseButton>
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          title="裁判修正入口：正常解锁请走下方按表 2-2 的提交流程"
-          @click="workbench.setUnitLockedNow(breakdownParentId, false)"
-        >
-          解除锁定
-        </BaseButton>
-      </div>
-      <!-- 2.4 选择面板：每回合玩家在仍锁定的师中自选，勾选数 ≤ 当回合配额 -->
+      <!--
+        用户 2026-11-30（定稿）：2.4 的解锁＝**点这一排算子图**选中本回合要解锁的师（点第二下取消），
+        凑满「今日应解锁」后提交；原来并排的「仍锁定」复选框列是同一批师的第二遍，已删。
+      -->
       <div class="row">
         <label class="muted">
           集团军
@@ -1437,24 +1423,15 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
         </label>
         <BaseTag>当日配额 {{ slowMobilizationQuota }}</BaseTag>
         <BaseTag>今日应解锁 {{ slowMobilizationRequired }}</BaseTag>
-        <BaseTag>已勾 {{ slowMobilizationPick.length }}</BaseTag>
+        <BaseTag>已选 {{ slowMobilizationPick.length }}</BaseTag>
       </div>
-      <div class="row">
-        <label
-          v-for="unit in slowMobilizationSelectable"
-          :key="unit.instanceId"
-          class="muted"
-          :title="`${unit.name}（${slowMobilizationArmy} 集团军，仍锁定）`"
-        >
-          <input
-            type="checkbox"
-            :checked="slowMobilizationPick.includes(unit.instanceId)"
-            @change="toggleSlowMobilizationPick(unit.instanceId)"
-          />
-          {{ unit.name }}
-        </label>
-      </div>
-      <p v-if="slowMobilizationCandidates.length === 0" class="muted">—</p>
+      <CounterPicker
+        title="仍锁定的师（点算子上选中／再点取消）"
+        :items="slowMobilizationItems"
+        :size="34"
+        @pick="toggleSlowMobilizationPick"
+        @hover="hoverUnit"
+      />
       <div
         v-if="
           slowMobilizationRequired > 0 && slowMobilizationPick.length === slowMobilizationRequired

@@ -38,7 +38,7 @@ function pick(n: number): void {
 
 <template>
   <div v-if="pickOptions.length > 0" class="row" data-testid="roll-sp-split">
-    <span class="muted num">余额拆分（点一份点数，再点地图上的源格；主落点拿其余）</span>
+    <span class="muted num">余额拆分（点一份点数，再点地图上的源格；同一格可再点一次累加）</span>
     <BaseButton
       v-for="n in pickOptions"
       :key="`sp-split-pick:${n}`"

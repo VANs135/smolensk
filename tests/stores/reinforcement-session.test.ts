@@ -170,7 +170,7 @@ describe('B17a：分段渲染与两处入口（源码守卫）', () => {
       '@click="runReplCheck"',
       'workbench.claimFrontalReservesNow()',
     ])
-    checkGated('showsRebuild', ['workbench.endRebuildSegmentNow()', 'rebuild-free-pax'])
+    checkGated('showsRebuild', ['workbench.endRebuildSegmentNow()', 'rebuild-free'])
   })
 
   it('★ 13.9：store 不得替引擎编造「此刻是增援阶段」（修前写死 `phaseIsReinforcement: true`）', () => {
@@ -320,12 +320,17 @@ describe('B34：拆并四处"指认单位"改成点算子图', () => {
     const counterOrder = readFileSync('src/components/game/CounterOrderPanel.vue', 'utf8')
     expect(counterOrder).toContain('workbench.createBreakdownNow(')
     expect(counterOrder).toContain('workbench.absorbBreakdownNow(')
-    expect(panel).toContain(':items="slowMobilizationUnitItems(breakdownParentId)"')
-    // 候选来自 store 的投影（组件不自己筛单位）
-    expect(panel).toContain('workbench.ownUnitsOnMap')
+    // 用户 2026-11-30（定稿）：2.4 的解锁＝**点算子图**选中（不是打勾）；复选框那第二遍已删，
+    // 「锁定/解除锁定」那对按钮（能绕过表 2-2 配额）也一并去掉
+    expect(panel).not.toContain('slowMobilizationUnitItems')
+    expect(panel).toContain(':items="slowMobilizationItems"')
+    expect(panel).toContain('@pick="toggleSlowMobilizationPick"')
+    expect(panel).not.toContain('type="checkbox"')
+    expect(panel).not.toContain('setUnitLockedNow')
+    // 候选来自 store 的投影（组件不自己筛单位；阵列删掉后由 `slowMobilizationLockedOf` 供数）
     const store = readStoreSource()
     expect(store).toContain('const ownUnitsOnMap = computed<ConsoleUnit[]>')
-    // 悬停同步地图高亮（与其余面板同一手感）
+    // 悬停同步地图高亮（与其余面板同一手感：走 store 的 setHoverHex）
     expect(panel).toContain('function hoverUnit(id: string | null): void')
   })
 })

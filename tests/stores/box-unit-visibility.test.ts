@@ -125,15 +125,21 @@ describe('⑤ 盒内单位：看得见、点得到', () => {
     expect(containers.deadPileUnits.soviet).toBeDefined()
   })
 
-  it('★ 浮窗右上角关闭 × 不会被贴图拖拽吃掉点击（用户 2026-11-10，2026-11-26 改为整图当把手）', () => {
+  it('★ 浮窗关闭 × 不会被贴图拖拽吃掉点击（用户 2026-11-10；2026-11-30 改阈值接管）', () => {
     /*
      * 现场：部分图外盒（浮窗形态）的关闭 × 点不动。
      * 根因：× 在可拖区域里，`pointerdown` 里 `setPointerCapture` ⇒ 后续 pointerup/click
-     * 改派给容器，按钮自己的 click 永远收不到。修法：× 的 pointerdown 必须 `.stop`，
-     * 且拖拽入口把**所有按钮**挡一次（盒窗无标题栏后，整张贴图是把手，整备/拆分按钮同理）。
+     * 改派给容器，按钮自己的 click 永远收不到。修法：× 的 pointerdown 必须 `.stop`。
+     *
+     * 用户 2026-11-30（拖不动空军盒）：修前按「命中任何 button 就不拖」排除 ⇒ 贴满算子
+     * 按钮的空军盒整张窗拖不动。现在不排除按钮，改成**过阈值才接管指针**：
+     * 没移动 ⇒ 不 capture，算子与整备/取用的 click 原样生效；移动过 ⇒ capture，
+     * 拖动不会误选算子。故这里钉的是阈值 + 只在移动后 capture，不再钉 `closest('button')`。
      */
     const card = readFileSync(join(ROOT, 'src/components/game/BoxCard.vue'), 'utf8')
     expect(card).toMatch(/boxpopup__close[^>]*@pointerdown\.stop/)
-    expect(card).toMatch(/closest\('button'\)/)
+    expect(card).toMatch(/DRAG_THRESHOLD_PX/)
+    expect(card).toMatch(/if \(!current\.captured\)/)
+    expect(card).not.toMatch(/closest\('button'\)/)
   })
 })

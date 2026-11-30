@@ -165,8 +165,9 @@ describe('条 24：正式/验证模式门控', () => {
     expect(src).not.toMatch(/workbench\.consolidateUnitsNow\(/)
     expect(src).toMatch(/item="reinforce:endRebuild"/)
     expect(src).toMatch(/workbench\.endRebuildSegmentNow\(\)/)
-    expect(src).toMatch(/rebuild-free-pax/)
-    expect(src).toMatch(/rebuild-free-eq/)
+    // 用户 2026-11-30：同一句「免费重建」两栏各印一遍 ⇒ 合并成一枚；并给可重建计数
+    expect(src).toMatch(/data-testid="rebuild-free"/)
+    expect(src).toMatch(/workbench\.rebuildCandidates\.length/)
     // §5-A：到货行按"显示名自动匹配"出图
     expect(src).toMatch(/arrivalImageUrl/)
     expect(src).toMatch(/arrival-thumb/)

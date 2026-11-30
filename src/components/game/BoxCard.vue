@@ -98,7 +98,17 @@ const airBoxSupply = computed(() => {
 const popupRef = ref<HTMLElement | null>(null)
 /** 相对默认锚点（视口正中偏上）的平移量 */
 const popupOffset = ref<{ dx: number; dy: number }>({ dx: 0, dy: 0 })
-const drag = ref<{ startX: number; startY: number; dx: number; dy: number } | null>(null)
+const drag = ref<{
+  startX: number
+  startY: number
+  dx: number
+  dy: number
+  /** 是否已过阈值并接管指针（未接管时下面任何按钮的 click 照旧生效） */
+  captured: boolean
+} | null>(null)
+
+/** 认作"拖动"的最小位移（px）：小于它就还是点击，不改按钮的语义 */
+const DRAG_THRESHOLD_PX = 4
 
 /** 打开浮窗（并把位置与图重置/读进来） */
 function openPopup(): void {
@@ -116,24 +126,36 @@ function closePopup(): void {
 function onPopupPointerDown(event: PointerEvent): void {
   /*
    * 用户 2026-11-26（v5 定稿小样）：盒弹窗**只有贴图本身，无标题栏、无边框、无留边**
-   * ⇒ 拖动把手改成贴图本身。所以这里只挡按钮，不挡整条标题栏：
-   *   · 用户 2026-11-10 的旧坑仍在：`setPointerCapture` 会把 pointerup / click 改派给容器，
-   *     按钮自己的 click 就收不到（旧版「× 点不动」正是此因）；
-   *   · 现在浮窗里还有「整备」「拆分取用…」这些贴图按钮，一并排除，否则它们全点不动。
+   * ⇒ 拖动把手改成贴图本身。
+   *
+   * 用户 2026-11-30（拖不动空军盒）：修前按「命中任何 button 就不拖」排除，于是
+   * **贴满算子按钮的卡面几乎无处落手**——空军盒两栏全是飞机贴图按钮，整张窗拖不动；
+   * 死亡堆／编队盒算子少、留白多，所以看起来"别的盒能拖"。
+   *
+   * 现在改成**阈值接管**：按下时谁都算拖动候选，只有真的移动过 `DRAG_THRESHOLD_PX`
+   * 才 `setPointerCapture` 接管指针（接管后 click 会被改派给容器 ⇒ 拖动不会误选算子）；
+   * 没移动就松手 ⇒ 没接管，算子贴图与「整备 / 拆分取用 / ×」的 click 原样生效。
+   * 「×」与贴图动作按钮另有 `@pointerdown.stop`，不参与拖动。
    */
-  if ((event.target as HTMLElement | null)?.closest('button') != null) return
   drag.value = {
     startX: event.clientX,
     startY: event.clientY,
     dx: popupOffset.value.dx,
     dy: popupOffset.value.dy,
+    captured: false,
   }
-  ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
 }
 
 function onPopupPointerMove(event: PointerEvent): void {
   const current = drag.value
   if (current === null) return
+  if (!current.captured) {
+    const moved =
+      Math.abs(event.clientX - current.startX) + Math.abs(event.clientY - current.startY)
+    if (moved < DRAG_THRESHOLD_PX) return
+    current.captured = true
+    ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
+  }
   popupOffset.value = {
     dx: current.dx + (event.clientX - current.startX),
     dy: current.dy + (event.clientY - current.startY),
@@ -146,8 +168,10 @@ function onPopupPointerMove(event: PointerEvent): void {
  * `base` ＝ 偏移为零时浮窗所在的矩形 ⇒ 用当前矩形减去当前偏移即得（无需另存一份测量）。
  */
 function onPopupPointerUp(): void {
-  if (drag.value === null) return
+  const current = drag.value
   drag.value = null
+  // 没过阈值 ⇒ 那是一次点击（算子选中 / 整备 / 取用 / 关闭），不做回弹
+  if (current === null || !current.captured) return
   const element = popupRef.value
   if (element === null) return
   const rect = element.getBoundingClientRect()

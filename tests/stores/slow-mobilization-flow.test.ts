@@ -239,11 +239,15 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(store.unlockSlowMobilizationBatch(['ax-slow-mob'])).toBe(false)
     expect(german.locked).toBe(true)
 
-    // ③ 面板源码守卫：整段 2.4 UI 由可见性门包住；手动锁定阵列只取"苏方 + 30/28/24"
+    // ③ 面板源码守卫：整段 2.4 UI 由可见性门包住；候选只取"苏方 + 30/28/24"（由 store 筛）
     const panel = fs.readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
     expect(panel).toContain('v-if="showsActions && workbench.slowMobilizationVisible"')
     expect(panel).toContain('item="reinforce:slow"')
-    expect(panel).toContain('slowMobilizationUnitItems(')
+    expect(panel).toContain('slowMobilizationLockedOf(slowMobilizationArmy.value)')
+    // 用户 2026-11-30（定稿）：解锁＝点这一排算子图（不是打勾）；复选框那第二遍已删
+    expect(panel).toContain(':items="slowMobilizationItems"')
+    expect(panel).not.toContain('slowMobilizationUnitItems(')
+    expect(panel).not.toContain('type="checkbox"')
     expect(panel).not.toMatch(/慢动员[\s\S]{0,400}:items="rebuildUnitItems/)
 
     // ④ 苏方增援阶段恢复可见；离开增援阶段即收起

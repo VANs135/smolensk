@@ -995,7 +995,7 @@ export interface FreeRailPlan {
  * 专规 2.1 / 3.1 / 3.6：算出补给表到货 SP 的落点
  *
  * 判据全部取自原文（见 `FreeRailCandidate` 的摘录）：
- *   - 每格最多 1 SP（同一格勾两次 ⇒ 拒）；
+ *   - 每格最多 1 SP（同一格勾两次 ⇒ 拒）——**只针对城市格勾选**，图边余量的拆分不受此限；
  *   - 只能勾**候选格**（候选＝13.3c 可卸货格中的城市格；候选本身必须 ⊆ 注入的可卸货格 —— 接线守卫）；
  *   - 勾的数量不能超过当日到货 SP（否则是"多给了 SP"）；
  *   - 还有余额（`edgeSp > 0`）⇒ **必须**给定一个图边补给源格；余额为 0 时不需要；
@@ -1016,7 +1016,9 @@ export function planFreeRailArrivals(input: {
    * 余额的落点：**图边补给源格，可拆成多处**（每处 sp ≥ 1，合计＝余额）
    *
    * 原文写的是复数 "map-edge supply source hexes" ⇒ 余量并不要求堆在一格
-   * （用户 2026-11-30 口径：掷骰得到的 SP 要能拆分放置）。余额为 0 时应为空。
+   * （用户 2026-11-30 口径：掷骰得到的 SP 要能拆分放置）。
+   * 同一格出现多条 ⇒ **同格累加**（原文没有每格上限），不拒。
+   * 余额为 0 时应为空。
    */
   edgePlacements?: readonly { hex: HexRef; sp: number }[]
   /** 本剧本本方的图边补给源格（专规 2.1 / 3.1） */
@@ -1058,19 +1060,28 @@ export function planFreeRailArrivals(input: {
   const edgePlacements = input.edgePlacements ?? []
   if (edgeSp > 0) {
     if (edgePlacements.length === 0) return fail('2.1', 'edgeHexRequiredForRemainder')
-    const seenEdge = new Set<string>()
+    /*
+     * 同一图边源格点两次 ⇒ **同格累加**，不是拒绝（用户 2026-11-30 口径）。
+     *
+     * 原文只写「余量放到一个或多个图边补给源格」，没有每格上限；「一格最多一条记录」是
+     * 记账实现（落账端 `applySupplyArrivalsNow` 的 `byHex` 本来也同格合并）。
+     * 「城市格每格 1 SP」那条上限（`duplicateFreeRailHex`）只针对免费铁运的城市格勾选。
+     */
+    const merged = new Map<string, { hex: HexRef; sp: number }>()
     let edgeSum = 0
     for (const item of edgePlacements) {
       const text = key(item.hex)
-      if (seenEdge.has(text)) return fail('2.1', `duplicateEdgeSourceHex:${text}`)
-      seenEdge.add(text)
       if (!Number.isInteger(item.sp) || item.sp <= 0)
         return fail('2.1', `badEdgePlacementSp:${String(item.sp)}`)
       if (!input.edgeSourceHexes.some((hex) => key(hex) === text))
         return fail('2.1', `notEdgeSupplySource:${text}`)
       edgeSum += item.sp
-      placements.push({ hex: { ...item.hex }, sp: item.sp, reason: 'edgeSource' })
+      const existing = merged.get(text)
+      if (existing === undefined) merged.set(text, { hex: { ...item.hex }, sp: item.sp })
+      else existing.sp += item.sp
     }
+    for (const row of merged.values())
+      placements.push({ hex: row.hex, sp: row.sp, reason: 'edgeSource' })
     if (edgeSum !== edgeSp)
       return fail('2.1', `edgeSpSumMismatch:${String(edgeSum)}!=${String(edgeSp)}`)
   } else if (edgePlacements.length > 0) {

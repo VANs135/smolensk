@@ -136,8 +136,10 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
   /**
    * 专规 2.1/3.1：指定余额的主落点（图边补给源格；null ⇒ 回到缺省第一格）
    *
-   * 主落点落到已拆出份的格 ⇒ 把那一份收掉（同一个格不许既作主落点又作拆出份）：
-   * 两个入口各写各的，引擎的 `duplicateEdgeSourceHex` 只会在落账时把整笔拒掉。
+   * 主落点落到已拆出份的格 ⇒ 把那一份收掉：同一个格既作主落点又作拆出份时，
+   * 「余额」与「拆出份」会互相吞（主落点拿的是余量，再拆一份进去等于没拆）。
+   * 注意这不是引擎拒绝面：`planFreeRailArrivals` 对同格多条已按**同格累加**处理
+   * （用户 2026-11-30），这里只是让账面对得上界面上那两行。
    */
   function pickFreeRailEdgeHex(hex: HexRef | null): void {
     if (hex !== null) {
@@ -150,7 +152,10 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
   /**
    * 专规 2.1/3.1：把余额拆一份到某图边补给源格（sp ≤ 0 ⇒ 去掉这一份）
    *
-   * 写入端就卡住「拆出份合计 ≤ 余额」与「不得与主落点同格」：引擎那五条拒绝面是最后一道闸，
+   * `sp` 是这一格的**合计**（面板上的 ↺ 传 0 收回）；要"再点一次同一格"用
+   * `addFreeRailEdgeSplitSp`（同格累加，用户 2026-11-30）。
+   *
+   * 写入端就卡住「拆出份合计 ≤ 余额」与「不得与主落点同格」：引擎那几条拒绝面是最后一道闸，
    * 不该让一次界面点击把整笔到货落账卡死。上限＝到货 SP − 城市格已占 − 其它拆出份；
    * 超出部分截到上限，预算为 0（余额已落完）时这一份不建。
    */
@@ -172,6 +177,18 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
       return
     }
     freeRailEdgeSplit.value = [...keep, { hex: { ...hex }, sp: Math.min(want, budget) }]
+  }
+
+  /**
+   * 专规 2.1/3.1：**同一格再点一次 ⇒ 累加**（用户 2026-11-30）
+   *
+   * 原文对图边源格没有每格上限（只写「一个或多个源格」），「一格一条记录」是记账实现；
+   * 落账端 `applySupplyArrivalsNow` 的 `byHex` 本来也按同格合并。
+   */
+  function addFreeRailEdgeSplitSp(hex: HexRef, sp: number): void {
+    const text = hexKey(hex)
+    const existing = freeRailEdgeSplit.value.find((item) => hexKey(item.hex) === text)
+    setFreeRailEdgeSplitSp(hex, (existing?.sp ?? 0) + Math.trunc(sp))
   }
 
   /** 专规 2.1/3.1：清空所有拆出份（余额全部回到主落点） */
@@ -199,13 +216,18 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     )
   }
 
-  /** 这一份（sp 点）能落到哪些图边源格：预算够、且不是主落点/已拆出份 */
+  /**
+   * 这一份（sp 点）能落到哪些图边源格：预算够、且不是主落点
+   *
+   * 已拆出的格**仍可再点**（同一格累加，用户 2026-11-30），所以这里不再剔除它们；
+   * 只有「主落点拿其余」那一格要排除（放进去等于没拆）。
+   */
   function freeRailEdgeSplitPickable(sp: number): HexRef[] {
     if (sp <= 0 || freeRailEdgeSplitBudget() < sp) return []
     const main = freeRailEdgeHex.value ?? openSupplySourceHexes.value[0] ?? null
-    const taken = new Set(freeRailEdgeSplit.value.map((item) => hexKey(item.hex)))
-    if (main !== null) taken.add(hexKey(main))
-    return openSupplySourceHexes.value.filter((hex) => !taken.has(hexKey(hex)))
+    return openSupplySourceHexes.value.filter(
+      (hex) => main === null || hexKey(main) !== hexKey(hex),
+    )
   }
 
   /**
@@ -223,7 +245,7 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
       rule: '专规 2.1 / 3.1',
       candidates: [...candidates],
       apply: (hex) => {
-        setFreeRailEdgeSplitSp(hex, sp)
+        addFreeRailEdgeSplitSp(hex, sp)
         return true
       },
     })

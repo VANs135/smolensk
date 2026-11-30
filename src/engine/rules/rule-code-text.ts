@@ -496,7 +496,6 @@ export const ARRIVAL_CODE_TEXT: Readonly<Record<string, string>> = {
   notDetrainableCityHex: '勾选的格不是可卸货的城市格（13.3c）',
   freeRailExceedsArrivalSp: '勾选的 SP 数超过当日到货的 SP（专规 2.1）',
   edgeHexRequiredForRemainder: '还有余额，必须指定图边补给源格（专规 2.1）',
-  duplicateEdgeSourceHex: '同一图边补给源格被拆了两次（专规 2.1）',
   badEdgePlacementSp: '拆到某一图边补给源格的 SP 必须是正整数（专规 2.1）',
   edgeSpSumMismatch: '拆到各图边补给源格的 SP 合计不等于余额（专规 2.1）',
   edgePlacementWithoutRemainder: '没有余额时不应再指定图边补给源格（专规 2.1）',

@@ -358,7 +358,7 @@ describe('B27b：剩下 6 处格子编号 → 点地图', () => {
     const files: [string, string[]][] = [
       [
         'src/components/reinforcement/ReinforcementPanel.vue',
-        ['endRebuildSegmentNow()', 'rebuild-free-pax'],
+        ['endRebuildSegmentNow()', 'rebuild-free'],
       ],
       [
         'src/components/supply/SupplyPanel.vue',

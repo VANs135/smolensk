@@ -247,7 +247,7 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
     expect(sumBad.ok).toBe(false)
     if (!sumBad.ok) expect(sumBad.reason).toContain('edgeSpSumMismatch')
 
-    // 同一格拆两次
+    // 同一格拆两次 ⇒ 同格累加（原文对图边源格没有每格上限；用户 2026-11-30）
     const dup = planFreeRailArrivals({
       sp: 5,
       candidates,
@@ -259,8 +259,12 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       ],
       edgeSourceHexes,
     })
-    expect(dup.ok).toBe(false)
-    if (!dup.ok) expect(dup.reason).toContain('duplicateEdgeSourceHex')
+    expect(dup.ok).toBe(true)
+    if (!dup.ok) return
+    expect(dup.data.placements.map((item) => `${key(item.hex)}:${item.sp}:${item.reason}`)).toEqual(
+      [`${key(CITY_A)}:1:freeRail`, `${key(EDGE_1)}:4:edgeSource`],
+    )
+    expect(dup.data.edgeSp).toBe(4)
 
     // 拆出份 SP 必须 ≥ 1
     const zero = planFreeRailArrivals({

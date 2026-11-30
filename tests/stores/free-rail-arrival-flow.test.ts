@@ -255,7 +255,16 @@ describe('批 F 切片 3：免费铁运候选（数据面 + 运行期 13.3c）',
     expect(store.beginFreeRailEdgeSplitPickNow(2)).toBe(false)
     expect(store.hexPickView).toBe(null)
     expect(store.beginFreeRailEdgeSplitPickNow(1)).toBe(true)
-    store.cancelHexPick()
+    // ★ 同一格再点一次 ⇒ 该格累加（用户 2026-11-30；原文对图边源格没有每格上限）
+    expect(store.pickHexFor(hex(8, 0))).toBe(true)
+    expect(
+      store.freeRailEdgeSplit.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['8.0:3'])
+    expect(store.applySupplyArrivalsNow()).toBe(true)
+    expect(store.spDumps.map((dump) => `${dump.hex.col}.${dump.hex.row}:${dump.sp}`)).toEqual([
+      '2.2:1',
+      '8.0:3',
+    ])
   })
 
   it('★ 余额可拆成多处（用户 2026-11-30）：主落点拿剩余，拆出份各落各格；单机/联机同一路径', () => {
