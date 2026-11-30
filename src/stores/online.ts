@@ -48,7 +48,7 @@ import { useMapViewStore } from './map-view'
 import { useSetupStore } from './setup'
 import { useWorkbenchStore } from './workbench'
 import { applyOnlineState, captureOnlineState } from './online-snapshot'
-import { setPvpViewerLocked } from './pvp-gate'
+import { setPvpAiActing, setPvpViewerLocked } from './pvp-gate'
 
 const PLAYER_ID_KEY = 'smolensk-online-player-id'
 const HOST_SECRET_PREFIX = 'smolensk-online-host-secret:'
@@ -1985,6 +1985,8 @@ export const useOnlineStore = defineStore('online', () => {
   /** AI 席行动闸门：行动期间停自动发布，由循环按该席凭证显式提交。 */
   function setAiActing(on: boolean): void {
     aiActing.value = on
+    // 同一份状态投影给只读闸门：AI 代打期间放开本机写权，但不再与 online 的上锁互相覆盖。
+    setPvpAiActing(on)
     // 真人这一拍被推迟的写房（例如 AI 正跑一步时点了开局）在 AI 收工后补发。
     if (!on && pendingPublish && !publishing) {
       pendingPublish = false

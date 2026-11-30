@@ -11,7 +11,6 @@ import {
   useSetupStore,
   useWorkbenchStore,
 } from '@/stores'
-import { setPvpViewerLocked } from '@/stores/pvp-gate'
 
 /**
  * 团队席接线（离线四席演练 + 联机 AI 补位）
@@ -347,10 +346,13 @@ export function useTeamPveSeats() {
     if (aiBusy || !online.active || online.isObserver) return
     if (online.aiSeatIds.length === 0 || online.stage === 'lobby') return
     aiBusy = true
-    // AI 席行动期间服务端仍按该席窗口校验；这里只是放开本机 PVP 只读位，
-    // 否则 store 的具名入口会按“真人不在窗口”把 AI 的动作拒掉。
+    /*
+     * AI 席行动期间服务端仍按该席窗口校验；`setAiActing(true)` 会把只读闸门
+     * （`pvp-gate`：`locked && !aiActing`）投影成"可写"，store 的具名入口才放行 AI 的动作。
+     * 修前这里另写一句 `setPvpViewerLocked(false)`，与 `online` 的上锁互相覆盖：watcher 在
+     * tick 中途触发就会把 AI 自己的动作拒掉，收工时再靠 `finally` 手工复原。现在只留一个来源。
+     */
     online.setAiActing(true)
-    setPvpViewerLocked(false)
     try {
       if (online.stage === 'setup') {
         await aiSetupTick()
@@ -363,7 +365,6 @@ export function useTeamPveSeats() {
       console.debug('[ai-seat] tick failed', cause)
     } finally {
       online.setAiActing(false)
-      setPvpViewerLocked(online.active && !online.canWrite)
       aiBusy = false
     }
   }
