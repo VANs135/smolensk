@@ -180,6 +180,40 @@ describe('训练观测的 ID 归一化', () => {
     )
   })
 
+  it('别名表快照可回滚：恢复后重建的同类单位序号与前进分支一致', () => {
+    const ctx = startIntro(SEED)
+    const template = ctx.workbench.units.find((unit) => unit.side === 'axis')
+    expect(template).toBeDefined()
+    if (template === undefined) return
+    const identity = createTrainingIdentity(ctx)
+    /* 训练侧在「明确起点」拍 checkpoint：表里已有这枚同库键单位的 copy#1。 */
+    ctx.workbench.units.push({ ...template, instanceId: 'u-copy-1' })
+    identity.refresh()
+    const firstAlias = identity.stableOf('u-copy-1')
+    const saved = identity.snapshot()
+
+    /* 前进分支：第二枚同库键单位拿到下一个序号。 */
+    ctx.workbench.units.push({ ...template, instanceId: 'u-copy-2' })
+    identity.refresh()
+    const forwardAlias = identity.stableOf('u-copy-2')
+    expect(firstAlias.startsWith('u:')).toBe(true)
+    expect(forwardAlias.startsWith('u:')).toBe(true)
+    expect(forwardAlias).not.toBe(firstAlias)
+
+    /*
+     * 回滚：盘面回到 checkpoint（删掉第二枚），别名表也回到 checkpoint。
+     * 再按同一序列重建第二枚 —— 必须仍是前进分支那个别名，不能因为计数器没回滚而 +1。
+     */
+    const index = ctx.workbench.units.findIndex((unit) => unit.instanceId === 'u-copy-2')
+    expect(index).toBeGreaterThanOrEqual(0)
+    ctx.workbench.units.splice(index, 1)
+    identity.restore(saved)
+    expect(identity.stableOf('u-copy-1')).toBe(firstAlias)
+    ctx.workbench.units.push({ ...template, instanceId: 'u-copy-2' })
+    identity.refresh()
+    expect(identity.stableOf('u-copy-2')).toBe(forwardAlias)
+  })
+
   it('同 seed 两套独立 Pinia：前 12 步 canonical key 与观测一致', () => {
     const run = (): { keys: string[]; observations: string[] } => {
       const ctx = startIntro(SEED)

@@ -32,9 +32,32 @@ interface RegisterInput {
   stableKey: string
 }
 
+/**
+ * 别名表与序号的可序列化快照（训练回滚用）
+ *
+ * `copy#` 是「首次出现序号」，所以别名不只看当前盘面，还看**出现过哪些**。
+ * 回滚只恢复盘面而不恢复这张表，同一格新出生的单位会在两支上拿到不同序号，
+ * 观测字节与 canonical key 随之分叉。`TrainingEnv.checkpoint/restoreCheckpoint`
+ * 靠这份快照把“表”也一起回到同一点。
+ */
+export interface TrainingIdentityState {
+  /** 原始地面/飞机 id → 别名 */
+  unit: Record<string, string>
+  /** 原始补给站 id → 别名 */
+  dump: Record<string, string>
+  /** 原始基地 id → 别名 */
+  base: Record<string, string>
+  /** `${kind}|${side}|${stableKey}` → 已分配到的最大序号 */
+  counters: Record<string, number>
+}
+
 export interface TrainingIdentity {
   /** 刷新实体别名表（每次 reset/step 后、observe 前调用） */
   refresh(): void
+  /** 别名表快照（调用前会先 `refresh()`，保证当前盘面实体都已登记） */
+  snapshot(): TrainingIdentityState
+  /** 恢复到快照；调用方须先把盘面恢复到同一时点（内部会再 `refresh()` 一次） */
+  restore(state: TrainingIdentityState): void
   /** 原始地面/飞机/运输点 ID → 稳定别名；未知值原样返回 */
   stableOf(raw: string): string
   /** 原始基地 ID → `b:` 稳定别名（与地面单位同名 ID 不冲突） */
@@ -208,6 +231,40 @@ export function createTrainingIdentity(ctx: AiContext): TrainingIdentity {
     return unitAliases.get(raw) ?? dumpAliases.get(raw) ?? raw
   }
 
+  function snapshot(): TrainingIdentityState {
+    refresh()
+    return {
+      unit: Object.fromEntries(unitAliases),
+      dump: Object.fromEntries(dumpAliases),
+      base: Object.fromEntries(baseAliases),
+      counters: Object.fromEntries(counters),
+    }
+  }
+
+  function restore(state: TrainingIdentityState): void {
+    unitAliases.clear()
+    dumpAliases.clear()
+    baseAliases.clear()
+    counters.clear()
+    aliases.clear()
+    for (const [raw, alias] of Object.entries(state.unit)) {
+      unitAliases.set(raw, alias)
+      aliases.set(raw, alias)
+    }
+    for (const [raw, alias] of Object.entries(state.dump)) {
+      dumpAliases.set(raw, alias)
+      aliases.set(raw, alias)
+    }
+    for (const [raw, alias] of Object.entries(state.base)) {
+      baseAliases.set(raw, alias)
+      // 与 `register()` 的调试视图同键：基地加前缀，避免与同名地面单位互相覆盖
+      aliases.set(`base:${raw}`, alias)
+    }
+    for (const [key, value] of Object.entries(state.counters)) counters.set(key, value)
+    // 盘面已由调用方恢复；这里只补登记快照里没有、但盘面上存在的实体（正常应为空）
+    refresh()
+  }
+
   const actionIds: ActionIdResolver = {
     unit: stableOf,
     // 运输点在盘面上就是 ConsoleUnit，和地面/运输单位共用一张别名表。
@@ -283,6 +340,8 @@ export function createTrainingIdentity(ctx: AiContext): TrainingIdentity {
 
   return {
     refresh,
+    snapshot,
+    restore,
     stableOf,
     baseOf,
     dumpOf,

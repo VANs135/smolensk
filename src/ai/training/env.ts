@@ -39,7 +39,7 @@ import { canonicalActionKeyOf } from './action-key'
 import type { TrainingCandidate } from './candidates'
 import { candidateActionsOf } from './candidates'
 import type { TrainingObservation } from './contract'
-import { createTrainingIdentity, type TrainingIdentity } from './identity'
+import { createTrainingIdentity, type TrainingIdentity, type TrainingIdentityState } from './identity'
 import { trainingObservationOf } from './serialize'
 
 export interface TrainingEnvOptions {
@@ -125,6 +125,13 @@ interface TrainingCheckpoint {
   sessionText: string
   /** `workbench.snapshotBoard()` 的深拷贝 */
   board: unknown
+  /**
+   * 实体别名表 + `copy#` 序号
+   *
+   * 盘面回到同一格还不够：别名是「首次出现序号」，只恢复盘面不恢复表，
+   * 回滚分支上新建的同类单位会拿到比前进分支更大的序号，观测与动作 key 分叉。
+   */
+  identity: TrainingIdentityState
 }
 
 interface EnvState {
@@ -261,7 +268,7 @@ function bootstrap(options: EnvState['options']): EnvState {
 
 export function createTrainingEnv(defaults: TrainingEnvOptions): TrainingEnv {
   let state: EnvState | null = null
-  let defaultOptions: TrainingEnvOptions = defaults
+  const defaultOptions: TrainingEnvOptions = defaults
 
   const ensure = (): EnvState => {
     if (state === null || !state.started) {
@@ -284,8 +291,11 @@ export function createTrainingEnv(defaults: TrainingEnvOptions): TrainingEnv {
       return ensure().steps
     },
     reset(override) {
-      if (override !== undefined) defaultOptions = { ...defaultOptions, ...override }
-      state = bootstrap(normalizeOptions(defaultOptions, undefined))
+      /*
+       * `override` 只对这一局生效：写回 `defaultOptions` 会让之后任何无参 reset 静默沿用
+       * 上一次的临时覆盖（例如某处传了 `maxSteps`，后面所有局都被截短）。
+       */
+      state = bootstrap(normalizeOptions(defaultOptions, override))
       return trainingObservationOf(
         snapshotOf(state.ctx, state.memory, state.options.control),
         state.identity,
@@ -315,6 +325,8 @@ export function createTrainingEnv(defaults: TrainingEnvOptions): TrainingEnv {
       current.checkpoint = {
         sessionText: serializeSession(game),
         board: current.ctx.workbench.snapshotBoard(),
+        // 先 refresh 再拍照：当前盘面所有实体都登记进表，快照才是这一刻的完整别名。
+        identity: current.identity.snapshot(),
       }
     },
     restoreCheckpoint() {
@@ -329,12 +341,17 @@ export function createTrainingEnv(defaults: TrainingEnvOptions): TrainingEnv {
       current.ctx.workbench.restoreBoard(current.checkpoint.board, true)
       current.ctx.session.lastAdvanceKind = null
       current.ctx.session.error = null
+      /*
+       * 别名表必须与盘面同时回滚：`copy#` 是首见序号，只恢复盘面不恢复表的话，
+       * 回滚分支上新建的同类单位会拿到比前进分支更大的序号，观测与动作 key 分叉。
+       * 放在 `restoreBoard` 之后：`restore()` 内部要按恢复后的盘面补登记。
+       */
+      current.identity.restore(current.checkpoint.identity)
       // 记忆里可能挂着上一段的动作/事实；回滚后必须换新，不能把旧状态带进下一段。
       current.memory = createAiMemory()
       current.steps = 0
       current.noopSteps = 0
       current.done = current.ctx.session.terminated
-      current.identity.refresh()
     },
     actionKey(action) {
       return canonicalActionKeyOf(action, ensure().identity.actionIds)
