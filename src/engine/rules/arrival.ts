@@ -1012,8 +1012,13 @@ export function planFreeRailArrivals(input: {
   detrainableHexes: readonly HexRef[]
   /** 玩家勾选的格（每格 1 SP；允许为空＝全部走图边源） */
   picked: readonly HexRef[]
-  /** 余额的落点：图边补给源格（`edgeSp === 0` 时可省略） */
-  edgeHex: HexRef | null
+  /**
+   * 余额的落点：**图边补给源格，可拆成多处**（每处 sp ≥ 1，合计＝余额）
+   *
+   * 原文写的是复数 "map-edge supply source hexes" ⇒ 余量并不要求堆在一格
+   * （用户 2026-11-30 口径：掷骰得到的 SP 要能拆分放置）。余额为 0 时应为空。
+   */
+  edgePlacements?: readonly { hex: HexRef; sp: number }[]
   /** 本剧本本方的图边补给源格（专规 2.1 / 3.1） */
   edgeSourceHexes: readonly HexRef[]
   /** 专规 3.6 Supply Train 的额外 SP（缺省 0） */
@@ -1050,12 +1055,26 @@ export function planFreeRailArrivals(input: {
 
   const freeSp = placements.length
   const edgeSp = sp - freeSp
+  const edgePlacements = input.edgePlacements ?? []
   if (edgeSp > 0) {
-    if (input.edgeHex === null) return fail('2.1', 'edgeHexRequiredForRemainder')
-    const edgeText = key(input.edgeHex)
-    if (!input.edgeSourceHexes.some((hex) => key(hex) === edgeText))
-      return fail('2.1', `notEdgeSupplySource:${edgeText}`)
-    placements.push({ hex: { ...input.edgeHex }, sp: edgeSp, reason: 'edgeSource' })
+    if (edgePlacements.length === 0) return fail('2.1', 'edgeHexRequiredForRemainder')
+    const seenEdge = new Set<string>()
+    let edgeSum = 0
+    for (const item of edgePlacements) {
+      const text = key(item.hex)
+      if (seenEdge.has(text)) return fail('2.1', `duplicateEdgeSourceHex:${text}`)
+      seenEdge.add(text)
+      if (!Number.isInteger(item.sp) || item.sp <= 0)
+        return fail('2.1', `badEdgePlacementSp:${String(item.sp)}`)
+      if (!input.edgeSourceHexes.some((hex) => key(hex) === text))
+        return fail('2.1', `notEdgeSupplySource:${text}`)
+      edgeSum += item.sp
+      placements.push({ hex: { ...item.hex }, sp: item.sp, reason: 'edgeSource' })
+    }
+    if (edgeSum !== edgeSp)
+      return fail('2.1', `edgeSpSumMismatch:${String(edgeSum)}!=${String(edgeSp)}`)
+  } else if (edgePlacements.length > 0) {
+    return fail('2.1', 'edgePlacementWithoutRemainder')
   }
 
   if (supplyTrainSp > 0) {
@@ -1067,7 +1086,10 @@ export function planFreeRailArrivals(input: {
     placements.push({ hex: { ...trainHex }, sp: supplyTrainSp, reason: 'supplyTrain' })
   }
 
-  const edgeText = edgeSp > 0 && input.edgeHex !== null ? key(input.edgeHex) : '—'
+  const edgeText =
+    edgeSp > 0
+      ? edgePlacements.map((item) => `${key(item.hex)}×${String(item.sp)}`).join(' / ')
+      : '—'
   return succeed('2.1', {
     placements,
     freeSp,

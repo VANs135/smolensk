@@ -48,7 +48,7 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [CITY_A, CITY_C],
-      edgeHex: EDGE_1,
+      edgePlacements: [{ hex: EDGE_1, sp: 5 }],
       edgeSourceHexes,
     })
     expect(outcome.ok).toBe(true)
@@ -71,7 +71,7 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [],
-      edgeHex: EDGE_2,
+      edgePlacements: [{ hex: EDGE_2, sp: 4 }],
       edgeSourceHexes,
     })
     expect(outcome.ok).toBe(true)
@@ -88,7 +88,7 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       sp: 3,
       candidates,
       detrainableHexes: detrainable,
-      edgeHex: EDGE_1,
+      edgePlacements: [{ hex: EDGE_1, sp: 3 }],
       edgeSourceHexes,
     }
     const notCity = planFreeRailArrivals({ ...base, picked: [hex(5, 27)] })
@@ -110,7 +110,6 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [CITY_A],
-      edgeHex: null,
       edgeSourceHexes,
     })
     expect(absent.ok).toBe(false)
@@ -121,7 +120,7 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [CITY_A],
-      edgeHex: hex(30, 13),
+      edgePlacements: [{ hex: hex(30, 13), sp: 1 }],
       edgeSourceHexes,
     })
     expect(notSource.ok).toBe(false)
@@ -133,7 +132,6 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [CITY_A, CITY_B, CITY_C],
-      edgeHex: null,
       edgeSourceHexes,
     })
     expect(exact.ok).toBe(true)
@@ -146,7 +144,6 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: [CITY_A],
       picked: [CITY_A],
-      edgeHex: null,
       edgeSourceHexes,
     })
     expect(outcome.ok).toBe(false)
@@ -159,7 +156,6 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [],
-      edgeHex: null,
       edgeSourceHexes,
       supplyTrainSp: 2,
       supplyTrainHex: hex(5, 27),
@@ -177,7 +173,6 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [],
-      edgeHex: null,
       edgeSourceHexes,
       supplyTrainSp: 2,
       supplyTrainHex: hex(30, 13),
@@ -190,7 +185,6 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
       candidates,
       detrainableHexes: detrainable,
       picked: [],
-      edgeHex: null,
       edgeSourceHexes,
       supplyTrainSp: 2,
       supplyTrainHex: null,
@@ -206,11 +200,90 @@ describe('批 F 切片 3：免费铁运落点（专规 2.1 / 3.1 + 13.3c）', ()
         candidates,
         detrainableHexes: detrainable,
         picked: [],
-        edgeHex: EDGE_1,
+        edgePlacements: [{ hex: EDGE_1, sp: 1 }],
         edgeSourceHexes,
       })
       expect(outcome.ok).toBe(false)
       if (!outcome.ok) expect(outcome.rule).toBe('2.1')
     }
+  })
+
+  it('★ 余额可拆成多处落到图边补给源格（原文 "map-edge supply source hexes" 是复数）', () => {
+    const outcome = planFreeRailArrivals({
+      sp: 5,
+      candidates,
+      detrainableHexes: detrainable,
+      picked: [CITY_A],
+      edgePlacements: [
+        { hex: EDGE_1, sp: 3 },
+        { hex: EDGE_2, sp: 1 },
+      ],
+      edgeSourceHexes,
+    })
+    expect(outcome.ok).toBe(true)
+    if (!outcome.ok) return
+    expect(
+      outcome.data.placements.map((item) => `${key(item.hex)}:${item.sp}:${item.reason}`),
+    ).toEqual([
+      `${key(CITY_A)}:1:freeRail`,
+      `${key(EDGE_1)}:3:edgeSource`,
+      `${key(EDGE_2)}:1:edgeSource`,
+    ])
+    expect(outcome.data.edgeSp).toBe(4)
+    expect(outcome.data.detail).toContain(`${key(EDGE_1)}×3`)
+
+    // 拆出份合计 ≠ 余额
+    const sumBad = planFreeRailArrivals({
+      sp: 5,
+      candidates,
+      detrainableHexes: detrainable,
+      picked: [CITY_A],
+      edgePlacements: [
+        { hex: EDGE_1, sp: 3 },
+        { hex: EDGE_2, sp: 3 },
+      ],
+      edgeSourceHexes,
+    })
+    expect(sumBad.ok).toBe(false)
+    if (!sumBad.ok) expect(sumBad.reason).toContain('edgeSpSumMismatch')
+
+    // 同一格拆两次
+    const dup = planFreeRailArrivals({
+      sp: 5,
+      candidates,
+      detrainableHexes: detrainable,
+      picked: [CITY_A],
+      edgePlacements: [
+        { hex: EDGE_1, sp: 3 },
+        { hex: EDGE_1, sp: 1 },
+      ],
+      edgeSourceHexes,
+    })
+    expect(dup.ok).toBe(false)
+    if (!dup.ok) expect(dup.reason).toContain('duplicateEdgeSourceHex')
+
+    // 拆出份 SP 必须 ≥ 1
+    const zero = planFreeRailArrivals({
+      sp: 5,
+      candidates,
+      detrainableHexes: detrainable,
+      picked: [CITY_A],
+      edgePlacements: [{ hex: EDGE_1, sp: 0 }],
+      edgeSourceHexes,
+    })
+    expect(zero.ok).toBe(false)
+    if (!zero.ok) expect(zero.reason).toContain('badEdgePlacementSp')
+
+    // 没有余额时再给图边格 ⇒ 拒（避免"凭空多放"）
+    const extra = planFreeRailArrivals({
+      sp: 1,
+      candidates,
+      detrainableHexes: detrainable,
+      picked: [CITY_A],
+      edgePlacements: [{ hex: EDGE_1, sp: 1 }],
+      edgeSourceHexes,
+    })
+    expect(extra.ok).toBe(false)
+    if (!extra.ok) expect(extra.reason).toBe('edgePlacementWithoutRemainder')
   })
 })
