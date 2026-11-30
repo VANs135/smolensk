@@ -15,6 +15,9 @@ import { reachableSnapshots } from './move-reachable-fixture'
  * 另一次：2026-11-30 按用户裁定取消 4.5b「垫人承诺」——格内有己方战斗单位即抵消
  * （进入敌 ZOC 本就被强制停止），S4 由"承诺才抵消 + 承诺者被拒"改为"占格即抵消"，
  * 基线同步重生成。
+ * 再一次：2026-11-30 补 6.2b「All 只对**本轮尚未消耗 MP**的单位可用」（无桥大河对步行）——
+ * 已动过的单位不再能靠过河收尾，S1/S4/S5 里"先走几步再过河"的终点消失、改走绕行路线，
+ * 基线按修复后输出重生成。
  */
 const BASELINE = readFileSync(
   new URL('./fixtures/move-reachable-baseline.txt', import.meta.url),

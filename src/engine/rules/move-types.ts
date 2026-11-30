@@ -223,6 +223,8 @@ export type MoveRejectReason =
   | 'notEnoughMp'
   /** 6.2d：目标格无可用地形（数据为空） */
   | 'noTerrain'
+  /** 6.2b：TEC 的 All（无桥大河）只允许**本轮尚未消耗 MP**的单位使用 */
+  | 'allTerrainAfterMove'
   /** 通规 5.8b：战略模式单位必须在当前有追溯补给的格内结束移动 */
   | 'stratMustEndInSupply'
   /** 12.7：延补队面不可移动（须先翻回运输点数面，翻面消耗一半 MA，见 12.7d） */

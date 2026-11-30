@@ -696,6 +696,12 @@ export function evaluateStepFrom(
   if (violatesReciprocity(context, unit, from, to, facts))
     return reject('reciprocity', '6.1d', `${to.col}.${to.row}`)
 
+  // 6.2b：TEC 写 All 的格边（本作即无桥大河对步行）买的是「把本轮**全部剩余** MA 一次花掉」，
+  //   前提是**本轮尚未消耗 MP**——已经走过路的单位不能再拿它过河（用户 2026-11-30 裁定）。
+  //   必须在下面的 6.1c 最小移动之前判，否则「剩余不够目标格费率」会绕开这条前提。
+  if (cost.spendsAllMp && mpSpent !== 0)
+    return reject('allTerrainAfterMove', '6.2b', `${to.col}.${to.row}`)
+
   // 通规 4.8a：堆叠上限**不是逐步禁令**——「超堆叠，是指在任何环节或阶段结束时，某一格内的战斗单位
   //   超过 10RE」且「单位在移动过程中可以暂时地超堆叠」。故此处只如实标记「本步造成暂时超堆叠」，
   //   由合法性校验层（legality.stackingObligations）在环节/阶段结束时结算义务。

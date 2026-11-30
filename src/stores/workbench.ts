@@ -6384,6 +6384,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         return { rule, text: `地形不可进${detail}（${rule}）` }
       case 'notEnoughMp':
         return { rule, text: `MA 不足（6.1a）：${failure.detail ?? ''}` }
+      case 'allTerrainAfterMove':
+        return {
+          rule,
+          text: '无桥大河的「全部剩余 MA」只能在本轮还没走动时使用（6.2b）：已耗 MP 不能再过无桥大河',
+        }
       case 'enemyOccupied':
         return { rule, text: '敌占格：须用突袭进入（6.3b）' }
       case 'enemySafeEdge':

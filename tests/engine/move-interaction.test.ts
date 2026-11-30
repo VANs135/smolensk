@@ -378,7 +378,7 @@ describe('6.1a / 6.1e / 6.1f 提交单步', () => {
     expect(step.data.patches[0]!.spentMp).toBe(6)
     expect(step.data.patches[0]!.ended).toBe(true)
 
-    // 已耗 2 MP 再过大河：本步只补 4 MP，最终仍是满 MA 6，而不是 3。
+    // 已耗 2 MP 再过大河：All 只对**本轮尚未走动**的单位开放，这一步必须被拒（6.2b）。
     const partialRuntime = runtimeOf(views)
     partialRuntime[0]!.spentMp = 2
     const partialState = startMove(ctx, ['u1'], partialRuntime)
@@ -388,7 +388,10 @@ describe('6.1a / 6.1e / 6.1f 提交单步', () => {
       runtime: partialRuntime,
       to,
     })
-    expect(partialPreview.moving[0]!.cost).toBe(4)
+    expect(partialPreview.ok).toBe(false)
+    expect(partialPreview.blocked?.reason).toBe('allTerrainAfterMove')
+    expect(partialPreview.blocked?.rule).toBe('6.2b')
+
     const partialStep = planStep({
       context: ctx,
       interaction: partialState,
@@ -396,9 +399,9 @@ describe('6.1a / 6.1e / 6.1f 提交单步', () => {
       to,
       preview: partialPreview,
     })
-    expect(partialStep.ok).toBe(true)
-    if (!partialStep.ok) return
-    expect(partialStep.data.patches[0]!.spentMp).toBe(6)
+    expect(partialStep.ok).toBe(false)
+    if (partialStep.ok) return
+    expect(partialStep.reason).toContain('allTerrainAfterMove')
   })
 
   it('6.1e：堆叠内各单位分别记账（同一格、不同移动类型 ⇒ 消耗不同）', () => {
