@@ -151,15 +151,15 @@ export default tseslint.config(
   },
 
   {
-    // model 拆分前的临时卡口（目标：类型 ≤1,000 + 纯函数 ≤800）
+    // model 拆分后的卡口：B0 已把类型 / 小工具 / 行动闸门切走，当前实测 2,379（只降不升）
     files: ['src/stores/workbench-model.ts'],
-    rules: { 'max-lines': ['error', { max: 4213, skipBlankLines: false, skipComments: false }] },
+    rules: { 'max-lines': ['error', { max: 2384, skipBlankLines: false, skipComments: false }] },
   },
 
   {
-    // facade：每搬完一批必须把本值下调到实测值 + 5（只降不升）。当前实测 23,011（P0 banner 后）
+    // facade：每搬完一批必须把本值下调到实测值 + 5（只降不升）。当前实测 22,041（B1 战斗投影域搬出后）
     files: ['src/stores/workbench.ts'],
-    rules: { 'max-lines': ['error', { max: 23016, skipBlankLines: false, skipComments: false }] },
+    rules: { 'max-lines': ['error', { max: 22046, skipBlankLines: false, skipComments: false }] },
   },
 
   {
