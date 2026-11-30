@@ -66,6 +66,24 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
     ),
   )
 
+  /**
+   * 13.2f：可作为**装卸 SP 对象**的算子（当前方）
+   *
+   * 与上面的 `transportPointsOfSide`（13.2c 合并 / 拆分专用）**分开**：13.2c 末句把编内卡车与
+   * 常规卡车分死（永远不能合并/拆分），但 13.2f 的装载 / 卸载对编内卡车同样成立——它只是
+   * 「永远不能在地图上卸载」（13.2g-A），装载照常。
+   * 修前装卸窗摸的是合并那一份清单 ⇒ 点编内卡车时 `transportLoadUnit` 解析为 null，窗口只剩
+   * 标题、没有装载按钮（用户 2026-11-30 实盘撞到）。
+   */
+  const transportLoadPointsOfSide = computed<ConsoleUnit[]>(() =>
+    units.value.filter((unit) => {
+      if (unit.side !== activeSide.value) return false
+      if (isExtenderUnit(unit)) return false
+      const unitClass = modeUnitClassOf(unit)
+      return unitClass === 'transportPoint' || unitClass === 'organicTruck'
+    }),
+  )
+
   /** 13.2c / 12.7 的玩家输入（合并选中的 id、拆分目标与各份规模、转换目标） */
   const transportPointInputs = ref<{
     mergeIds: string[]
@@ -304,6 +322,7 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
    */
   const publicSurface = {
     transportPointsOfSide,
+    transportLoadPointsOfSide,
     transportPointGroupsOfSide,
     transportPointInputs,
     toggleTransportMerge,
@@ -313,6 +332,7 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
   return {
     publicSurface,
     transportPointsOfSide,
+    transportLoadPointsOfSide,
     transportPointInputs,
     transportPointGroupsOfSide,
     toggleTransportMerge,

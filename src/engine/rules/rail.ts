@@ -1014,10 +1014,21 @@ export interface TransportPointActor {
  */
 export function validateTransportPointLoad(input: {
   transportPoint: TransportPointActor
-  /** 该格是否有补给站（dump）——13.2f 装载的唯一位置前提 */
+  /** 该格是否有**地面**补给站（dump）——13.2f 装载的唯一位置前提 */
   dumpInHex: boolean
+  /**
+   * 该格是否只有「装在别的运输点数上」的 SP（13.2f）
+   *
+   * 用户 2026-11-30：运输点数**不能直接装卸载别的点数上面的补给**——12.1b 把装载中的 SP
+   * 也算 dump，那是给取补给用的；装载必须落在**地面站**上（先卸成站，再由另一枚装走）。
+   * 只用于把拒绝原因说清楚，不影响 `dumpInHex` 的判定。
+   */
+  carriedInHex?: boolean
 }): RuleOutcome<{ cost: number; rule: string; detail: string }> {
-  if (!input.dumpInHex) return fail('13.2f', 'loadRequiresDumpInHex')
+  if (!input.dumpInHex) {
+    if (input.carriedInHex === true) return fail('13.2f', 'loadFromCarrier')
+    return fail('13.2f', 'loadRequiresDumpInHex')
+  }
   const cost = transportPointLoadCost(input.transportPoint.printedMa)
   return succeed('13.2f', {
     cost,

@@ -348,8 +348,8 @@ describe('B32 步骤 5：装载在运输点数上的 SP（12.1b / 13.2f）', () 
     expect(construction).toContain('deliverableDumpsFor(activeSide.value, [engineer])')
 
     const store = readStoreSource()
-    // ③ 13.2f 装载：编内卡车装的 SP 不能当**别的运输点数**的装载来源（否则等于把 SP 转走）
-    expect(store).toContain('item.carrierIsOrganicTruck !== true,')
+    // ③ 13.2f 装载：只认**地面**补给站（用户 2026-11-30：点数之间不能直接转货）
+    expect(store).toContain('item.carriedBy === undefined,')
     expect(store).toContain('function transportDumpsAt(unit: ConsoleUnit): readonly SpDump[]')
   })
 })

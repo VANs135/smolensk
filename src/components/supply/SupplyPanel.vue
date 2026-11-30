@@ -292,32 +292,23 @@ const transportSplitItems = computed<readonly CounterPickerItem[]>(() =>
 /**
  * 13.2f（P1）：账本里的装卸列表**按格分组**——每格一条；同一格多枚时点同一格循环到下一枚。
  * 会话模式（`only='loadUnload'`）不出现这张表，只显示被点的那一枚。
+ * ★ 用户 2026-11-30：必须摸 `transportLoadPointsOfSide`（含编内卡车）；13.2c 那份把
+ *   编内卡车排除了，否则点它时窗口里只剩标题、没有装载按钮。
  */
 const transportLoadHexItems = computed<readonly CounterPickerItem[]>(() => {
-  const byHex = new Map<
-    string,
-    { hex: (typeof workbench.transportPointsOfSide)[number]['hex']; ids: string[]; points: number }
-  >()
-  for (const group of workbench.transportPointGroupsOfSide) {
-    const key = `${group.unit.hex.col}.${group.unit.hex.row}`
-    const entry = byHex.get(key)
-    if (entry === undefined) {
-      byHex.set(key, { hex: group.unit.hex, ids: [...group.ids], points: group.points })
-    } else {
-      entry.ids.push(...group.ids)
-      entry.points += group.points
-    }
-  }
+  const units = workbench.transportLoadPointsOfSide
   const current = workbench.transportLoadInputs.pointId
-  return [...byHex.entries()].map(([key, entry]) => {
-    const first = workbench.transportPointsOfSide.find((unit) => unit.instanceId === entry.ids[0])!
+  const keys = [...new Set(units.map((unit) => `${unit.hex.col}.${unit.hex.row}`))]
+  return keys.map((key) => {
+    const inHex = units.filter((unit) => `${unit.hex.col}.${unit.hex.row}` === key)
+    const p = inHex.reduce((sum, unit) => sum + unit.noncombatTransport, 0)
     return {
       id: key,
-      imageUrl: counterImageUrlOf(first),
-      name: `${hexLabel(entry.hex)} · ${entry.ids.length} 枚 / ${entry.points} 点`,
-      selected: current !== null && entry.ids.includes(current),
-      hex: entry.hex,
-      badge: entry.ids.length > 1 ? `×${entry.ids.length}` : undefined,
+      imageUrl: counterImageUrlOf(inHex[0]!),
+      name: `${hexLabel(inHex[0]!.hex)} · ${inHex.length} 枚 / ${p} 点`,
+      selected: current !== null && inHex.some((unit) => unit.instanceId === current),
+      hex: inHex[0]!.hex,
+      badge: inHex.length > 1 ? `×${inHex.length}` : undefined,
     }
   })
 })
@@ -327,7 +318,7 @@ const transportLoadUnit = computed(() => {
   const id = workbench.transportLoadInputs.pointId
   return id === null
     ? null
-    : (workbench.transportPointsOfSide.find((unit) => unit.instanceId === id) ?? null)
+    : (workbench.transportLoadPointsOfSide.find((unit) => unit.instanceId === id) ?? null)
 })
 
 /** 12.1b（P2）：该格补给站——地面与「装载中」分开显示，装、卸共用这一份事实 */
@@ -338,29 +329,30 @@ const transportHexDumps = computed<{
 }>(() => {
   const id = workbench.transportLoadInputs.pointId
   if (id === null) return { groundSp: 0, groundT: 0, carried: [] }
-  let groundSp = 0
-  let groundT = 0
-  const carried: { id: string; name: string; sp: number }[] = []
-  for (const dump of workbench.transportDumpsOf(id)) {
-    if (workbench.spDumps.some((item) => item.id === dump.id)) {
-      groundSp += dump.sp
-      groundT += dump.t
-      continue
-    }
-    const owner = workbench.transportPointsOfSide.find((unit) => unit.instanceId === dump.carriedBy)
-    carried.push({
-      id: dump.id,
-      name: owner?.name ?? '运输点数',
-      sp: dump.sp + dump.t / 4,
-    })
+  const ground = workbench.transportDumpsOf(id)
+  const points = workbench.transportLoadPointsOfSide
+  const carried = workbench.transportCarriedDumpsOf(id).map((dump) => ({
+    id: dump.id,
+    name: points.find((u) => u.instanceId === dump.carriedBy)?.name ?? '运输点数',
+    sp: dump.sp + dump.t / 4,
+  }))
+  return {
+    groundSp: ground.reduce((s, d) => s + d.sp, 0),
+    groundT: ground.reduce((s, d) => s + d.t, 0),
+    carried,
   }
-  return { groundSp, groundT, carried }
+})
+
+/** 地面为 0、只有「装载中」的 SP ⇒ 装载按不动，模板据此说明 13.2f（12.1b 的装载来源只认地面站） */
+const transportLoadNeedsGroundHint = computed(() => {
+  const d = transportHexDumps.value
+  return d.carried.length > 0 && d.groundSp + d.groundT === 0
 })
 
 function pickTransportLoad(key: string): void {
-  const ids = workbench.transportPointGroupsOfSide
-    .filter((group) => `${group.unit.hex.col}.${group.unit.hex.row}` === key)
-    .flatMap((group) => group.ids)
+  const ids = workbench.transportLoadPointsOfSide
+    .filter((unit) => `${unit.hex.col}.${unit.hex.row}` === key)
+    .map((unit) => unit.instanceId)
   if (ids.length === 0) return
   const current = workbench.transportLoadInputs.pointId
   const index = current === null ? -1 : ids.indexOf(current)
@@ -841,6 +833,9 @@ const showsLedger = computed(
               >
                 ；装载中 {{ row.name }} {{ row.sp }} SP</template
               >
+            </p>
+            <p v-if="transportLoadNeedsGroundHint" class="muted">
+              13.2f：这一格的 SP 装在运输点数上，不能直接装走——须先由它卸载成地面补给站。
             </p>
             <div v-if="transportLoadable > 0" class="row">
               <label class="field">

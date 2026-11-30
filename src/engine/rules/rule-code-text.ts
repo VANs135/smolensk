@@ -634,6 +634,7 @@ export const RAIL_CODE_TEXT: Readonly<Record<string, string>> = {
   splitSumMismatch: '拆分后各份合计不等于原规模（13.2c）',
   // ── 运输点数装卸（通规 13.2f / 13.2g-A）──
   loadRequiresDumpInHex: '装载 SP 必须与补给站同格（13.2f）',
+  loadFromCarrier: '该格的 SP 装在运输点数上，不能直接装走：须先卸成地面补给站（13.2f）',
   unloadRequirementsNotMet:
     '该格不满足卸载条件（须友方战斗单位／港口／空军基地／已卸载的补给站，13.2f）',
   organicTruckCannotUnload: '编内卡车永远不能在地图上卸载 SP（13.2g-A）',

@@ -629,7 +629,8 @@ function moveBranchOf(
   // 13.2f：装卸（load 优先；同格有补给站时不卸，避免「装上又卸下」空转）
   let transport: AiMoveBranchSnapshot['transport'] = null
   if (!moveActive && can.has('move.loadUnload')) {
-    const points = w.transportPointsOfSide.slice().sort(compareStableUnit)
+    // 13.2f：装卸对象＝含**编内卡车**的那份清单（13.2c 的合并/拆分清单把它们排除了）
+    const points = w.transportLoadPointsOfSide.slice().sort(compareStableUnit)
     for (const point of points) {
       if (memory.transportTried.includes(point.instanceId)) continue
       // 13.2f / 6.1a：装卸都按印刷 MA 的 10% 计费，MP 不够时入口必拒

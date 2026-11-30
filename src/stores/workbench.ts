@@ -5130,10 +5130,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   /**
-   * 12.1b（用户 2026-11-13）：**该格、该方的补给站**——地面账本在前、装载中（`unit:`）在后
+   * 13.2f：**该格、该方的「地面」补给站**——装载的唯一来源
    *
-   * 原文：「Any location containing Supply Points, whether on the ground or loaded on a
-   * Transport Point, is called a dump.」⇒ 装载中的 SP 也能作为装载来源，不能再只看 `spDumps`。
+   * 用户 2026-11-30 口径（与条文一致）：**运输点数不能直接装卸载别的点数上面的补给**。
+   * 12.1b 把「装载在运输点数上的 SP」也算 dump，那是给**取补给 / 付款 / 追溯**用的；
+   * 13.2f 要求「与补给站同格」，指的是**地面**那座——点数间转货须「先卸成地面站 → 再装走」。
+   * 修前只排掉编内卡车（13.2g-B），常规点数装着的 SP 仍能被别的点数装走，等于允许转货。
    */
   function transportDumpsAt(unit: ConsoleUnit): readonly SpDump[] {
     // 12.1c：已清空的条目不再算站 ⇒ 13.2f 的「同格有补给站」不能由空条目满足
@@ -5141,13 +5143,23 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       (item) =>
         item.side === unit.side &&
         sameHex(item.hex, unit.hex) &&
-        /*
-         * ★ 13.2g-A/B（用户 2026-11-24 口径）：编内卡车装载的 SP **只能被同一多单位编队内的单位
-         * 使用**，且**装载后不能卸载**。「被另一枚运输点数装走」等于把 SP 从这辆编内卡车上转走
-         * （此后谁都能拖），既不是「使用」，也绕开了 A/B 两条限制 ⇒ 不作装载来源。
-         */
-        item.carrierIsOrganicTruck !== true,
+        // 13.2f + 用户 2026-11-30：只认地面账本（`carriedBy` 有值＝装载在某枚点数的算子上）
+        item.carriedBy === undefined,
     )
+  }
+
+  /** 13.2f：该格「装在点数上」的 SP（不能当装载来源，只供界面说明；口径同 `transportDumpsAt`） */
+  function transportCarriedDumpsAt(unit: ConsoleUnit): readonly SpDump[] {
+    return stockedSpDumps.value.filter(
+      (item) =>
+        item.side === unit.side && sameHex(item.hex, unit.hex) && item.carriedBy !== undefined,
+    )
+  }
+
+  /** 13.2f：同上（按实例 id 取）——装卸窗要在地面站之外单独显示「装载中」那一份 */
+  function transportCarriedDumpsOf(instanceId: string): readonly SpDump[] {
+    const unit = unitOfInstance(instanceId)
+    return unit === undefined ? [] : transportCarriedDumpsAt(unit)
   }
 
   /** 13.2f / 6.1a：本次费用是否会把该点数推过印刷 MA（>0 ⇒ 超支 MP） */
@@ -5231,10 +5243,17 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const outcome = validateTransportPointLoad({
       transportPoint: transportPointActorOf(unit),
       dumpInHex: dumps.length > 0,
+      carriedInHex: transportCarriedDumpsAt(unit).length > 0,
     })
     if (!outcome.ok) {
       transportLoadError.value = { rule: outcome.rule, reason: outcome.reason }
-      pushLog('warning', `装载被拒：${outcome.reason}（${outcome.rule}）`, outcome.rule)
+      pushLog(
+        'warning',
+        outcome.reason === 'loadFromCarrier'
+          ? '13.2f：该格的 SP 装在运输点数上，不能直接装走——须先由它卸载成地面补给站'
+          : `装载被拒：${outcome.reason}（${outcome.rule}）`,
+        outcome.rule,
+      )
       return false
     }
     // 13.2f / 6.1a：费用按正常方式计入本阶段 MP，不得把 mpSpent 推过印刷 MA
@@ -5489,6 +5508,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const outcome = validateTransportPointLoad({
       transportPoint: transportPointActorOf(unit),
       dumpInHex: dumps.length > 0,
+      carriedInHex: transportCarriedDumpsAt(unit).length > 0,
     })
     if (!outcome.ok || dumps.length === 0) return false
     // 13.2f / 6.1a：付不起这次装载费就不该出现入口
@@ -8159,7 +8179,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       return confirmMovePick
     },
     // P3-4：2v2 席位闸门（boundary 投影建在本域之后 ⇒ 走晚绑定访问器）
-    canControlUnit: (instanceId: string) => boundaryProjection.teamPublic.canControlUnit(instanceId),
+    canControlUnit: (instanceId: string) =>
+      boundaryProjection.teamPublic.canControlUnit(instanceId),
   })
   // B3-1：搬走后回补（区外仍引用；nameOf/unitNameOf*/applyMovePatches/refuseWhileSettling/
   // closeBreakdownWindows 走上面的薄转发或此处解构）
@@ -22654,6 +22675,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     transportLoadableSpOf,
     transportUnloadableSpOf,
     transportDumpsOf,
+    transportCarriedDumpsOf,
     selectTransportLoadPointNow,
     convertRailGaugeNow,
     gaugeConversionsThisPhase,

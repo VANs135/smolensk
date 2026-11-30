@@ -48,9 +48,9 @@ function placeTransportPoint(
   const unit = placeGround(store, record, HEX, side, instanceId)
   return unit
 }
-/** 12.1b：在该格放一座己方补给站 */
-function dumpHere(store: Workbench, sp = 4) {
-  store.spDumps.push({ id: 'd1', hex: { ...HEX }, side: 'soviet', sp, t: 0 })
+/** 12.1b：在该格放一座**地面**补给站 */
+function dumpHere(store: Workbench, sp = 4, side: 'axis' | 'soviet' = 'soviet') {
+  store.spDumps.push({ id: `d1-${side}-${String(sp)}`, hex: { ...HEX }, side, sp, t: 0 })
   return store.spDumps[0]!
 }
 
@@ -305,7 +305,11 @@ describe('13.2f：装载—移动—卸载全流程（数量预填与阶段）',
     expect(store.spDumps.find((item) => item.id === 'd2')!.sp).toBe(1)
   })
 
-  it('P3：装载来源也认「装载中的 SP」（12.1b）——地面上没有账本也能装', () => {
+  it('P3：装载来源**不认**「装载中的 SP」——点数之间不能直接转货（13.2f，用户 2026-11-30）', () => {
+    /*
+     * 12.1b 把「装载在运输点数上的 SP」也算 dump，那是给**取补给 / 付款 / 追溯**用的；
+     * 13.2f 的装载必须与**地面**补给站同格 ⇒ 点数上的 SP 要先卸成地面站，再由另一枚装走。
+     */
     const store = newStore()
     const point = placeTransportPoint(store)
     const donor = placeTransportPoint(store, 'tp-donor')
@@ -316,9 +320,34 @@ describe('13.2f：装载—移动—卸载全流程（数量预填与阶段）',
       loadAmount: 1,
       unloadAmount: 1,
     }
+    expect(store.loadTransportPointNow()).toBe(false)
+    expect(store.transportLoadError).toMatchObject({ rule: '13.2f', reason: 'loadFromCarrier' })
+    expect(donor.loadedSpT).toBe(4)
+    expect(point.loadedSpT).toBe(0)
+
+    // 对照：donor 先在**本格**卸成地面站（需 13.2f 卸载格条件：格内有友方战斗单位）
+    placeGround(
+      store,
+      groundRecord('soviet', (item) => item.isCombat === true),
+      HEX,
+      'soviet',
+      'guard-donor',
+    )
+    donor.mpSpent = 0
+    store.transportLoadInputs = {
+      pointId: donor.instanceId,
+      dumpId: null,
+      loadAmount: 1,
+      unloadAmount: 1,
+    }
+    expect(store.unloadTransportPointNow()).toBe(true)
+    store.transportLoadInputs = {
+      pointId: point.instanceId,
+      dumpId: null,
+      loadAmount: 1,
+      unloadAmount: 1,
+    }
     expect(store.loadTransportPointNow()).toBe(true)
-    expect(store.transportLoadInputs.dumpId).toBe(`unit:${donor.instanceId}`)
-    expect(donor.loadedSpT).toBe(0)
     expect(point.loadedSpT).toBe(4)
   })
 
@@ -385,10 +414,10 @@ describe('13.2g-A/B：编内卡车装载的 SP 不能被别的运输点数装走
       unloadAmount: 1,
     }
     expect(store.loadTransportPointNow()).toBe(false)
-    // 13.2f「运输点数必须与补给站位于同一格才能装载」——该格此刻**没有**可用来源
+    // 13.2f：该格没有**地面**站，只有装载中的 SP ⇒ 不能直接装走（用户 2026-11-30）
     expect(store.transportLoadError).toMatchObject({
       rule: '13.2f',
-      reason: 'loadRequiresDumpInHex',
+      reason: 'loadFromCarrier',
     })
     expect(organic.loadedSpT).toBe(4)
     expect(point.loadedSpT).toBe(0)
@@ -485,5 +514,107 @@ describe('12.1a / 13.2a：装载与卸载都可以是**部分**补给（面额�
     expect(holdingsToT(landed)).toBe(4 * 3 + 1)
     expect(landed.id).toBe(dump.id)
     // 12.2a 的接力锁由 `sp-relay-12-2a.test.ts` 从行为面覆盖（铁路再运即拒）
+  })
+})
+
+describe('13.2f：装卸来源与对象（用户 2026-11-30 两条口径）', () => {
+  it('编内卡车是装卸对象（13.2f）：站在地面站上 ⇒ 可装闸门成立、窗口能出装载按钮', () => {
+    /*
+     * 修前 `SupplyPanel` 用 13.2c 合并/拆分那份 `transportPointGroupsOfSide` 解析装卸对象，
+     * 而那份清单按 13.2c 末句把编内卡车排除 ⇒ 点编内卡车时 `transportLoadUnit` 解析为 null，
+     * 窗口只剩标题、没有装载按钮（实盘症状）。这里钉住"编内卡车在装卸清单里 + 判据成立"。
+     */
+    const store = newStore()
+    const organic = placeTransportPoint(store, 'ot-1', true, 'axis')
+    dumpHere(store, 4, 'axis')
+    expect(
+      store.transportLoadPointsOfSide.some((unit) => unit.instanceId === organic.instanceId),
+    ).toBe(true)
+    expect(store.transportLoadReadyAt(organic.instanceId)).toBe(true)
+    // 编内卡车运力 1 点
+    expect(store.transportLoadableSpOf(organic.instanceId)).toBe(1)
+    // 13.2c 的合并/拆分清单仍按末句排除编内卡车——两张清单是各管一件事
+    expect(store.transportPointsOfSide.some((unit) => unit.instanceId === organic.instanceId)).toBe(
+      false,
+    )
+  })
+
+  it('点数上装着的 SP 不能直接装给另一枚点数（须先卸成地面站；13.2f）', () => {
+    const store = newStore()
+    const a = placeTransportPoint(store, 'tp-a')
+    const b = placeTransportPoint(store, 'tp-b')
+    dumpHere(store, 2)
+    store.transportLoadInputs = {
+      pointId: a.instanceId,
+      dumpId: null,
+      loadAmount: 2,
+      unloadAmount: 1,
+    }
+    expect(store.loadTransportPointNow()).toBe(true)
+    expect(a.loadedSpT).toBe(8)
+    // 地面账本已被装空 ⇒ 格内只剩「装载中」的 SP
+    store.transportLoadInputs = {
+      pointId: b.instanceId,
+      dumpId: null,
+      loadAmount: 1,
+      unloadAmount: 1,
+    }
+    expect(store.transportLoadReadyAt(b.instanceId)).toBe(false)
+    expect(store.transportLoadableSpOf(b.instanceId)).toBe(0)
+    expect(store.loadTransportPointNow()).toBe(false)
+    expect(store.transportLoadError).toMatchObject({ rule: '13.2f', reason: 'loadFromCarrier' })
+    expect(b.loadedSpT).toBe(0)
+    expect(a.loadedSpT).toBe(8)
+  })
+
+  it('多点运输点数：一次装载、分两处卸（13.2a 用部分补给 + 13.2f 卸载格条件）', () => {
+    const store = newStore()
+    const point = placeTransportPoint(store, 'tp-1')
+    dumpHere(store, 2)
+    store.transportLoadInputs = {
+      pointId: point.instanceId,
+      dumpId: null,
+      loadAmount: 2,
+      unloadAmount: 1,
+    }
+    expect(store.loadTransportPointNow()).toBe(true)
+    expect(point.loadedSpT).toBe(8)
+
+    // ① 第一处：格内有友方战斗单位 ⇒ 满足 13.2f 的卸载条件
+    const dropA = { col: 15, row: 11 }
+    point.hex = { ...dropA }
+    placeGround(
+      store,
+      groundRecord('soviet', (item) => item.isCombat === true),
+      dropA,
+      'soviet',
+      'g-a',
+    )
+    point.mpSpent = 0
+    expect(store.unloadTransportPointNow()).toBe(true)
+    expect(point.loadedSpT).toBe(4)
+
+    // ② 第二处：另一格、另一枚友军
+    const dropB = { col: 15, row: 12 }
+    point.hex = { ...dropB }
+    placeGround(
+      store,
+      groundRecord('soviet', (item) => item.isCombat === true),
+      dropB,
+      'soviet',
+      'g-b',
+    )
+    point.mpSpent = 0
+    expect(store.unloadTransportPointNow()).toBe(true)
+    expect(point.loadedSpT).toBe(0)
+
+    const landedA = store.spDumps.find(
+      (dump) => dump.side === 'soviet' && dump.hex.col === 15 && dump.hex.row === 11,
+    )!
+    const landedB = store.spDumps.find(
+      (dump) => dump.side === 'soviet' && dump.hex.col === 15 && dump.hex.row === 12,
+    )!
+    expect(holdingsToT(landedA)).toBe(4)
+    expect(holdingsToT(landedB)).toBe(4)
   })
 })
