@@ -226,6 +226,38 @@ describe('批 F 切片 3：免费铁运候选（数据面 + 运行期 13.3c）',
     expect(store.spDumps).toEqual([])
   })
 
+  it('★ 拆出份走地图选格（用户 2026-11-30 第二口径）：选一份点数 → 点高亮的图边源格即落', () => {
+    const store = newStore()
+    armAxisRail(store)
+    enterArrivalStep(store)
+
+    store.supplyArrivalSp = 4
+    store.toggleFreeRailPick(CITY_HEX)
+    store.pickFreeRailEdgeHex(hex(1, 3))
+    // 预算＝4 − 城市格 1 = 3；候选排除主落点 1.3 与（此刻还没有的）已拆出份
+    expect(store.freeRailEdgeSplitPickable(2)).toContainEqual(hex(8, 0))
+    expect(store.freeRailEdgeSplitPickable(2)).not.toContainEqual(hex(1, 3))
+    expect(store.freeRailEdgeSplitPickable(4)).toEqual([]) // 预算不够 4 点
+
+    // 点「2 SP」⇒ 进待点态（高亮候选由 store 给），点格即落这一份
+    expect(store.beginFreeRailEdgeSplitPickNow(2)).toBe(true)
+    expect(store.hexPickView?.candidates).toContainEqual(hex(8, 0))
+    expect(store.pickHexFor(hex(8, 0))).toBe(true)
+    expect(store.hexPickView).toBe(null)
+    expect(
+      store.freeRailEdgeSplit.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['8.0:2'])
+    expect(
+      store.freeRailPlan?.placements.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['2.2:1', '1.3:1', '8.0:2'])
+
+    // 余量只剩 1 ⇒ 再选「2 SP」不进待点态（不可用项不出现），1 SP 还能点
+    expect(store.beginFreeRailEdgeSplitPickNow(2)).toBe(false)
+    expect(store.hexPickView).toBe(null)
+    expect(store.beginFreeRailEdgeSplitPickNow(1)).toBe(true)
+    store.cancelHexPick()
+  })
+
   it('★ 余额可拆成多处（用户 2026-11-30）：主落点拿剩余，拆出份各落各格；单机/联机同一路径', () => {
     const store = newStore()
     armAxisRail(store)

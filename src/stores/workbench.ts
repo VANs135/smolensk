@@ -13584,6 +13584,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     beginFreeRailEdgeHexPickNow,
     freeRailEdgeSplit,
     freeRailEdgeSplitSp,
+    freeRailEdgeSplitPickable,
+    beginFreeRailEdgeSplitPickNow,
     setFreeRailEdgeSplitSp,
     clearFreeRailEdgeSplit,
     freeRailPlan,
@@ -22574,6 +22576,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     // 专规 2.1/3.1（用户 2026-11-30）：余额可拆成多处落到图边补给源格
     freeRailEdgeSplit,
     freeRailEdgeSplitSp,
+    freeRailEdgeSplitPickable,
+    beginFreeRailEdgeSplitPickNow,
     setFreeRailEdgeSplitSp,
     clearFreeRailEdgeSplit,
     // 图边补给源格（专规 2.1 / 专规 3.1）：到货余额的落点候选，也是 专规 1.1b 安全边缘格的来源

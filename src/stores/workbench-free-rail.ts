@@ -192,6 +192,44 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     })
   }
 
+  /** 还能拆出去多少 SP（到货 − 城市格 − 已拆出份） */
+  function freeRailEdgeSplitBudget(): number {
+    return (
+      Math.trunc(supplyArrivalSp.value) - freeRailPicked.value.length - freeRailEdgeSplitSp.value
+    )
+  }
+
+  /** 这一份（sp 点）能落到哪些图边源格：预算够、且不是主落点/已拆出份 */
+  function freeRailEdgeSplitPickable(sp: number): HexRef[] {
+    if (sp <= 0 || freeRailEdgeSplitBudget() < sp) return []
+    const main = freeRailEdgeHex.value ?? openSupplySourceHexes.value[0] ?? null
+    const taken = new Set(freeRailEdgeSplit.value.map((item) => hexKey(item.hex)))
+    if (main !== null) taken.add(hexKey(main))
+    return openSupplySourceHexes.value.filter((hex) => !taken.has(hexKey(hex)))
+  }
+
+  /**
+   * 专规 2.1/3.1：选一份点数 → **点地图上的图边源格**把它放进去（复用通用待点格）
+   *
+   * 与增援落点同一套 `beginHexPick`：候选由本域算，点格即写 `freeRailEdgeSplit`，
+   * 界面上不再出现格号输入（用户 2026-11-30：选点数，然后放格子里）。
+   * 没有可落的格（预算不够 / 源格都被占）⇒ 不进待点态，由调用方决定要不要提示。
+   */
+  function beginFreeRailEdgeSplitPickNow(sp: number): boolean {
+    const candidates = freeRailEdgeSplitPickable(sp)
+    if (candidates.length === 0) return false
+    beginHexPick({
+      label: `余额拆到图边源格（这份 ${String(sp)} SP）`,
+      rule: '专规 2.1 / 3.1',
+      candidates: [...candidates],
+      apply: (hex) => {
+        setFreeRailEdgeSplitSp(hex, sp)
+        return true
+      },
+    })
+    return true
+  }
+
   const publicSurface = {
     freeRailCityHexes,
     freeRailCityCandidates,
@@ -202,6 +240,8 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     beginFreeRailEdgeHexPickNow,
     freeRailEdgeSplit,
     freeRailEdgeSplitSp,
+    freeRailEdgeSplitPickable,
+    beginFreeRailEdgeSplitPickNow,
     setFreeRailEdgeSplitSp,
     clearFreeRailEdgeSplit,
     freeRailPlan,

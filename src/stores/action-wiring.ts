@@ -77,6 +77,8 @@ const BULK: readonly { kind: UngatedKind; why: string; names: readonly string[] 
       'cancelRailTransportNow',
       'beginReplPlaceHexPickNow',
       'beginFreeRailEdgeHexPickNow',
+      // 专规 2.1/3.1：选一份点数 → 点地图源格（与增援落点同一套待点格，不落盘）
+      'beginFreeRailEdgeSplitPickNow',
       'beginSupplyTrainHexPickNow',
       'setSupplyTrainGroup',
       'beginRebuildReplHexPickNow',
