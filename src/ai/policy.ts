@@ -1096,14 +1096,19 @@ function decideBarrageSettlement(snapshot: AiSnapshot): AiAction | null {
   const state = snapshot.barrage.state
   if (state === null || state.step === 'done') return null
   /*
-   * 炮击的 supply / shifts / dice 是**发起方**的动作；但 10.0a 的战果由**目标席**统一分配，
-   * 所以 outcome 必须按“谁控制目标方”判，而不是按“谁控制当前行动方”判。
+   * 炮击的 supply / dice 是**发起方**的动作；但 10.0a 的**列横移与战果**都由**目标席**作答
+   * （联机 `teamBarrageActiveSeat` 同口径：shifts / outcome / done 归目标席），
+   * 所以这两步必须按“谁控制目标方”判，而不是按“谁控制当前行动方”判。
    * 旧判据只看 `control.activeSide`：真人炮击、AI 守目标时 outcome 会被判成“玩家侧的动作”，
-   * AI 返回 wait，交互永远停在 outcome（真机 smoke 已复现）。
+   * AI 返回 wait，交互永远停在 outcome（真机 smoke 已复现）；shifts 一步同病 ——
+   * 目标席是 AI 时它一直 wait，窗口没人点 ⇒ 整局停在炮击（用户 2026-11-30 报障）。
    */
-  if (state.step === 'outcome') {
+  if (state.step === 'shifts' || state.step === 'outcome') {
     if (!snapshot.control.defender)
-      return waitForSide(snapshot.defenderSide, '分配本次炮击战果（10.0a）')
+      return waitForSide(
+        snapshot.defenderSide,
+        state.step === 'shifts' ? '确认炮击列横移（10.0a）' : '分配本次炮击战果（10.0a）',
+      )
   } else if (!snapshot.control.activeSide) {
     return waitForSide(snapshot.activeSide, '结算本次炮击（10.0）')
   }

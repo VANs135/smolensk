@@ -1845,8 +1845,13 @@ function execute(
       return w.confirmBarrageOutcomeStep()
     }
     case 'barrageCancel':
+      /*
+       * 10.0：`cancelBarrage()` 是 void（被 `barrageCancelBlocker` 挡住时什么都不做）。
+       * 修前这里无条件 `return true` ⇒ 被拒也算成功，驱动按 0ms 立刻重排，界面看着「AI 在炮击
+       * 段一笔不写」（用户 2026-11-30）。以「会话是否真的收起」回报，让 `step-guard` 能退避并报卡住。
+       */
       w.cancelBarrage()
-      return true
+      return w.barrageState === null
     case 'combatSelect': {
       w.selectCombatDefenderHex(action.hex)
       const ok = w.battleTarget !== null && hexKeyOf(w.battleTarget.hex) === hexKeyOf(action.hex)
