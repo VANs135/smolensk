@@ -38,7 +38,6 @@ export const LEGALITY_CODE_TEXT: Readonly<Record<string, string>> = {
   dgNonEngineerCannotBuildHedgehog: '处于 DG 的非工程兵不能修建环形工事（5.10e）',
   immobile: '该单位没有移动力（MA 为 0），不能移动或突袭（6.1b）',
   extenderCannotMove: '以延补队面在场的单位不能移动，也不能突袭（12.7）',
-  mpLocked: '本阶段已承诺不再消耗 MP，不能再移动或突袭（4.5b）',
   modeTargetMissing: '切换模式必须指定目标模式（5.4）',
   // ── 模式进入的 ZOC 与朝向限制（通规 4.5a / 5.7c / 5.8a / 5.8）──
   enterReserveInEnemyZoc: '不能在敌方 ZOC 内进入预备模式（4.5a-I、5.7c）',

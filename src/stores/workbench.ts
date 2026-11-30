@@ -6356,8 +6356,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     switch (failure.reason) {
       case 'needsFuel':
         return { rule, text: '未加注燃料（12.5a）：右键该单位 →「加油」付款后再开拔' }
-      case 'mpLocked':
-        return { rule, text: '本阶段已承诺不再耗 MP（4.5b）：本阶段不能再移动它' }
       case 'immobile':
       case 'noMa':
         return { rule, text: '该单位没有移动力（6.1b）' }
@@ -7483,7 +7481,14 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         overrunZocHeldUnitIds.value = []
         if (
           heldIds.length > 0 &&
-          inEnemyZocAt(moveContext.value, context.target, actingSide.value)
+          // 4.5b 抵消只认**别人**：参突者自己的占格不算掩护自己，否则 4.5a「不得离开」永不成立
+          inEnemyZocAt(
+            moveContext.value,
+            context.target,
+            actingSide.value,
+            undefined,
+            plan.participantIds,
+          )
         ) {
           overrunZocHeldHex.value = { ...context.target }
           overrunZocHeldUnitIds.value = heldIds
@@ -7609,7 +7614,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       unit.phaseStartHex = { col: unit.hex.col, row: unit.hex.row }
       // 5.7a：朝向锁只在本移动阶段内有效 ⇒ 换段/换方/换回合即解锁
       unit.reserveEnteredThisPhase = false
-      unit.mpLockedThisPhase = false
       // 5.7b：`releasedFromReserve` 只表示「本阶段刚释放」，换段/换方/换回合即失效——
       // 释放本身已把预备标记永久摘掉，陈旧旗标会让该单位凭空获得反应/进击阶段的移动资格
       unit.mode = clearReleasedFromReserve(unit.mode)
@@ -8592,7 +8596,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const ezocAt = (hex: HexRef): boolean => {
       if (mobility !== 'truck') return false
       if (zocFacts === null) zocFacts = shared.zocOf(side)
-      return inEnemyZocAt(moveContext.value, hex, side, zocFacts)
+      // 4.5b 抵消不认本单位：突围单位自己的占格不算掩护自己的路径
+      return inEnemyZocAt(moveContext.value, hex, side, zocFacts, [unit.instanceId])
     }
     // 通行性按「机动类型 → 有序格对数字键」记忆化（整次求值内跨候选、跨两趟洪泛复用）
     let passabilityOfMobility = shared.passability.get(mobility)
@@ -8932,29 +8937,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     )
     return true
   }
-
-  /** 4.5b：以某单位许诺「本阶段不再消耗 MP」，抵消其所在格的敌方 ZOC */
-  function lockZocNegation(instanceId: string): void {
-    const unit = units.value.find((item) => item.instanceId === instanceId)
-    if (unit === undefined) return
-    if (!unit.isCombat) {
-      pushLog('warning', `${unit.name} 不是战斗单位，不能用于抵消敌方 ZOC（4.5b）`, '4.5b')
-      return
-    }
-    unit.mpLockedThisPhase = true
-    pushLog(
-      'info',
-      `${unit.name} 许诺本阶段不再消耗 MP → 抵消 ${unit.hex.col}.${unit.hex.row} 格的敌方 ZOC（4.5b）`,
-      '4.5b',
-    )
-  }
-
-  /** 4.5b 垫人入口：战斗单位 ∧ 未承诺 ∧ **所在格此刻在敌方 ZOC 内**（无 ZOC 可抵消时承诺只白锁自己） */
-  const canLockZocNegationNow = computed<boolean>(() => {
-    const unit = selectedUnit.value
-    if (unit === null || !unit.isCombat || unit.mpLockedThisPhase) return false
-    return unit.hex !== null && inEnemyZocAt(moveContext.value, unit.hex, unit.side)
-  })
 
   /**
    * 「打一仗」的点击分派（C6 九步流程的选格）
@@ -22267,8 +22249,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     pickBarrageSupplyDump,
     // B14b：阵列里「点同一座站即取消」（旧下拉的"未声明"空档的替代）
     toggleBarrageSupplyDump,
-    lockZocNegation,
-    canLockZocNegationNow,
     openBattle,
     resolveBattleNow,
     terrainChoicesAt,

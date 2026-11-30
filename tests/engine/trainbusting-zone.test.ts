@@ -45,7 +45,6 @@ function unit(over: Partial<MoveUnitView> = {}): MoveUnitView {
     exploit: false,
     releasedFromReserve: false,
     fuelled: false,
-    mpLockedThisPhase: false,
     ...over,
   }
 }

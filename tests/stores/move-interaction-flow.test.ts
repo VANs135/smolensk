@@ -382,33 +382,26 @@ describe('C5 进入敌方控制区的确认（4.5a-A）', () => {
     expect(store.groupReachable.hexes).toHaveLength(0)
   })
 
-  it('4.5b：许诺不再消耗 MP 后，其所在格的敌方 ZOC 被抵消', () => {
-    const holder = place(store, legCombat(), START, 'axis', 'a1')
-    // 敌方战斗单位紧邻 START ⇒ START 处于敌方 ZOC
+  it('4.5b：格内有己方战斗单位即抵消敌方 ZOC（无「垫人承诺」按钮，用户 2026-11-30）', () => {
+    // 敌方战斗单位紧邻 START ⇒ 空着的 START 处于敌方 ZOC
     place(store, zocSource(), neighbor(START, 'NE'), 'soviet', 'e1')
-
     expect(inEnemyZocAt(store.moveContext, START, 'axis')).toBe(true)
 
-    store.lockZocNegation(holder.instanceId)
-    // 4.5b：代价是「之后不能再消耗 MP 直到当前阶段结束」
-    expect(holder.mpLockedThisPhase).toBe(true)
+    // 同格放进一枚己方战斗单位 ⇒ 该格不再算敌方 ZOC（抵消随占格存在，离开即消失）
+    place(store, legCombat(), START, 'axis', 'a1')
     expect(inEnemyZocAt(store.moveContext, START, 'axis')).toBe(false)
-
-    // 该承诺只对本阶段有效：换阶段即清除
-    store.setPhase('reaction')
-    expect(holder.mpLockedThisPhase).toBe(false)
   })
 
-  it('4.5b：非战斗单位不能用于抵消 ZOC', () => {
-    const nonCombat = place(
+  it('4.5b：非战斗单位占格不抵消敌方 ZOC', () => {
+    place(store, zocSource(), neighbor(START, 'NE'), 'soviet', 'e1')
+    place(
       store,
       pickRecord('axis', (record) => record.isCombat === false && record.attackCapable !== true),
       START,
       'axis',
       'a1',
     )
-    store.lockZocNegation(nonCombat.instanceId)
-    expect(nonCombat.mpLockedThisPhase).toBe(false)
+    expect(inEnemyZocAt(store.moveContext, START, 'axis')).toBe(true)
   })
 })
 

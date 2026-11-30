@@ -50,7 +50,6 @@ describe('A1：换方不继承上一方的阶段状态', () => {
 
     unit.mpSpent = 2
     unit.movementEnded = true
-    unit.mpLockedThisPhase = true
     unit.mode = { ...unit.mode, releasedFromReserve: true }
     unit.fuelled = true
     unit.fuelMethod = 'singleUnit'
@@ -65,7 +64,6 @@ describe('A1：换方不继承上一方的阶段状态', () => {
     const after = store.units.find((item) => item.instanceId === unit.instanceId)
     expect(after?.mpSpent).toBe(0)
     expect(after?.movementEnded).toBe(false)
-    expect(after?.mpLockedThisPhase).toBe(false)
     expect(after?.mode.releasedFromReserve).toBe(false)
     expect(after?.fuelled).toBe(false)
     expect(after?.fuelMethod).toBe(null)

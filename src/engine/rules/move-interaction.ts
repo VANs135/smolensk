@@ -136,7 +136,6 @@ const READINESS_TEXT: Partial<Record<MoveRejectReason, string>> = {
   phaseNotAllowed: '本阶段不能移动',
   noMa: '没有可用 MP',
   immobile: '无 MA，不可移动',
-  mpLocked: '已承诺本阶段不再消耗 MP',
   extenderCannotMove: '延补队面不可移动',
   needsFuel: '未加油，不能消耗 MP',
 }
@@ -292,7 +291,8 @@ export function reachableForMove(input: {
           forcedStop: node.forcedStop,
           minimumMove: node.minimumMove,
           // 通规 4.5a-A / 5.8a：该格是否处于未抵消的敌方 ZOC（界面据此提示与确认）
-          inEnemyZoc: inEnemyZocAt(context, node.hex, view.side, zocFactsOf(view.side)),
+          //   4.5b 抵消者不含本单位（自己的占格不算掩护自己）
+          inEnemyZoc: inEnemyZocAt(context, node.hex, view.side, zocFactsOf(view.side), [view.id]),
           byUnit: [{ unitId, mpSpent: absolute }],
           path: node.path,
         })
@@ -441,7 +441,8 @@ export function previewStep(input: {
   }
 
   // 通规 4.5a-A：目标格是否处于（未被抵消的）敌方 ZOC
-  const enteringEnemyZoc = side === null ? false : inEnemyZocAt(context, to, side)
+  const enteringEnemyZoc =
+    side === null ? false : inEnemyZocAt(context, to, side, undefined, activeIds)
   const zocStoppingIds = enteringEnemyZoc
     ? moving
         .filter((item) => {
@@ -751,6 +752,8 @@ export function canSwitchModeNow(input: ModeSwitchNowInput): ModeSwitchResult {
       item.hex,
       view.side,
       to === 'reserve' ? 'reserveMode' : 'stratMode',
+      undefined,
+      [view.id],
     ),
     unitClass,
     side: view.side,

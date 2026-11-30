@@ -325,12 +325,6 @@ export interface ConsoleUnit {
    * `resetMovementTracking` 清零，不写入引擎 `state-types.Unit`（不改存档格式）。
    */
   reserveEnteredThisPhase: boolean
-  /**
-   * 4.5b：本阶段已承诺「之后不再消耗 MP」（**垫人**抵消敌方 ZOC 的代价）
-   *
-   * 该格内只要有一个处于此状态的己方战斗单位，敌方 ZOC 即被抵消。
-   */
-  mpLockedThisPhase: boolean
   /** 单位库的规则化标签（5.5c 补员 / 5.7f 运输点数 / 6.1b 设施等模式归类用） */
   specialized: readonly string[]
   /**
@@ -693,8 +687,6 @@ export function toConsoleUnit(input: {
     phaseStartHex: { col: input.hex.col, row: input.hex.row },
     // 5.7a：进入预备的时点事实，仅在本移动阶段内有效
     reserveEnteredThisPhase: false,
-    // 4.5b：垫人承诺由玩家在界面上显式许诺（见 store 的 lockZocNegation）
-    mpLockedThisPhase: false,
     specialized: record.specialized ?? [],
     // 3.1c：编队归属由**数据**定死（缺键 ＝ 不属于任何多单位编队）；3.2f 的独立单位判据取此处
     formation: record.formation ?? null,
@@ -936,8 +928,6 @@ export function toMoveUnitView(
     fuelled: unit.fuelled,
     // 专规 4.2c（可选）：最省供油 ⇒ 本阶段 MA ×1/4（未用最省供油时为 1）
     fuelMaFactor: unit.minimalFuel === true ? MINIMAL_FUEL_MA_FACTOR : 1,
-    // 4.5b：垫人承诺（一旦许诺，该单位本阶段起不能再消耗 MP，也不可再移动）
-    mpLockedThisPhase: unit.mpLockedThisPhase,
     // 专规 1.5 / 剧本 1–2：首回合苏军地面单位 ×1/2（由调用方注入，缺省 1）
     scenarioMaFactor: options.scenarioMaFactor ?? 1,
     // 12.7 的延补队面不由操作台模拟：摆上来的算子按运输点数面处理，故 isExtenderFace 缺省为 false
@@ -1289,8 +1279,11 @@ export function buildLegalityRequest(input: {
             hex,
             input.unit.side,
             input.modeTarget === 'reserve' ? 'reserveMode' : 'stratMode',
+            undefined,
+            [input.unit.instanceId],
           )
-        : inEnemyZocAt(input.context, hex, input.unit.side),
+        : // 4.5b 抵消不认本单位：被问的这枚单位自己的占格不算掩护自己
+          inEnemyZocAt(input.context, hex, input.unit.side, undefined, [input.unit.instanceId]),
     ...(input.modeTarget === undefined ? {} : { modeTarget: input.modeTarget }),
     ...(input.fuelPaid === undefined ? {} : { fuelPaid: input.fuelPaid }),
   }

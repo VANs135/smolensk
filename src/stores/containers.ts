@@ -2722,8 +2722,7 @@ export const useContainersStore = defineStore('containers', () => {
       (!entering || !moving.unitIds.includes(unit.instanceId))
     )
       return reject('请先完成当前移动', '6.1g')
-    if (entering && (unit.movementEnded || unit.mpLockedThisPhase))
-      return reject('本阶段已停止移动', '6.1')
+    if (entering && unit.movementEnded) return reject('本阶段已停止移动', '6.1')
     if (!entering && workbench.edgeBoxEnteredOn[unit.instanceId] === workbench.turn)
       return reject('本阶段入盒后须停止移动')
     const spent = entering ? unit.mpSpent : 0
@@ -2925,7 +2924,6 @@ export const useContainersStore = defineStore('containers', () => {
       workbench.edgeBoxEnteredOn = entryTurns
       unit.hex = { ...hex }
       unit.movementEnded = railStops
-      unit.mpLockedThisPhase = false
       if (plan.exitFuelsFree) {
         unit.fuelled = true
         unit.fuelMethod = 'singleUnit'

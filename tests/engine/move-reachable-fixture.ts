@@ -54,7 +54,6 @@ function unit(over: Partial<MoveUnitView> & { id: string }): MoveUnitView {
     exploit: false,
     releasedFromReserve: false,
     fuelled: true,
-    mpLockedThisPhase: false,
     ...over,
   }
 }
@@ -85,11 +84,11 @@ const scenarios: Scenario[] = [
     units: [unit({ id: 'truck-zoc', mobility: 'truck', ma: 8 }), enemy('e-truck', at(0))],
   },
   {
-    name: 'S4 轮式·EZOC 被己方垫人抵消',
+    name: 'S4 轮式·EZOC 被己方战斗单位占格抵消',
     units: [
       unit({ id: 'truck-cancel', mobility: 'truck', ma: 8 }),
       enemy('e-cancel', at(0)),
-      unit({ id: 'f-cancel', hex: at(1), mpLockedThisPhase: true }),
+      unit({ id: 'f-cancel', hex: at(1) }),
     ],
   },
   {

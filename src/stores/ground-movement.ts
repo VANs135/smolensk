@@ -70,10 +70,6 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
     // 用户 2026-11-18：本段只要经过掷骰结算，撤销入口直接关掉（不再允许"撤骰后步"）
     const sealed = ports.undoSealReason()
     if (sealed !== null) return sealed
-    const locked = interaction.unitIds.some(
-      (id) => moveContext.value.units.find((unit) => unit.id === id)?.mpLockedThisPhase,
-    )
-    if (locked) return '单位已承诺抵消ZOC，本阶段不能还原其移动'
     if (rollbackFloor.value >= 0) return `移动已触发${rollbackReason.value}，本段不能再撤销`
     return null
   })
@@ -95,10 +91,7 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
     // 用户 2026-11-18：已结束＝已提交；越过掷骰边界或无步可锚的不可逆步 ⇒ 放弃同样不可用
     if (interaction.finished || rollbackFloor.value >= 0 || ports.undoSealReason() !== null)
       return false
-    const locked = interaction.unitIds.some(
-      (id) => moveContext.value.units.find((unit) => unit.id === id)?.mpLockedThisPhase,
-    )
-    return !locked
+    return true
   })
   function refuseRollback(all = false): boolean {
     if (!ports.mayMutate()) return true

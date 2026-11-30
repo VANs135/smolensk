@@ -70,7 +70,6 @@ function unit(over: Partial<MoveUnitView> = {}): MoveUnitView {
     exploit: false,
     releasedFromReserve: false,
     fuelled: false,
-    mpLockedThisPhase: false,
     ...over,
   }
 }
@@ -379,8 +378,8 @@ describe('敌方 ZOC：轮式强制停止与 4.5b 抵消（4.5a-A / 4.5b）', ()
     expect(step.cost).toBe(1)
   })
 
-  it('4.5b 垫人：格内有己方战斗单位且已承诺本阶段不再消耗 MP → 抵消该格敌方 ZOC', () => {
-    const ghost = unit({ id: 'ghost', hex: target, isCombat: true, mpLockedThisPhase: true })
+  it('4.5b 抵消：格内有己方战斗单位即抵消该格敌方 ZOC（用户 2026-11-30：不再要求"垫人承诺"）', () => {
+    const ghost = unit({ id: 'ghost', hex: target, isCombat: true })
     const ctx = context([unit({ mobility: 'truck', fuelled: true }), ghost, enemy(enemyAt)])
     expect(zocNegatedAt(ctx, target, 'axis')).toBe(true)
     expect(inEnemyZocAt(ctx, target, 'axis')).toBe(false)
@@ -388,26 +387,16 @@ describe('敌方 ZOC：轮式强制停止与 4.5b 抵消（4.5a-A / 4.5b）', ()
   })
 
   it('4.5b：非战斗单位（如 HQ/卡车）不能抵消 ZOC', () => {
-    const nonCombat = unit({ id: 'hq', hex: target, isCombat: false, mpLockedThisPhase: true })
+    const nonCombat = unit({ id: 'hq', hex: target, isCombat: false })
     const ctx = context([unit({ mobility: 'truck', fuelled: true }), nonCombat, enemy(enemyAt)])
     expect(zocNegatedAt(ctx, target, 'axis')).toBe(false)
     expect(expectOk(evaluateStep(ctx, 'u1', target)).forcedStop).toBe(true)
   })
 
-  it('4.5b 代价：已承诺不再消耗 MP 的垫人单位自己不能再移动', () => {
-    const ctx = context([unit({ mpLockedThisPhase: true })])
-    expect(expectFail(evaluateStep(ctx, 'u1', { col: 36, row: 14 }))).toMatchObject({
-      reason: 'mpLocked',
-      rule: '4.5b',
-    })
-  })
-
-  it('4.5b：垫人单位连"开始移动/高亮可达格"入口也一并拒绝（④ 统一口径）', () => {
-    const ctx = context([unit({ mpLockedThisPhase: true })])
-    const reach = computeReachableHexes(ctx, 'u1')
-    expect(reach.ok).toBe(false)
-    if (reach.ok) throw new Error('应当拒绝')
-    expect(reach).toMatchObject({ reason: 'mpLocked', rule: '4.5b' })
+  it('4.5b：抵消者本人照常可移动（抵消随占格存在，离开即消失；不再锁定 MP）', () => {
+    const ghost = unit({ id: 'ghost', hex: target, isCombat: true })
+    const ctx = context([ghost, unit({ mobility: 'truck', fuelled: true }), enemy(enemyAt)])
+    expect(expectOk(evaluateStep(ctx, 'ghost', { col: 38, row: 14 })).forcedStop).toBe(false)
   })
 
   it('4.5：断补或混乱的敌方单位不投射 ZOC', () => {
@@ -708,25 +697,6 @@ describe('突袭资格（8.1 / 8.1a / 8.1b / 8.1c / 5.10b-C）', () => {
       participantIds: ['a1', 'a2'],
     })
     expect(OVERRUN_MAX_ENTRY_MP).toBe(3)
-  })
-
-  it('4.5b：许诺本阶段不再耗 MP 的垫人单位不能突袭（每次突袭消耗 3 MP）', () => {
-    const locked = unit({
-      id: 'a2',
-      mobility: 'track',
-      fuelled: true,
-      ma: 8,
-      mpLockedThisPhase: true,
-    })
-    const ctx = context([attacker, locked, enemy(defenderHex)])
-    const check = canOverrun({
-      context: ctx,
-      unitIds: ['a1', 'a2'],
-      target: defenderHex,
-      startedStackedTogether: true,
-      mpRemaining: 8,
-    })
-    expect(check).toMatchObject({ ok: false, rule: '4.5b', reason: 'mpLocked' })
   })
 
   it('8.1：本阶段开始时未同格堆叠 → 不能突袭', () => {

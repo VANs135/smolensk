@@ -167,12 +167,6 @@ export interface LegalityUnit {
   railRepair?: boolean
   /** 非战斗单位类型（通规 4.8 的「每格 1 港口 + 1 空军基地 + 1 环形工事」用） */
   noncombatKind?: string | null
-  /**
-   * 通规 4.5b：本阶段已承诺「之后不再消耗 MP」（垫人代价）
-   *
-   * 突袭每次至少消耗 3 MP（8.1a），故这类单位不得突袭；由 `modeAllows` 的 overrun 分支判。
-   */
-  mpLockedThisPhase?: boolean
   /** 12.7：当前以延补队面在场（不能移动，也不能突袭）；未给出按 false 处理 */
   isExtenderFace?: boolean
 }
@@ -719,15 +713,6 @@ function modeAllows(
           rule: '12.7',
           reason: 'extenderCannotMove',
           detail: `${unit.id} 以延补队面在场（12.7）`,
-        }
-      // 通规 4.5b：许诺抵消 ZOC 的单位本阶段不得再消耗 MP ⇒ 不得突袭（8.1a 每次突袭耗 3 MP）
-      if (unit.mpLockedThisPhase === true)
-        return {
-          ok: false,
-          family: 'zoc',
-          rule: '4.5b',
-          reason: 'mpLocked',
-          detail: `${unit.id} 本阶段已承诺不再消耗 MP（4.5b）`,
         }
       return stats.canOverrun
         ? { ok: true }

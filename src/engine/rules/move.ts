@@ -118,23 +118,28 @@ export function zocSourcesOf(units: readonly MoveUnitView[]): ZocSource[] {
 }
 
 /**
- * 通规 4.5b：该格的敌方 ZOC 是否被己方「垫人」抵消
+ * 通规 4.5b：该格的敌方 ZOC 是否被己方战斗单位抵消
  *
- * 「如果某一格内包含友方战斗单位，则该格内的敌方 ZOC 会被抵消。但是用于抵消 ZOC 的单位
- *   在之后时间里不能消耗 MP 直到当前阶段结束。」→ 判据 = 格内有己方**战斗单位**且其
- * `mpLockedThisPhase` 为真（该承诺由命令层在玩家点选垫人单位时写入）。
+ * 「如果某一格内包含友方战斗单位，则该格内的敌方 ZOC 会被抵消。」
+ *
+ * ★ 用户 2026-11-30 裁定：取消“垫人承诺”这道前台开关——进入敌方 ZOC 的移动本来就被
+ *   4.5a 强制停止，站在这格里的己方战斗单位本身就是抵消者，按钮只是把既成事实再登记一遍。
+ *   故判据回到条文原样：**格内有己方战斗单位即抵消**（与 `trace-supply` 同一口径）。
+ * ★ `excludeIds`：正在被判定/正在移动的单位不算自己的抵消者。否则站进敌 ZOC 的轮式单位
+ *   会抵消自己的 ZOC，「4.5a：进入后须停 / 突袭挺进后不得离开」整条失效。
  */
 export function zocNegatedAt(
   context: MoveContext,
   hex: { col: number; row: number },
   movingSide: Side,
+  excludeIds: readonly string[] = [],
 ): boolean {
   return context.units.some(
     (unit) =>
       unit.side === movingSide &&
       unit.isCombat &&
-      unit.mpLockedThisPhase &&
       unit.hex !== null &&
+      !excludeIds.includes(unit.id) &&
       sameHex(unit.hex, hex),
   )
 }
@@ -150,8 +155,9 @@ export function inEnemyZocAt(
   hex: { col: number; row: number },
   movingSide: Side,
   facts?: MoveStepFacts,
+  excludeIds: readonly string[] = [],
 ): boolean {
-  return inEnemyZocForAction(context, hex, movingSide, 'truckMovement', facts)
+  return inEnemyZocForAction(context, hex, movingSide, 'truckMovement', facts, excludeIds)
 }
 
 /** 通规 4.5a：原始投射与合法抵消分别保留，再按动作类别裁决。 */
@@ -161,15 +167,16 @@ export function inEnemyZocForAction(
   side: Side,
   action: ZocAction,
   facts?: MoveStepFacts,
+  excludeIds: readonly string[] = [],
 ): boolean {
   if (facts !== undefined && facts.side === side) {
-    return zocAffectsAction(action, facts.rawEnemyZocAt(hex), facts.zocNegatedAt(hex))
+    return zocAffectsAction(action, facts.rawEnemyZocAt(hex), facts.zocNegatedAt(hex, excludeIds))
   }
   const enemySide = side === 'axis' ? 'soviet' : 'axis'
   return zocAffectsAction(
     action,
     isInEnemyZoc(hex, enemySide, zocSourcesOf(context.units)),
-    zocNegatedAt(context, hex, side),
+    zocNegatedAt(context, hex, side, excludeIds),
   )
 }
 
@@ -281,8 +288,8 @@ export interface MoveStepFacts {
   friendlyCombatReAt(hex: { col: number; row: number }): number
   /** 通规 4.5：该格处于敌方 ZOC（未计 4.5b 抵消） */
   rawEnemyZocAt(hex: { col: number; row: number }): boolean
-  /** 通规 4.5b：该格敌方 ZOC 被本方垫人单位抵消 */
-  zocNegatedAt(hex: { col: number; row: number }): boolean
+  /** 通规 4.5b：该格敌方 ZOC 被本方战斗单位抵消（`excludeIds` 里的单位不算抵消者） */
+  zocNegatedAt(hex: { col: number; row: number }, excludeIds?: readonly string[]): boolean
   /** 专规 1.1b：该格是敌方安全边缘格 */
   isEnemySafeEdge(hex: { col: number; row: number }): boolean
   /** 13.8b：该格在本方架桥生效格清单里 */
@@ -316,7 +323,7 @@ export function buildStepFacts(context: MoveContext, side: Side, unitId?: string
 
   // 通规 4.8a 堆叠 / 6.3b 敌方占据 / 4.5b 抵消者（同一趟扫描，一次算定）
   const friendlyCombatRe = new Map<number, number>()
-  const negated = new Set<number>()
+  const negators = new Map<number, string[]>()
   const enemyOccupied = new Set<number>()
   for (const unit of context.units) {
     if (unit.hex === null) continue
@@ -324,7 +331,10 @@ export function buildStepFacts(context: MoveContext, side: Side, unitId?: string
     if (unit.side === side) {
       if (!unit.isCombat) continue
       friendlyCombatRe.set(id, (friendlyCombatRe.get(id) ?? 0) + unit.re)
-      if (unit.mpLockedThisPhase) negated.add(id)
+      // 4.5b：格内有己方战斗单位即抵消（用户 2026-11-30：不再要求"垫人承诺"）
+      const list = negators.get(id)
+      if (list === undefined) negators.set(id, [unit.id])
+      else list.push(unit.id)
     } else if (unit.isCombat) {
       enemyOccupied.add(id)
     }
@@ -362,8 +372,11 @@ export function buildStepFacts(context: MoveContext, side: Side, unitId?: string
     rawEnemyZocAt(hex) {
       return zocCovered.has(hexIdOf(hex))
     },
-    zocNegatedAt(hex) {
-      return negated.has(hexIdOf(hex))
+    zocNegatedAt(hex, excludeIds = []) {
+      const list = negators.get(hexIdOf(hex))
+      if (list === undefined) return false
+      if (excludeIds.length === 0) return true
+      return list.some((id) => !excludeIds.includes(id))
     },
     isEnemySafeEdge(hex) {
       return hasSafeEdge && safeEdge.has(hexIdOf(hex))
@@ -632,9 +645,6 @@ export function evaluateStepFrom(
   // 6.1b：无 MA（SP/港口/空军基地/环形工事）不可移动；MA 为 0 同理
   if (unit.ma <= 0) return reject('immobile', '6.1b', unit.id)
 
-  // 通规 4.5b：已承诺本阶段不再消耗 MP 的垫人单位不能再动
-  if (unit.mpLockedThisPhase) return reject('mpLocked', '4.5b', unit.id)
-
   // 12.7：延补队面不可移动——「延补队不能移动」；12.7d 要求先翻回运输点数面（翻面耗半个 MA）
   if (unit.isExtenderFace === true) return reject('extenderCannotMove', '12.7', unit.id)
 
@@ -695,10 +705,11 @@ export function evaluateStepFrom(
   const createsOverstack = stackedRe + (unit.isCombat ? unit.re : 0) > STACKING_LIMIT_RE
 
   // 通规 4.5a-A：进入未抵消敌方 ZOC 后，轮式必须停止（或突袭）
+  //   ★ 4.5b 抵消者不含本单位（否则站进敌 ZOC 的单位会抵消自己的 ZOC，「须停」失效）
   const zocAt = (action: ZocAction): boolean =>
     facts === undefined
-      ? inEnemyZocForAction(context, to, unit.side, action)
-      : zocAffectsAction(action, facts.rawEnemyZocAt(to), facts.zocNegatedAt(to))
+      ? inEnemyZocForAction(context, to, unit.side, action, undefined, [unit.id])
+      : zocAffectsAction(action, facts.rawEnemyZocAt(to), facts.zocNegatedAt(to, [unit.id]))
   const enteringEnemyZoc = zocAt('truckMovement')
   // 通规 5.8a：战略模式单位**不可移动进入敌方 ZOC**（与 4.5a-A 的「进入后可停」不同，这里是禁止进入）。
   //   注意只约束「进入」：若单位在本阶段开始时已在敌方 ZOC 内（敌方后来靠上来的情形，通规 5.8a 括注
@@ -778,7 +789,6 @@ function prepareMove(
   if (unit.airTransportThisPhase != null && availableMa(unit, context.phase) <= 0)
     return reject('noMa', '14.9d', `${unit.id} 本阶段空运后没有地面移动额度`)
   if (unit.ma <= 0) return reject('immobile', '6.1b', unitId)
-  if (unit.mpLockedThisPhase) return reject('mpLocked', '4.5b', unitId)
   // 12.7：延补队面不可移动（高亮可到达格的查询也必须一致地拒绝）
   if (unit.isExtenderFace === true) return reject('extenderCannotMove', '12.7', unitId)
   if (requiresFuel(unit) && !unit.fuelled) return reject('needsFuel', '12.5a', unitId)
@@ -953,7 +963,6 @@ function legalityUnitOf(unit: MoveUnitView): LegalityUnit {
     re: unit.re,
     raw: { attack: 0, ar: 0, ma: unit.ma },
     airTransportThisPhase: unit.airTransportThisPhase,
-    mpLockedThisPhase: unit.mpLockedThisPhase,
     isExtenderFace: unit.isExtenderFace,
   }
 }
@@ -985,7 +994,6 @@ function overrunRejectReason(violation: LegalityViolation): MoveRejectReason {
     case 'notAttackCapable':
     case 'immobile':
     case 'extenderCannotMove':
-    case 'mpLocked':
       return violation.reason
     default:
       return 'prohibited'

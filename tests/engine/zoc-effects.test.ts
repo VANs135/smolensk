@@ -27,7 +27,6 @@ function view(id: string, extra: Partial<MoveUnitView> = {}): MoveUnitView {
     exploit: false,
     releasedFromReserve: false,
     fuelled: true,
-    mpLockedThisPhase: false,
     ...extra,
   }
 }
@@ -35,7 +34,7 @@ function fixture() {
   const hex = { col: 20, row: 20 },
     next = neighbor(hex, 'N')
   const mover = view('moving', { hex: next, mode: 'strat', orientation: 'move' })
-  const pad = view('pad', { hex, mpLockedThisPhase: true })
+  const pad = view('pad', { hex })
   const enemy = view('enemy', { side: 'soviet', hex: neighbor(hex, 'S') })
   const context: MoveContext = {
     phase: 'movement',
@@ -54,7 +53,7 @@ describe('4.5a：不同操作的ZOC语义', () => {
       expect(zocAffectsAction(action, true, true)).toBe(!ZOC_ACTION_POLICIES[action].negatable)
     })
   }
-  it('5.8a：友军垫人能放行普通轮式，却不能放行战略模式进入', () => {
+  it('5.8a：友军战斗单位占格能放行普通轮式，却不能放行战略模式进入', () => {
     const { context, hex, next } = fixture()
     expect(inEnemyZocAt(context, hex, 'axis')).toBe(false)
     expect(inEnemyZocForAction(context, hex, 'axis', 'stratMovement')).toBe(true)

@@ -301,7 +301,6 @@ describe('Ⓗ 整回合闭环：初设 → Pre-Turn → A–H → 下一回合 A
       expect(unit.mpSpent, `${unit.instanceId} mpSpent`).toBe(0)
       expect(unit.movementEnded, `${unit.instanceId} movementEnded`).toBe(false)
       expect(unit.reserveEnteredThisPhase, `${unit.instanceId} reserveEntered`).toBe(false)
-      expect(unit.mpLockedThisPhase, `${unit.instanceId} mpLocked`).toBe(false)
       expect(unit.mode.releasedFromReserve ?? false, `${unit.instanceId} released`).toBe(false)
     }
     for (const air of ctx.w.airUnits) expect(air.missionsFlownThisPhase).toBe(0)

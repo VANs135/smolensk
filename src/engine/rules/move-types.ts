@@ -90,12 +90,6 @@ export interface MoveUnitView {
    */
   fuelMaFactor?: number
   /**
-   * 通规 4.5b：本阶段已承诺「之后不再消耗 MP」
-   *
-   * 用于「垫人」——格内留一个己方战斗单位抵消该格敌方 ZOC，代价是该单位本阶段起不得再消耗 MP。
-   */
-  mpLockedThisPhase: boolean
-  /**
    * 12.7：该单位**当前以延补队面在场**
    *
    * 「延补队不能移动（也不能用于其他运输点数本身的用途）」；12.7d 给出唯一出路——
@@ -205,8 +199,6 @@ export type MoveRejectReason =
   /** 12.5a：需要燃料而未加注 |
    */
   | 'needsFuel'
-  /** 通规 4.5b：该单位已承诺本阶段不再消耗 MP（垫人代价） */
-  | 'mpLocked'
   /** 6.1：移动必须沿连续格，目标格与当前位置不相邻 */
   | 'notAdjacent'
   /** 6.3b / 8.0：目标格被敌方战斗单位占据（须以突袭处理，不能直接走进） */

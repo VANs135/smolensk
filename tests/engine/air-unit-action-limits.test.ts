@@ -50,7 +50,6 @@ const movingUnit = (overrides: Partial<MoveUnitView> = {}): MoveUnitView => ({
   exploit: false,
   releasedFromReserve: false,
   fuelled: false,
-  mpLockedThisPhase: false,
   ...overrides,
 })
 const context = (unit: MoveUnitView, phase: MoveContext['phase'] = 'movement'): MoveContext => ({

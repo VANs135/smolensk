@@ -326,7 +326,8 @@ describe('动作前置校验：把摆子现状折成 B21 的请求', () => {
     })
     const units = [mover, enemy]
     const context = buildMoveContext({ units, activeSide: 'axis', phase: 'movement' })
-    // 目标格取「与敌相邻、但不是敌所在格」——单位不把 ZOC 投射到自身格（4.5a）
+    // 目标格取「与敌相邻、但不是敌所在格」——单位不把 ZOC 投射到自身格（4.5a）；
+    // 4.5b 抵消只认别的友军单位，因此己方单位自己的格仍算"进入前"的敌 ZOC
     const target = HEX
     const request = buildLegalityRequest({
       action: 'move',
@@ -338,6 +339,8 @@ describe('动作前置校验：把摆子现状折成 B21 的请求', () => {
       fuelPaid: true,
     })
     expect(request.inEnemyZoc).toBe(true)
+    // 4.5b：己方战斗单位占格即抵消（本机所在格不被标成敌 ZOC）
+    expect(inEnemyZocAt(context, HEX, 'axis')).toBe(false)
     // 敌所在格自身不受其 ZOC 覆盖
     expect(inEnemyZocAt(context, enemyHex, 'axis')).toBe(false)
     expect(request.phase).toBe('movement')
@@ -732,10 +735,9 @@ describe('9.12e / 9.12f：撤退事实的两条硬口径', () => {
   ): ReturnType<typeof toConsoleUnit> => toConsoleUnit({ record: RECORD, instanceId, hex, side })
 
   it('9.12e：撤退 ZOC **不计 4.5b 抵消**（与普通移动判据不同）', () => {
-    // 邻格有敌方战斗单位 ⇒ HEX 处于敌 ZOC；HEX 内有一个已承诺不耗 MP 的己方战斗单位（4.5b 抵消者）
+    // 邻格有敌方战斗单位 ⇒ HEX 处于敌 ZOC；HEX 内有一个己方战斗单位（4.5b 抵消者）
     const enemyUnit = combatUnit('e1', NEIGHBOR, 'soviet')
     const friend = combatUnit('f1', HEX, 'axis')
-    friend.mpLockedThisPhase = true
     const units = [enemyUnit, friend]
     const context = buildMoveContext({ units, activeSide: 'axis', phase: 'movement' })
 

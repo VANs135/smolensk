@@ -318,15 +318,10 @@ describe('B18：复核出的另外两条"只在验证页有入口"的动作（�
     expect(panel).not.toContain('workbench.releaseReserveNow()')
   })
 
-  it('★ 4.5b 垫人承诺：按钮就在移动链里，落盘的是 `mpLockedThisPhase`', () => {
-    const store = newStore()
-    store.setPhase('movement')
-    const unit = place(store, fuelUnitRecord(), START, 't1')
-    expect(unit.mpLockedThisPhase).toBe(false)
-    store.lockZocNegation(unit.instanceId)
-    expect(unit.mpLockedThisPhase).toBe(true)
+  it('★ 4.5b 抵消不再有前台按钮（用户 2026-11-30：停在该格即抵消）', () => {
     const panel = readFileSync('src/components/move/MovePanel.vue', 'utf8')
-    expect(panel).toContain('workbench.lockZocNegation(selected.instanceId)')
+    expect(panel).not.toContain('lockZocNegation')
+    expect(panel).not.toContain('垫人')
   })
 })
 

@@ -101,8 +101,6 @@ function moveIntoOrigin(w: Workbench, ids: readonly string[]): HexRef {
 describe('14.9 / 14.10：在途单位的唯一归属与地面移动交接', () => {
   it('14.9a / 4.5b / 10.0b：在途单位退出地图、守军、观察员与补给ZOC抵消，F落地后恢复', () => {
     const { w } = setup()
-    const cargo = w.units.find((unit) => unit.instanceId === 'cargo')!
-    cargo.mpLockedThisPhase = true
     const enemyHex = HEX_DIRECTIONS.map((direction) => neighbor(CORE_HEX, direction)).find(
       (hex) => !sameHex(hex, NEAR_HEX) && areAdjacent(hex, NEAR_HEX),
     )!

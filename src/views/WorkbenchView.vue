@@ -680,9 +680,6 @@ onMounted(() => {
             <span v-if="workbench.selectedUnit.movementEnded"
               >· 本轮移动已结束（4.5a-A/6.1c/6.2b）</span
             >
-            <span v-if="workbench.selectedUnit.mpLockedThisPhase"
-              >· 已承诺本阶段不再消耗 MP（4.5b 垫人）</span
-            >
           </p>
           <div class="row">
             <BaseButton
@@ -696,13 +693,6 @@ onMounted(() => {
               "
             >
               {{ workbench.selectedUnit.fuelled ? '改为未加注' : '改为已加注' }}（12.5a）
-            </BaseButton>
-            <BaseButton
-              variant="ghost"
-              size="sm"
-              @click="workbench.lockZocNegation(workbench.selectedUnit.instanceId)"
-            >
-              许诺抵消本格 ZOC（4.5b）
             </BaseButton>
             <BaseButton
               variant="danger"

@@ -176,7 +176,6 @@ const BULK: readonly { kind: UngatedKind; why: string; names: readonly string[] 
       'declareCombatTerrainStep',
       'dropUnitFromMove',
       'finishMove',
-      'lockZocNegation',
       'resolveBattleNow',
       'rollBarrageDiceStep',
       'rollCombatDice',
