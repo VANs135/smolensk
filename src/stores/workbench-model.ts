@@ -1,17 +1,27 @@
+/**
+ * 骨架操作台（U0）的**纯逻辑**：摆子 → 引擎输入 → 引擎结论
+ *
+ * 分工（CODE_SPEC 分层）：
+ *   - 本文件：**无状态**的换算，把操作台摆出的算子折成引擎能吃的视图/上下文，
+ *     并把引擎结论（MP 消耗、骰点、战果）整理成可直接显示的形状；
+ *   - 类型契约在 `./workbench-types`、通用小工具在 `./workbench-shared`、
+ *     行动闸门在 `./workbench-action-gates`，三者由本文件统一 re-export，
+ *     调用方仍可只 import `./workbench-model`；
+ *   - stores/workbench.ts：持状态（摆子、当前方、日志、RNG）并调用本文件；
+ *   - views/WorkbenchView.vue：只画图与收点击，**不做任何规则计算**。
+ *
+ * 「不得无中生有」的落法：操作台自己不定任何数值——MA/AR/战斗值取自单位库，
+ * 取费/合法性/战果一律问引擎（evaluateStep / checkLegality / resolveCombat），
+ * 本文件只做字段搬运与展示整形。
+ */
+
 import { aircraft, mapConfig, mapLayers, markers, unitsAxis, unitsSoviet } from '@/data'
-import type { AircraftRecord, DeepReadonly, HexRef, Side, UnitRecord } from '@/data'
-import type { SpHoldings } from '@/engine/rules'
+import type { HexRef, Side } from '@/data'
 import { areAdjacent, hexDistance } from '@/engine/hex-geometry'
 import { roll2d6, type RngDraw } from '@/engine/rng'
 import { turnDate } from '@/engine/turn-driver'
-import { GAME_PHASES } from '@/engine/state-types'
-import type { AirStatus, GamePhase, InternalStocks, RngState } from '@/engine/state-types'
-import type { Derivation } from '@/engine/derivation'
-import type { SlowMobilizationArmy } from '@/engine/rules'
-import {
-  canAttackAfterAirTransport,
-  type AirUnitTransportState,
-} from '@/engine/rules/air-unit-movement'
+import type { AirStatus, GamePhase } from '@/engine/state-types'
+import { canAttackAfterAirTransport } from '@/engine/rules/air-unit-movement'
 import { tokenImageUrl } from '@/render/token-images'
 import {
   availableMa,
@@ -44,9 +54,6 @@ import {
   MINIMAL_FUEL_MA_FACTOR,
   overrunEligibility,
   requiresTraceSupply,
-  sopChainOf,
-  sopStepById,
-  modeUnitClass,
   needsFuelToMove,
   resolveCombat,
   resolveCombatTerrain,
@@ -61,16 +68,10 @@ import {
   type BattleFacts,
   type BattleUnitView,
   type BreakdownSideView,
-  type CombatLine,
-  type CombatResult,
   type ConsolidationGroundView,
   type ExtenderView,
-  type FuelMethod,
   type LegalityRequest,
   type LegalityUnit,
-  type ModeState,
-  type ModeUnitClass,
-  type ModeUnitProfile,
   type MoveContext,
   type MoveUnitRuntime,
   type MoveUnitView,
@@ -87,93 +88,56 @@ import {
   type TraceSupplyFacts,
   type TraceSupplySourceView,
   type TraceSupplyUnitView,
-  type TransportGroupResult,
 } from '@/engine/rules'
+import type {
+  UnitRecordView,
+  UnitFace,
+  FaceFactors,
+  ConsoleUnit,
+  ReplKind,
+  FeedbackRow,
+  MapHint,
+  SupplyStatusView,
+  AttackForce,
+  AircraftRecordView,
+  ConsoleAirUnit,
+  EarlyRailCorridor,
+  BattleInput,
+  BattleOutcome,
+  ParticipationVerdict,
+  ParticipationQuery,
+  AirInputs,
+} from './workbench-types'
+import {
+  MOBILITY_BY_CLASS,
+  mobilityOf,
+  isCombatUnit,
+  isTransportUnit,
+  reOf,
+  replKindOfRecord,
+  effectiveMobilityOf,
+  gamePhaseOf,
+  currentReOf,
+  sameHexRef,
+  opposingSide,
+  airBarrageStrengthOf,
+  airCombatRatingOf,
+  isStrategicBomberAircraft,
+  airRangeFromBase,
+  throwRangeMpOf,
+  isHqUnit,
+  isExtenderUnit,
+  combatClassOf,
+  hexLabel,
+  hasBarrageFactor,
+  modeProfileOf,
+  canBeAttacker,
+} from './workbench-shared'
+import { cannotParticipate } from './workbench-action-gates'
 
-/**
- * 骨架操作台（U0）的**纯逻辑**：摆子 → 引擎输入 → 引擎结论
- *
- * 分工（CODE_SPEC 分层）：
- *   - 本文件：**无状态**的换算，把操作台摆出的算子折成引擎能吃的视图/上下文，
- *     并把引擎结论（MP 消耗、骰点、战果）整理成可直接显示的形状；
- *   - stores/workbench.ts：持状态（摆子、当前方、日志、RNG）并调用本文件；
- *   - views/WorkbenchView.vue：只画图与收点击，**不做任何规则计算**。
- *
- * 「不得无中生有」的落法：操作台自己不定任何数值——MA/AR/战斗值取自单位库，
- * 取费/合法性/战果一律问引擎（evaluateStep / checkLegality / resolveCombat），
- * 本文件只做字段搬运与展示整形。
- */
-
-/* ────────────────────────────── 单位记录 → 操作台算子 ────────────────────────────── */
-
-/** 单位记录视图：数据层的只读记录或测试用部分字段（不手写第二份接口） */
-export type UnitRecordView = Partial<DeepReadonly<UnitRecord>> & { id: string }
-
-/** 机动类型映射（3.1a：数据层写 tracked，引擎口径写 track） */
-const MOBILITY_BY_CLASS: Record<string, MoveUnitView['mobility']> = {
-  leg: 'leg',
-  truck: 'truck',
-  tracked: 'track',
-}
-
-/** 单位的两面（5.0：战斗面 / 移动面） */
-export type UnitFace = 'combat' | 'move'
-
-/**
- * 3.1a 机动类型（**逐面**）
- *
- * 「颜色表示地面单位的移动类型……**算子一面和另一面的颜色可能不同**」⇒ 机动类型随面而异
- * （本作已落值记录里 48 条 leg↔truck、24 条 truck↔leg 两面不同）。取值优先级：
- *   ① 该面的 `mobilityByFace[face]`；② 记录级 `classes.movementClass`（缺面时的回退）；③ 徒步。
- */
-export function mobilityOf(
-  record: UnitRecordView,
-  face: UnitFace = 'combat',
-): MoveUnitView['mobility'] {
-  const className = record.mobilityByFace?.[face] ?? record.classes?.movementClass
-  return (className !== undefined ? MOBILITY_BY_CLASS[className] : undefined) ?? 'leg'
-}
-
-/** 是否战斗单位（3.2：优先取 isCombat，缺省按「有无非战斗分类」推断） */
-export function isCombatUnit(record: UnitRecordView): boolean {
-  if (typeof record.isCombat === 'boolean') return record.isCombat
-  return record.noncombatKind === undefined || record.noncombatKind === null
-}
-
-/**
- * 13.0：是否**运输单位**（运输点数 / 编内卡车 / 延补队）
- *
- * 用户 2026-09-15 裁定：「**运输单位只有移动模式，没有战斗模式**，参见规则书 13.0」。
- * 故这三类的模式恒为 `move`，且它们的「两面」**不表示战斗/移动**：
- *   · 编内卡车：两面是**满载 1F-45 / 空载 1-45**（13.2h 印法）⇒ 面由**装载**决定；
- *   · 普通运输点数：**单面**（数据里 `images.back = null`），点数不同才是不同算子；
- *   · 延补队：两面是**延补队面 / 5 点运输点数面**（12.7），按记录整体切换、不走朝向。
- */
-export function isTransportUnit(record: UnitRecordView): boolean {
-  const kind = record.noncombatKind ?? null
-  return kind === 'transport_point' || kind === 'organic_truck' || kind === 'supply_extender'
-}
-
-/** 团当量（4.6）：取单位库 reSize；缺失按 0（非战斗单位不计入堆叠上限） */
-export function reOf(record: UnitRecordView): number {
-  return record.reSize ?? 0
-}
-
-/** 某一面的印值（5.0：战斗面 / 移动面） */
-export interface FaceFactors {
-  attack: number
-  ar: number
-  ma: number
-  /**
-   * 3.1a：该面的**机动类型**（印值 MA 的取色判定；两面可能不同）
-   *
-   * 与 `attack/ar/ma` 同属「朝向那一面的印值」⇒ 与 `raw` 一起刷新，引擎按 `raw.mobility` 读。
-   */
-  mobility: MoveUnitView['mobility']
-  /** 炮兵轰炸值与射程（仅火炮单位有） */
-  barrage?: number
-  range?: number
-}
+export * from './workbench-types'
+export * from './workbench-shared'
+export * from './workbench-action-gates'
 
 /**
  * 取某面的印值（缺项按 0，**不做任何规则推演**）
@@ -199,280 +163,6 @@ export function faceFactorsOf(record: UnitRecordView, face: UnitFace): FaceFacto
   }
 }
 
-/** 9.4d 攻击方类别（数据层 classes.combatClass 三档；缺省 other） */
-export type CombatClass = 'armor' | 'mech' | 'other'
-
-/** 操作台摆出的算子 */
-export interface ConsoleUnit {
-  /** 实例 id（同一算子可摆多份；引擎用 id 索引，故直接拿它当引擎单位 id） */
-  instanceId: string
-  /** 单位库主键 */
-  unitId: string
-  /** 显示名（中文名优先，退回英文名，再退回主键） */
-  name: string
-  /**
-   * 算子图档（单位库 `images`；渲染按朝向取正面/背面）
-   *
-   * 只做**透传**：画不画、画多大由渲染层决定（CODE_SPEC §3.1 渲染只读）。
-   */
-  images: { front: string | null; back: string | null } | null
-  side: Side
-  hex: HexRef
-  isCombat: boolean
-  attackCapable: boolean
-  /** 非战斗单位类型（4.8 的「每格 1 港口/基地/工事」用） */
-  noncombatKind?: string | null
-  /**
-   * 3.1a：**创建时**那一面的机动类型（= `faces[创建面].mobility`）
-   *
-   * ★ 引擎**不读**这个字段——机动类型随朝向变（`raw.mobility`），唯一读点是 `effectiveMobilityOf`。
-   *   保留它只为**旧存档**（`raw` 里还没有 `mobility` 的时候）能退回修前的记录级口径。
-   */
-  mobility: MoveUnitView['mobility']
-  /** 9.4d 攻击方类别 */
-  combatClass: CombatClass
-  /** 兵种（单位库 `branch`；专规 4.2b 的「4 步步兵师」判据取自此） */
-  branch: string | null
-  re: number
-  /** 模式状态（5.x：基础面 + 层叠标记） */
-  mode: ModeState
-  /** 朝向那一面的印值（= `faces[朝向]`；5.4a：一切数值以朝向那一面为基准） */
-  raw: FaceFactors
-  /** 两面的印值（5.4a / 5.7a：改朝向即改读哪一面；模式切换后须刷新 `raw`） */
-  faces: { combat: FaceFactors; move: FaceFactors }
-  /** 12.5a：是否已加注燃料 */
-  fuelled: boolean
-  /**
-   * 12.5c：这枚燃料是用**哪种方法**加的（决定持续期；`null` = 未按规则记账，按持续到清理阶段处理）
-   *
-   * - `formation`（12.5c-A）/ `hq`（12.5c-B）：持续到**下一个友方清理阶段**（12.5d 才移除标记）；
-   * - `singleUnit`（12.5c-C）：**只在当前阶段有效** ⇒ 换阶段即失效。
-   */
-  fuelMethod: FuelMethod | null
-  /**
-   * 专规 4.2c（可选）Minimal Fueling：本阶段的燃料是用「最省供油」（2T）加的
-   *
-   * 效果：MA ×1/4（`toMoveUnitView` 折成 `fuelMaFactor`）；燃料标记在**相位末**摘除
-   * （`resetMovementTracking`），而不是等到本方清理阶段。
-   */
-  minimalFuel?: boolean
-  /**
-   * 4.5 / 12.6 / 12.8：该单位**此刻是否有补给**（断补则为 false）
-   *
-   * 消费方：9.5a/12.8d 战斗值减半、4.5 断补不投射 ZOC、12.8e 突围资格、界面断补图标。
-   * 写入点（唯一一处）：`workbench.markTraceSupply`——由 12.3a/b 拖取成功置真、
-   * 由 12.6c/d 断补处置按引擎结论落盘。
-   * ★ 创建时的初值 `true` 只是「开局视为有补给」的**起始假设**，不是规则结论：
-   *   12.6 的逐单位评估在补给阶段做（见接线计划 P1-1）。
-   */
-  hasTraceSupply: boolean
-  /**
-   * 12.8e：该单位**连续无追溯补给**的起点回合（`null` ＝ 此刻有补给或从未断补）
-   *
-   * 「在一个单位发现自己没有追溯补给的**第一个回合**（不是在『吃图上补给』之后，也不是在使用补给储备或
-   *   树皮汤等特殊的追溯补给方式之后），上述条件将被免除，且成功概率会提高，即获得 **+1 的掷骰修正**，
-   *   并且**运输点数也允许进行突围**。」
-   * ⇒ **补给阶段**判定"是不是首回合"＝ `cutSinceTurn === turn`（21.10 补给缓存用）；
-   *   **突围**（运动阶段，先于本回合补给）用 `cutSinceTurn === turn - 1` —— 断补标记后第一次
-   *   突围必在下一回合（2.2 SOP：Movement/Breakout → Supply）。
-   * 由 `workbench.refreshTraceSupply` 维护：有补给即清 `null`；仅在补给阶段、无补给且尚未记录时落当前回合。
-   * ★ 修前突围资格取的是 `!unit.hasTraceSupply`（＝"此刻无补给"）⇒ 任何断补单位永远白拿首回合豁免。
-   */
-  cutSinceTurn: number | null
-  /**
-   * 12.6h：该单位被**空投**（14.10）下来的那一回合
-   *
-   * 「进行计划中的空投（14.10b）的单位，**在被空投那个回合中不需要追溯补给**。」
-   * ⇒ 与当前回合相等时豁免追溯补给判定（不被标断补、不计入断补连续期）。
-   */
-  airDropExemptTurn: number | null
-  /**
-   * 12.8e 括注：该单位本回合靠**特殊续命**维生（12.6c 吃图上补给 / 12.10e 部队储备 / 21.10 补给缓存）
-   *
-   * 「（不是在『吃图上补给』之后，也不是在使用补给储备或树皮汤等特殊的追溯补给方式之后）」——
-   * 这三种方式**不构成**追溯补给，故那一回合**不算**"被切断的第一个回合"。
-   */
-  sustainedBySpecialSupplyTurn: number | null
-  /**
-   * 21.10b：该单位本回合被 Forage 覆盖的回合（用户 2026-11-13 定稿）
-   *
-   * - HQ 用它做同回合幂等（`foragedTurn === turn` 时不再出现 Forage 选项）；
-   * - **受益单位也记**：12.6c 的喂食计划据此把本回合已被 Forage 救过的单位排除（F6）；
-   * - **不清 `cutSinceTurn`**——那一字段是「本次连续断补」的锚点，清掉会让下一回合仍断补的
-   *   HQ 被重记为"第一回合"而反复 Forage。
-   */
-  foragedTurn?: number | null
-  /** 13.8a：是否具备工程能力（5.10e 与工程类动作判定用） */
-  engineerCapable: boolean
-  /** 6.1a/6.1b：本阶段已消耗的 MP（MA 是一阶段的**总额度**，不是单步额度） */
-  mpSpent: number
-  /** 4.7d / 14.9d：本阶段运输事实；真实地面MP另计，换环节和读档不解除。 */
-  airTransportThisPhase?: AirUnitTransportState | null
-  /** 本阶段本轮移动是否已结束（4.5a-A 强制停止 / 6.1c 最小移动 / 6.2b All 地形耗尽 / 6.1f 掉队） */
-  movementEnded: boolean
-  /**
-   * 8.1：**本环节开始时**该单位所在格（突袭「须阶段开始即同格堆叠」的判据快照）
-   *
-   * 由 `resetMovementTracking`（换段/换方/换回合）在环节起步时拍下；建号落位时取落位格。
-   * 突袭时按「环节起始格与当前堆叠求交」判定 —— 本环节内才移动过来汇合的单位起始格不同，
-   * 整组突袭即被拒（8.1）。旧档没有该键 ⇒ 读档时补成当前格（不追溯）。
-   */
-  phaseStartHex: HexRef | null
-  /**
-   * 5.7a：**本移动阶段内**刚进入预备模式（当前朝向锁定到下一个移动阶段）
-   *
-   * 阶段级瞬时事实，与 `mpSpent`/`movementEnded` 同层；换段/换方/换回合由
-   * `resetMovementTracking` 清零，不写入引擎 `state-types.Unit`（不改存档格式）。
-   */
-  reserveEnteredThisPhase: boolean
-  /** 单位库的规则化标签（5.5c 补员 / 5.7f 运输点数 / 6.1b 设施等模式归类用） */
-  specialized: readonly string[]
-  /**
-   * 3.1c：所属**多单位编队**的番号（`null` ＝ 不属于任何多单位编队）
-   *
-   * 由**数据**定死（用户 2026-09-17 裁定：「编队单位肯定是定死的」），玩家不可声明。
-   * 用途：3.2f 的"独立单位"判据（12.5c-B/12.5e 的 HQ 法只覆盖独立单位）、12.6f 的编队同源。
-   */
-  formation: string | null
-  /** 印值军力点数（3.2d：多军力单位 9.11d 的减半判据） */
-  printedSteps: number
-  /** 当前剩余军力（9.11 损失后递减；0 = 应移入死亡堆） */
-  steps: number
-  /** 部队储备（12.10；null = 未判定） */
-  internalStocks: InternalStocks
-  /** 反坦克效果等级（9.4e：重 / 轻 / 无） */
-  atEffects: AtLevel
-  /** 非战斗单位等级（16.0 环形工事等级用；无则 0） */
-  noncombatLevel: number
-  /**
-   * 12.1a：SP 算子的**当前点数**（数据层 `noncombatDetails.spValue`；非 SP 为 0）
-   *
-   * 用于渲染选图（不同点数对应不同算子图）与拆并补给台；点数变了图就要跟着变。
-   */
-  noncombatSp: number
-  /**
-   * 9.14c：运输点算子的**点数**（数据层 `noncombatDetails.transport`；非运输点为 0）
-   *
-   * 夺取表按「MA > 10 = 卡车列 / MA ≤ 10 = 马车列」**先合并同类再掷骰**，本项是该算子的点数份额。
-   */
-  noncombatTransport: number
-  /** 9.14c：运输点类别（`truck` / `wagon`；非运输点为 null，由数据层给出） */
-  noncombatTransportKind: string | null
-  /**
-   * 13.2f：该运输点数**当前装载的 SP**（吨位；未装为 0）
-   *
-   * 「运输点数在一个格内装载/卸载任意数量的 SP 时，需支付它印刷 MA 的 10%」——装卸是**点数自身的**状态，
-   * 故记账落在算子上。★ 修前这笔账根本不存在（`specialObjectsAt` 里 `loadedSpT` 恒写 0），
-   * 于是 9.14 的夺取表从运输点算子上「夺取到」的 SP 恒为 0，而 13.6c 的「到货满载 SP」也只是一句提示。
-   */
-  loadedSpT: number
-  /**
-   * 13.1b：HQ 的**印值投递距离**（战斗面与移动面不同；非 HQ 为 null）
-   *
-   * 12.3b 的投递距离就是它；按**当前朝上的那一面**取（5.4a：一切数值以朝向面为基准）。
-   */
-  throwRange: { combatFace: number; moveFace: number } | null
-  /**
-   * 12.3b / 12.3a：投递距离的**移动类型**（印值颜色，逐面；缺省 null ＝ 按轮式计算）
-   *
-   * 「投递距离印值的颜色表示其移动类型」⇒ 轮式/徒步/履带决定计费地形表；
-   * 计费复用单位移动代价（同一套 `selectMovementTerrain`），不另写一份代价表。
-   */
-  throwMobility: { combatFace: SupplyMobility | null; moveFace: SupplyMobility | null } | null
-  /**
-   * 单位库的能力标签（`special_abilities`；专规 2.3b 的 NKVD 判据取自此）
-   *
-   * 与 `specialized` 分开保留：`specialized` 是**模式/规模分类**（replacement/hq/breakdown…），
-   * `specialAbilities` 是**规则能力**（nkvd_border_forced_roll 等），两者判据不同，不可混用。
-   */
-  specialAbilities: readonly string[]
-  /**
-   * 专规 2.4：Slow Mobilization 的**锁定**师
-   *
-   * 「被锁的师不能移动、不能移动（也不能拆出 breakdown）」⇒ 锁定期间不得移动，也不得创建拆分单位；
-   * 按表 2-2 逐日解锁（玩家自选具体哪个师）。
-   */
-  locked: boolean
-  /**
-   * 专规 2.4：到达卡分组标明的集团军归属（`30th/28th/24th Army HQ (see 2.4)`）
-   *
-   * 只落在**师**上；HQ/独立单位与初设摆入的算子为 null（单位库没有集团军字段，归属只能取自到达卡）。
-   */
-  slowMobilizationArmy: SlowMobilizationArmy | null
-  /** 13.5c：AR 后是否有黄点（`rebuildable === false` ⇒ 摧毁即永久移除，不可重建） */
-  rebuildable: boolean
-  /**
-   * 13.5e：该卡车是否**因敌方行动**被摧毁或夺取
-   *
-   * 「只有被敌方行动摧毁（或夺取）的卡车才能以这种方式重建，因此玩家拥有的卡车数量永远不能
-   *   超过剧本提供给他的数量」⇒ 由裁判在摧毁时置真（缺省 false ＝ 不能重建）。
-   */
-  destroyedByEnemy: boolean
-  /**
-   * 装甲集群归属（Smolensk 专规 3.4：`guderian` = 2nd Panzer Group / `hoth` = 3rd Panzer Group）
-   *
-   * 取自**素材库的编队目录**（由 `sync-units` 落到单位数据）⇒ 玩家不必逐个声明编队归属；
-   * 非装甲集群单位（步兵师 / 独立单位 / 中立单位）为 null。
-   */
-  panzerGroup: 'guderian' | 'hoth' | null
-  /**
-   * 13.5：**补员算子标记**（`null` ＝ 普通算子）
-   *
-   * §5-D（用户 2026-10-25 裁定「规则字面，一次掷骰给 5 点就摆 5 枚」）：补员从"账本数字"
-   * 升级为**盘面算子**——每 1 点 Pax / Eq 就是一枚独立的 `Pax Repl` / `EQ Repl` 算子，
-   * 与普通算子同链移动、堆叠、被攻击、被轰炸摧毁。判据只用这一个字段（不另立实体类型），
-   * 于是移动/战斗/损失/渲染全部复用既有链路，只在下列几处按 13.5 特判：
-   *   · 恒为**移动模式**（「补员永远无法进入战斗模式」）⇒ 创建即 move，切面被拒；
-   *   · 被摧毁 ⇒ **直接消灭移除，不进死亡堆**（用户裁定）；
-   *   · 重建时按「所在格内的枚数」供给（13.5a「所需补员必须都在一个格中」由结构保证）。
-   */
-  replKind: ReplKind | null
-}
-
-/** 13.5：补员种类（Pax＝人员补员 / Eq＝装备补员；Ftr/Tac 按专规 1.6 只走账本，不做盘面算子） */
-export type ReplKind = 'pax' | 'eq'
-
-/** 是否补员算子（§5-D：盘面补员的唯一判据） */
-export function isReplUnit(unit: { replKind?: ReplKind | null }): boolean {
-  return unit.replKind != null
-}
-
-/**
- * 13.5 / 13.5b / 13.5c / 13.5e：一个地面条目被消灭后**该去哪儿**
- *
- * - `pool`：13.5b 拆分单位 ⇒ 返回拆分资源池，不进死亡堆；
- * - `remove`：补员（13.5，是资源不是可重建单位）、`rebuildable === false`（13.5c 黄点）、
- *   以及**重建表里没有行的设施/标记** ⇒ 永久移出，不进死亡堆；
- * - `deadPile`：其余单位（含 HQ、运输点/编内卡车 13.5e、飞机另走空军死亡堆）。
- *
- * 设施/标记判据来自重建表（`charts-supply-repl.json`）：airbase / supply / extender /
- * hedgehog / port 都没有对应行（`suggestRebuildRow` 也明确"不猜"），它们不是可重建单位，
- * 因此不能出现在死亡堆/重建候选/特殊补员池里。
- */
-export type DeadPileDisposition = 'deadPile' | 'remove' | 'pool'
-
-const NON_UNIT_FACILITY_KINDS: ReadonlySet<string> = new Set([
-  'air_base',
-  'sp',
-  'hedgehog',
-  'supply_extender',
-  'port',
-])
-
-export function deadPileDispositionOf(unit: {
-  replKind?: ReplKind | null
-  rebuildable?: boolean
-  noncombatKind?: string | null
-  specialized?: readonly string[]
-  isBreakdown?: boolean
-}): DeadPileDisposition {
-  if (unit.replKind != null) return 'remove'
-  if (unit.isBreakdown === true || (unit.specialized ?? []).includes('breakdown')) return 'pool'
-  if (unit.rebuildable === false) return 'remove'
-  if (NON_UNIT_FACILITY_KINDS.has(unit.noncombatKind ?? '')) return 'remove'
-  return 'deadPile'
-}
-
 /**
  * 单位记录的**显示名**（中文名 → 英文名 → **算子上的印刷名** → 主键）
  *
@@ -484,119 +174,6 @@ export function deadPileDispositionOf(unit: {
  */
 export function recordNameOf(record: UnitRecordView): string {
   return record.nameZh ?? record.nameEn ?? record.vassalName ?? record.id
-}
-
-/**
- * 13.6 / §5-A：**单位名的规则化归一**（到达卡条目 ↔ 算子库记录的匹配用）
- *
- * 为什么需要：到达卡面名**不带方前缀**（"5 Inf Div"），而算子库的印刷名**带**（"Ge 5 Inf Div"）——
- * 精确相等匹配实测 **0/90**（轴）、**0/117**（苏）⇒ 玩家永远要手选"库中型号"。
- * 这里只做**几件确定的事**：去掉方前缀（Ge/Ru/So/Fi/It/Hu/Ro/Ax/Su）、折叠空白、转小写。
- * ★ 匹配方仍有"**归一后唯一命中**"守卫：同名歧义 ⇒ 不匹配（绝不猜一个）。
- */
-export function normalizeUnitName(name: string | null | undefined): string {
-  return (name ?? '')
-    .trim()
-    .replace(/^(?:Ge|Ru|So|Fi|It|Hu|Ro|Ax|Su)\s+/i, '')
-    .replace(/\s+/g, ' ')
-    .toLowerCase()
-}
-
-/**
- * 13.6 / §5-A：**兵种/编成的同义词归一表**（卡面用词 ↔ 算子库印刷用词）
- *
- * 只收"两边确实同一件事、只是写法不同"的对应，**不做语义推断**：
- * - `Inf`（卡面）↔ `Rifle`（苏军库）——同一批步兵师，库内统一叫 Rifle Div；
- * - `Mtr`/`Motorized`（卡面）↔ `Mot`（库）；
- * - `Mil` ↔ `Militia`、`Abn`/`Para` ↔ `Airborne`、`Mtn` ↔ `Mountain`、
- *   `AT`/`PJ` ↔ `AntiTank`、`Tk` ↔ `Tank`、`Pz` ↔ `Panzer`、`Cav` ↔ `Cavalry`、`Arty` ↔ `Artillery`。
- * ★ 表里没有的词**不做任何假设**（原样保留），故不会把"A 兵种"匹配成"B 兵种"。
- */
-const UNIT_NAME_ALIASES: Readonly<Record<string, string>> = {
-  inf: 'rifle',
-  mil: 'militia',
-  mtr: 'mot',
-  motorized: 'mot',
-  mtn: 'mountain',
-  abn: 'airborne',
-  para: 'airborne',
-  tk: 'tank',
-  pz: 'panzer',
-  cav: 'cavalry',
-  arty: 'artillery',
-  at: 'antitank',
-  pj: 'antitank',
-  bde: 'brigade',
-  rgt: 'regiment',
-  bn: 'battalion',
-  co: 'company',
-  div: 'division',
-}
-
-/** 归一化时**丢弃**的修饰词（对"哪一枚算子"没有区分力） */
-const UNIT_NAME_NOISE = new Set([
-  'each',
-  'step',
-  'loaded',
-  'with',
-  'sp',
-  '2x',
-  '3x',
-  '4x',
-  'see',
-  'and',
-  'the',
-  'points',
-  'point',
-  'markers',
-  'reserve',
-])
-
-/**
- * 13.6 / §5-A：**单位名的词集键**（顺序无关、强度无关）
- *
- * 与 `normalizeUnitName` 的区别：卡面与库里的**词序不同、多带强度/修饰**——
- * 如卡面 `5th Corps HQ` vs 库 `Ge HQ 5th Corps`；卡面 `1 NKVD Inf Rgt` vs 库 `Ru 1 NKVD Mot Inf Rgt`；
- * 卡面 `194 Mtn Inf Div` vs 库 `Ru 194 Mtn Div`。所以键必须**丢顺序、丢强度**。
- *
- * 确定地做这几件事（每一条都能对回原文，不做语义猜测）：
- * 1. 去方前缀、小写、`1.Cav` 的点当分隔、`/` 当分隔；
- * 2. 丢**括号内容**（`(2)-2-2`、`(see 2.4)`、`(9, 12)`）；
- * 3. 丢**纯强度数码**（`12-2-2`）、丢只由数字与连字符组成的残片；
- * 4. 序数词归基数（`5th`→`5`、`53rd`→`53`）；
- * 5. 走同义词表（`Inf`→`rifle`…）；`4M` 在含 militia 时归 `4`（民兵师的"M"是编成标记）；
- * 6. 丢修饰词（`loaded with SP`、`each -1 step`、`2x`…）。
- *
- * 结果按字典序拼接成字符串，可直接当 Map 键比较。
- */
-export function unitNameKey(name: string | null | undefined): string {
-  const raw = normalizeUnitName(name)
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/\./g, ' ')
-    .replace(/['’]/g, '')
-    .replace(/\//g, ' ')
-  // 字母之间的连字符是分隔（`2-8 PJ`→`2 8 PJ`、`I-1` 保留编号语义则不动）
-  const spaced = /[a-z]-[a-z]/.test(raw) ? raw.replace(/-/g, ' ') : raw
-  const tokens: string[] = []
-  for (const rawToken of spaced.split(/[\s,]+/)) {
-    let token = rawToken.replace(/^[.,;:-]+|[.,;:-]+$/g, '')
-    if (token === '' || UNIT_NAME_NOISE.has(token)) continue
-    // 纯强度数码（12-2-2 / 2-1-3）与"数字+连字符"残片（-2-2）
-    if (token.includes('-') && /^[\d-]+$/.test(token)) continue
-    token = token.replace(/^(\d+)(?:st|nd|rd|th)$/, '$1')
-    tokens.push(UNIT_NAME_ALIASES[token] ?? token)
-  }
-  // 民兵：`4M Mil Div` 的 "4M" 就是 `4`（含 militia 才归，避免动到别的番号）
-  const keyed = tokens.includes('militia')
-    ? tokens.map((token) => token.replace(/^(\d+)m$/, '$1'))
-    : tokens
-  return [...new Set(keyed)].sort().join(' ')
-}
-
-/** 词集键切成 set（子集容错比较用） */
-export function unitNameTokenSet(name: string | null | undefined): Set<string> {
-  const key = unitNameKey(name)
-  return new Set(key === '' ? [] : key.split(' '))
 }
 
 /** 由单位记录造一个操作台算子（默认朝向战斗面、战斗模式，补给与燃料视为已就绪） */
@@ -747,34 +324,6 @@ export function toConsoleUnit(input: {
   }
 }
 
-/**
- * 13.8a / 5.5b / 5.10e：该单位**此刻**是否具备工程能力（印值适格 **×** 模式）
- *
- * 13.8 首段：「**指挥部和工程兵 (Engineer)** 是唯二可执行工程能力（架桥、建造和创建火车卸货格）
- * 的单位」⇒ 印值一侧仍由 `specialized` 定（`rail_repair` / `pioneer` 不算）。
- * 5.5b：「Units must be in Combat Mode to convert railroad gauge (13.3f) and perform
- * Engineering functions (13.8a)」——原文对**全部**工程职能一律要求战斗模式，没有按动作分档的例外；
- * 唯一的例外来自 13.8a 自身：「or else be in **DG Mode and oriented toward Combat Mode** (per 5.10e)」。
- * ⇒ 模式一侧**直接复用** `canEngineer`（`modes.ts` 里已是这两条原文的唯一实现），不另写判据。
- */
-export function engineerCapableNow(unit: Pick<ConsoleUnit, 'engineerCapable' | 'mode'>): boolean {
-  return unit.engineerCapable === true && canEngineer(unit.mode)
-}
-
-/**
- * §5-D：这条记录是哪一种补员算子（`null` ＝ 不是补员）
- *
- * 判据只用单位库的结构化字段：`branch === 'replacement'` + 印刷名里的 `Pax` / `EQ`
- * （两侧各两条：`Ge/Ru Pax Repl`、`Ge/Ru EQ Repl`），不靠猜。
- */
-export function replKindOfRecord(record: UnitRecordView): ReplKind | null {
-  if (record.branch !== 'replacement') return null
-  const name = (record.vassalName ?? record.nameEn ?? record.nameZh ?? record.id).toUpperCase()
-  if (/\bPAX\b/.test(name)) return 'pax'
-  if (/\bEQ\b/.test(name)) return 'eq'
-  return null
-}
-
 /** §5-D：该方的补员算子记录（每点一枚；库里没有 ⇒ null，调用方据此拒绝摆放） */
 export function replRecordOf(side: Side, kind: ReplKind): UnitRecordView | null {
   const wanted = kind === 'pax' ? 'pax' : 'eq'
@@ -806,15 +355,6 @@ export function unitChoices(side: Side): UnitRecordView[] {
 }
 
 /* ────────────────────────────── 操作反馈（M9②） ────────────────────────────── */
-
-/** 一条操作反馈（界面按 tone 上色、按 rule 显示规则号） */
-export interface FeedbackRow {
-  id: string
-  tone: 'info' | 'success' | 'warning' | 'danger'
-  text: string
-  /** 规则编号（无则 null） */
-  rule: string | null
-}
 
 /**
  * 组装「操作反馈」区要显示的行（M9②）
@@ -852,15 +392,6 @@ export function feedbackRowsOf(input: {
 
 /* ────────────────────────────── 地图内就地提示（B9） ────────────────────────────── */
 
-/** 地图内就地一行的提示（给渲染层用；无提示时上层传 null） */
-export interface MapHint {
-  text: string
-  /** 规则编号（有则原样显示，方便玩家翻条文） */
-  rule: string | null
-  /** 语气：拒绝=warning、移动受阻=danger、额度等信息=info（与操作反馈区的 tone 同词表） */
-  tone: 'info' | 'warning' | 'danger'
-}
-
 /**
  * 把"当前被拒的一步"折成**地图内一行提示**（B9）
  *
@@ -891,18 +422,6 @@ export function mapHintOf(input: {
 }
 
 /* ────────────────────────────── 操作台算子 → 引擎视图 ────────────────────────────── */
-
-/**
- * 3.1a：单位**此刻生效**的机动类型（按朝向那一面）
- *
- * ★ 唯一读点：全仓凡「引擎要机动类型」处（6.2 TEC 列 / 4.5a-A 轮式 EZOC 必停 / 12.5a 燃料 /
- *   4.7b 铁路当量 / 9.14d 位移）都从这里取，不读 `unit.mobility`。
- * `raw` 就是「朝向那一面的印值」（5.4a），模式切换与换朝向时由 store 刷新 ⇒ 无须另设缓存字段。
- * 旧存档的 `raw` 里没有 `mobility` ⇒ 退回 `unit.mobility`（修前的记录级口径，只降级不崩）。
- */
-export function effectiveMobilityOf(unit: ConsoleUnit): MoveUnitView['mobility'] {
-  return unit.raw?.mobility ?? unit.mobility
-}
 
 /** 操作台算子 → 引擎移动视图（MoveUnitView） */
 export function toMoveUnitView(
@@ -948,37 +467,9 @@ export function toMoveRuntime(unit: ConsoleUnit): MoveUnitRuntime {
   }
 }
 
-/**
- * 5.5c/5.7f/5.8c/6.1b：该单位的模式归类
- *
- * 判据交给引擎的 `modeUnitClass`（唯一实现），本函数只把操作台算子折成它的输入视图。
- */
-export function modeUnitClassOf(unit: ConsoleUnit): ModeUnitClass {
-  return modeUnitClass({
-    isCombat: unit.isCombat,
-    specialized: unit.specialized,
-    noncombatKind: unit.noncombatKind ?? null,
-    ma: unit.raw.ma,
-  })
-}
-
 /** 12.5a：该单位要消耗 MP 是否必须先付燃料（轮式/履带 MP 的**战斗单位**） */
 export function needsFuelOf(unit: ConsoleUnit): boolean {
   return needsFuelToMove(toMoveUnitView(unit))
-}
-
-/**
- * 12.5c：加油方法的**中文说明**（界面用）
- *
- * 三种方法的代价与持续期不同（单独单位法只在本阶段有效；编队/HQ 法持续到本方清理阶段
- * ——见 `fuelExpiresOnPhaseChange`），界面必须把它说清，否则玩家分不清"为什么这枚油下个阶段没了"。
- * 判据不在这里（判据只有一处：引擎 `fuel.ts`），本函数只给文案。
- */
-export function fuelMethodLabelOf(method: FuelMethod | null): string {
-  if (method === 'formation') return '编队法（12.5c-A）'
-  if (method === 'hq') return '指挥部法（12.5c-B）'
-  if (method === 'singleUnit') return '单独单位法（12.5c-C）'
-  return ''
 }
 
 /**
@@ -1176,11 +667,6 @@ export function reachableHexesOf(
 
 /* ────────────────────────────── 合法性请求（B21） ────────────────────────────── */
 
-/** 移动环节 → 2.2 流程阶段名（U0 只在这三段里切；三者都是 GamePhase 的成员，故为恒等映射） */
-export function gamePhaseOf(phase: MoveContext['phase']): GamePhase {
-  return phase
-}
-
 /** 统计某格的堆叠与敌方占据事实（4.8 / 4.8c） */
 export function targetHexFacts(
   units: readonly ConsoleUnit[],
@@ -1292,18 +778,6 @@ export function buildLegalityRequest(input: {
 /* ────────────────────────────── C6 战斗交互：事实与视图 ────────────────────────────── */
 
 /**
- * 9.11d：**当前 RE 规模 = 印刷 RE − 已损失的军力**
- *
- * 原文：「一个**多军力师**当前的 RE 规模，等于该单位印刷的 RE 规模减去已损失的军力。」
- * 单个算子（印刷 1 步）损失即被消灭，故只有多步单位会出现"损失后仍存在"；本作单位库里
- * 多步单位的印刷 RE 等于印刷步数，减去的损失军力就是 `printedSteps - steps`。
- */
-export function currentReOf(unit: Pick<ConsoleUnit, 're' | 'steps' | 'printedSteps'>): number {
-  const lostSteps = Math.max(0, unit.printedSteps - unit.steps)
-  return Math.max(0, unit.re - lostSteps)
-}
-
-/**
  * 操作台算子 → 战斗单位视图（9.1/9.4/9.5/9.6/9.11）
  *
  * ★ `attack` 必须是**已按模式折算**的战斗值（5.5–5.10）：本函数按朝向那一面的印值取，
@@ -1345,22 +819,6 @@ export function toBattleUnitView(unit: ConsoleUnit, turn: number): BattleUnitVie
   }
 }
 
-/**
- * 12.6 / 12.8a：供给状态的**唯一派生**（显示与判定同源）
- *
- * `marked` 是 12.8a 的结算结论（断补标记，回合内不变）；
- * `trace` 只是「是否有追溯补给」，不含 12.6c 续命；
- * `sustained` 表示本回合靠吃图上/储备/缓存续命（12.8e 括注：不算断补）。
- *
- * 4.5 / 9.5a / 12.8d 一律看 `marked`；界面若要提示"当前线"再看 `trace`。
- */
-export interface SupplyStatusView {
-  marked: boolean
-  trace: boolean
-  sustained: boolean
-  status: 'inSupply' | 'sustained' | 'outOfSupply' | 'notRequired'
-}
-
 export function supplyStatusOf(unit: ConsoleUnit, turn: number): SupplyStatusView {
   const marked = isOutOfSupplyNow(unit, turn)
   const trace = unit.hasTraceSupply
@@ -1386,7 +844,8 @@ export function supplyStatusOf(unit: ConsoleUnit, turn: number): SupplyStatusVie
  * 战斗事实与格边地形名都从这里取，保证与引擎 `MapFacts.crossingBetween` 同一口径（不再自持映射表）。
  */
 let cachedMapFacts: ReturnType<typeof createMapFacts> | null = null
-function mapFacts(): ReturnType<typeof createMapFacts> {
+
+export function mapFacts(): ReturnType<typeof createMapFacts> {
   cachedMapFacts ??= createMapFacts()
   return cachedMapFacts
 }
@@ -1423,7 +882,8 @@ export function hexsideTerrainNames(from: HexRef, to: HexRef): string[] {
 }
 
 /** 9.4e 的等级秩：无 < 轻 < 重 */
-const AT_RANK: Record<AtLevel, number> = { none: 0, light: 1, heavy: 2 }
+export const AT_RANK: Record<AtLevel, number> = { none: 0, light: 1, heavy: 2 }
+
 /**
  * 9.4e：防御格的**反坦克等级** = 格内**防御方**单位中的最高者
  *
@@ -1535,11 +995,6 @@ export function createBattleFacts(input: {
   }
 }
 
-/** 格号比较（对象坐标不便用 ===） */
-function sameHexRef(a: HexRef, b: HexRef): boolean {
-  return a.col === b.col && a.row === b.row
-}
-
 /** 印刷永久工事等级（专规 1.3a；无则 0） */
 export function printedHedgehogLevelAt(hex: HexRef): number {
   const found = mapLayers.printedHedgehogs.find(
@@ -1562,34 +1017,6 @@ export function combatModeAttackBlocked(
     return 'unreleasedReserve'
   return null
 }
-
-/**
- * P2（M3）：**按 attackType 参数化的参战投影**——某格可以由哪些单位攻击 / 突袭
- *
- * 常规战斗与突袭的「谁能上」共用这一份判据：
- *   · `regular`：3.2b 可攻击 + 9.1e 模式（战略 / 未释放预备不可进攻）+ 14.9d 空运后不可攻击 + 9.0 相邻；
- *   · `overrun`：逐单位过一次 `overrunEligibility`（8.1/8.1a/12.5b/14.9d/4.5a…），
- *     再用整组复判（8.1 阶段起始同格、4.8a 发起格 ≤10RE、8.1b 进格费）。
- *
- * ★ 突袭的**逐人过滤**保留：不合格者不参突、也不阻塞其余单位（8.1h 允许留驻）；
- *   整组复判失败才返回 null（这一格整体不可突袭）。常规侧返回全部合格者。
- */
-export type AttackForce =
-  | { attackType: 'regular'; unitIds: string[] }
-  | {
-      attackType: 'overrun'
-      unitIds: string[]
-      /** 8.1a：合格者中最紧的剩余 MP */
-      mpRemaining: number
-      mpCost: number
-      entryCost: number
-      /**
-       * 8.1b（用户 2026-11-13 裁定）：候选堆叠里**因自身进格费不够**（>3 MP / All / 禁入 /
-       * 违反 6.1d 对等）而不参突、留在原格的 id。它们视同本次移动已动完（由状态层落盘），
-       * 与「玩家主动不勾选」（8.1h 留驻、不受结果影响）不是一回事，故单列。
-       */
-      entryExcludedIds: string[]
-    }
 
 export function attackForceForHex(input: {
   attackType: 'regular' | 'overrun'
@@ -1841,11 +1268,6 @@ export function parseHexPath(text: string): HexRef[] {
 
 /* ────────────────────────────── C7 轰炸交互：事实与视图 ────────────────────────────── */
 
-/** 敌对方（轰炸的「敌方」＝当前行动方的对手） */
-function opposingSide(side: Side): Side {
-  return side === 'axis' ? 'soviet' : 'axis'
-}
-
 /**
  * 13.4a：该单位此刻是否处于**预备或战略模式**（火炮处于这两种模式不得轰炸）
  *
@@ -1859,19 +1281,6 @@ export function isInReserveOrStrat(unit: ConsoleUnit): boolean {
    */
   const mode = canonicalMode(unit.mode)
   return mode === 'reserve' || mode === 'strat'
-}
-
-/**
- * 2.2 反应 / 进击两段的**地面射击**资格
- *
- * 原文（`OCS_SOP_CN` 2.2）：
- *   · 反应·射击：「飞机单位，舰船单位（1 回合只能 1 次），或**释放预备模式的地面单位**可以射击。」
- *   · 进击·射击：「飞机单位，舰船单位，**释放预备模式的火炮单位**可以射击。」
- * ⇒ 这两段的火炮射击只认**已释放的预备**；其余阶段（F 战斗的炮击环节）不设此限。
- */
-export function isGroundBarrageEligible(phase: GamePhase, unit: ConsoleUnit): boolean {
-  if (phase !== 'reaction' && phase !== 'exploitation') return true
-  return unit.mode.releasedFromReserve === true
 }
 
 /**
@@ -1985,101 +1394,9 @@ export function createBarrageFacts(input: {
 
 /* ────────────────────────────── C7 空军：10.2b 短程加成的数据源（A5 空军专表 + 14.1） ────────────────────────────── */
 
-/** 机型记录视图（数据层只读记录或测试用部分字段；不手写第二份接口） */
-export type AircraftRecordView = Partial<DeepReadonly<AircraftRecord>> & { aircraftId: string }
-
-/**
- * 空军算子（运行期实例：A5 空军专表的印值 + 14.1a 的部署位置）
- *
- * ★ 与地面算子（`ConsoleUnit`）分开建模：飞机没有移动模式/MA/ZOC 等地面属性，
- *   其轰炸相关的印值在 `src/data/aircraft.json`（不是 `units-*.json`）。
- *
- * ★ `hex` 同时是它的**空军基地格**（14.1a：飞机算子停在其空军基地上），故 `baseHex` 不另存。
- */
-export interface ConsoleAirUnit {
-  instanceId: string
-  aircraftId: string
-  name: string
-  /**
-   * 算子图档（空军专表 `images`；渲染按此取图，与地面算子同口径）
-   *
-   * 只做透传：画不画由渲染层决定（CODE_SPEC §3.1 渲染只读）。
-   */
-  images: { front: string | null; back: string | null } | null
-  side: Side
-  /**
-   * 14.1a：飞机算子**停在其空军基地格**（激活的放在空军基地算子上方、非激活的放下方）
-   *
-   * ⇒ 此格**就是** 10.2b 所说的「它们基地」，也是 C9 的起飞/返航基地格。
-   */
-  hex: HexRef
-  /** 14.1：机型代号（F 战斗机 / T 战术轰炸机 / **S 战略轰炸机** / Tpt 运输机 / comb 组合） */
-  aircraftType: string
-  /** 14.1a：激活/非激活（整备后转激活；出击/返航后转非激活） */
-  airStatus: AirStatus
-  /** 14.2e：本阶段已执行的任务数（≥1 ⇒ 本阶段不能再执行任务） */
-  missionsFlownThisPhase: number
-  /** 14.3e：空战值（**正面印值**；减损后用减损面值 → `airCombatRatingOf`） */
-  airCombatRating: number
-  /** 14.1b/14.3e：**减损面**（1 step）的空战值（null ＝ 与正面相同） */
-  airCombatRatingBack: number | null
-  /** 14.3a：能否发起空战（带括号空战值为 false） */
-  canInitiateAirCombat: boolean
-  /** 14.4c：可否产生巡逻区（战斗机） */
-  canPatrolZone: boolean
-  /** 14.7b：可否轰炸 */
-  canBarrage: boolean
-  /** 14.7d：可否低空扫射（苏军另有专规 2.2a） */
-  canHipShoot: boolean
-  /** 14.10：可否空投 */
-  canAirDrop: boolean
-  /** 印刷轰炸值（10.0e-B：不得低于它轰炸；减损后用减损面值 → `airBarrageStrengthOf`） */
-  barrageStrength: number
-  /** 14.1b/14.4f：**减损面**（1 step）的轰炸值（null ＝ 与正面相同） */
-  barrageStrengthBack: number | null
-  /** 14.1：航程（格）——与 10.2b 的「10 格短程」是两回事，勿混用 */
-  rangeHexes: number
-  /** 14.9a：运输容量（T；非运输机为 0） */
-  transportCapacity: number
-  /** 14.4f/14.4g：减损面（1 step）的运输容量（T；null ＝ 与正面相同） */
-  transportCapacityBack: number | null
-  /** 14.1b：军力（飞机通常 2；运行时随损失递减） */
-  steps: number
-  /** 14.1b：**印值**军力（飞机通常 2；IL.2 等单军力机为 1）——「是否已减损」的判据基准 */
-  printedSteps: number
-}
-
 /** 该方可选机型（A5 空军专表） */
 export function aircraftChoices(side: Side): AircraftRecordView[] {
   return aircraft.aircraft.filter((item) => item.side === side)
-}
-
-/**
- * **参战机**的可选性（B14：空军面板的算子图阵列要逐机说明「为什么点不动」）
- *
- * 三道闸的结论逐机算好（14.2f 加机窗口 / 14.2a 合计上限 / 14.2e 一阶段一次），
- * `disabledReason` 为 null 即此刻可以加进任务。**已选中的恒可点**（取消勾选不受任何闸限制）。
- */
-export interface AirMissionJoinChoice {
-  /** 该机（面板据它取图、名字与所在格） */
-  air: ConsoleAirUnit
-  /** 是否已在本次任务的参战名单里 */
-  selected: boolean
-  /** 此刻不能加进任务的原因（null = 可以加）；点它由面板就地出一行灰提示 */
-  disabledReason: string | null
-}
-
-/**
- * 死亡堆条目：**地面算子与空军算子共用同一个死亡堆**（用户裁定）
- *
- * 依据：OCS 14.1b 里被消灭的飞机与地面单位一样进入死亡堆并可重建，
- * 故死亡堆不是「地面专用容器」。两者以 `unitId`（地面）/ `aircraftId`（空军）区分。
- */
-export type DeadPileEntry = ConsoleUnit | ConsoleAirUnit
-
-/** 判别：空军条目带 `aircraftId`，地面条目带 `unitId` */
-export function isAirDeadPileEntry(entry: DeadPileEntry): entry is ConsoleAirUnit {
-  return 'aircraftId' in entry
 }
 
 /** 机型记录 → 空军算子（摆放时调用；位置即其基地格，见 14.1a） */
@@ -2128,61 +1445,6 @@ export function toConsoleAirUnit(input: {
 /* ────────────────────────────── 14.1b：减损面取值（第五批批 C 切片 1） ────────────────────────────── */
 
 /**
- * 14.1b：该机的**印值**军力（「每个飞机算子都有两点军力」；IL.2 等单军力机为 1）
- *
- * ★ 旧存档（加字段之前写出的）没有 `printedSteps` ⇒ 按标准 2 兜底；那一档里能"减损"的
- *   都是 2 军力机（单军力机一损即毁、不会留下减损态），故兜底不会造成误判。
- */
-export function airPrintedStepsOf(air: ConsoleAirUnit): number {
-  return air.printedSteps ?? 2
-}
-
-/**
- * 14.1b/14.4f：该机**此刻朝上那一面**的轰炸值
- *
- * 「使用算子的反面 (减损面)来表示军力损失」（14.1b）；「剩下一 点军力的飞机将**使用其
- * 减少后的数值**来完成任务」（14.4f）⇒ 减损（`steps < 印值军力`）时取背面值；
- * **没有背面数据**（含旧存档）时回退正面值。
- */
-export function airBarrageStrengthOf(air: ConsoleAirUnit): number {
-  return air.steps < airPrintedStepsOf(air)
-    ? (air.barrageStrengthBack ?? air.barrageStrength)
-    : air.barrageStrength
-}
-
-/** 14.1b/14.3e：该机**此刻朝上那一面**的空战值（判据同 `airBarrageStrengthOf`） */
-export function airCombatRatingOf(air: ConsoleAirUnit): number {
-  return air.steps < airPrintedStepsOf(air)
-    ? (air.airCombatRatingBack ?? air.airCombatRating)
-    : air.airCombatRating
-}
-
-/**
- * 14.1e：是否**战略轰炸机**（机型代号 **S**）
- *
- * 规则书 14.1：「游戏中有五种类型的飞机……**战略轰炸机 (S)** 主要用于空军轰炸，但受到不能低空扫射等
- * 规则限制。见 14.1e」⇒ 唯一依据是 A5 专表里的机型代号 `S`，不做名字猜测。
- *
- * 战略轰炸机在轰炸里有两处特殊（本模块只提供事实，判定在引擎）：
- *   - 10.2b：**永不享受**短程 +1；
- *   - 14.1e-A / 10.0b：其轰炸**总被认为没有观察员**⇒ 左移 3 列。
- */
-export function isStrategicBomberAircraft(aircraftType: string): boolean {
-  return aircraftType.trim().toUpperCase() === 'S'
-}
-
-/**
- * 10.2b：该机距其**基地**的格数（= 目标格到该机所在格的格距）
- *
- * 依据链：14.1a 飞机算子停在其**空军基地格**（⇒ `air.hex` 即基地格）；10.2a 空中任务时
- * 「空军单位需要**放置在目标上**来结算它们的轰炸」⇒ 判「飞机是否在基地 10 格以内」即判
- * **目标格**与**基地格**的距离。航程是否够（`rangeHexes`）另判，两者不可混为一谈。
- */
-export function airRangeFromBase(air: ConsoleAirUnit, targetHex: HexRef): number {
-  return hexDistance(air.hex, targetHex)
-}
-
-/**
  * 空军算子 → 参炸单位请求（10.0e-B 印刷轰炸值 / 10.2b 距基地格数 / 14.1e 战略轰炸机）
  *
  * 与 `toBarrageUnitRequest`（地面）的分工：只有空军带 `rangeFromBase`（10.2b），
@@ -2206,34 +1468,6 @@ export function toAirBarrageUnitRequest(
     ...(isStrategicBomberAircraft(air.aircraftType) ? { strategicBomber: true } : {}),
     rangeFromBase: rangeFromBase ?? airRangeFromBase(air, targetHex),
   }
-}
-
-/** 格序列 → 撤退路径文本（界面回显） */
-export function formatHexPath(path: readonly HexRef[]): string {
-  return path.map((hex) => `${hex.col}.${hex.row}`).join(',')
-}
-
-/* ────────────────────────────── C8 补给交互与 SP 管理：事实与视图 ────────────────────────────── */
-
-/**
- * 13.1b：HQ 的**印值投递距离**（MP）——按**当前朝上的那一面**取
- *
- * 「投递距离印在算子的底部左边（战斗面与移动面不同）」；5.4a：一切数值以朝向那一面为基准。
- * 非 HQ（无印值投递距离）返回 0。
- */
-export function throwRangeMpOf(unit: ConsoleUnit): number {
-  if (unit.throwRange === null) return 0
-  return unit.mode.orientation === 'move' ? unit.throwRange.moveFace : unit.throwRange.combatFace
-}
-
-/** 是否指挥部（13.1b：数据层 `specialized` 含 `hq`，或带印值投递距离） */
-export function isHqUnit(unit: ConsoleUnit): boolean {
-  return unit.specialized.includes('hq') || unit.throwRange !== null
-}
-
-/** 是否延补队（12.7：数据层 `noncombatKind = supply_extender`） */
-export function isExtenderUnit(unit: ConsoleUnit): boolean {
-  return unit.noncombatKind === 'supply_extender'
 }
 
 /** 操作台算子 → 13.9 合并视图（带**两面**印值；13.9 要比的是两个单位之间的一致，不是同一单位两面） */
@@ -2407,17 +1641,6 @@ export function createSupplyFacts(input: {
 
 /* ────────────────────────────── C9 空军交互：事实与视图 ────────────────────────────── */
 
-/**
- * 14.1：是否**战斗机**（机型代号 `F`）
- *
- * 「战斗机(F)是唯一能执行拦截任务，以及能在空战中进行攻击的空军单位」——故 14.6 战机扫荡与
- * 14.11「战斗机在正常距离内保持激活」都以机型代号 F 为准；组合型 `comb` 按 14.1 是
- * 「战术轰炸机 + 运输机」的组合，不按战斗机处理。
- */
-export function isFighterAircraft(aircraftType: string): boolean {
-  return aircraftType.trim().toUpperCase() === 'F'
-}
-
 /** 空军算子 → 任务机视图（C9 引擎输入；字段一一对应，不做换算） */
 export function toAirMissionAircraftView(
   air: ConsoleAirUnit,
@@ -2481,7 +1704,7 @@ export function toAirBaseView(unit: ConsoleUnit): AirBaseView {
  */
 let railAdjacency: ReturnType<typeof createRailGraph> | null = null
 
-function railGraph(): ReturnType<typeof createRailGraph> {
+export function railGraph(): ReturnType<typeof createRailGraph> {
   railAdjacency ??= createRailGraph(mapLayers)
   return railAdjacency
 }
@@ -2501,22 +1724,8 @@ export const railNeighborSource: RailNeighborSource = { railNeighbors: railNeigh
 
 /* ────────────────────── 专规 4.1c：两条早期换轨走廊 ────────────────────── */
 
-/** 专规 4.1c：一条早期换轨走廊（Entry H→Mogilev / Entry J→Orsha） */
-export interface EarlyRailCorridor {
-  /** 对应单位记录 id（`units-axis.json`） */
-  unitId: string
-  /** 走廊标签（给玩家看：`Entry H → Mogilev`） */
-  label: string
-  /** 目标城市格（`col.row`）；该格已换轨 ⇒ 本走廊解除限制 */
-  objectiveHexKey: string | null
-  /** 走廊上的铁路格（`col.row`，含两端） */
-  hexKeys: readonly string[]
-  /** 解不出唯一走廊的原因（非空时调用方**不做限制**，如实提示，不猜） */
-  unresolved: string | null
-}
-
 /** 专规 4.1c 的两条走廊：单位记录 id →（入口字母, 目标城市） */
-const EARLY_RAIL_ROUTES = [
+export const EARLY_RAIL_ROUTES = [
   { unitId: 'ax-engineer-ge-i-2-rr-bn', entry: 'H', city: 'Mogilev' },
   { unitId: 'ax-engineer-ge-ii-2-rr-bn', entry: 'J', city: 'Orsha' },
 ] as const
@@ -2524,7 +1733,7 @@ const EARLY_RAIL_ROUTES = [
 let earlyRailCorridorCache: readonly EarlyRailCorridor[] | null = null
 
 /** 城市名 → 格（`mapLayers.hexes` 的 `city.name`；找不到返回 null） */
-function cityHexByName(name: string): HexRef | null {
+export function cityHexByName(name: string): HexRef | null {
   for (const record of mapLayers.hexes) {
     const city = (record as { city?: { name?: string } }).city
     if (city?.name === name) return { col: record.col, row: record.row }
@@ -2689,46 +1898,8 @@ export function createRailSupplyFacts(input: {
 
 /* ────────────────────────────── 打一仗（9.0） ────────────────────────────── */
 
-/** 战斗打点输入 */
-export interface BattleInput {
-  rng: RngState
-  attackers: readonly ConsoleUnit[]
-  defenders: readonly ConsoleUnit[]
-  /** 防御方选定的地形（9.3b 由防御方从候选集中选） */
-  chosenTerrain: string
-  /** 守方环形工事等级（16.0；无则 0） */
-  hedgehogLevel?: number
-  /** 9.6：攻方选定的参战单位行动值（省略则取参与单位中最高者，仅供默认展示） */
-  attackerAr?: number
-  /** 9.6：守方选定的参战单位行动值（省略则取参与单位中最高者，仅供默认展示） */
-  defenderAr?: number
-}
-
-/** 战斗打点报告（可直接显示） */
-export interface BattleReport {
-  rule: CombatResult
-  /** 2d6 明细 */
-  dice: { count: number; faces: number[]; total: number }
-  /** 攻方实际军力（已按 9.4d 地形倍率修正） */
-  attackerStrength: number
-  defenderStrength: number
-  /** 各攻方单位所用的地形倍率（9.4d） */
-  multipliers: number[]
-  /** 所用地形与由此得到的 Combat Table 列位（9.3b） */
-  terrain: string
-  terrainLine: CombatLine
-  /** 攻守所用行动值（9.6：各取参与单位中最高者） */
-  attackerAR: number
-  defenderAR: number
-  hedgehogLevel: number
-}
-
-/** 战斗打点结果 */
-export type BattleOutcome =
-  { ok: true; report: BattleReport; rng: RngState } | { ok: false; reason: string }
-
 /** 参与单位中最高行动值（9.6 由玩家指定其一；操作台默认取最高） */
-function bestAr(units: readonly ConsoleUnit[]): number {
+export function bestAr(units: readonly ConsoleUnit[]): number {
   return units.reduce((best, unit) => Math.max(best, unit.raw.ar), 0)
 }
 
@@ -2815,17 +1986,12 @@ export function resolveBattle(input: BattleInput): BattleOutcome {
   }
 }
 
-/** 由操作台算子取 9.4d 类别 */
-function combatClassOf(unit: ConsoleUnit): CombatClass {
-  return unit.combatClass
-}
-
 /**
  * 地图格记录索引（`mapLayers.hexes` 是**静态产物**，逐格 `find` 每次 O(n)）
  *
  * 建一次 `Map` 供全仓 O(1) 读取；命中结果与 `mapLayers.hexes.find(...)` 逐字等价。
  */
-const hexRecordById = new Map<number, (typeof mapLayers)['hexes'][number]>()
+export const hexRecordById = new Map<number, (typeof mapLayers)['hexes'][number]>()
 for (const record of mapLayers.hexes) hexRecordById.set(record.col * 128 + record.row, record)
 
 /** 取该格的地图记录（无记录 ⇒ undefined） */
@@ -2860,11 +2026,6 @@ export function defenseTerrainChoices(hex: HexRef): string[] {
 export function defaultDefenseTerrain(hex: HexRef): string {
   const input = { terrainsPresent: terrainsAt(hex), cityHex: isCityHex(hex) }
   return bestCombatTerrainForDefender(input) ?? combatTerrainCandidates(input)[0] ?? ''
-}
-
-/** 供界面显示的格号（与地图标定一致：col.row） */
-export function hexLabel(hex: HexRef): string {
-  return `${hex.col}.${hex.row}`
 }
 
 /** 地图尺寸（供视口与缩放滑杆显示） */
@@ -2911,7 +2072,7 @@ export function counterImageUrlOf(unit: ConsoleUnit | ConsoleAirUnit): string | 
 }
 
 /** 地面算子的当前朝向（5.4a：图随朝向那一面）；飞机与其它无朝向的恒取正面 */
-function orientationFaceOf(unit: ConsoleUnit | ConsoleAirUnit): 'combat' | 'move' {
+export function orientationFaceOf(unit: ConsoleUnit | ConsoleAirUnit): 'combat' | 'move' {
   return 'mode' in unit && unit.mode.orientation === 'move' ? 'move' : 'combat'
 }
 
@@ -2964,721 +2125,6 @@ export function turnDateOf(turn: number): string {
 }
 
 /* ────────────────────────────── 阶段闸门（B7：动作族 × 环节） ────────────────────────────── */
-
-/**
- * 界面**动作族**（阶段闸门的键）
- *
- * 与引擎的 `ActionKind` 分工不同、**不替代它**：
- *   · `ActionKind`（`engine/rules/legality.ts`）＝**时机合法性**的词表，判"这个动作在这一段合不合法"；
- *   · `ActionKey`（本处）＝**界面动作族**，判"此刻这个环节里，这条操作该不该给玩家点"，
- *     粒度贴着界面走（例如 `supply.draw` 在引擎里是 `supplyTrace` + `hqThrow` 两个 kind）。
- * 两者的**对应关系由测试钉住**（见 `ACTION_KEY_KIND`）：每个键必须能说出它在引擎里对应哪些 kind，
- * 免得界面自造一套"看起来像规则"的动作。
- */
-export type ActionKey =
-  /* A 整备（15.1 / 15.4） */
-  | 'air.refit'
-  | 'air.baseReduce'
-  /* B 增援（13.6 / 13.5 / 20.0c / 专规 13.7 / 1.6c / 2.3c） */
-  | 'rein.arrival'
-  | 'rein.supplyArrival'
-  | 'rein.rebuild'
-  | 'rein.specialRepl'
-  | 'rein.frontalReserves'
-  /* C 移动（12.8e / 5.4a / 6.x / 8.0 / 13.x / 15.3 / 16.0 / 20.0a / 12.11a） */
-  | 'move.breakout'
-  | 'move.modeChange'
-  | 'move.order'
-  | 'move.overrun'
-  | 'move.railTransport'
-  | 'move.railConversion'
-  | 'move.loadUnload'
-  /* 13.2c：运输点数的合并 / 拆分（只在**移动阶段**；不耗 MP） */
-  | 'move.transportMerge'
-  /* 专规 3.6：随机事件「补给列车」的 2 SP 落点（B 段） */
-  | 'rein.supplyTrain'
-  | 'move.construction'
-  | 'move.hedgehog'
-  | 'move.breakdown'
-  | 'move.dumpBlow'
-  /* 12.7a/d（第五批批 B 切片 2）：运输点数 ⇄ 延补队的双向转换 */
-  | 'move.extenderConvert'
-  /* 轰炸（10.0；段限定见 BARRAGE_SOURCES_BY_PHASE） */
-  | 'barrage.declare'
-  /* F/G 战斗（9.x / 11.0） */
-  | 'combat.declare'
-  /* D 补给（12.10e / 12.6 / 12.8；**燃料不在本段**，12.5c 见下） */
-  | 'supply.recovery'
-  | 'supply.draw'
-  | 'supply.fuel'
-  | 'supply.attrition'
-  /* E/G 预备（5.7b） */
-  | 'reserve.release'
-  /* 空中任务（14.2e） */
-  | 'air.mission'
-  /* 14.11 基地转移（14.2e 的 movementSegment：C 移动 / G 进击） */
-  | 'air.transfer'
-  /* 专规（B37：把"按时机分散"的三条补上闸门） */
-  | 'exclusive.forage'
-  | 'exclusive.panzerObligation'
-
-/** 这一环的**行动者**是谁（2.2：E 反应段是**非行动方**的回合） */
-export type ActionRole = 'active' | 'nonActive'
-
-/** 某动作族在哪个（段，环节）被允许 */
-export interface ActionGateWhere {
-  /** 段（2.2 的 A–H / Pre-Turn / Turn End） */
-  phase: GamePhase
-  /** 环节 id（唯一出处：`engine/rules/sop-segments.ts` 的 `SopSegmentStep.id`） */
-  segment: string
-  /** 行动者（缺省 `active`） */
-  role?: ActionRole
-  /** 只对某一方存在（缺省＝双方）；B 段的抽取类动作按方不同 */
-  sides?: readonly Side[]
-  /**
-   * **段末**（B37 新增的时机类别）
-   *
-   * `'end'` ＝ 该动作只在「**本段的最后一个环节**」才交给玩家（查询方用
-   * `ActionGateQuery.atSegmentEnd` 声明"此刻是不是段末"）。
-   * 为什么需要这一类：专规 3.4a 的分界线义务原文是**相位末**结算的事 —— 它既不是"随时可做"，
-   * 也不是"整段都能做"，用现有的 (段, 环节) 二元组表达不出来。
-   */
-  at?: 'end'
-  /**
-   * 仅当该 (段, 环节) 的**允许范围比契约键本身窄**时，写明窄在哪一条
-   *
-   * 例：`barrage.declare` 在 C 段移动环节只放行低空扫射的空军（10.0 第二段）。
-   * 菜单/面板的取值不变（仍按 key 判），本条只给动作族表落一句人话说明。
-   */
-  note?: string
-}
-
-/** 一个动作族的闸门条目（逐条带规则号：界面只查表，不比较规则号） */
-export interface ActionGate {
-  key: ActionKey
-  /** 界面用语（简短） */
-  label: string
-  /** 规则出处（条文号） */
-  rule: string
-  /** 允许它的去处（空数组＝**永不交给玩家点**，如 B 段的掷骰与事件） */
-  where: readonly ActionGateWhere[]
-}
-
-/**
- * **阶段闸门表**（B7；§4.1.3 的「环节 × 动作族」矩阵）
- *
- * 纪律：**每个键的去处必须落在 `sop-segments.ts` 里真实存在的环节 id 上**，且
- * 每个"给玩家点的"键至少有一个去处——两条都由测试钉住（`tests/stores/phase-gate.test.ts`）。
- * 界面侧的用法只有一句：`allowedActionsOf({phase, segment, role, side}).has(key)`。
- */
-export const ACTION_GATES: readonly ActionGate[] = [
-  {
-    key: 'air.refit',
-    label: '整备基地飞机',
-    rule: '15.1',
-    where: [{ phase: 'aircraftRefit', segment: 'aircraftRefit.refit' }],
-  },
-  {
-    key: 'air.baseReduce',
-    label: '缩减己方空军基地',
-    rule: '15.4',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    /*
-     * 14.2e：基地转移归 `movementSegment`（「转移可在不同的移动环节中执行」），
-     * 与引擎 `AIR_MISSION_SEGMENT.base_transfer` 同口径 ⇒ 给 C 移动 / G 进击。
-     * E 反应是对方的环节、只有拦截（14.5），不排本任务。
-     */
-    key: 'air.transfer',
-    label: '飞机转移（基地 → 基地）',
-    rule: '14.11',
-    where: [
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-    ],
-  },
-  {
-    key: 'rein.arrival',
-    label: '到货落位',
-    rule: '13.6',
-    where: [{ phase: 'reinforcement', segment: 'reinforcement.arrival' }],
-  },
-  {
-    // 批 F 切片 3：补给表到货 SP 的**免费铁运落点**（专规 2.1 / 3.1 + 通规 13.3c）与
-    // 3.6 补给列车的 2 SP。v7.1 第二段起，掷骰与落位统一挂在宿主环「掷骰与统一放置」。
-    key: 'rein.supplyArrival',
-    label: '到货 SP 落位（免费铁运）',
-    rule: '专规 2.1 / 3.1',
-    where: [{ phase: 'reinforcement', segment: 'reinforcement.replRoll' }],
-  },
-  {
-    key: 'rein.supplyTrain',
-    label: '补给列车落点',
-    rule: '专规 3.6',
-    where: [{ phase: 'reinforcement', segment: 'reinforcement.replRoll', sides: ['axis'] }],
-  },
-  {
-    key: 'rein.rebuild',
-    label: '重建 / 整编',
-    rule: '13.5 / 13.9',
-    where: [{ phase: 'reinforcement', segment: 'reinforcement.rebuild' }],
-  },
-  {
-    key: 'rein.specialRepl',
-    label: '特殊补员抽取',
-    rule: '专规 1.6c',
-    /*
-     * 专规 1.6c 原文「Each turn **before 19 August**, **the players** also get to roll a die on their
-     * **Special Repl Table**… The Soviets always get two and the Axis one」⇒ **双方各有这一掷**，
-     * 且**只在本方 B 增援段这一环**（修前写死 `sides: ['soviet']`，轴方那一掷无处安放）。
-     */
-    where: [{ phase: 'reinforcement', segment: 'reinforcement.replRoll' }],
-  },
-  {
-    key: 'rein.frontalReserves',
-    label: '领取方面军预备队',
-    rule: '专规 2.3c',
-    where: [{ phase: 'reinforcement', segment: 'reinforcement.replRoll', sides: ['soviet'] }],
-  },
-  {
-    key: 'move.breakout',
-    label: '突围尝试',
-    rule: '12.8e',
-    where: [{ phase: 'movement', segment: 'movement.breakout' }],
-  },
-  {
-    key: 'move.modeChange',
-    label: '改模式 / 翻朝向',
-    rule: '5.4a',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    key: 'move.order',
-    label: '移动',
-    rule: '6.x',
-    where: [
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive' },
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-    ],
-  },
-  {
-    key: 'move.overrun',
-    label: '突袭',
-    rule: '8.0',
-    /*
-     * 8.0 首句：「突袭是在**各个移动环节**中，可能发生的一种战斗形式。」
-     * ⇒ C 移动 / E 反应 / G 进击 三个移动环节**都要给**（引擎 `OVERRUN_SEGMENTS` 同口径）；
-     *   修前缺 E 反应 ⇒ 反应阶段的轮式单位按 4.5a-A 停车后**无处突袭**（第六批 BUG ①）。
-     */
-    where: [
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive' },
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-    ],
-  },
-  {
-    key: 'move.railTransport',
-    label: '铁路运输',
-    rule: '13.3',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    key: 'move.railConversion',
-    label: '换轨',
-    rule: '13.3f',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    key: 'move.loadUnload',
-    label: '装载 / 卸载 SP',
-    rule: '13.2f',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    // 13.2c 原文：「合并与拆分 不消耗 MP，但**只能在友方移动阶段**中进行，且所有所涉及的
-    // 运输点数必须在同一格内」。★ 只取 `movement.modeAndMovement`：E 反应段与 G 进击段
-    // 分别是「反应阶段」「进击阶段」，与原文的「移动阶段」不是同一段（不失之于宽）。
-    key: 'move.transportMerge',
-    label: '合并 / 拆分运输点数',
-    rule: '13.2c',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    key: 'move.construction',
-    label: '建造（基地 / 简易机场 / 建造标记）',
-    rule: '13.8d / 15.3 / 15.2 / 专规 3.5',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    key: 'move.hedgehog',
-    label: '修建 / 缩减环形工事',
-    rule: '16.0b·c',
-    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
-  },
-  {
-    key: 'move.breakdown',
-    label: '创建拆分单位',
-    rule: '20.0a',
-    where: [
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'combat', segment: 'combat.combat' },
-      { phase: 'exploitation', segment: 'exploitation.combat' },
-    ],
-  },
-  {
-    key: 'move.dumpBlow',
-    label: '销毁己方补给站',
-    rule: '12.11a',
-    where: [
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive' },
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-    ],
-  },
-  {
-    // 第五批批 B 切片 2：12.7a「将运输点数转换为延补队只能在该玩家的**移动阶段**中进行……
-    // 此操作消耗 1/2 的 MA」；12.7d 的翻面同理。环节与 `engine/rules/extender.ts#EXTENDER_SEGMENTS`
-    // （movement / reaction / exploitation 三个移动环节）同口径 —— 引擎判一次、UI 闸放一次，双层同源。
-    key: 'move.extenderConvert',
-    label: '运输点数 ⇄ 延补队',
-    rule: '12.7a·d',
-    where: [
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive' },
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-    ],
-  },
-  {
-    key: 'barrage.declare',
-    label: '宣布轰炸',
-    rule: '10.0',
-    where: [
-      // 段限定（SOP 原文）：C 段仅空中、F 段仅炮兵、E/G 不限（本作无海军）
-      { phase: 'movement', segment: 'movement.barrage' },
-      /*
-       * ★ 10.0 第二段：「如果允许某方的空军单位执行低空扫射任务（见 14.7d），则这些轰炸还能在
-       *   上述阶段的**移动环节**中进行。」⇒ C 段移动环节只放行**低空扫射的空军**；
-       *   火炮**不得**借这个入口（引擎 `barrageEligibility` 按环节 id 同口径拒绝）。
-       */
-      {
-        phase: 'movement',
-        segment: 'movement.modeAndMovement',
-        note: '10.0 第二段：移动环节仅「有低空扫射能力的空军单位」可轰炸；火炮不得参与',
-      },
-      { phase: 'reaction', segment: 'reaction.barrage', role: 'nonActive' },
-      { phase: 'combat', segment: 'combat.barrage' },
-      { phase: 'exploitation', segment: 'exploitation.barrage' },
-    ],
-  },
-  {
-    key: 'combat.declare',
-    label: '宣告并结算战斗',
-    rule: '9.2',
-    where: [
-      { phase: 'combat', segment: 'combat.combat' },
-      { phase: 'exploitation', segment: 'exploitation.combat' },
-    ],
-  },
-  {
-    // 12.10e：D 段第一环的**恢复部队储备**（低下/耗尽 ⇒ ready）
-    key: 'supply.recovery',
-    label: '恢复部队储备',
-    rule: '12.10e',
-    where: [{ phase: 'supply', segment: 'supply.recovery' }],
-  },
-  {
-    key: 'supply.draw',
-    label: '拖取 / 投递补给',
-    rule: '12.3a·b',
-    where: [
-      // 12.10e-B：「只要是低下或耗尽单位**可拖取**，或**可投递** SP 至这些单位的补给站，均需要按规则去恢复」
-      { phase: 'supply', segment: 'supply.recovery' },
-      // 12.6：「直接拖取（12.3a）和指挥部投递（12.3b）均可用于追溯补给的接收与分配」
-      { phase: 'supply', segment: 'supply.check' },
-    ],
-  },
-  {
-    key: 'supply.fuel',
-    label: '加油',
-    rule: '12.5',
-    where: [
-      /*
-       * ★ 12.5c：「在发生燃料消耗的**任何阶段**，单位都应在燃料消耗时支付对应的燃料补给」
-       *   ⇒ 付款只发生在**会用燃料的环节**：C/E/G 三段的**移动环节**
-       *   （12.5a/12.5f：开拔与离开入场格前必须已付，`needsFuelToMove`）。
-       *
-       * ★ H④（用户 2026-09-19 口径）：**D 补给段原先那个「加油」环节已删除** ——
-       *   「燃料环节不应该存在，未加油单位是在移动前加油」。故本键**不再**挂任何 supply 环节：
-       *   D 段（12.10e 恢复 / 12.6 检定）不发生燃料消耗，也就没有付款时机。
-       */
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive' },
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-    ],
-  },
-  {
-    key: 'supply.attrition',
-    label: '断补损耗处置',
-    rule: '12.8b',
-    // 12.8a：「在补给阶段中……会被标记为断补，并检查损耗」⇒ 属 D 段第二环（补给检定）
-    where: [{ phase: 'supply', segment: 'supply.check' }],
-  },
-  {
-    key: 'reserve.release',
-    label: '释放预备',
-    rule: '5.7b / 11.0b',
-    where: [
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive' },
-      // 11.0b：进击阶段的**任何环节**都可释放预备，不限于移动环节
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-      { phase: 'exploitation', segment: 'exploitation.barrage' },
-      { phase: 'exploitation', segment: 'exploitation.combat' },
-    ],
-  },
-  {
-    // B37：专规 1.7 / 21.10 补给缓存的 Forage —— 只在补给段（与引擎 forageOnlyInSupplyPhase 同口径）
-    key: 'exclusive.forage',
-    label: '补给缓存：Forage（就地取给）',
-    rule: '专规 1.7 / 21.10',
-    where: [
-      { phase: 'supply', segment: 'supply.recovery' },
-      { phase: 'supply', segment: 'supply.check' },
-    ],
-  },
-  {
-    // B37：专规 3.4a 分界线义务 —— **相位末**结算（对方在错误一侧/与他集群相邻 ⇒ 须投 DG）
-    key: 'exclusive.panzerObligation',
-    label: '3.4a 分界线义务（相位末结算）',
-    rule: '专规 3.4a',
-    where: [
-      /*
-       * 专规 3.4a 原文：「place a DG … **at the end of any phase**」——**读法 A**（用户 2026-11-09 裁定）：
-       * "any phase" 不限定轴方移动段，**所有相位末（含苏军相位）**都要检查轴方多单位编队的分界线义务。
-       * 实现只挂到既有的**段末**判据（`at: 'end'` → `atSegmentEnd`，即本相位最后一个玩家环节），
-       * 不在各段另写逻辑：把每段**最后一个玩家环节的候选**都列进来、不按方限定。
-       * 为什么不写死"某一环"：玩家环节随剧本与 `skipWhenIdle` 变化，列全 + 段末判据才是稳的。
-       * E 反应段由非行动方行动（role `nonActive`），故两环单列 role。
-       */
-      /*
-       * ★ 用户 2026-11-09 裁定：**A 段（飞机整备）只出整备动作**，不在这里挂 专规 3.4a。
-       * 原文 专规 3.4a「at the end of any phase」虽字面包含整备段，但 A 段没有玩家行动环节，
-       * 编队位置与上一回合末（cleanUp / turnEnd 已结算过同一局面）相同，重复展示不新增判据；
-       * 义务仍在 B/C/D/E/F/G 各段末照常可结算（下列条目一条未减）。
-       */
-      { phase: 'reinforcement', segment: 'reinforcement.arrival', at: 'end' },
-      { phase: 'reinforcement', segment: 'reinforcement.replRoll', at: 'end' },
-      { phase: 'reinforcement', segment: 'reinforcement.rebuild', at: 'end' },
-      { phase: 'movement', segment: 'movement.breakout', at: 'end' },
-      { phase: 'movement', segment: 'movement.modeAndMovement', at: 'end' },
-      { phase: 'movement', segment: 'movement.barrage', at: 'end' },
-      { phase: 'supply', segment: 'supply.recovery', at: 'end' },
-      { phase: 'supply', segment: 'supply.check', at: 'end' },
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive', at: 'end' },
-      { phase: 'reaction', segment: 'reaction.barrage', role: 'nonActive', at: 'end' },
-      { phase: 'combat', segment: 'combat.barrage', at: 'end' },
-      { phase: 'combat', segment: 'combat.combat', at: 'end' },
-      { phase: 'exploitation', segment: 'exploitation.movement', at: 'end' },
-      { phase: 'exploitation', segment: 'exploitation.barrage', at: 'end' },
-      { phase: 'exploitation', segment: 'exploitation.combat', at: 'end' },
-    ],
-  },
-  {
-    key: 'air.mission',
-    label: '执行空军任务',
-    rule: '14.2e',
-    where: [
-      // 14.2e：任务按环节分派（低空扫射/空运/空投/基地转移/战机扫荡在移动环节，空军轰炸等在轰炸环节）
-      { phase: 'movement', segment: 'movement.modeAndMovement' },
-      { phase: 'movement', segment: 'movement.barrage' },
-      { phase: 'reaction', segment: 'reaction.movement', role: 'nonActive' },
-      { phase: 'reaction', segment: 'reaction.barrage', role: 'nonActive' },
-      /*
-       * ★ G① 契约变更（2026-09-19）：**F 段轰炸环节不再放行空中任务**。
-       *   2.2 SOP 的 F 段括注是「Barrage (artillery only, no air)」，引擎的 `barrageEligibility`
-       *   也只在移动/反应/进击段放行空军轰炸（10.0e-C，`wrongPhaseForair:combat`）。
-       *   修前这里挂着 `{ phase: 'combat', segment: 'combat.barrage' }` ⇒ 界面放出按钮、引擎必然拒，
-       *   玩家看到的是"点了就被拒"。空中轰炸在 C 段的轰炸环节宣布（见上一条 `movement.barrage`）。
-       */
-      { phase: 'exploitation', segment: 'exploitation.movement' },
-      { phase: 'exploitation', segment: 'exploitation.barrage' },
-    ],
-  },
-]
-
-/**
- * 动作族 → 引擎的时机词表（`ActionKind`）
- *
- * 两个词表**必须能对上**（测试逐键检查）：界面键不许凭空发明"像规则的东西"。
- * 空数组＝该键在引擎的时机表里**没有对应 kind**（B6 已登记的缺口，见下）；
- * 这些键仍要出现在闸门表里（界面确实有这块操作），但要在测试里**显式列出**才允许为空。
- *
- * ★ **20.0d 吸收拆分单位不是环节动作**：原文「减损的多军力单位在**任何阶段结束时**都必须吸收……
- *   **只有在这些时机**才能吸收拆分单位」⇒ 它是**段末的强制收束**，本表**不设** `rein.absorb` 这类键。
- *   store 侧由 `settleAbsorbObligationsNow` / `absorbBreakdownNow`（`timing: 'segmentEnd'`）实现，
- *   按 20.0d **不按环节设闸**。20.0a 的**创建**才有环节（C 段「开始移动」、F/G 段的战斗环节）。
- */
-export const ACTION_KEY_KIND: Readonly<Record<ActionKey, readonly ActionKind[]>> = {
-  'air.refit': ['refit'],
-  'air.baseReduce': [], // 15.4 缩减：engine/rules 里无 kind（`move.construction` 一族未含）
-  'rein.arrival': ['arrival'],
-  'rein.supplyArrival': [], // 专规 2.1/3.1 落点：时机表未收（非"由单位执行"的动作）
-  'rein.supplyTrain': [], // 专规 3.6 补给列车：同上
-  'rein.rebuild': ['rebuild', 'consolidate'],
-  'rein.specialRepl': [], // 专规 1.6c：同上
-  'rein.frontalReserves': [], // 专规 2.3c：同上
-  'move.breakout': ['breakout'],
-  'move.modeChange': ['modeChange'],
-  'move.order': ['move'],
-  'move.overrun': ['overrun'],
-  'move.railTransport': ['railTransport'],
-  'move.railConversion': ['railConversion'],
-  'move.loadUnload': ['loadUnload'],
-  // 13.2c：合并/拆分不耗 MP、无单位执行 ⇒ 时机表未收（属补给子系统；环节闸由本表 `where` 判）
-  'move.transportMerge': [],
-  'move.construction': ['engineer'],
-  'move.hedgehog': ['buildHedgehog'],
-  'move.breakdown': ['breakdown'],
-  'move.dumpBlow': [], // 12.11a：销毁补给站，时机表未收（属补给子系统）
-  'move.extenderConvert': [], // 12.7a/d：延补队转换/翻面，时机表未收（属补给子系统；环节闸由 EXTENDER_SEGMENTS 判）
-  'barrage.declare': ['barrage'],
-  'combat.declare': ['attack'],
-  'supply.draw': ['supplyTrace', 'hqThrow'],
-  'supply.recovery': [], // 12.10e 恢复部队储备：时机表未收（属补给子系统）
-  'supply.fuel': ['fuel'],
-  'supply.attrition': [], // 12.8b 损耗分配：时机表未收
-  'reserve.release': ['reserveRelease'],
-  'air.mission': ['airMission'],
-  'air.transfer': ['airTransfer'],
-  // B37：专规两条时机（Forage / 3.4a 段末义务）—— 引擎时机表里没有对应 kind（已登记在 ACTION_KEYS_WITHOUT_KIND）
-  'exclusive.forage': [],
-  'exclusive.panzerObligation': [],
-}
-
-/** 允许"在引擎时机表里没有对应 kind"的键（逐个登记；新增即须在此说明理由） */
-export const ACTION_KEYS_WITHOUT_KIND: readonly ActionKey[] = [
-  // B37：专规的三条时机（3.3b 移除 / 1.7 Forage / 3.4a 段末义务）——
-  // 它们的"时机"由本节新加的 `at: 'end'` 与 H/补给段的（段, 环节）表达，
-  // 引擎的时机表（ACTIONS_BY_PHASE）里没有对应 kind。
-  'exclusive.forage',
-  'exclusive.panzerObligation',
-  'air.baseReduce',
-  'rein.specialRepl',
-  'rein.frontalReserves',
-  // 批 F 切片 3：专规 2.1/3.1 的到货 SP 落点（免费铁运）——同上，非"由单位执行"的动作
-  'rein.supplyArrival',
-  // 专规 3.6：补给列车的 2 SP 落点 —— 同上，是"SP 落点"而非"由单位执行"的动作
-  'rein.supplyTrain',
-  'move.dumpBlow',
-  // 第五批批 B 切片 2（12.7a/d）：延补队转换/翻面 —— 同上，属"SP/运输点子的转换"而非"由单位执行"的动作
-  'move.extenderConvert',
-  // ★ 2026-10-25（13.2c）：运输点数的合并/拆分 —— 不耗 MP、也不由单位执行（时机表无 kind）
-  'move.transportMerge',
-  'supply.attrition',
-  // H④（12.10e）：恢复部队储备 —— 同上，属"SP 分配"而非"由单位执行"的动作
-  'supply.recovery',
-]
-
-/**
- * **store 层没有实现入口**的动作族（B8 补闸门时发现，逐个登记）
- *
- * 这些键在规则上真实存在（B6 的环节链里也有它们的位置），但 store 里**一处调用都没有**
- * ⇒ B8 无从给它们补环节闸门（要补的是**实现**，不是闸门）。登记在此是为了让缺口可见：
- * 否则界面照 `allowedActionsOf` 放行，玩家会点到一个什么都不做的按钮。
- */
-export const ACTION_KEYS_WITHOUT_STORE_ENTRY: readonly ActionKey[] = [
-  // B47（2026-09-17）：`move.breakout` 已接线（store 的 `breakoutNow` / `breakoutCandidates`），
-  // 故从本表**删除** —— 这条守卫（`phase-gate-wiring.test.ts`）就是逼着删的那只手。
-]
-
-/** 闸门查询（界面只传这四个量：段 / 环节 / 行动者 / 本方） */
-export interface ActionGateQuery {
-  phase: GamePhase
-  /** 环节 id（`SopSegmentStep.id`） */
-  segment: string
-  /** 行动者（E 反应段为 `nonActive`） */
-  role: ActionRole
-  /** 本方（用于按方限定的动作族） */
-  side?: Side
-  /**
-   * 此刻是不是**本段的最后一个环节**（B37）
-   *
-   * 只有它显式为 `true` 时，标了 `at: 'end'` 的动作族才会被放行 —— 默认不声明即"不是段末"，
-   * 免得别处的调用方在段中就把"段末才结算的事"放出去。
-   */
-  atSegmentEnd?: boolean
-}
-
-/**
- * **本环节允许的动作族**（B7 的唯一取用入口，纯函数）
- *
- * 语义：给定"现在在哪一段的哪一环节、谁是行动者、本方是谁"，返回玩家此刻**能点的动作族集合**。
- * 界面只做 `has(key)` 判断（架构门禁禁止组件里比较规则号，故规则号也一并由此表给出）。
- */
-export function allowedActionsOf(query: ActionGateQuery): ReadonlySet<ActionKey> {
-  const allowed = new Set<ActionKey>()
-  for (const gate of ACTION_GATES) {
-    for (const where of gate.where) {
-      if (where.phase !== query.phase || where.segment !== query.segment) continue
-      if ((where.role ?? 'active') !== query.role) continue
-      if (
-        where.sides !== undefined &&
-        query.side !== undefined &&
-        !where.sides.includes(query.side)
-      )
-        continue
-      // B37：段末类动作只在"段末"放行（查询方不声明即视为段中）
-      if (where.at === 'end' && query.atSegmentEnd !== true) continue
-      allowed.add(gate.key)
-      break
-    }
-  }
-  return allowed
-}
-
-/** 取某动作族的闸门条目（界面要显示"这条为什么现在不能点"时用它拿规则号） */
-export function actionGateOf(key: ActionKey): ActionGate {
-  const found = ACTION_GATES.find((gate) => gate.key === key)
-  if (found === undefined) throw new RangeError(`闸门表里没有这个动作族：${key}`)
-  return found
-}
-
-/**
- * P8：某动作族允许的**环节名**（「2.2 段名·环节名」）——界面只显示，不判规则
- *
- * 判据唯一来源：`ACTION_GATES.where`（哪些环节允许该动作族）+ SOP 环节表（段/环节中文名）。
- */
-export function segmentLabelsOfAction(key: ActionKey): string[] {
-  const labels = actionGateOf(key).where.map((where) => {
-    const chain = sopChainOf(where.phase)
-    return `${chain.label}·${sopStepById(where.segment)?.label ?? where.segment}`
-  })
-  return [...new Set(labels)]
-}
-
-/** 该动作族此刻是否允许（`allowedActionsOf` 的便捷包装） */
-export function isActionAllowed(query: ActionGateQuery, key: ActionKey): boolean {
-  return allowedActionsOf(query).has(key)
-}
-
-/**
- * 环节 id → 所属阶段（`movement.modeAndMovement` ⇒ `movement`）
- *
- * 环节 id 的前缀就是阶段（`sop-segments` 的 `phase.id`），故按第一个 `.` 切即可；
- * 认不出的前缀返回 `null`（调用方据此"不猜"）。
- */
-export function phaseOfSegment(stepId: string): GamePhase | null {
-  const head = stepId.split('.')[0] ?? ''
-  return (GAME_PHASES as readonly string[]).includes(head) ? (head as GamePhase) : null
-}
-
-/**
- * **某环节允许的动作族**（用户 2026-10-25：「按规则书分清楚每个阶段\环节有哪些操作」）
- *
- * 这是"环节 ↔ 操作"的**唯一派生出入口**：界面不比较规则号、也不自己拼阶段名，
- * 一律问本函数（或其 store 投影 `workbench.segmentActionKeys`）。
- *
- * 依据链：`ACTION_GATES.where`（每条动作族的规则原文位置）⇒ 本函数 ⇒
- *   · UI 显隐/禁用（`actionAllowedNow` 同源）；
- *   · `docs/阶段-环节-操作矩阵.md`（文档也由这条链生成）。
- *
- * @param stepId 环节 id（`SopSegmentStep.id`）
- * @param side   本方（按方限定的动作族才会被筛掉；不传＝不按方筛）
- * @param role   行动者（E 反应段是 `nonActive`）
- * @param atSegmentEnd 此刻是不是本段最后一个环节（`at: 'end'` 的动作族只在此放行）
- */
-export function actionKeysOfSegment(
-  stepId: string,
-  side?: Side,
-  role: ActionRole = 'active',
-  atSegmentEnd = false,
-): ReadonlySet<ActionKey> {
-  const phase = phaseOfSegment(stepId)
-  if (phase === null) return new Set<ActionKey>()
-  return allowedActionsOf({
-    phase,
-    segment: stepId,
-    role,
-    ...(side === undefined ? {} : { side }),
-    atSegmentEnd,
-  })
-}
-
-/* ────────────────────────────── 阶段闸门（B7：算子参与判定） ────────────────────────────── */
-
-/**
- * 「这个算子此刻能不能被拾起」的结论
- *
- * `ok:false` 时给**规则号 + 一句人话**：界面照口径只在地图内就地冒一行灰提示（不弹窗、不换页），
- * 不参与本环节的算子**不高亮、点击不产生会话框**（用户口径：不参与环节的算子无法点击）。
- */
-export type ParticipationVerdict =
-  { ok: true; rule: string } | { ok: false; rule: string; reason: string }
-
-const cannotParticipate = (rule: string, reason: string): ParticipationVerdict => ({
-  ok: false,
-  rule,
-  reason,
-})
-
-/** 参与判定输入（地面算子） */
-export interface ParticipationQuery {
-  unit: ConsoleUnit
-  phase: GamePhase
-  /** 环节 id（`SopSegmentStep.id`） */
-  segment: string
-  /** 当前行动方（2.2：反应段的行动者是**非**行动方） */
-  activeSide: Side
-  /**
-   * 9.1c：本**战斗环节**已攻击过的单位 id（账本由 store 持有，缺省＝空账本）
-   *
-   * 原文「在一个战斗环节中，同一个单位只能攻击一次」⇒ 已攻击过的单位在本环节**不再可拾起**
-   * （用户口径 9.17⑤：「战斗环节只列**没攻击过**的可攻击战斗单位」）。
-   * ★ 只影响战斗环节：同一份账本对突袭**不适用**（9.1c 下一条：移动环节同一单位可多次突袭），
-   *   而 `combat.combat` / `exploitation.combat` 两个环节 id 本身就只出现在**战斗环节**上。
-   */
-  attackedUnitIds?: readonly string[]
-}
-
-/** 该算子当前的印值面是否有轰炸值（10.0：能轰炸的单位） */
-function hasBarrageFactor(unit: ConsoleUnit): boolean {
-  return (unit.raw.barrage ?? 0) > 0
-}
-
-/**
- * P8：轰炸资格的唯一判据出口（界面入口与候选表共用）
- *
- * 10.0：只有印值面带轰炸值的单位能参炸；不在这里判环节/阵营（那是闸门与 store 的事）。
- */
-export function isBarrageCapableUnit(unit: ConsoleUnit): boolean {
-  return hasBarrageFactor(unit)
-}
-
-/**
- * 造引擎的模式归类输入（`modeUnitClass` / `isMobileUnit` 的入参）
- *
- * 为什么在这里造一次：那两个谓词吃的是**同一个 profile**（"归哪类"与"有没有 MA"是两条判据），
- * 各造一份就会漂移；本函数是 ConsoleUnit → profile 的唯一换算处。
- */
-function modeProfileOf(unit: ConsoleUnit): ModeUnitProfile {
-  return {
-    isCombat: unit.isCombat,
-    specialized: unit.specialized,
-    noncombatKind: unit.noncombatKind ?? null,
-    ma: unit.raw.ma,
-  }
-}
-
-/**
- * 该算子能否作为"可攻击的攻方"（9.1e：可攻击 + 印刷战斗值 > 0）
- *
- * 不再用 `movementEnded` 拦阻——原文没有"移动后不得攻击"的限制；9.1e 列举的不能攻击情形
- * 只有模式、战斗补给、地形与单位类型。移动过的单位在本阶段战斗环节仍可当攻方。
- */
-function canBeAttacker(unit: ConsoleUnit): boolean {
-  return unit.attackCapable && unit.raw.attack > 0
-}
 
 /**
  * **算子在本环节是否参与**（B7；§4.1.7）
@@ -3890,249 +2336,6 @@ export function canReleaseReserveNow(
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-/** 操作台日志条目（按类别着色） */
-export interface WorkbenchLogEntry {
-  id: string
-  kind: 'info' | 'success' | 'warning' | 'danger'
-  /** 规则编号（有则显示，便于对着规则书核对） */
-  rule?: string
-  text: string
-  /**
-   * 结算复核过程（W7 C11：骰点 / 计算过程 / 规则编号 / 修正来源）
-   *
-   * 有则界面可展开逐项复核；由 `engine/derivation-builders.ts` 的构造器给出
-   * （与引擎实际用的算式同源，不是另写一遍规则）。
-   */
-  derivation?: Derivation
-}
-
-/**
- * 操作台可选阶段（2.2 SOP 段的一个子集，外加没有行动段的「回合准备」）
- *
- * `preTurn`（天气 / 先手判定）不属于 A–H 任何一段，但**界面停在哪、引擎就必须在哪**：
- * 等待 2.3 应答时 `phase` 必须如实为 `preTurn`，不能回退到本地段的 C 移动。
- *
- * C 移动 / E 反应 / G 进击 三段是**移动环节**（6.0/6.3a/11.0a）；F 战斗段只有轰炸与常规战斗（9.0），
- * 不能移动；A **飞机整备阶段**（15.1A）是整备的唯一时机，同样没有移动环节。
- */
-export type ConsolePhase =
-  | 'preTurn'
-  | 'aircraftRefit'
-  | 'reinforcement'
-  | 'movement'
-  | 'supply'
-  | 'reaction'
-  | 'combat'
-  | 'exploitation'
-  | 'cleanUp'
-
-/**
- * 9.2 / 10.0：**结算进行中**（一场战斗或轰炸已开局、尚未收束）
- *
- * 用途：见 `settlementInProgress` 的说明 —— 它是「结算期间不许动任何单位」的唯一判据。
- */
-export interface SettlementLock {
-  kind: 'combat' | 'barrage'
-  /** 流程所在的规则条文 */
-  rule: string
-  /** 给界面/日志看的中文名 */
-  label: string
-}
-
-/** 已选定的交战（9.3b 地形与 9.6 行动值在此由双方选定后再结算） */
-export interface BattleTarget {
-  hex: HexRef
-  /** 目标格内参与防御的单位（实例 id，按摆放顺序） */
-  defenderIds: string[]
-}
-
-// ── B2-2b：待点格类型（从 facade 迁入，切片与 facade 共用） ──
-
-export type HexPickCandidates = readonly HexRef[] | 'any'
-
-export interface PendingHexPick {
-  /** 用途名（界面显示"正在选格：<label>"） */
-  label: string
-  /** 规则号（提示里带上，玩家知道凭什么） */
-  rule: string
-  candidates: HexPickCandidates
-  /** 命中后写回（返回是否真的写成功；false ⇒ 保留待点态） */
-  apply: (hex: HexRef) => boolean
-  /** 13.6：这一格属于第几条到达条目（同一格也可能改走图外盒，届时要把选格态收掉） */
-  arrivalIndex?: number
-}
-
-// ── B2-2a：从 facade 迁入（空军动作切片要用；留在 facade 会造回边）──
-/**
- * 9.14c：运输点组的**算子级分配**（哪些被夺取、哪些被位移）
- *
- * 规则把「混合类型时哪些被夺取」交给**拥有者玩家**选择，故界面须让他能改；
- * 默认值取引擎 `planTransportSplit` 的方案（能精确拼出表值时即精确）。
- */
-export interface SpecialTransportSplit {
-  group: TransportGroupResult
-  /** 该组算子的**原主**（9.14c 的「拥有者玩家」；取消勾选时按它复原归属） */
-  ownerSide: Side
-  counters: { id: string; label: string; points: number; loadedT: number }[]
-  /** 玩家当前勾选为「被夺取」的算子 */
-  capturedIds: string[]
-  exact: boolean
-  detail: string
-}
-
-/** 9.14c/d：待玩家选择**落点**的位移项（在地图上点格） */
-export interface SpecialDisplacementItem {
-  unitId: string
-  label: string
-  kind: 'transport' | 'extender'
-  detail: string
-  /** 合法落点（9.14c：格距 ≤ 上限的任意图内格；9.14d：特殊拖取距离内且该格有追溯补给） */
-  candidates: HexRef[]
-  chosen: HexRef | null
-}
-
-/** 9.14：一次「进入敌方设施格」触发的全部待决事项 */
-export interface SpecialCombatPending {
-  hex: HexRef
-  enteringSide: Side
-  /** 9.14c：各运输点组的分配（玩家可改） */
-  splits: SpecialTransportSplit[]
-  /** 9.14c/d：待选落点的位移项 */
-  items: SpecialDisplacementItem[]
-  /** 即时处置的说明（dump/基地/工事的夺取与摧毁） */
-  notes: string[]
-  /** 本次掷骰（展示与复核） */
-  dice: { dump?: number; trucks?: number; wagons?: number }
-}
-
-/**
- * 移动环节阶段的映射（6.0/6.3a/11.0a）
- *
- * A 整备段、B 增援段、D 补给段、F 战斗段、H 清理段都**没有移动环节**，故落到 `movement`
- * 只为给引擎一个合法枚举值；移动本身在 `beginMoveFor` 里按非移动段明确拦下（同 C5 既有做法）。
- */
-export function movementPhaseOf(phase: ConsolePhase): MovementSegmentPhase {
-  switch (phase) {
-    case 'movement':
-    case 'reaction':
-    case 'exploitation':
-      return phase
-    default:
-      return 'movement'
-  }
-}
-
-// ── B2-1：空军输入类型（原在 workbench.ts 模块级；切片需要它，按 P2-1 先例搬到这里） ──
-/**
- * C9：空军交互里的玩家输入（界面 v-model 绑定）
- *
- * 纪律同 C6/C7/C8：本项**只承载玩家的选择与骰面**，不含任何规则结论；装备/归属/距离/命中
- * 一律由引擎裁定（`air-interaction.ts`）。
- */
-export interface AirInputs {
-  /** 14.1f：天气是否允许飞行（受限飞行一律禁飞） */
-  flyingAllowed: boolean
-  /** 14.7d：天气是否「正常」（专规 3.2a 轴方低空扫射的前提） */
-  weatherNormal: boolean
-  /** 14.2f-A：任务格（`列.行`文本） */
-  targetHexText: string
-  /** 14.2f-D：拦截方是否决定拦截（14.5：不强制） */
-  interceptDeclared: boolean
-  /**
-   * 14.3e-B：**任务方点名的迎战机**（从参战飞机中任选一架；null ＝ 交引擎按 ACV 最高自动取）
-   *
-   * 条文：「防守方（任务方）从参战机中**指定一架**迎战」⇒ 这是玩家的**选择**，不是掷骰，
-   * 故 B29 把它透出来（修前 store 里写死"名单第一架"）。
-   */
-  namedDefenderId: string | null
-  /**
-   * 14.3e-B：**逐轮点名的参战机**（下标＝第几轮；该轮不给字段 ⇒ 引擎按 ACV 最高自动取）
-   *
-   * 原文 B：「攻击方选择他的一个**非括号**的空军单位，然后防御方选择**任意一个**他的空军单位；
-   * 这些就是**当前战斗轮**中使用的飞机」+ D：「**为每对进行一轮战斗**，直到一方成为唯一的一方」
-   * ⇒ 点名是逐轮的玩家选择。攻方**只有非括号机**可选（引擎会拒括号机，见
-   * `attackerMustPickNonBracketedAircraft`），守方任选。
-   */
-  airCombatPicks: { attackerAircraftId: string | null; defenderAircraftId: string | null }[]
-  /**
-   * 14.3e：逐轮空战的 2 骰 / 损失骰覆写（留空＝照常从会话 RNG 掷）
-   *
-   * 教学模式用它钉住「Bf.110 扫荡 LaGG.3：双方返航且各损 1 军力」这一课的骰面；
-   * 与 `interceptDie` / `flakDie` 同类，只提供已存在的裁判骰入口，不改空战判定。
-   */
-  airCombatDice: { die: number; lossDie: number }[] | null
-  /** 14.2f-D：出动的拦截机实例 id（单架，14.5） */
-  interceptorId: string | null
-  /** 14.5/14.3e：拦截空战的 2 骰（留空＝自动掷） */
-  interceptDie: number | null
-  /** 14.3e-C：拦截空战的损失骰（留空＝自动掷） */
-  interceptLossDie: number | null
-  /** 14.2f-E：防空 2 骰之和（留空＝自动掷） */
-  flakDie: number | null
-  /** 14.2f-E：14.4f 的损失归属骰（留空＝自动掷） */
-  lossDie: number | null
-  /** 14.4e：目标格内有 HQ（+1） */
-  targetHasHQ: boolean
-  /** 14.4e：目标格印刷防空值 */
-  printedFlakValue: number
-  /** 14.2f-F：任务本身的结果说明（由玩家记入，如 C7 的轰炸结论） */
-  missionNote: string
-  /** 15.1B：本次整备请求的架数（逐基地操作） */
-  refitCount: number
-  /**
-   * 15.1B：本次整备**勾选的具体飞机**（实例 id；空数组 = 按 `refitCount` 自动取前 N 架）
-   *
-   * 用户口径：「点机场整备按钮 → 勾选要整备的飞机」⇒ 玩家点的就是这几架。
-   */
-  refitAircraftIds: string[]
-  /** 15.1B：付款补给站（SP 账本条目 id；缺省＝自动取最近可拖取者） */
-  refitDumpId: string | null
-  /** 14.11：基地转移的目的地（`列.行`文本） */
-  transferToHexText: string
-  /** 15.4：被指定执行缩减的地面单位实例 id（多不退、少必须补） */
-  reductionUnitIds: string[]
-  /** 14.2f-G：逐机返航目的地（实例 id → `列.行`文本） */
-  returnHexText: Record<string, string>
-  /** 14.2f-G / 专规 1.4a：逐机选择“移入图外空军盒”（true 时忽略 returnHexText） */
-  returnToBox: Record<string, boolean>
-  /** 14.9a：本次空运/空投装载的 **SP（T）** */
-  cargoSpT: number
-  /**
-   * 14.9a / 14.9e（T14）：逐机货单（实例 id → 该机承运的货物 id）。
-   * null＝由引擎按编成顺序确定性自动分配；显式分单时每机不得超过自身有效运力。
-   */
-  cargoByAircraft: { aircraftId: string; cargoIds: string[] }[] | null
-  /**
-   * 14.9f / 15.0b-C 的例外：**超出卸载限额的那部分货物由"在目的地格变为非激活"的运输机承运**
-   *
-   * 原文：「如果货物超过此限额，**如果超出部分对应的运输机在目的地格变为非激活状态**，则可以卸载
-   *   超额部分的货物。」（14.9e-A 的双程飞法即在目的地变非激活）
-   */
-  unloadOverLimitInactive: boolean
-  /** F步显式选择本次卸载的完整货物；null为自动（含单位且超限时必须选择）。 */
-  unloadCargoIds: string[] | null
-  /** 14.10a：本次空投的**战斗单位**（从己方已摆放单位中勾选） */
-  cargoUnitIds: string[]
-  /** 14.10b：空投计划的制定回合（须比执行回合早 ≥2） */
-  airdropPlannedTurn: number
-  /** 14.10b：计划执行回合 */
-  airdropScheduledTurn: number
-  /** 14.10d：逐件 2 骰和（留空自动掷；按货物件数依次取用） */
-  cargoDice: number | null
-  /** 表 17-4：目标格在**本阶段开始时**有己方单位（Friendly 列） */
-  targetFriendlyAtPhaseStart: boolean
-  /** 14.10e-E：滑翔机降落（+1） */
-  gliderLanding: boolean
-  /** 可选 21.12e：目标格地形 DRM（0＝不用该可选规则） */
-  optionalTerrainDrm: number
-  /** 14.10d：目标格内有**敌方战斗单位**（在其上着陆的货物摧毁） */
-  enemyCombatUnitInTarget: boolean
-  /** 9.14f：本次夺取是否**战后推进**所致（+2 DRM，表 17-6） */
-  baseCaptureByAdvance: boolean
-  /** 9.14f：逐机 2 骰（留空自动掷） */
-  baseCaptureDice: number | null
-}
-
 /** C9：本次空军交互的初始输入（数值一律由玩家填入，界面不代猜） */
 export function createAirInputs(): AirInputs {
   return {
@@ -4173,34 +2376,4 @@ export function createAirInputs(): AirInputs {
     baseCaptureByAdvance: false,
     baseCaptureDice: null,
   }
-}
-
-/**
- * 13.2f：装卸动作的撤销账（与移动步同一把「撤销」键，按发生顺序退）
- *
- * 用户 2026-11-18 口径：「装完继续走、装完撤销（MP 与载荷都要回退）」。
- * 装卸不产生移动步，但仍是可逆的一步：记下动作前后的载荷 / MP / 补给站持仓，
- * `undoTransportHandlingNow()` 只在它比最后一个移动步更晚发生时生效。
- * 只在内存中按阶段存活（`resetMovementTracking` 清零），不进存档。
- */
-export interface TransportHandlingUndoEntry {
-  kind: 'load' | 'unload'
-  unitId: string
-  loadedBefore: number
-  mpBefore: number
-  /** 动作发生时已完成的移动步数：小于当前步数 ⇒ 之后又走过，撤销先退移动 */
-  stepsAt: number
-  /** 装载：被扣的补给站；卸载：接收 SP 的补给站 */
-  dumpId?: string
-  dumpHoldingsBefore?: SpHoldings
-  /** 卸载时该格原本没有补给站 ⇒ 记下新建的那本，撤销时整条删掉 */
-  dumpCreatedId?: string
-  /** 卸载会写 12.2a 接力锁：撤销按动作前的快照回退 */
-  relayLocksBefore?: Array<{
-    phaseKey: string
-    hex: string
-    side: Side
-    mode: 'transport' | 'rail'
-    t: number
-  }>
 }
