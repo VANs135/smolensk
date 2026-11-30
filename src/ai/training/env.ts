@@ -39,7 +39,11 @@ import { canonicalActionKeyOf } from './action-key'
 import type { TrainingCandidate } from './candidates'
 import { candidateActionsOf } from './candidates'
 import type { TrainingObservation } from './contract'
-import { createTrainingIdentity, type TrainingIdentity, type TrainingIdentityState } from './identity'
+import {
+  createTrainingIdentity,
+  type TrainingIdentity,
+  type TrainingIdentityState,
+} from './identity'
 import { trainingObservationOf } from './serialize'
 
 export interface TrainingEnvOptions {

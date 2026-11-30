@@ -289,7 +289,12 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
       throw new Error('单位库里找不到 hoth / guderian 集群算子')
     }
     workbench.units = [
-      toConsoleUnit({ record: hothRecord, instanceId: 'hoth-1', hex: { col: 18, row: 18 }, side: 'axis' }),
+      toConsoleUnit({
+        record: hothRecord,
+        instanceId: 'hoth-1',
+        hex: { col: 18, row: 18 },
+        side: 'axis',
+      }),
       toConsoleUnit({
         record: guderianRecord,
         instanceId: 'guderian-1',
