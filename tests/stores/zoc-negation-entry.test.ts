@@ -46,7 +46,39 @@ describe('4.5b：垫人入口只在能垫的时候出现', () => {
     expect(workbench.canLockZocNegationNow).toBe(false)
   })
 
-  it('选中战斗单位 ⇒ 可垫；承诺之后不再出现（本阶段已锁 MP）', () => {
+  it('选中战斗单位、且其所在格在敌方 ZOC 内 ⇒ 可垫；承诺之后不再出现（本阶段已锁 MP）', () => {
+    const workbench = stores()
+    const unit = placeGround(
+      workbench,
+      groundRecord(
+        'axis',
+        (record) => record.isCombat === true && record.classes?.movementClass === 'leg',
+      ),
+      HEX,
+      'axis',
+      'a1',
+    )
+    // 4.5b 抵消的对象是「所在格的敌方 ZOC」⇒ 先摆一枚敌方战斗单位到邻格，制造 ZOC
+    const enemy = placeGround(
+      workbench,
+      groundRecord('soviet', (record) => record.attackCapable === true),
+      { col: HEX.col, row: HEX.row - 1 },
+      'soviet',
+      'e1',
+    )
+    expect(enemy.side).toBe('soviet')
+    workbench.selectedId = unit.instanceId
+    expect(workbench.canLockZocNegationNow).toBe(true)
+    workbench.lockZocNegation(unit.instanceId)
+    expect(unit.mpLockedThisPhase).toBe(true)
+    expect(workbench.canLockZocNegationNow).toBe(false)
+  })
+
+  /*
+   * 用户 2026-11-30 实盘提问「这个按钮有效果吗」的收口：格内本来没有敌方 ZOC 时，
+   * 承诺换不来任何抵消，只把自己本阶段全锁 ⇒ 按「不可用项不出现」不再摆这个按钮。
+   */
+  it('所在格不在敌方 ZOC 内 ⇒ 不提供垫人（承诺只会白锁自己）', () => {
     const workbench = stores()
     const unit = placeGround(
       workbench,
@@ -59,9 +91,6 @@ describe('4.5b：垫人入口只在能垫的时候出现', () => {
       'a1',
     )
     workbench.selectedId = unit.instanceId
-    expect(workbench.canLockZocNegationNow).toBe(true)
-    workbench.lockZocNegation(unit.instanceId)
-    expect(unit.mpLockedThisPhase).toBe(true)
     expect(workbench.canLockZocNegationNow).toBe(false)
   })
 

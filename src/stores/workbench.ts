@@ -8949,10 +8949,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     )
   }
 
-  /** 4.5b 垫人入口：战斗单位且本阶段尚未承诺 */
+  /** 4.5b 垫人入口：战斗单位 ∧ 未承诺 ∧ **所在格此刻在敌方 ZOC 内**（无 ZOC 可抵消时承诺只白锁自己） */
   const canLockZocNegationNow = computed<boolean>(() => {
     const unit = selectedUnit.value
-    return unit !== null && unit.isCombat && !unit.mpLockedThisPhase
+    if (unit === null || !unit.isCombat || unit.mpLockedThisPhase) return false
+    return unit.hex !== null && inEnemyZocAt(moveContext.value, unit.hex, unit.side)
   })
 
   /**
