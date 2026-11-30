@@ -123,10 +123,10 @@ export function zocSourcesOf(units: readonly MoveUnitView[]): ZocSource[] {
  * 「如果某一格内包含友方战斗单位，则该格内的敌方 ZOC 会被抵消。」
  *
  * ★ 用户 2026-11-30 裁定：取消“垫人承诺”这道前台开关——进入敌方 ZOC 的移动本来就被
- *   4.5a 强制停止，站在这格里的己方战斗单位本身就是抵消者，按钮只是把既成事实再登记一遍。
+ *   通规 4.5a 强制停止，站在这格里的己方战斗单位本身就是抵消者，按钮只是把既成事实再登记一遍。
  *   故判据回到条文原样：**格内有己方战斗单位即抵消**（与 `trace-supply` 同一口径）。
  * ★ `excludeIds`：正在被判定/正在移动的单位不算自己的抵消者。否则站进敌 ZOC 的轮式单位
- *   会抵消自己的 ZOC，「4.5a：进入后须停 / 突袭挺进后不得离开」整条失效。
+ *   会抵消自己的 ZOC，「通规 4.5a：进入后须停 / 突袭挺进后不得离开」整条失效。
  */
 export function zocNegatedAt(
   context: MoveContext,
@@ -331,7 +331,7 @@ export function buildStepFacts(context: MoveContext, side: Side, unitId?: string
     if (unit.side === side) {
       if (!unit.isCombat) continue
       friendlyCombatRe.set(id, (friendlyCombatRe.get(id) ?? 0) + unit.re)
-      // 4.5b：格内有己方战斗单位即抵消（用户 2026-11-30：不再要求"垫人承诺"）
+      // 通规 4.5b：格内有己方战斗单位即抵消（用户 2026-11-30：不再要求"垫人承诺"）
       const list = negators.get(id)
       if (list === undefined) negators.set(id, [unit.id])
       else list.push(unit.id)
@@ -705,7 +705,7 @@ export function evaluateStepFrom(
   const createsOverstack = stackedRe + (unit.isCombat ? unit.re : 0) > STACKING_LIMIT_RE
 
   // 通规 4.5a-A：进入未抵消敌方 ZOC 后，轮式必须停止（或突袭）
-  //   ★ 4.5b 抵消者不含本单位（否则站进敌 ZOC 的单位会抵消自己的 ZOC，「须停」失效）
+  //   ★ 通规 4.5b 抵消者不含本单位（否则站进敌 ZOC 的单位会抵消自己的 ZOC，「须停」失效）
   const zocAt = (action: ZocAction): boolean =>
     facts === undefined
       ? inEnemyZocForAction(context, to, unit.side, action, undefined, [unit.id])

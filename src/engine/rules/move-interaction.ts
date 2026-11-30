@@ -291,7 +291,7 @@ export function reachableForMove(input: {
           forcedStop: node.forcedStop,
           minimumMove: node.minimumMove,
           // 通规 4.5a-A / 5.8a：该格是否处于未抵消的敌方 ZOC（界面据此提示与确认）
-          //   4.5b 抵消者不含本单位（自己的占格不算掩护自己）
+          //   通规 4.5b 抵消者不含本单位（自己的占格不算掩护自己）
           inEnemyZoc: inEnemyZocAt(context, node.hex, view.side, zocFactsOf(view.side), [view.id]),
           byUnit: [{ unitId, mpSpent: absolute }],
           path: node.path,
