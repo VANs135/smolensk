@@ -8154,6 +8154,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     get confirmMovePick() {
       return confirmMovePick
     },
+    // P3-4：2v2 席位闸门（boundary 投影建在本域之后 ⇒ 走晚绑定访问器）
+    canControlUnit: (instanceId: string) => boundaryProjection.teamPublic.canControlUnit(instanceId),
   })
   // B3-1：搬走后回补（区外仍引用；nameOf/unitNameOf*/applyMovePatches/refuseWhileSettling/
   // closeBreakdownWindows 走上面的薄转发或此处解构）
@@ -8947,12 +8949,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     )
   }
 
-  /**
-   * 4.5b：当前选中单位此刻能否承担「垫人」（许诺本阶段不再消耗 MP，抵消其所在格敌方 ZOC）
-   *
-   * 用户 2026-11-14 口径「不可用项不出现」：面板不再摆一个点了只会提示"不是战斗单位"的按钮。
-   * 判据与 `lockZocNegation` 同源：战斗单位、且本阶段尚未承诺过。
-   */
+  /** 4.5b 垫人入口：战斗单位且本阶段尚未承诺 */
   const canLockZocNegationNow = computed<boolean>(() => {
     const unit = selectedUnit.value
     return unit !== null && unit.isCombat && !unit.mpLockedThisPhase

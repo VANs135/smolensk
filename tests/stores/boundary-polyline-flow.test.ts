@@ -276,6 +276,40 @@ describe('2v2 铁路分区：1.19 → 62.23 的 63 格线', () => {
     expect(workbench.canControlUnit('not-in-assignment')).toBe(true)
   })
 
+  /*
+   * P3-4：席位闸门此前只挂在地图点格一处，`beginMoveFor`（堆叠勾选 / AI 驱动 / 程序化入口
+   * 都走它）不判 ⇒ 同方另一席的算子能被直接开拔。现在闸门下沉到开拔入口本身。
+   */
+  it('★ 2v2 开拔闸门：跨席算子在 beginMoveFor 处就被拒（4.9a）', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const hothRecord = unitChoices('axis').find((record) => record.panzerGroup === 'hoth')
+    const guderianRecord = unitChoices('axis').find((record) => record.panzerGroup === 'guderian')
+    if (hothRecord === undefined || guderianRecord === undefined) {
+      throw new Error('单位库里找不到 hoth / guderian 集群算子')
+    }
+    workbench.units = [
+      toConsoleUnit({ record: hothRecord, instanceId: 'hoth-1', hex: { col: 18, row: 18 }, side: 'axis' }),
+      toConsoleUnit({
+        record: guderianRecord,
+        instanceId: 'guderian-1',
+        hex: { col: 40, row: 20 },
+        side: 'axis',
+      }),
+    ]
+    workbench.setTeamModeActive(true)
+    workbench.setTeamMySeatId('axis-hoth')
+    workbench.commitTeamAssignment()
+
+    expect(workbench.beginMoveFor(['guderian-1'])).toBe(false)
+    expect(workbench.moveBlocked?.rule).toBe('4.9a')
+
+    // 本席算子不在这条闸门上被拦（看日志：不再出现 4.9a 那条；其余被拒原因另算）
+    workbench.log = []
+    workbench.beginMoveFor(['hoth-1'])
+    expect(workbench.log.filter((entry) => entry.rule === '4.9a')).toHaveLength(0)
+  })
+
   it('★ 2v2 目标主守席：按目标格守方地面单位数量判，多者为主', () => {
     setActivePinia(createPinia())
     const workbench = useWorkbenchStore()

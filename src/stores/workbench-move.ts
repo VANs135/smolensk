@@ -25,6 +25,7 @@ import type { createGroundMovementDomain } from './ground-movement'
 import type { createAirDomain } from './workbench-air'
 import type { WorkbenchGates } from './workbench-gates'
 import type { MoveStepSnapshot } from './movement-types'
+import { pvpAiActing } from './pvp-gate'
 import type {
   ActionKey,
   ConsolePhase,
@@ -194,6 +195,8 @@ export interface MovementDomainPorts {
   gates: WorkbenchGates
   specialPending: Ref<Model.SpecialCombatPending | null>
   confirmMovePick: () => boolean
+  /** 2v2 席位闸门（晚绑定：boundary 投影建在本域之后） */
+  canControlUnit: (instanceId: string) => boolean
 }
 
 export function createMovementDomain(ports: MovementDomainPorts) {
@@ -372,13 +375,24 @@ export function createMovementDomain(ports: MovementDomainPorts) {
       return false
     }
     // 专规 2.4：Slow Mobilization 锁定的师不能移动（也不能拆出 breakdown）
-    const locked = unitIds
-      .map((id) => units.value.find((unit) => unit.instanceId === id))
-      .filter((unit): unit is ConsoleUnit => unit !== undefined && unit.locked)
+    const moving = unitIds.flatMap((id) => units.value.filter((unit) => unit.instanceId === id))
+    const locked = moving.filter((unit) => unit.locked)
     if (locked.length > 0) {
       const reason = `被锁定的师不能移动：${locked.map((unit) => unit.name).join('、')}（专规 2.4）`
       moveBlocked.value = { rule: '专规 2.4', reason }
       pushLog('warning', reason, '专规 2.4')
+      return false
+    }
+    /*
+     * 2v2 席位闸门（4.9a 分区）：同方另一席的算子只能只读；AI 席代打窗口（`pvpAiActing`）豁免。
+     */
+    const foreign = pvpAiActing.value
+      ? []
+      : moving.filter((unit) => !ports.canControlUnit(unit.instanceId))
+    if (foreign.length > 0) {
+      const reason = `${foreign.map((unit) => unit.name).join('、')} 归同方另一席指挥，本席只读（2v2 分区）`
+      moveBlocked.value = { rule: '4.9a', reason }
+      pushLog('warning', reason, '4.9a')
       return false
     }
     /*
