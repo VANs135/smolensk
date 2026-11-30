@@ -134,4 +134,41 @@ describe('online state replication', () => {
     changed.workbench.activeSide = 'soviet'
     expect(await hashOnlineState(changed)).not.toBe(first)
   })
+
+  /**
+   * 2v2 的本机控制投影（`teamMySeatId` / `teamControlledSeatIds`）不进房间状态。
+   *
+   * 它按每台客户端自己的 `writableSeatIds` 算，写进房间会让同一盘面在不同席位算出
+   * 不同 hash：`acceptLatest` 之后得靠 `syncTeamControl()` 纠回来，`publishNow`
+   * 里“同内容”的快路也永远命中不了。
+   */
+  it('keeps local seat-control projection out of the room state', async () => {
+    const stores = hostStores()
+    stores.session.$patch({ scenarioId: '1' })
+    stores.setup.$patch({
+      applied: true,
+      setupSideCursor: 'soviet',
+      setupSideConfirmed: {},
+      finished: false,
+    })
+    stores.workbench.setTeamModeActive(true)
+
+    stores.workbench.setTeamMySeatId('axis-hoth')
+    stores.workbench.setTeamControlledSeats(['axis-hoth'])
+    const northState = captureOnlineState(stores)
+    if (northState.stage === 'lobby') throw new Error('unreachable')
+    expect(northState.stage).toBe('setup')
+    expect(northState.workbench['teamMySeatId']).toBeUndefined()
+    expect(northState.workbench['teamControlledSeatIds']).toBeUndefined()
+    const northHash = await hashOnlineState(northState)
+
+    // 同一台机换成兼控两席：盘面没变，hash 必须不变（否则每次写房都带自己的席位视图）。
+    stores.workbench.setTeamMySeatId('soviet-reserve')
+    stores.workbench.setTeamControlledSeats(['soviet-western', 'soviet-reserve'])
+    const southState = captureOnlineState(stores)
+    if (southState.stage === 'lobby') throw new Error('unreachable')
+    expect(southState.workbench['teamMySeatId']).toBeUndefined()
+    expect(southState.workbench['teamControlledSeatIds']).toBeUndefined()
+    expect(await hashOnlineState(southState)).toBe(northHash)
+  })
 })

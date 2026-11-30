@@ -77,6 +77,12 @@ const WORKBENCH_LOCAL_KEYS = new Set([
   'airPlacement',
   'airMissionBaseFocus',
   'teamMySeatId',
+  /*
+   * 2v2 的本机控制投影：每台客户端按自己的 `writableSeatIds` 算（本席 + 兼控席），
+   * 写进房间会让同一盘面在四个客户端算出四个 hash，`acceptLatest` 之后还要靠
+   * `syncTeamControl()` 纠回来。它和 `teamMySeatId` 一样只属于本机，不随房走。
+   */
+  'teamControlledSeatIds',
 ])
 
 /** 会话层只属于本地存储/界面的字段；`session` 本体与日志仍随房间走。 */
