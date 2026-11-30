@@ -510,8 +510,9 @@ describe('B48 P0：存档带盘面（摆子 → 存 → 读 → 盘面一致）'
      * 2026-11-09 增援手牌的投放账本（`arrivalPlacedUnitsRaw`，按 instanceId 精确回手）进档 ⇒ 版本 9。
      * 2026-11-14 1.6c 已掷骰面（`variableReplSpecialDie`）进档 ⇒ 版本 10（v9 旧档缺键按 null 读）。
      * 2026-11-17 逐枚点名多枚条目的投放进度（`arrivalPlacedSlotsRaw`）进档 ⇒ 版本 11（v10 旧档缺键按 {} 读）。
+     * 2026-11-30 到货 SP 余额的拆出份（`freeRailEdgeSplit`）进档 ⇒ 版本 12（v11 旧档缺键按 [] 读）。
      */
-    expect(boardPayloadOf(adapter)['version']).toBe(11)
+    expect(boardPayloadOf(adapter)['version']).toBe(12)
 
     // 把盘面改乱：清算子、清补给站、把城市账本改回去
     workbench.units.splice(0, workbench.units.length)

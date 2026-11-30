@@ -251,12 +251,13 @@ describe('批 F 切片 3：免费铁运候选（数据面 + 运行期 13.3c）',
       store.freeRailPlan?.placements.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
     ).toEqual(['2.2:1', '1.3:2', '8.0:2'])
 
-    // 拆分合计超过余额 ⇒ 引擎以「合计＝余额」拒，不落账
+    // 拆分合计超过余额 ⇒ 写入端就截到上限（预算＝到货 5 − 城市格 1 − 其它份 0 ⇒ 4）
     store.setFreeRailEdgeSplitSp(hex(8, 0), 5)
-    expect(store.freeRailPlan).toBe(null)
-    expect(store.freeRailError?.reason).toContain('edgeSpSumMismatch')
-    expect(store.applySupplyArrivalsNow()).toBe(false)
-    expect(store.spDumps).toEqual([])
+    expect(store.freeRailEdgeSplitSp).toBe(4)
+    expect(store.freeRailError).toBe(null)
+    expect(
+      store.freeRailPlan?.placements.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['2.2:1', '8.0:4'])
 
     // 改回 2 ⇒ 落账：三处各一条、总额 5
     store.setFreeRailEdgeSplitSp(hex(8, 0), 2)
@@ -267,6 +268,56 @@ describe('批 F 切片 3：免费铁运候选（数据面 + 运行期 13.3c）',
     // 落完清空：拆出份一并归零（下一轮掷骰不继承上一轮的拆分）
     expect(store.freeRailEdgeSplit).toEqual([])
     expect(store.freeRailEdgeHex).toBe(null)
+  })
+
+  it('★ 写入端闸（2026-11-30 复盘 P2）：余量落完/与主落点同格时不建拆出份，不把整笔落账卡死', () => {
+    const store = newStore()
+    armAxisRail(store)
+    enterArrivalStep(store)
+
+    // 到货 1 SP 全落城市格 ⇒ 余额 0：此时点「+ 拆到」不得写出拆出份（否则引擎整笔拒）
+    store.supplyArrivalSp = 1
+    store.toggleFreeRailPick(CITY_HEX)
+    store.setFreeRailEdgeSplitSp(hex(8, 0), 1)
+    expect(store.freeRailEdgeSplit).toEqual([])
+    expect(store.freeRailError).toBe(null)
+    expect(store.applySupplyArrivalsNow()).toBe(true)
+
+    // 有余额时把主落点移到已拆出的格 ⇒ 那一份被收掉（同一格不许既是主落点又是拆出份）
+    store.supplyArrivalSp = 4
+    store.toggleFreeRailPick(CITY_HEX)
+    store.pickFreeRailEdgeHex(hex(1, 3))
+    store.setFreeRailEdgeSplitSp(hex(8, 0), 2)
+    store.pickFreeRailEdgeHex(hex(8, 0))
+    expect(store.freeRailEdgeSplit).toEqual([])
+    expect(store.freeRailEdgeHex).toEqual(hex(8, 0))
+    expect(store.freeRailError).toBe(null)
+    expect(
+      store.freeRailPlan?.placements.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['2.2:1', '8.0:3'])
+  })
+
+  it('★ 拆出份进存档（盘面 v12）：存档→读档后拆分与主落点都还在', () => {
+    const store = newStore()
+    armAxisRail(store)
+    enterArrivalStep(store)
+    store.supplyArrivalSp = 5
+    store.toggleFreeRailPick(CITY_HEX)
+    store.pickFreeRailEdgeHex(hex(1, 3))
+    store.setFreeRailEdgeSplitSp(hex(8, 0), 2)
+
+    const snapshot = store.snapshotBoard()
+    const other = newStore()
+    other.restoreBoard(snapshot, true)
+    expect(other.freeRailPicked).toEqual([CITY_HEX])
+    expect(other.freeRailEdgeHex).toEqual(hex(1, 3))
+    expect(
+      other.freeRailEdgeSplit.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['8.0:2'])
+    // 读回来仍是可落账的同一状态（不因存档把拆分丢掉而"余量全挤回主格"）
+    expect(
+      other.freeRailPlan?.placements.map((item) => `${item.hex.col}.${item.hex.row}:${item.sp}`),
+    ).toEqual(['2.2:1', '1.3:2', '8.0:2'])
   })
 })
 

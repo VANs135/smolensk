@@ -13803,11 +13803,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const plan = freeRailPlan.value
     if (plan === null) {
       const error = freeRailError.value
-      pushLog(
-        'warning',
-        `到货 SP 落位被拒绝：${error?.reason ?? '计划不可用'}（${error?.rule ?? '专规 2.1 / 3.1'}）`,
-        error?.rule ?? '专规 2.1 / 3.1',
-      )
+      // 走统一翻译（rule-error-text），日志里别再直接把原始码丢给玩家
+      const rule = error?.rule ?? '专规 2.1 / 3.1'
+      const text = error === null ? '计划不可用' : ruleErrorTextOf(error)
+      pushLog('warning', `到货 SP 落位被拒绝：${text}（${rule}）`, rule)
       return false
     }
     if (plan.placements.length === 0) {
@@ -21377,6 +21376,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     ['supplyTrainHex', supplyTrainHex],
     ['freeRailPicked', freeRailPicked],
     ['freeRailEdgeHex', freeRailEdgeHex],
+    // 专规 2.1/3.1：余额拆出的其它图边源格份额（不存则读档后余量全挤回主落点）
+    ['freeRailEdgeSplit', freeRailEdgeSplit],
     // ① 盘面实体
     ['units', units],
     ['edgeBoxHoldings', edgeBoxHoldings],
@@ -21480,10 +21481,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   // v9（2026-11-09）：手牌式增援的撤回账本 `arrivalPlacedUnitsRaw`（投放时新建的算子 id）。
   // v10（2026-11-14）：专规 1.6c 已掷骰面 `variableReplSpecialDie`（读档后「掷骰检定」复用同一颗）。
   // v11（2026-11-17）：逐枚点名多枚条目的投放进度 `arrivalPlacedSlotsRaw`（不存则读档后同一枚可再放一次）。
-  const V11_FIELDS = ['arrivalPlacedSlotsRaw']
+  // v12（2026-11-30）：到货 SP 余额的拆出份 `freeRailEdgeSplit`（不存则读档后余量全挤回主落点，专规 2.1 的拆分丢失）。
+  const V12_FIELDS = ['freeRailEdgeSplit']
+  const V11_FIELDS = ['arrivalPlacedSlotsRaw', ...V12_FIELDS]
   const V10_FIELDS = ['variableReplSpecialDie', ...V11_FIELDS]
   const V9_FIELDS = ['arrivalPlacedUnitsRaw', ...V10_FIELDS]
-  const BOARD_SNAPSHOT_VERSION = 11
+  const BOARD_SNAPSHOT_VERSION = 12
   const V8_FIELDS = ['edgeBoxHoldings', 'edgeBoxEnteredOn']
   const V6_FIELDS = [
     'segmentStepIndex',
@@ -21586,6 +21589,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     9: V10_FIELDS,
     // v10：缺逐枚点名条目的投放进度 ⇒ 读成 {}（升级前也放不出第二枚，不会更糟）
     10: V11_FIELDS,
+    // v11：缺余额拆出份 ⇒ 读成 []（升级前也没有拆分，余量本就全落主落点）
+    11: V12_FIELDS,
   }
   const boardRegistry = createSnapshotRegistry({
     version: BOARD_SNAPSHOT_VERSION,

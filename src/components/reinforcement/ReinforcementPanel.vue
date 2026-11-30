@@ -17,11 +17,9 @@ import SupplyEdgeSplitPanel from './SupplyEdgeSplitPanel.vue'
 /**
  * 增援面板（W6 B18：OCS 13.5 / 13.6 / 13.9 / 20.0 + Smolensk 专规 1.6 / 2.1 / 2.3b / 2.4）：
  * 到达表执行（13.6 / 13.6b / 专规 1.6a）、可变增援（13.6b / 专规 1.6c / 3.3c / 3.6）、
- * 特殊补员（专规 1.6c）、重建与整编合并（13.5 / 13.9；拆分/吸收 20.0 走右键单位面板）、
- * NKVD 强制担任行动值单位（专规 2.3b，本面板只做提示）。
+ * 特殊补员（专规 1.6c）、重建与整编合并（13.5 / 13.9；拆分/吸收 20.0 走右键单位面板）、NKVD 强制担任行动值单位（专规 2.3b，本面板只做提示）。
  *
- * 分层纪律（CODE_SPEC）：落点、费用、可用性、合法性全部来自 store 对引擎的调用；
- * 这里只画表、收点击、把输入写回 store。 */
+ * 分层纪律（CODE_SPEC）：落点、费用、可用性、合法性全部来自 store 对引擎的调用；这里只画表、收点击、把输入写回 store。 */
 
 const workbench = useWorkbenchStore()
 const containers = useContainersStore()
@@ -558,6 +556,9 @@ function arrivalErrorText(reason: string): string {
   if (code === 'arrivalRailNotPhase') return '当前不在增援到达环节（13.6）'
   if (code.startsWith('arrivalRail')) return '这一条现在不能走铁路运输'
   if (code === 'arrivalHandNotEmpty') return '手牌还没放完：要结束本段请先确认放弃上场'
+  // 专规 2.1/3.1 的余额拆分（合计≠余额 / 每处 <1 / 同格重复）：一句可照着改的话
+  if (code.startsWith('edge') || code.startsWith('duplicateEdgeSource'))
+    return '图边余额拆分不合法：合计须等于余额、每处 ≥1、同一格不得重复——请改数量或清空「余额拆分」'
   return '这一枚现在放不下，换一条或换一处入场格试试'
 }
 
@@ -642,16 +643,15 @@ function confirmAbandonArrival(): void {
 
 /**
  * 第二段·结束本段（v7.1 §1.5 / §3.3）
- *
  * 与第一段同一口径：段内唯一出口；手牌非空先问一次是否放弃上场。
- * 拒绝原因来自 store（未掷骰 / 专规 1.6c 未掷 / 撤离待选 / 方面军预备队未领）。
- */
+ * 拒绝原因来自 store（未掷骰 / 专规 1.6c 未掷 / 撤离待选 / 方面军预备队未领）。 */
+
 const rollFinishConfirm = ref(false)
 const rollFinishError = ref('')
 
 function rollErrorText(): string {
-  const reason = workbench.reinforcementError?.reason ?? ''
-  const code = reason.split(':')[0] ?? reason
+  const reason = workbench.reinforcementError?.reason ?? '',
+    code = reason.split(':')[0] ?? reason
   if (reason === 'rollNotMade') return '先掷可变增援（1.6b），再结束第二段'
   if (reason === 'specialReplNotRolled') return '1.6c 特殊补员还没掷：这是每回合必掷的表'
   if (reason === 'variableExitSelectionPending') return '3.3c 撤离还有待选算子，先选定再结束'
@@ -668,6 +668,7 @@ function rollErrorText(): string {
   if (code === 'badArrivalSp') return '到货 SP 点数不合法'
   if (reason === 'supplyArrivalRejected')
     return '到货 SP 还没落完：先按 3.4b 给 Guderian / Hoth 选归属并均分，再结束'
+  if (code.startsWith('edge') || code === 'duplicateEdgeSourceHex') return arrivalErrorText(reason)
   return '当前不能结束第二段'
 }
 

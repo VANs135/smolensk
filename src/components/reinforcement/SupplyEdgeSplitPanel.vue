@@ -13,16 +13,25 @@ import { hexLabel, useWorkbenchStore } from '@/stores'
 
 const workbench = useWorkbenchStore()
 
-/** 还能拆到哪些图边源格：排除主落点与已拆出的格 */
-const candidates = computed(() =>
-  workbench.openSupplySourceHexes.filter((hex) => {
+/** 还能拆出去多少 SP（到货 − 城市格 − 已拆出份）；为 0 时不再给「+ 拆到」 */
+const splittableSp = computed(
+  () =>
+    Math.trunc(workbench.supplyArrivalSp) -
+    workbench.freeRailPicked.length -
+    workbench.freeRailEdgeSplitSp,
+)
+
+/** 还能拆到哪些图边源格：没有剩余额度就整列为空；排除主落点与已拆出的格 */
+const candidates = computed(() => {
+  if (splittableSp.value <= 0) return []
+  return workbench.openSupplySourceHexes.filter((hex) => {
     const text = hexLabel(hex)
     // 主落点未指定时缺省＝源清单第一格，拆到那里只会撞成同格重复
     const main = workbench.freeRailEdgeHex ?? workbench.openSupplySourceHexes[0] ?? null
     if (main !== null && hexLabel(main) === text) return false
     return !workbench.freeRailEdgeSplit.some((item) => hexLabel(item.hex) === text)
-  }),
-)
+  })
+})
 
 function add(hex: { col: number; row: number }): void {
   workbench.setFreeRailEdgeSplitSp(hex, 1)

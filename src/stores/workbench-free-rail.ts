@@ -133,16 +133,45 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
       : [...freeRailPicked.value, { ...hex }]
   }
 
-  /** 专规 2.1/3.1：指定余额的主落点（图边补给源格；null ⇒ 回到缺省第一格） */
+  /**
+   * 专规 2.1/3.1：指定余额的主落点（图边补给源格；null ⇒ 回到缺省第一格）
+   *
+   * 主落点落到已拆出份的格 ⇒ 把那一份收掉（同一个格不许既作主落点又作拆出份）：
+   * 两个入口各写各的，引擎的 `duplicateEdgeSourceHex` 只会在落账时把整笔拒掉。
+   */
   function pickFreeRailEdgeHex(hex: HexRef | null): void {
+    if (hex !== null) {
+      const text = hexKey(hex)
+      freeRailEdgeSplit.value = freeRailEdgeSplit.value.filter((item) => hexKey(item.hex) !== text)
+    }
     freeRailEdgeHex.value = hex === null ? null : { ...hex }
   }
 
-  /** 专规 2.1/3.1：把余额拆一份到某图边补给源格（sp ≤ 0 ⇒ 去掉这一份） */
+  /**
+   * 专规 2.1/3.1：把余额拆一份到某图边补给源格（sp ≤ 0 ⇒ 去掉这一份）
+   *
+   * 写入端就卡住「拆出份合计 ≤ 余额」与「不得与主落点同格」：引擎那五条拒绝面是最后一道闸，
+   * 不该让一次界面点击把整笔到货落账卡死。上限＝到货 SP − 城市格已占 − 其它拆出份；
+   * 超出部分截到上限，预算为 0（余额已落完）时这一份不建。
+   */
   function setFreeRailEdgeSplitSp(hex: HexRef, sp: number): void {
     const text = hexKey(hex)
     const keep = freeRailEdgeSplit.value.filter((item) => hexKey(item.hex) !== text)
-    freeRailEdgeSplit.value = sp > 0 ? [...keep, { hex: { ...hex }, sp: Math.trunc(sp) }] : keep
+    const want = Math.trunc(sp)
+    const main = freeRailEdgeHex.value ?? openSupplySourceHexes.value[0] ?? null
+    if (want <= 0 || (main !== null && hexKey(main) === text)) {
+      freeRailEdgeSplit.value = keep
+      return
+    }
+    const budget =
+      Math.trunc(supplyArrivalSp.value) -
+      freeRailPicked.value.length -
+      keep.reduce((sum, item) => sum + item.sp, 0)
+    if (budget <= 0) {
+      freeRailEdgeSplit.value = keep
+      return
+    }
+    freeRailEdgeSplit.value = [...keep, { hex: { ...hex }, sp: Math.min(want, budget) }]
   }
 
   /** 专规 2.1/3.1：清空所有拆出份（余额全部回到主落点） */
