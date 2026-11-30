@@ -96,4 +96,45 @@ describe('专规 2.1a：关停的补给源不能接货', () => {
     workbench.setTurn(turnAtOrAfter(workbench, '1941-08-19'))
     expect(workbench.openSupplySourceHexes.length).toBe(early)
   })
+
+  it('★ 候选＝剧本 supplySources 清单（2.1/3.1 的 supply source hexes），不是入场段子集', () => {
+    /*
+     * 2026-11-30（用户：「放置位置一定要符合规则、专属规则、剧本规则」）：
+     * 修前 `scenarioSupplySourceHexes` 取 `ENTRY_EDGE`（K–F / A–E,L 字母入场段），
+     * 那是**增援入场段**，只是剧本源清单的子集 ⇒ 轴方 4.00 与苏方 15 个源永远落不了 SP。
+     * 修后按剧本 `supplySources.axisLive / sovietLive` 原样取（`tests/data/axis-supply-sources.test.ts`
+     * 早就把这份清单钉成"数据即判据"）。
+     */
+    const workbench = newStore()
+    workbench.setScenarioId('1')
+    workbench.setTurn(1)
+
+    workbench.setActiveSide('axis')
+    expect(workbench.scenarioSupplySourceHexes.map((hex) => `${hex.col}.${hex.row}`)).toEqual([
+      '1.3',
+      '1.4',
+      '1.7',
+      '1.12',
+      '1.19',
+      '1.26',
+      '4.0',
+      '8.0',
+    ])
+    // 4.00 不在 K–F 入场段里 ⇒ 修前拿不到；现在能接余额（2.1/3.1 的余量落点）
+    workbench.supplyArrivalSp = 4
+    workbench.freeRailPicked = []
+    workbench.freeRailEdgeHex = { col: 4, row: 0 }
+    expect(workbench.freeRailPlan?.edgeSp).toBe(4)
+    expect(
+      workbench.freeRailPlan?.placements.map(
+        (item) => `${item.hex.col}.${item.hex.row}:${item.sp}`,
+      ),
+    ).toEqual(['4.0:4'])
+
+    workbench.setActiveSide('soviet')
+    expect(workbench.scenarioSupplySourceHexes).toHaveLength(27)
+    const keys = new Set(workbench.scenarioSupplySourceHexes.map((hex) => `${hex.col}.${hex.row}`))
+    // 东缘（62.03）、南缘（14.00）、北缘（42.35）都有非入场段的源，必须能接 SP
+    for (const key of ['62.3', '14.0', '42.35']) expect(keys.has(key), key).toBe(true)
+  })
 })

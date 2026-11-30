@@ -13322,10 +13322,31 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
   })
 
-  /** 当前方的图边补给源格（专规 2.1 / 专规 3.1：地图库字母入场段，按方取表） */
-  const scenarioSupplySourceHexes = computed<HexRef[]>(() =>
-    ENTRY_EDGE[activeSide.value].hexes.map((hex) => ({ ...hex })),
-  )
+  /**
+   * 当前方的**图边补给源格**（专规 2.1 / 专规 3.1）
+   *
+   * 判据是**剧本数据**：`scenarios.json → supplySources.axisLive / sovietLive`
+   * （由工程库 `supply_sources.json` 派生——「地图边缘 ＋ 有道路/铁路入图」，另含 errata 5/6
+   * 点名的非入场段源），`tests/data/axis-supply-sources.test.ts` 钉住「数据即判据」。
+   *
+   * ★ 修（2026-11-30，用户「放置位置要符合规则/专规/剧本规则」）：修前取的是
+   *   `ENTRY_EDGE[side]`（地图库字母入场段 K–F / A–E,L）——那是**增援入场段**，只是剧本源
+   *   清单的**子集** ⇒ 轴方的 4.00 与苏方 15 个源（14.00 / 20.00 / 42.35 / 62.03 / 50.35 …）
+   *   从不进候选，到货 SP 的余额落不到这些**合法**源格（2.1/3.1 说的就是 supply source hexes）。
+   *   剧本数据缺失时退回入场段：不静默清空，也不放开成"全部图边格"。
+   */
+  const scenarioSupplySourceHexes = computed<HexRef[]>(() => {
+    const current = scenarios.scenarios.find((item) => item.id === scenarioId.value)
+    const list =
+      activeSide.value === 'axis'
+        ? current?.supplySources?.axisLive
+        : current?.supplySources?.sovietLive
+    const parsed = (list ?? [])
+      .map((text) => parseHexPath(text)[0])
+      .filter((hex): hex is HexRef => hex !== undefined)
+    if (parsed.length > 0) return parsed
+    return ENTRY_EDGE[activeSide.value].hexes.map((hex) => ({ ...hex }))
+  })
 
   /**
    * 专规 2.1a：**当日仍开放**的图边补给源格
