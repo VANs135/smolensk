@@ -1462,9 +1462,26 @@ const server = http.createServer(async (request, response) => {
                 typeof nextSegmentKey === 'string' &&
                 previousSegmentKey !== nextSegmentKey &&
                 room.writerSide === body.writerSide
-              if (!hostStart && !openingSegment) {
+              /*
+               * 只有 `game` 阶段有“当前窗口”概念：`lobby` 的写房（改选剧本、广播大厅态）本来就没有窗口，
+               * `setup` 走上面的初设游标分支。这里只收紧 `game`。
+               */
+              if (body.state.stage === 'game' && !hostStart && !openingSegment) {
                 const windowSeatId = teamWindowSeatId(body.state)
-                if (windowSeatId !== null && windowSeatId !== writerSeatId) {
+                /*
+                 * 空档期不得放成“谁都能写”：本段两窗口已完成（`segmentDone`）、下一段还没开，
+                 * 包内既无 `turnSeatId` 也无 `reinforcementSeatId` ⇒ `teamWindowSeatId` 为 null，
+                 * 旧口径直接跳过窗口校验，对方席可以把任意盘面写进房间。
+                 *
+                 * 这里只额外放行「上一笔写房那一方自己的收尾包」；真正换环节仍走 `openingSegment`
+                 * （它要求 `segmentKey` 已变 + 上一写方同方），单元动作照旧卡窗口席。
+                 */
+                const sameSideFinish =
+                  windowSeatId === null &&
+                  validSide(body.writerSide) &&
+                  room.writerSide === body.writerSide &&
+                  body.state?.team?.segmentDone === true
+                if (!sameSideFinish && windowSeatId !== writerSeatId) {
                   fail(response, 409, 'notYourWindow')
                   return
                 }

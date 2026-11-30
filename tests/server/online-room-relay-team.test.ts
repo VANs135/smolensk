@@ -1320,6 +1320,26 @@ describe('中继 team-pvp 四席房', () => {
     )
     expect(steal.status).toBe(409)
     expect(steal.body.error).toBe('notYourWindow')
+
+    /*
+     * 空档期不得放成“谁都能写”：本段两窗口已完成、下一段还没开时包内 `turnSeatId` 为 null，
+     * `teamWindowSeatId` 随之返回 null；旧口径直接跳过窗口校验，任何席都能写任意盘面。
+     */
+    const gapSteal = await put(
+      'axis-hoth',
+      gameState({ turnSeatId: null, windowIndex: 1, segmentDone: true, segmentKey: 'k2' }, '1'),
+      's9',
+    )
+    expect(gapSteal.status).toBe(409)
+    expect(gapSteal.body.error).toBe('notYourWindow')
+
+    // 上一笔写房的那一席（这里 `soviet-reserve` 刚写过换环节包）自己的收尾包仍放行。
+    const gapFinish = await put(
+      'soviet-reserve',
+      gameState({ turnSeatId: null, windowIndex: 2, segmentDone: true, segmentKey: 'k2' }, '1'),
+      's9',
+    )
+    expect(gapFinish.status).toBe(200)
   }, 20_000)
 
   it('初设交棒包由刚确认的一方写出，之后恢复初设游标闸门', async () => {
