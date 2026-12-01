@@ -157,28 +157,16 @@
       .stk .c {
         position: absolute;
         inset: 0;
+        width: 34px;
+        height: 34px;
+        display: block;
+        object-fit: cover;
         border-radius: 2px;
         border: 1px solid #241f12;
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
       }
       .stk .c2 {
         display: none;
-      }
-      .stk .c {
-        top: 0;
-        background: linear-gradient(165deg, #a08b46, #6f5c2d);
-        box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.22) inset,
-          0 3px 8px rgba(0, 0, 0, 0.45);
-      }
-      .stk .c::after {
-        content: '';
-        position: absolute;
-        left: 4px;
-        right: 4px;
-        top: 4px;
-        bottom: 4px;
-        border: 1px solid rgba(0, 0, 0, 0.28);
-        border-radius: 2px;
       }
       .stk.sel .c {
         border-color: var(--brass2);
@@ -296,6 +284,14 @@
       }
       .unit.red .dot {
         background: #b4462f;
+      }
+      .unit .uimg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
       }
       .unit .glyph {
         position: absolute;
@@ -635,7 +631,7 @@
           <!-- 选中格上的堆叠：顶部算子 + 枚数角标 -->
           <div class="stk sel" style="left: 282px; top: 73px">
             <div class="c2"></div>
-            <div class="c"></div>
+            <img class="c" src="样稿素材/轴-106步兵师.png" alt="" />
             <div class="badge">4</div>
           </div>
 
@@ -651,10 +647,10 @@
               <b class="num">4 / 4 堆叠</b>
               <span class="num">MA 6 · AR 5</span>
             </div>
-            <div class="unit sel"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit gray"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit red"><span class="dot"></span><span class="glyph"></span></div>
+            <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+            <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
           </div>
 
           <div class="zoom">
@@ -715,7 +711,7 @@
           <div class="mask"></div>
           <div class="stk sel" style="left: 282px; top: 73px">
             <div class="c2"></div>
-            <div class="c"></div>
+            <img class="c" src="样稿素材/轴-106步兵师.png" alt="" />
             <div class="badge">4</div>
           </div>
 
@@ -731,10 +727,10 @@
               <b class="num">4 / 4 堆叠</b>
               <span class="num">MA 6 · AR 5</span>
             </div>
-            <div class="unit sel"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit gray"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit red"><span class="dot"></span><span class="glyph"></span></div>
+            <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+            <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
           </div>
 
           <div class="menu">
@@ -804,7 +800,7 @@
           <div class="grid"></div>
           <div class="stk sel" style="left: 204px; top: 73px">
             <div class="c2"></div>
-            <div class="c"></div>
+            <img class="c" src="样稿素材/轴-106步兵师.png" alt="" />
             <div class="badge">4</div>
           </div>
 
@@ -820,10 +816,10 @@
               <b class="num">4 / 4 堆叠</b>
               <span class="num">MA 6 · AR 5</span>
             </div>
-            <div class="unit sel"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit gray"><span class="dot"></span><span class="glyph"></span></div>
-            <div class="unit red"><span class="dot"></span><span class="glyph"></span></div>
+            <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+            <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
           </div>
 
           <div class="sheet">
@@ -833,13 +829,13 @@
             <div class="sheet__body">
               <div class="sheet__sec">5.0a 最终胜利判定 · 末回合结束时</div>
               <p class="sheet__para">
-                苏军胜：控制 Vyazma、Rzhev，且所列格中至少 7 个由苏军控制；
-                轴心胜：控制 Smolensk、Vitebsk、Orsha、Mogilev、Bobruysk 的全部格，且所列格中至少 6 个由轴心控制；
+                苏军胜：控制 Vyazma、Rzhev，且目标格中至少 7 个由苏军控制；
+                轴心胜：控制 Smolensk、Vitebsk、Orsha、Mogilev、Bobruysk 的全部格，且目标格中至少 6 个由轴心控制；
                 两者都未达成：平局。</p>
               <div class="sheet__sec">5.0b 提前判定 · 8.19 起每回合开始</div>
               <p class="sheet__para">
-                苏军决定性：Vyazma、Rzhev + 所列格至少 9 个；
-                轴心决定性：上述五城全部格 + 所列格至少 8 个。</p>
+                苏军决定性：Vyazma、Rzhev + 目标格至少 9 个；
+                轴心决定性：上述五城全部格 + 目标格至少 8 个。</p>
               <div class="sheet__sec">目标</div>
               <ul class="sheet__list">
                 <li><span>Pochinok</span><b>36.13</b></li>
