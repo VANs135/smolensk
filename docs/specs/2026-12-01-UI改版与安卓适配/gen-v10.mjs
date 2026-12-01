@@ -317,16 +317,24 @@ ${pickGrid(4, axisImgs)}
             <div class="st-ack">完成</div>
           </div>`
 
-const leavingPanel = `          <div class="sheet sheet--full">
-            <div class="sheet__head"><b>增援阶段</b><span class="sub">撤离</span><span class="x">×</span></div>
-            <div class="rolls">
-              <div class="r"><span class="tag">3.3c</span><span>撤离表</span><b>骰 1 · SS Reich</b></div>
-            </div>
-            <div class="kvs"><span>在盘 <b>6</b> 枚</span><span>死亡堆 <b>0</b> 枚</span></div>
+const afterRollAxisExit = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
+${msgBlock(
+  [
+    ['补给表', 'SP 5'],
+    ['补员表', 'Pax 2 · Eq 1'],
+    ['特殊补员', '选 1 营'],
+  ],
+  `<div class="msg__l"><span class="msg__h">撤离</span><span class="mv"><em>骰</em>1</span><span class="mv"><em>SS Reich</em>移出 6 枚</span></div>`
+)}
             <div class="pk">
-${pickGrid(6, ssrImgs)}
+              <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
+              <div class="pk__c on pk__pick"><img src="样稿素材/轴-29摩步侦察营.png" alt="" /></div>
+${pickGrid(4, axisImgs.slice(1))}
             </div>
-            <div class="st-ack">移出游戏（3.3c）</div>
+            <div class="st-ack">完成</div>
           </div>`
 const randomPanelAxis = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">随机事件</span><span class="x">×</span></div>
@@ -350,7 +358,7 @@ ${msgBlock([['补给表', 'SP 5'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补�
               <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
               <div class="pk__c on pk__pick"><img src="样稿素材/轴-29摩步侦察营.png" alt="" /></div>
-${pickGrid(10, axisImgs.slice(1))}
+${pickGrid(4, axisImgs.slice(1))}
             </div>
             <div class="st-ack">完成</div>
           </div>`
@@ -449,7 +457,7 @@ const frames5 =
   wrap(
     'p30',
     `<b>p · 增援阶段 · 当日援军（320，直接铺算子）</b>
-        标题只写「增援阶段」，小标题「当日援军」挂右侧；窗里就是当日到货的算子阵列（40dp、六列），点「完成」后剩余随机判定自动跑完，判定出的算子直接落进这张阵列里等玩家放；要撤走的单位另开一张「撤离」窗`,
+        标题只写「增援阶段」，小标题「当日援军」挂右侧；窗里就是当日到货的算子阵列（40dp、六列），点「完成」后剩余随机判定自动跑完，判定出的算子直接落进这张阵列里等玩家放；3.3c 要撤走的单位不另开窗，只在消息栏加一行`,
     mkFrame('p30', arrivingPanel, '战况', '增援阶段', '当日援军'),
   ) +
   wrap(
@@ -457,18 +465,6 @@ const frames5 =
     `<b>q · 增援阶段 · 重建与整编（320）</b>
         同一张窗的下一段：只有 可重建 一个键值 ＋ 死亡堆算子阵列；点阵中算子即从死亡堆重建，点「完成」结束本段。1.6c 给的免费重建（含轴方选出的那枚营）已在当日援军那一步进场，这里不再重复列`,
     mkFrame('p31', rebuildPanelV2, '战况', '增援阶段', '重建与整编'),
-  ) +
-  wrap(
-    'p32',
-    `<b>r · 增援阶段 · 撤离（320，按需才开）</b>
-        撤离是**放完之后才到的步骤**：当日援军放完、点完成、判定里带出 3.3c 才弹这张窗。窗里只有一行账（<code>3.3c</code> 撤离表 → 骰面与要撤的编队，此处 1 · SS Reich）、在盘/死亡堆两个计数、以及该编队算子阵列，底部一枚「移出游戏（3.3c）」。本帧日期按 3.3c 起始日拨到 1941.8.19（回合 13/16），此前这张窗根本不出现；若盘面与死亡堆都没有该编队算子，阵列换成 1.6a 的替补挑选（<code>CounterPicker</code> 标题「3.3c 撤离替补」）`,
-    mkFrame('p32', leavingPanel, '战况', '增援阶段', '撤离')
-      .split('1941.7.12')
-      .join('1941.8.19')
-      .split('回合 3/8')
-      .join('回合 13/16')
-      .split('<b class="num">3/8</b>')
-      .join('<b class="num">13/16</b>'),
   )
 
 const frames6 =
@@ -511,6 +507,16 @@ const frames7 =
       .join('1941.7.19')
       .split('<b class="num">3/8</b>')
       .join('<b class="num">4/16</b>'),
+  ) +
+  wrap(
+    'p40',
+    `<b>x · 同一屏的德军一侧（19 Aug 之后：3.3c 撤离只落一行）</b>
+        撤离是强制的、没有玩家要按的钮：骰面一出、该编队整建制移出，所以不另开窗，只在消息栏加一行「撤离 骰 1 · SS Reich 移出 6 枚」。日期拨到 1941.8.19（回合 13/16）——3.3c 从这天起每回合轴方增援阶段都掷，而 3.6 到 15 Aug 就结束，所以这一天没有补给列车那一项。骰 2–5 时这一行写「下回合再掷」，不写编队名`,
+    mkFrame('p40', afterRollAxisExit, '战况', '增援阶段', '当日援军')
+      .split('1941.7.12')
+      .join('1941.8.19')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">13/16</b>'),
   )
 
 fs.writeFileSync(OUT, src.replace('  </body>', frames7 + '  </body>'), 'utf8')
