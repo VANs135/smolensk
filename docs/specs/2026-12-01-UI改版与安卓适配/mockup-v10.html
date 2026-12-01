@@ -1992,5 +1992,157 @@
         </div>
       </div>
     </div>
+<style>
+  .pk { display: grid; grid-template-columns: repeat(6, 40px); gap: 4px; padding: 0 10px; align-content: start; max-height: 176px; }
+  .pk__c { width: 40px; height: 40px; border: 2px solid transparent; background: #12140f; overflow: hidden; }
+  .pk__c img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .pk__c.on { border-color: #f2f6f3; transform: translateY(-1px); }
+  .pk__c.dim { opacity: 0.45; }
+  .pk__c.off { filter: saturate(0.25); opacity: 0.55; }
+  .pk-ref { margin: 8px 10px 0; font-size: 11px; color: #e0897c; }
+</style>
+    <div class="wrap">
+      <p class="cap"><b>l · 算子阵列怎么排（320 窗，六列 × 四行）</b>
+        沿用 <code>CounterPicker</code> 口径：卡 40dp 见方、间距 4dp、<code>auto-fill</code> 列数由窗宽算、四行封顶（176dp）超出内部纵向滚动；选中金框 + 1px 上浮，压暗只表状态，禁用降饱和。320 窗实算 6 列 × 4 行 ＝ 24 张一屏（<code>maxRows</code> 默认四行封顶），触摸屏卡涨到 44dp 后同为 6 列</p>
+      <div class="phone" id="p26">
+        <div class="bar">
+          <div class="adv" title="推进（沙漏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 3h10 M7 21h10 M8.6 3v3.2l3.4 4.4 3.4-4.4V3 M8.6 21v-3.2l3.4-4.4 3.4 4.4V21" />
+            </svg>
+          </div>
+          <div class="ico ax" title="死人堆">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
+            </svg>
+          </div>
+          <div class="ico ax" title="空军盒">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
+            </svg>
+          </div>
+          <div class="ico ax" title="地图外盒">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico sv" title="死人堆（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
+            </svg>
+          </div>
+          <div class="ico sv" title="空军盒（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
+            </svg>
+          </div>
+          <div class="ico sv" title="地图外盒（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico" title="容量轨（共用）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M4 8.4h16v7.2H4z M8 8.4v2.4 M12 8.4v3.6 M16 8.4v2.4" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico on" title="战况">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M3 12h4l3-7 4 14 3-7h4" />
+            </svg>
+          </div>
+          <div class="ico" title="战报">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 17h4" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico dim" title="撤回上一步（无可撤）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" />
+            </svg>
+          </div>
+          <div class="ico" title="设置（表 / 存档 / 主菜单 已并入本菜单）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M4 7h16 M4 17h16 M9 4v6 M15 14v6" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="map" data-sel="273,67.5">
+          <div class="grid"></div>
+          <!-- 六边形网格：52×45，水平步距 39、垂直 29 -->
+
+          <!-- 选中格上的堆叠：顶部算子 + 枚数角标 -->
+          <div class="stk sel" style="left: 282px; top: 73px">
+            <div class="c2"></div>
+            <img class="c" src="样稿素材/轴-106步兵师.png" alt="" />
+            <div class="badge">4</div>
+          </div>
+
+          <div class="hexbox">
+            <div class="hexbox__head"><b class="num">36.13</b><span>城镇</span></div>
+            <div class="kv"><span>控制</span><b>轴心</b></div>
+            <div class="kv"><span>堆叠</span><b class="num">4 / 4</b></div>
+            <div class="kv"><span>工事</span><b class="num">2</b></div>
+          </div>
+
+          <div class="tray">
+
+            <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+            <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
+          </div>
+
+
+          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>攻方堆叠 36.13</b><span class="x">×</span></div>
+            <div class="pk">
+              <div class="pk__c on"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/苏-145步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/苏-210步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c dim"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/苏-145步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/苏-210步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c off"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/苏-145步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/苏-210步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
+            </div>
+            <div class="pk-ref">苏军炮兵合并齐射须全部同堆叠</div>
+          </div>
+        </div>
+
+        <div class="foot">
+          <span class="num">1941.7.12</span>
+          <span>回合 <b class="num">3/8</b></span>
+          <span>受限飞行</span>
+          <i class="fd"></i>
+          <span>决策方 <b>轴心</b></span>
+          <span>移动阶段</span>
+          <span>模式与移动环节</span>
+          <i class="fd"></i>
+          <span class="vp num">控制 轴 2 · 苏 9</span>
+        </div>
+      </div>
+    </div>
   </body>
 </html>

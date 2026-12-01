@@ -79,6 +79,40 @@ const feedbackPanel = `          <div class="sheet sheet--mid sheet--full">
             <div class="fb"><span class="fb__tag">拒绝</span><span class="fb__text">至少需要 1 点轰炸值才能炮击</span></div>
           </div>`
 
+const arrayImgs = [
+  '轴-106步兵师',
+  '轴-129步兵师',
+  '轴-15步兵师',
+  '轴-184装甲营',
+  '轴-12军HQ',
+  '苏-145步兵师',
+  '苏-210步兵师',
+]
+const pkSlots = Array.from({ length: 24 }, (_, i) => {
+  const img = arrayImgs[i % arrayImgs.length]
+  const cls = i === 0 ? ' on' : i === 8 ? ' dim' : i === 15 ? ' off' : ''
+  return `              <div class="pk__c${cls}"><img src="样稿素材/${img}.png" alt="" /></div>`
+}).join('\n')
+
+const pkStyle = `<style>
+  .pk { display: grid; grid-template-columns: repeat(6, 40px); gap: 4px; padding: 0 10px; align-content: start; max-height: 176px; }
+  .pk__c { width: 40px; height: 40px; border: 2px solid transparent; background: #12140f; overflow: hidden; }
+  .pk__c img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .pk__c.on { border-color: #f2f6f3; transform: translateY(-1px); }
+  .pk__c.dim { opacity: 0.45; }
+  .pk__c.off { filter: saturate(0.25); opacity: 0.55; }
+  .pk-ref { margin: 8px 10px 0; font-size: 11px; color: #e0897c; }
+</style>
+`
+
+const arrayPanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>攻方堆叠 36.13</b><span class="x">×</span></div>
+            <div class="pk">
+${pkSlots}
+            </div>
+            <div class="pk-ref">苏军炮兵合并齐射须全部同堆叠</div>
+          </div>`
+
 const addStyle = `<style>
   .sheet.sheet--narrow { width: 168px; }\n  .sheet.sheet--mid { width: 240px; }\n  .menu.menu--list { max-height: calc(100% - 20px); overflow-y: auto; }\n  .menu.menu--list .menu__grid--one .mi { height: 40px; }\n  .st-row { display: flex; gap: 4px; align-items: center; padding: 0 8px 4px; flex-wrap: wrap; }
   .st-tag { height: 18px; line-height: 16px; padding: 0 5px; border: 1px solid var(--edge); font-size: 10px; color: var(--mute); }
@@ -142,5 +176,14 @@ const frames =
     mkFrame('p25', feedbackPanel, '战况'),
   )
 
-fs.writeFileSync(OUT, src.replace('  </body>', frames + '  </body>'), 'utf8')
+const frames2 =
+  frames +
+  pkStyle +
+  wrap(
+    'p26',
+    `<b>l · 算子阵列怎么排（320 窗，六列 × 四行）</b>
+        沿用 <code>CounterPicker</code> 口径：卡 40dp 见方、间距 4dp、<code>auto-fill</code> 列数由窗宽算、四行封顶（176dp）超出内部纵向滚动；选中金框 + 1px 上浮，压暗只表状态，禁用降饱和。320 窗实算 6 列 × 4 行 ＝ 24 张一屏（<code>maxRows</code> 默认四行封顶），触摸屏卡涨到 44dp 后同为 6 列`,
+    mkFrame('p26', arrayPanel, '战况'),
+  )
+fs.writeFileSync(OUT, src.replace('  </body>', frames2 + '  </body>'), 'utf8')
 console.log('written', OUT)
