@@ -355,7 +355,7 @@
         position: absolute;
         right: 10px;
         bottom: 10px;
-        width: 300px;
+        width: 180px;
         background: rgba(20, 24, 17, 0.98);
         border: 1px solid var(--line);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
@@ -388,7 +388,7 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 0 10px;
+        padding: 0 8px;
         border-right: 1px solid var(--line);
         border-bottom: 1px solid var(--line);
         font-size: 13px;
@@ -412,7 +412,7 @@
         position: absolute;
         right: 0;
         top: 0;
-        width: 250px;
+        width: 168px;
         background: linear-gradient(180deg, #1b2018, #15180f);
         border-left: 1px solid var(--brass);
         box-shadow: -12px 0 28px rgba(0, 0, 0, 0.5);
@@ -641,8 +641,8 @@
     <!-- b 框：两列菜单 -->
     <div class="wrap">
       <p class="cap">
-        <b>b · 长按堆叠条 → 一级菜单（两列网格 300×224）</b>
-        屏高只有 322，单列 7 行会顶穿，所以两列；条款号右栏、不可用整块压暗
+        <b>b · 长按堆叠条 → 一级菜单（两列网格 180×220）</b>
+        宽 180 = 两列各 90，只比「标签 + 计数」略宽；屏高 322 放不下单列 7 行，所以两列
       </p>
       <div class="phone" id="p16">
         <div class="bar">
@@ -731,8 +731,8 @@
     <!-- c 框：side sheet -->
     <div class="wrap">
       <p class="cap">
-        <b>c · 点图标 → side sheet 300（战况，从 380 收窄）</b>
-        宽度 300 = 35% 屏宽；高度随内容收（不再拉满 322），数据少的抽屉不占半张屏；PC 复用同一组件宽 380
+        <b>c · 点图标 → side sheet 168（战况）</b>
+        宽 = 内容宽 + 边距，只比正文略宽（168 ≈ 20% 屏宽），不再固定 300；高度也随内容，PC 复用同组件但不窄于 300
       </p>
       <div class="phone" id="p17">
         <div class="bar">
