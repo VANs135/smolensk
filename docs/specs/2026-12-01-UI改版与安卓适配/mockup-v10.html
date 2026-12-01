@@ -3216,8 +3216,8 @@
       </div>
     </div>
     <div class="wrap">
-      <p class="cap"><b>u · 放完 → 点下一步：随机事件自动判完，东西直接进算子栏（德军）</b>
-        同一张「当日援军」窗的第二屏：玩家把当日援军放完、点「完成」后，补给表 / 补员表 / 随机事件一次判完，得到的 SP 与补员算子直接落在阵列里（这里 SP 2 是一枚 SP 块），按钮位置不动</p>
+      <p class="cap"><b>u · 放完 → 点下一步：随机判定自动跑完，东西直接进算子栏（德军）</b>
+        同一张「当日援军」窗的第二屏：玩家把当日援军放完、点「完成」后，三张表（补给表 1.6b / 补员表 1.6b / 特殊补员表 1.6c）与随机事件 3.6 一次判完，结果压成顶上一条「随机判定」，SP / Pax / Eq 直接落进阵列。本帧日期拨到 1941.7.19（回合 4/16）：3.6 随机事件只在 19 Jul–15 Aug 的轴方增援阶段才掷，7.12 那张根本没有补给列车</p>
       <div class="phone" id="p37">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -3316,10 +3316,10 @@
           <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="msg">
-              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 2</span><span class="mv"><em>补员表</em>Pax 2 · Eq 1</span><span class="mv"><em>特殊补员</em>选 1 · 营</span><span class="mv"><em>补给列车</em>SP +2</span></div>
+              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 5</span><span class="mv"><em>补员表</em>Pax 2 · Eq 1</span><span class="mv"><em>特殊补员</em>骰 5 · 选 1 营</span><span class="mv"><em>补给列车</em>SP +2</span></div>
             </div>
             <div class="pk">
-              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
@@ -3340,8 +3340,8 @@
         </div>
 
         <div class="foot">
-          <span class="num">1941.7.12</span>
-          <span>回合 <b class="num">3/8</b></span>
+          <span class="num">1941.7.19</span>
+          <span>回合 <b class="num">4/16</b></span>
           <span>受限飞行</span>
           <i class="fd"></i>
           <span>决策方 <b>轴心</b></span>
@@ -3354,7 +3354,7 @@
     </div>
     <div class="wrap">
       <p class="cap"><b>v · 同一屏的苏军一侧</b>
-        苏军这一格随机事件掷出飞机，判定结果是全部转非激活，窗内只多一行键值，阵列照旧只放苏军算子</p>
+        苏军只有补给表、补员表、特殊补员表三张，**没有随机事件、也没有可变撤离**（3.6 与 3.3c 都明写只发生在 Axis Reinforcement Phase），所以这一侧的消息栏不会出现补给列车或飞机。特殊补员是一颗独立的骰：骰 1–2 出「师 −1 + 缓存」，骰 3–6 出「师 −1 + Alarm 单位」；固定项那个师从死亡堆随机抽，不由玩家挑</p>
       <div class="phone" id="p38">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -3453,12 +3453,12 @@
           <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="msg">
-              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 2</span><span class="mv"><em>补员表</em>Pax 1 · Eq 2</span><span class="mv"><em>特殊补员</em>抽 1 · 师 −1 · Alarm</span><span class="mv"><em>飞机</em>停飞</span></div>
+              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 7</span><span class="mv"><em>补员表</em>Pax 2 · Eq 1</span><span class="mv"><em>特殊补员</em>骰 5 · 师 −1 · Alarm</span></div>
             </div>
             <div class="pk">
-              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
-              <div class="pk__c pk__sp"><span>PAX</span><b>1</b></div>
-              <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>7</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
               <div class="pk__c on"><img src="样稿素材/苏-109步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-210步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-26坦克步兵师.png" alt="" /></div>
@@ -3589,11 +3589,11 @@
           <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="msg">
-              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 4</span><span class="mv"><em>补给列车</em>SP +2</span></div>
+              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 5</span><span class="mv"><em>补给列车</em>SP +2</span></div>
               <div class="msg__l"><span class="msg__k">3.4b 可选</span><span class="mini mini--on">☑ Guderian</span><span class="mini">☐ Hoth</span></div>
             </div>
             <div class="pk pk--tight">
-              <div class="pk__c pk__sp"><span>SP</span><b>4</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
@@ -3605,8 +3605,8 @@
         </div>
 
         <div class="foot">
-          <span class="num">1941.7.12</span>
-          <span>回合 <b class="num">3/8</b></span>
+          <span class="num">1941.7.19</span>
+          <span>回合 <b class="num">4/16</b></span>
           <span>受限飞行</span>
           <i class="fd"></i>
           <span>决策方 <b>轴心</b></span>

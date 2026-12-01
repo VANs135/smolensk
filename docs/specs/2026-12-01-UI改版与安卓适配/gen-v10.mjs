@@ -299,13 +299,13 @@ const splitPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
 ${msgBlock(
   [
-    ['补给表', 'SP 4'],
+    ['补给表', 'SP 5'],
     ['补给列车', 'SP +2'],
   ],
   `<div class="msg__l"><span class="msg__k">3.4b 可选</span><span class="mini mini--on">☑ Guderian</span><span class="mini">☐ Hoth</span></div>`
 )}
             <div class="pk pk--tight">
-              <div class="pk__c pk__sp"><span>SP</span><b>4</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
 ${pickGrid(4, axisImgs)}
             </div>
@@ -338,9 +338,9 @@ const randomPanelSoviet = `          <div class="sheet sheet--full">
           </div>`
 const afterRollAxis = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-${msgBlock([['补给表', 'SP 2'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '选 1 · 营'], ['补给列车', 'SP +2']])}
+${msgBlock([['补给表', 'SP 5'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '骰 5 · 选 1 营'], ['补给列车', 'SP +2']])}
             <div class="pk">
-              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
@@ -352,11 +352,11 @@ ${pickGrid(10, axisImgs.slice(1))}
 
 const afterRollSoviet = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-${msgBlock([['补给表', 'SP 2'], ['补员表', 'Pax 1 · Eq 2'], ['特殊补员', '抽 1 · 师 −1 · Alarm'], ['飞机', '停飞']])}
+${msgBlock([['补给表', 'SP 7'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '骰 5 · 师 −1 · Alarm']])}
             <div class="pk">
-              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
-              <div class="pk__c pk__sp"><span>PAX</span><b>1</b></div>
-              <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>7</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
               <div class="pk__c on"><img src="样稿素材/苏-109步兵师.png" alt="" /></div>
 ${pickGrid(10, sovietImgs.slice(1))}
             </div>
@@ -482,21 +482,29 @@ const frames7 =
   frames6 +
   wrap(
     'p37',
-    `<b>u · 放完 → 点下一步：随机事件自动判完，东西直接进算子栏（德军）</b>
-        同一张「当日援军」窗的第二屏：玩家把当日援军放完、点「完成」后，补给表 / 补员表 / 随机事件一次判完，得到的 SP 与补员算子直接落在阵列里（这里 SP 2 是一枚 SP 块），按钮位置不动`,
-    mkFrame('p37', afterRollAxis, '战况', '增援阶段', '当日援军'),
+    `<b>u · 放完 → 点下一步：随机判定自动跑完，东西直接进算子栏（德军）</b>
+        同一张「当日援军」窗的第二屏：玩家把当日援军放完、点「完成」后，三张表（补给表 1.6b / 补员表 1.6b / 特殊补员表 1.6c）与随机事件 3.6 一次判完，结果压成顶上一条「随机判定」，SP / Pax / Eq 直接落进阵列。本帧日期拨到 1941.7.19（回合 4/16）：3.6 随机事件只在 19 Jul–15 Aug 的轴方增援阶段才掷，7.12 那张根本没有补给列车`,
+    mkFrame('p37', afterRollAxis, '战况', '增援阶段', '当日援军')
+      .split('1941.7.12')
+      .join('1941.7.19')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">4/16</b>'),
   ) +
   wrap(
     'p38',
     `<b>v · 同一屏的苏军一侧</b>
-        苏军这一格随机事件掷出飞机，判定结果是全部转非激活，窗内只多一行键值，阵列照旧只放苏军算子`,
+        苏军只有补给表、补员表、特殊补员表三张，**没有随机事件、也没有可变撤离**（3.6 与 3.3c 都明写只发生在 Axis Reinforcement Phase），所以这一侧的消息栏不会出现补给列车或飞机。特殊补员是一颗独立的骰：骰 1–2 出「师 −1 + 缓存」，骰 3–6 出「师 −1 + Alarm 单位」；固定项那个师从死亡堆随机抽，不由玩家挑`,
     mkFrame('p38', afterRollSoviet, '战况', '增援阶段', '当日援军', true),
   ) +
   wrap(
     'p39',
     `<b>w · SP 的拆分落点（点池块拆 1 点、点格落位）</b>
         合并键是 <strong>约束档 + 落点格</strong>：三条来源的允许格集合不同（<code>1.6b</code> 补给表＝免费铁运城市格每格 1 点、余额落图边补给源格；<code>3.6</code> 补给列车＝任一可卸货铁路格；<code>3.4b</code> 运输点带来的 SP＝先选装甲集群才落账），档不同就各留一枚、不合并。每枚池块的第三行是每格上限（<code>1/格</code>）或挡因（<code>待集群</code>）。落位走 <code>beginSupplyArrivalSpHexPickNow</code>：点池块拆出 1 点 → 地图高亮候格 → 点格落 1 点；图边源格吃余额、且允许再把余额拆到别的图边源格。上半区是已落账（每行一格 + 点数），下半区是还捏在手里的池`,
-    mkFrame('p39', splitPanel, '战况', '增援阶段', '当日援军'),
+    mkFrame('p39', splitPanel, '战况', '增援阶段', '当日援军')
+      .split('1941.7.12')
+      .join('1941.7.19')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">4/16</b>'),
   )
 
 fs.writeFileSync(OUT, src.replace('  </body>', frames7 + '  </body>'), 'utf8')
