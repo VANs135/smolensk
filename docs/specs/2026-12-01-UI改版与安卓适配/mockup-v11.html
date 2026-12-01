@@ -3631,6 +3631,11 @@
   .vr__n { margin-left: auto; color: #7f8880; white-space: nowrap; }
   /* 全高窗：内容区自滚，结论条钉底 */
   .sheet--full .rlwrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
+  /* 设置 · 图层勾选：两列八格，勾是方块填充，不用 emoji 与字形 */
+  .cks { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; padding: 2px 10px; }
+  .ck { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 15px; color: #b3bab4; }
+  .ck__b { position: relative; flex: 0 0 auto; width: 11px; height: 11px; border: 1px solid #6f776f; }
+  .ck__b.on::after { content: ''; position: absolute; inset: 2px; background: #e7ece7; }
 </style>
     <div class="wrap">
       <p class="cap"><b>p42 · 战况 → 记录轨与盒（240，只读）</b>
@@ -4004,6 +4009,148 @@
             </div>
             </div>
             <div class="st-ack">未达成 · 游戏继续</div>
+          </div>
+        </div>
+
+        <div class="foot">
+          <span class="num">1941.8.19</span>
+          <span>回合 <b class="num">13/16</b></span>
+          <span>受限飞行</span>
+          <i class="fd"></i>
+          <span>决策方 <b>轴心</b></span>
+          <span>增援阶段</span>
+          <span>当日援军</span>
+          <i class="fd"></i>
+          <span class="vp num">控制 轴 2 · 苏 9</span>
+        </div>
+      </div>
+    </div>
+    <div class="wrap">
+      <p class="cap"><b>p45 · 设置（320，栏底齿轮）</b>
+        原来那条 `settings` 抽屉拆成四节直摆：视图（五个图层图层勾选 + ZOC + 整堆叠 + 深色界面，共八格两列）、对局控制（对局模式只读、视角两枚单选、快捷键入口）、联机（未联机一行 + 加入房间）、记录器（日志文件名与开始记录）。模式与视角按 `hotseat` 真值走：热座才给视角切换，PVE 与联机锁视角时整块不出现；快捷键进 L5 的 `HotkeyHelpPanel`</p>
+      <div class="phone" id="p45">
+        <div class="bar">
+          <div class="adv" title="推进（沙漏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 3h10 M7 21h10 M8.6 3v3.2l3.4 4.4 3.4-4.4V3 M8.6 21v-3.2l3.4-4.4 3.4 4.4V21" />
+            </svg>
+          </div>
+          <div class="ico ax" title="死人堆">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
+            </svg>
+          </div>
+          <div class="ico ax" title="空军盒">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
+            </svg>
+          </div>
+          <div class="ico ax" title="地图外盒">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico sv" title="死人堆（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
+            </svg>
+          </div>
+          <div class="ico sv" title="空军盒（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
+            </svg>
+          </div>
+          <div class="ico sv" title="地图外盒（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico" title="容量轨（共用）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M4 8.4h16v7.2H4z M8 8.4v2.4 M12 8.4v3.6 M16 8.4v2.4" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico on" title="战况">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M3 12h4l3-7 4 14 3-7h4" />
+            </svg>
+          </div>
+          <div class="ico" title="战报">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 17h4" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico dim" title="撤回上一步（无可撤）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" />
+            </svg>
+          </div>
+          <div class="ico" title="设置（表 / 存档 / 主菜单 已并入本菜单）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M4 7h16 M4 17h16 M9 4v6 M15 14v6" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="map" data-sel="273,67.5">
+          <div class="grid"></div>
+          <!-- 六边形网格：52×45，水平步距 39、垂直 29 -->
+
+          <!-- 选中格上的堆叠：顶部算子 + 枚数角标 -->
+          <div class="stk sel" style="left: 282px; top: 73px">
+            <div class="c2"></div>
+            <img class="c" src="样稿素材/轴-106步兵师.png" alt="" />
+            <div class="badge">4</div>
+          </div>
+
+          <div class="hexbox">
+            <div class="hexbox__head"><b class="num">36.13</b><span>城镇</span></div>
+            <div class="kv"><span>控制</span><b>轴心</b></div>
+            <div class="kv"><span>堆叠</span><b class="num">4 / 4</b></div>
+            <div class="kv"><span>工事</span><b class="num">2</b></div>
+          </div>
+
+          <div class="tray">
+
+            <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+            <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
+          </div>
+
+
+          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>设置</b><span class="x">×</span></div>
+            <div class="rlwrap">
+            <div class="rl__h">视图</div>
+            <div class="cks">
+                <label class="ck"><span class="ck__b on"></span>扫描图</label>
+                <label class="ck"><span class="ck__b on"></span>网格</label>
+                <label class="ck"><span class="ck__b"></span>格号</label>
+                <label class="ck"><span class="ck__b on"></span>河 / 路 / 铁</label>
+                <label class="ck"><span class="ck__b on"></span>控制标记</label>
+                <label class="ck"><span class="ck__b on"></span>ZOC</label>
+                <label class="ck"><span class="ck__b"></span>整堆叠</label>
+                <label class="ck"><span class="ck__b"></span>深色界面</label>
+            </div>
+            <div class="rl__h">对局控制</div>
+            <div class="rl">
+              <div class="rl__r"><span class="rl__k">对局模式</span><b>热座</b></div>
+              <div class="rl__r"><span class="rl__k">视角</span><span class="mini mini--on">轴心国</span><span class="mini">苏联</span></div>
+            </div>
+            <div class="rl__h">联机</div>
+            <div class="rl">
+              <div class="rl__r"><span class="rl__k">状态</span><b>未联机</b><span class="rl__sp"></span><span class="mini">加入房间</span></div>
+            </div>
+            <div class="rl__h">记录器</div>
+            <div class="rl">
+              <div class="rl__r"><span class="rl__k">日志</span><i class="hint">smolensk-log-*.jsonl</i><span class="rl__sp"></span><span class="mini">开始记录</span></div>
+            </div>
+            </div>
           </div>
         </div>
 

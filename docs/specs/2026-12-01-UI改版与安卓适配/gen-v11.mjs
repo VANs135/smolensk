@@ -105,6 +105,11 @@ const addStyle = `<style>
   .vr__n { margin-left: auto; color: #7f8880; white-space: nowrap; }
   /* 全高窗：内容区自滚，结论条钉底 */
   .sheet--full .rlwrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 4px; }
+  /* 设置 · 图层勾选：两列八格，勾是方块填充，不用 emoji 与字形 */
+  .cks { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; padding: 2px 10px; }
+  .ck { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 15px; color: #b3bab4; }
+  .ck__b { position: relative; flex: 0 0 auto; width: 11px; height: 11px; border: 1px solid #6f776f; }
+  .ck__b.on::after { content: ''; position: absolute; inset: 2px; background: #e7ece7; }
 </style>
 `
 
@@ -180,6 +185,47 @@ ${cityList}
             <div class="st-ack">未达成 · 游戏继续</div>
           </div>`
 
+/* ── 四、设置（320，四节） ── */
+const layerBoxes = [
+  ['扫描图', ['image', true]],
+  ['网格', ['grid', true]],
+  ['格号', ['labels', false]],
+  ['河 / 路 / 铁', ['edges', true]],
+  ['控制标记', ['control', true]],
+  ['ZOC', ['zoc', true]],
+  ['整堆叠', ['stack', false]],
+  ['深色界面', ['dark', false]],
+]
+const layerGrid = layerBoxes
+  .map(
+    ([label, [, on]]) =>
+      `                <label class="ck"><span class="ck__b${on ? ' on' : ''}"></span>${label}</label>`,
+  )
+  .join('\n')
+
+const settingsPanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>设置</b><span class="x">×</span></div>
+            <div class="rlwrap">
+            <div class="rl__h">视图</div>
+            <div class="cks">
+${layerGrid}
+            </div>
+            <div class="rl__h">对局控制</div>
+            <div class="rl">
+              <div class="rl__r"><span class="rl__k">对局模式</span><b>热座</b></div>
+              <div class="rl__r"><span class="rl__k">视角</span><span class="mini mini--on">轴心国</span><span class="mini">苏联</span></div>
+            </div>
+            <div class="rl__h">联机</div>
+            <div class="rl">
+              <div class="rl__r"><span class="rl__k">状态</span><b>未联机</b><span class="rl__sp"></span><span class="mini">加入房间</span></div>
+            </div>
+            <div class="rl__h">记录器</div>
+            <div class="rl">
+              <div class="rl__r"><span class="rl__k">日志</span><i class="hint">smolensk-log-*.jsonl</i><span class="rl__sp"></span><span class="mini">开始记录</span></div>
+            </div>
+            </div>
+          </div>`
+
 const frames =
   addStyle +
   wrap(
@@ -207,6 +253,16 @@ const frames =
     `<b>p44 · 战况 → 胜利条件（320，只读）</b>
         第三块两行结论：苏方「Vyazma + Rzhev 0/2 ＋ 目标格 3 · ≥9」，轴方「五城全部格 4/5 ＋ 目标格 8 · ≥8」，阈值随日期自动切档（19 Aug 起进 5.0b 的决胜档，所以是 9 / 8 而不是 7 / 6）。下面按城列格号与 ✓/✗（双格城市 Smolensk、Vitebsk 两格都算），再一行目标格总账与 5.0c 控制账本已登记格数。窗底那一条只写结论，不写判定条文`,
     mkFrame('p44', victoryPanel, '战况', '增援阶段', '当日援军')
+      .split('1941.7.12')
+      .join('1941.8.19')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">13/16</b>'),
+  ) +
+  wrap(
+    'p45',
+    `<b>p45 · 设置（320，栏底齿轮）</b>
+        原来那条 `+"`settings`"+` 抽屉拆成四节直摆：视图（五个图层图层勾选 + ZOC + 整堆叠 + 深色界面，共八格两列）、对局控制（对局模式只读、视角两枚单选、快捷键入口）、联机（未联机一行 + 加入房间）、记录器（日志文件名与开始记录）。模式与视角按 `+"`hotseat`"+` 真值走：热座才给视角切换，PVE 与联机锁视角时整块不出现；快捷键进 L5 的 `+"`HotkeyHelpPanel`"+``,
+    mkFrame('p45', settingsPanel, '战况', '增援阶段', '当日援军')
       .split('1941.7.12')
       .join('1941.8.19')
       .split('<b class="num">3/8</b>')
