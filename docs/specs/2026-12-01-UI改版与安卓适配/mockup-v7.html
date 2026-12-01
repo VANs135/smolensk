@@ -163,7 +163,7 @@
         position: absolute;
         left: 0;
         right: 0;
-        height: 40px;
+        height: 32px;
         border-radius: 3px;
         border: 1px solid #241f12;
       }
@@ -199,14 +199,14 @@
         position: absolute;
         right: -6px;
         bottom: -2px;
-        min-width: 17px;
-        height: 17px;
+        min-width: 15px;
+        height: 15px;
         display: grid;
         place-items: center;
         background: #12150f;
         border: 1px solid var(--brass);
         color: var(--brass2);
-        font-size: 10.5px;
+        font-size: 9.5px;
         font-family: var(--mono);
         z-index: 2;
       }
@@ -507,7 +507,7 @@
     <div class="wrap">
       <p class="cap">
         <b>a · 主视图（安卓横屏 844×390）</b>
-        算子缩小：图上 40×44（参考图实测 127px ≈ 40dp），堆叠条 64×68；顶栏 44（推进 46 + 17 枚图标），地图 322；底行 24
+        算子 34×36（格 52×45，四周留白，算子一律小于格子）；堆叠条 52×56；顶栏 44（推进 46 + 17 枚图标），地图 322；底行 24
       </p>
       <div class="phone" id="p15">
         <div class="bar">
@@ -607,7 +607,7 @@
           <!-- 六边形网格：52×45，水平步距 39、垂直 29 -->
 
           <!-- 选中格上的堆叠：顶部算子 + 枚数角标 -->
-          <div class="stk sel" style="left: 279px; top: 68px">
+          <div class="stk sel" style="left: 282px; top: 72px">
             <div class="c2"></div>
             <div class="c"></div>
             <div class="badge">4</div>
@@ -687,7 +687,7 @@
         <div class="map" data-sel="273,67.5">
           <div class="grid"></div>
           <div class="mask"></div>
-          <div class="stk sel" style="left: 279px; top: 68px">
+          <div class="stk sel" style="left: 282px; top: 72px">
             <div class="c2"></div>
             <div class="c"></div>
             <div class="badge">4</div>
@@ -776,7 +776,7 @@
 
         <div class="map" data-sel="195,67.5">
           <div class="grid"></div>
-          <div class="stk sel" style="left: 201px; top: 68px">
+          <div class="stk sel" style="left: 204px; top: 72px">
             <div class="c2"></div>
             <div class="c"></div>
             <div class="badge">4</div>
