@@ -302,7 +302,7 @@ const splitPanel = `          <div class="sheet sheet--full">
 ${msgBlock(
   [
     ['补给表', 'SP 5'],
-    ['补给列车', 'SP +2'],
+    ['随机事件', '补给列车 SP +2'],
   ],
   `<div class="msg__l"><span class="msg__k">3.4b 可选</span><span class="mini mini--on">☑ Guderian</span><span class="mini">☐ Hoth</span></div>`
 )}
@@ -340,7 +340,7 @@ const randomPanelSoviet = `          <div class="sheet sheet--full">
           </div>`
 const afterRollAxis = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-${msgBlock([['补给表', 'SP 5'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '选 1 营'], ['补给列车', 'SP +2']])}
+${msgBlock([['补给表', 'SP 5'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '选 1 营'], ['随机事件', '补给列车 SP +2']])}
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
