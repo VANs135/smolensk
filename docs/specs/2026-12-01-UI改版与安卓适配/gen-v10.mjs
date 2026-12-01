@@ -111,6 +111,35 @@ const stepPanel = `          <div class="sheet sheet--full">
 ${stepList}
             <div class="st-ack">本步完成 / 跳过</div>
           </div>`
+const axisSteps = [
+  ['1', '掷骰与统一放置', '1.6b / 1.6c / 3.6 / 3.3c', 'done'],
+  ['2', '到货落位', '13.6 / 1.6a', 'now'],
+  ['3', '随机事件（轴方）', '专规 3.6', 'wait'],
+  ['4', '补给列车落点（轴方）', '专规 3.6 / 3.4b', 'wait'],
+  ['5', '可变撤离（轴方）', '专规 3.3c', 'wait'],
+  ['6', '重建与整编', '13.5 / 13.9', 'wait'],
+  ['7', '特殊补员抽取', '专规 1.6c', 'wait'],
+]
+const sovietSteps = [
+  ['1', '掷骰与统一放置', '1.6b / 1.6c', 'done'],
+  ['2', '到货落位', '13.6 / 1.6a', 'now'],
+  ['3', '重建与整编', '13.5 / 13.9', 'wait'],
+  ['4', '特殊补员抽取', '专规 1.6c', 'wait'],
+  ['5', '慢动员', '专规 2.4', 'wait'],
+  ['6', '方面军预备队（苏方）', '专规 2.3c', 'wait'],
+]
+const renderSteps = (rows) =>
+  rows
+    .map(([n, label, rule, st]) => `              <div class="stp stp--${st}"><span class="stp__n">${n}</span><span class="stp__l">${label}</span><span class="stp__r">${rule}</span></div>`)
+    .join('\n')
+const sheetOf = (rows) => `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援与编制</b><span class="x">×</span></div>
+            <div class="st-row"><span class="st-tag">? 13.5</span><span class="st-tag">? 13.6</span><span class="st-tag">? 13.9</span><span class="st-tag">? 20.0</span></div>
+${renderSteps(rows)}
+            <div class="st-ack">本步完成 / 跳过</div>
+          </div>`
+const axisPanel = sheetOf(axisSteps)
+const sovietPanel = sheetOf(sovietSteps)
 const arrayImgs = [
   '轴-106步兵师',
   '轴-129步兵师',
@@ -162,7 +191,7 @@ const addStyle = `<style>
 </style>
 `
 
-function mkFrame(id, panel, onTitle) {
+function mkFrame(id, panel, onTitle, stage, seg) {
   const t = withPanel(base.replace('id="p15"', `id="${id}"`), panel)
   const ls = t.split('\n')
   const barStart = ls.findIndex((l) => l.includes('<div class="bar">'))
@@ -176,7 +205,14 @@ function mkFrame(id, panel, onTitle) {
     }
   }
   const bar = barWithOn(ls.slice(barStart, barEnd + 1).join('\n'), onTitle)
-  return ls.slice(0, barStart).concat(bar.split('\n'), ls.slice(barEnd + 1)).join('\n')
+  let out = ls.slice(0, barStart).concat(bar.split('\n'), ls.slice(barEnd + 1)).join('\n')
+  if (stage !== undefined) out = out.split('移动阶段').join(stage)
+  if (seg !== undefined) out = out.split('模式与移动环节').join(seg)
+  return out
+}
+
+function withPhase(text, stage, seg) {
+  return text.split('移动阶段').join(stage).split('模式与移动环节').join(seg)
 }
 
 function wrap(id, cap, body) {
@@ -199,7 +235,7 @@ const frames =
     'p24',
     `<b>j · 点「增援」→ 168 sheet（整高，可滚）</b>
         标题「增援与编制」+ 四个 <code>?</code>（13.5 到达投放 / 13.6 重建 / 13.9 合并 / 20.0 拆分）；一行「人工操作 · 到货落位 13.6 / 1.6a」；<b>窗内不放任何陈述句</b>，只留状态与控件，落点/单位阵列由 <code>CounterPicker</code> 接（样稿留空）`,
-    mkFrame('p24', reinforcePanel, '战况'),
+    mkFrame('p24', reinforcePanel, '战况', '增援阶段', '到货落位'),
   ) +
   wrap(
     'p25',
@@ -225,8 +261,23 @@ const frames3 =
     'p27',
     `<b>m · 环节＝窗口，步＝窗内一行</b>
         增援这一环节的 8 步（<code>sop-segments.ts</code> 原值）在窗内排成一列：已完成转绿、当前行左竖线加亮、未到压暗；点行即跳到该步，底部仍只有「本步完成 / 跳过」。不再把八步的内容一屏铺开`,
-    mkFrame('p27', stepPanel, '战况'),
+    mkFrame('p27', stepPanel, '战况', '增援阶段', '随机事件'),
   )
 
-fs.writeFileSync(OUT, src.replace('  </body>', frames3 + '  </body>'), 'utf8')
+const frames4 =
+  frames3 +
+  wrap(
+    'p28',
+    `<b>n · 德军增援：7 步</b>
+        轴方无「慢动员」「方面军预备队」，多出「随机事件 3.6」「补给列车落点 3.6 / 3.4b」「可变撤离 3.3c」三步；三步都受日期闸（3.6 限 19 Jul–15 Aug，3.3c 起 19 Aug），未到日期即不出行`,
+    mkFrame('p28', axisPanel, '战况', '增援阶段', '到货落位'),
+  ) +
+  wrap(
+    'p29',
+    `<b>o · 苏军增援：6 步</b>
+        苏方无轴方那三步，多出「慢动员 2.4」与「方面军预备队 2.3c」；慢动员只在苏方增援阶段出现，预备队只有 22 Jul / 1 Aug / 1 Sep 三个时点`,
+    mkFrame('p29', sovietPanel, '战况', '增援阶段', '到货落位'),
+  )
+
+fs.writeFileSync(OUT, src.replace('  </body>', frames4 + '  </body>'), 'utf8')
 console.log('written', OUT)
