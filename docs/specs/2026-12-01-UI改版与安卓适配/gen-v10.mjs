@@ -62,11 +62,8 @@ const reinforcePanel = `          <div class="sheet sheet--full">
               <span class="st-tag">? 13.9</span>
               <span class="st-tag">? 20.0</span>
             </div>
-            <div class="st-line"><b>人工操作</b> · 本环节：到货落位（13.6 / 1.6a）</div>
-            <div class="st-line st-line--dim">只铺本环节要做的区块；其余子环节的区块已隐去（切到对应环节再出现）。</div>
+            <div class="st-line"><b>人工操作</b> · 到货落位 <span class="num">13.6 / 1.6a</span></div>
             <div class="st-sep"></div>
-            <div class="st-line"><b>到货落位</b></div>
-            <div class="st-line st-line--dim">到达表投放（入口格 / 空军基地 / 死亡堆 1.6a）</div>
             <div class="st-ack">本步完成 / 跳过</div>
           </div>`
 
@@ -135,7 +132,7 @@ const frames =
   wrap(
     'p24',
     `<b>j · 点「增援」→ 168 sheet（整高，可滚）</b>
-        标题「增援与编制」+ 四个 <code>?</code>（13.5 到达投放 / 13.6 重建 / 13.9 合并 / 20.0 拆分）；一行「人工操作 · 本环节：到货落位（13.6 / 1.6a）」；正文本步只留一步，底部「本步完成 / 跳过」`,
+        标题「增援与编制」+ 四个 <code>?</code>（13.5 到达投放 / 13.6 重建 / 13.9 合并 / 20.0 拆分）；一行「人工操作 · 到货落位 13.6 / 1.6a」；<b>窗内不放任何陈述句</b>，只留状态与控件，落点/单位阵列由 <code>CounterPicker</code> 接（样稿留空）`,
     mkFrame('p24', reinforcePanel, '战况'),
   ) +
   wrap(
