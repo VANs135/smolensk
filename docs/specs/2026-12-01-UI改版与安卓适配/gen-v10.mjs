@@ -230,6 +230,10 @@ const subStyle = `<style>
   .kvs b { color: #e7ece7; font-variant-numeric: tabular-nums; }
   .pk--34 { grid-template-columns: repeat(7, 34px); }
   .pk--34 .pk__c { width: 34px; height: 34px; }
+
+  /* 按钮钉在窗底：阵列吃满剩余高度、自己上下滚，按钮不跟着动 */
+  .sheet--full .pk { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 4px; }
+  .sheet--full .st-ack { flex: 0 0 auto; }
 </style>
 `
 
