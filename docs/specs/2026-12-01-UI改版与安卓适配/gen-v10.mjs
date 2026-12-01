@@ -226,7 +226,7 @@ ${body}
 
 const subStyle = `<style>
   .sheet__head .sub { margin-left: 8px; font-size: 11px; color: #b3bab4; font-weight: 400; }
-  .kvs { display: flex; gap: 14px; padding: 6px 10px 2px; font-size: 12px; color: #b3bab4; }
+  .kvs { display: flex; gap: 14px; padding: 6px 10px 2px; font-size: 12px; color: #b3bab4; flex-wrap: wrap; row-gap: 4px; }
   .kvs b { color: #e7ece7; font-variant-numeric: tabular-nums; }
   .pk--34 { grid-template-columns: repeat(7, 34px); }
   .pk--34 .pk__c { width: 34px; height: 34px; }
@@ -244,7 +244,8 @@ const subStyle = `<style>
   .rolls { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 6px; border-bottom: 1px solid #2a2f2a; }
   .rolls .r { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #b3bab4; }
   .rolls .r .tag { font-size: 9.5px; line-height: 14px; padding: 0 4px; }
-  .rolls .r b { margin-left: auto; color: #e7ece7; font-variant-numeric: tabular-nums; }
+  .rolls .r b { margin-left: auto; color: #e7ece7; font-variant-numeric: tabular-nums; display: flex; gap: 6px; }
+  .mini { border: 1px solid #6f776f; padding: 1px 7px; font-size: 10px; line-height: 15px; color: #e7ece7; }
 </style>
 `
 
@@ -264,7 +265,8 @@ ${pickGrid(12, axisImgs)}
 
 const rebuildPanelV2 = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
-            <div class="kvs"><span>Pax <b>3</b></span><span>Eq <b>2</b></span><span>免费重建 <b>1</b></span><span>可重建 <b>5</b></span></div>
+            <div class="kvs"><span>Pax <b>3</b></span><span>Eq <b>2</b></span><span>缓存 <b>3</b></span></div>
+            <div class="kvs"><span>免费重建 <b>1</b></span><span>可重建 <b>5</b></span></div>
             <div class="pk">
 ${pickGrid(12, axisImgs)}
             </div>
@@ -273,17 +275,17 @@ ${pickGrid(12, axisImgs)}
 
 const ssrImgs = ['轴-SSR-德意志团', '轴-SSR-元首团', '轴-SSR-11步兵团', '轴-SSR-炮兵团', '轴-SSR-侦察营', '轴-SSR-摩托营']
 
-/* SP 拆分落点：上半是已落账（每行一格 + 点数），下半是手里的池（第三行写每格上限或挡因） */
+/* SP 拆分落位：事件账照旧在上，池块只写「是什么 + 还有几点」，落点交给地图高亮 */
 const splitPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="rolls">
-              <div class="r"><span class="tag">1.6b</span><span>36.13 城市</span><b>1 点</b></div>
-              <div class="r"><span class="tag">1.6b</span><span>17.20 城市</span><b>1 点</b></div>
-              <div class="r"><span class="tag">1.6b</span><span>22.35 图边源</span><b>2 点</b></div>
+              <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 4</b></div>
+              <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>补给列车 SP +2</b></div>
+              <div class="r"><span class="tag">3.4b</span><span>装甲集群</span><b><span class="mini">Guderian</span><span class="mini">Hoth</span></b></div>
             </div>
             <div class="pk pk--tight">
-              <div class="pk__c pk__sp"><span>3.6</span><b>2</b><i>1/格</i></div>
-              <div class="pk__c pk__sp"><span>3.4b</span><b>2</b><i>待集群</i></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP·列</span><b>2</b></div>
 ${pickGrid(4, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
@@ -318,14 +320,14 @@ const afterRollAxis = `          <div class="sheet sheet--full">
             <div class="rolls">
               <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 2</b></div>
               <div class="r"><span class="tag">1.6b</span><span>补员表</span><b>Pax 2 · Eq 1</b></div>
-              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>免费重建 1</b></div>
+              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>重建 1 · 选</b></div>
               <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>补给列车 SP +2</b></div>
             </div>
             <div class="pk">
-              <div class="pk__c pk__sp"><span>1.6b</span><b>2</b><i>待落</i></div>
-              <div class="pk__c pk__sp"><span>3.6</span><b>2</b><i>待落</i></div>
-              <div class="pk__c pk__sp"><span>1.6b</span><b>2</b><i>PAX</i></div>
-              <div class="pk__c pk__sp"><span>1.6b</span><b>1</b><i>EQ</i></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP·列</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
               <div class="pk__c on"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
 ${pickGrid(10, axisImgs.slice(1))}
             </div>
@@ -337,13 +339,13 @@ const afterRollSoviet = `          <div class="sheet sheet--full">
             <div class="rolls">
               <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 2</b></div>
               <div class="r"><span class="tag">1.6b</span><span>补员表</span><b>Pax 1 · Eq 2</b></div>
-              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>免费重建 1 · −1 step</b></div>
+              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>重建 1 · 抽 · −1 step</b></div>
               <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>飞机 转非激活</b></div>
             </div>
             <div class="pk">
-              <div class="pk__c pk__sp"><span>1.6b</span><b>2</b><i>待落</i></div>
-              <div class="pk__c pk__sp"><span>1.6b</span><b>1</b><i>PAX</i></div>
-              <div class="pk__c pk__sp"><span>1.6b</span><b>2</b><i>EQ</i></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>1</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
               <div class="pk__c on"><img src="样稿素材/苏-109步兵师.png" alt="" /></div>
 ${pickGrid(10, sovietImgs.slice(1))}
             </div>
