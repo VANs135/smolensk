@@ -237,7 +237,8 @@ const subStyle = `<style>
 
   /* 按钮钉在窗底：阵列吃满剩余高度、自己上下滚，按钮不跟着动 */
   .sheet--full .pk { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 4px; }
-  .sheet--full .st-ack { flex: 0 0 auto; }
+  .sheet--full .pk--tight { flex: 0 0 auto; }
+  .sheet--full .st-ack { flex: 0 0 auto; margin-top: auto; }
 
   /* 掷骰判定块：一行一张表，条款号小签 + 名称 + 值；不放句子 */
   .rolls { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 6px; border-bottom: 1px solid #2a2f2a; }
@@ -271,6 +272,22 @@ ${pickGrid(12, axisImgs)}
           </div>`
 
 const ssrImgs = ['轴-SSR-德意志团', '轴-SSR-元首团', '轴-SSR-11步兵团', '轴-SSR-炮兵团', '轴-SSR-侦察营', '轴-SSR-摩托营']
+
+/* SP 拆分落点：上半是已落账（每行一格 + 点数），下半是手里的池（第三行写每格上限或挡因） */
+const splitPanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
+            <div class="rolls">
+              <div class="r"><span class="tag">1.6b</span><span>36.13 城市</span><b>1 点</b></div>
+              <div class="r"><span class="tag">1.6b</span><span>17.20 城市</span><b>1 点</b></div>
+              <div class="r"><span class="tag">1.6b</span><span>22.35 图边源</span><b>2 点</b></div>
+            </div>
+            <div class="pk pk--tight">
+              <div class="pk__c pk__sp"><span>3.6</span><b>2</b><i>1/格</i></div>
+              <div class="pk__c pk__sp"><span>3.4b</span><b>2</b><i>待集群</i></div>
+${pickGrid(4, axisImgs)}
+            </div>
+            <div class="st-ack">完成</div>
+          </div>`
 
 const leavingPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">撤离</span><span class="x">×</span></div>
@@ -461,6 +478,12 @@ const frames7 =
     `<b>v · 同一屏的苏军一侧</b>
         苏军这一格随机事件掷出飞机，判定结果是全部转非激活，窗内只多一行键值，阵列照旧只放苏军算子`,
     mkFrame('p38', afterRollSoviet, '战况', '增援阶段', '当日援军', true),
+  ) +
+  wrap(
+    'p39',
+    `<b>w · SP 的拆分落点（点池块拆 1 点、点格落位）</b>
+        合并键是 <strong>约束档 + 落点格</strong>：三条来源的允许格集合不同（<code>1.6b</code> 补给表＝免费铁运城市格每格 1 点、余额落图边补给源格；<code>3.6</code> 补给列车＝任一可卸货铁路格；<code>3.4b</code> 运输点带来的 SP＝先选装甲集群才落账），档不同就各留一枚、不合并。每枚池块的第三行是每格上限（<code>1/格</code>）或挡因（<code>待集群</code>）。落位走 <code>beginSupplyArrivalSpHexPickNow</code>：点池块拆出 1 点 → 地图高亮候格 → 点格落 1 点；图边源格吃余额、且允许再把余额拆到别的图边源格。上半区是已落账（每行一格 + 点数），下半区是还捏在手里的池`,
+    mkFrame('p39', splitPanel, '战况', '增援阶段', '当日援军'),
   )
 
 fs.writeFileSync(OUT, src.replace('  </body>', frames7 + '  </body>'), 'utf8')
