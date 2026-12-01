@@ -2542,6 +2542,12 @@
   /* 按钮钉在窗底：阵列吃满剩余高度、自己上下滚，按钮不跟着动 */
   .sheet--full .pk { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 4px; }
   .sheet--full .st-ack { flex: 0 0 auto; }
+
+  /* 掷骰判定块：一行一张表，条款号小签 + 名称 + 值；不放句子 */
+  .rolls { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 6px; border-bottom: 1px solid #2a2f2a; }
+  .rolls .r { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #b3bab4; }
+  .rolls .r .tag { font-size: 9.5px; line-height: 14px; padding: 0 4px; }
+  .rolls .r b { margin-left: auto; color: #e7ece7; font-variant-numeric: tabular-nums; }
 </style>
     <div class="wrap">
       <p class="cap"><b>p · 增援阶段 · 当日援军（320，直接铺算子）</b>
@@ -3291,20 +3297,28 @@
 
           <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-            <div class="kvs"><span>随机事件 <b>补给列车</b></span><span>SP <b>+2</b></span></div>
+            <div class="rolls">
+              <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 2</b></div>
+              <div class="r"><span class="tag">1.6b</span><span>补员表</span><b>Pax 2 · Eq 1</b></div>
+              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>免费重建 1</b></div>
+              <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>补给列车 SP +2</b></div>
+            </div>
             <div class="pk">
-              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>4</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
+              <div class="pk__c on"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
+              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
             </div>
             <div class="st-ack">完成</div>
           </div>
@@ -3423,15 +3437,22 @@
 
           <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-            <div class="kvs"><span>随机事件 <b>飞机</b></span><span>全部 <b>转非激活</b></span></div>
+            <div class="rolls">
+              <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 2</b></div>
+              <div class="r"><span class="tag">1.6b</span><span>补员表</span><b>Pax 1 · Eq 2</b></div>
+              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>免费重建 1 · −1 step</b></div>
+              <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>飞机 转非激活</b></div>
+            </div>
             <div class="pk">
-              <div class="pk__c"><img src="样稿素材/苏-145步兵师.png" alt="" /></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>1</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
+              <div class="pk__c on"><img src="样稿素材/苏-109步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-210步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-26坦克步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-38坦克步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-109步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-103摩托化师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/苏-145步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-210步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-26坦克步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/苏-38坦克步兵师.png" alt="" /></div>
