@@ -228,14 +228,20 @@
 
       .tray {
         position: absolute;
-        left: 8px;
-        bottom: 8px;
+        left: 0;
+        right: 0;
+        bottom: 0;
         display: flex;
         align-items: flex-end;
         gap: 4px;
-        padding: 3px 4px;
+        padding: 3px 8px;
         background: rgba(18, 21, 15, 0.94);
-        border: 1px solid var(--line);
+        border-top: 1px solid var(--line);
+        overflow-x: auto;
+        overflow-y: hidden;
+      }
+      .tray .unit {
+        flex: 0 0 auto;
       }
       .tray__meta {
         display: flex;
