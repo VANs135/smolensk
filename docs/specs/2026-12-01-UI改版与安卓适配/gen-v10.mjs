@@ -290,9 +290,20 @@ const rebuildPanelV2 = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
             <div class="kvs"><span>可重建 <b>10</b></span></div>
             <div class="pk">
-              <div class="pk__c pk__sp"><span>PAX</span><b>3</b></div>
-              <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
-${pickGrid(10, axisImgs)}
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
+${pickGrid(5, axisImgs)}
+            </div>
+            <div class="st-ack">完成</div>
+          </div>`
+
+const rebuildPanelSoviet = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
+            <div class="kvs"><span>可重建 <b>10</b></span></div>
+            <div class="pk">
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
+${pickGrid(6, sovietImgs)}
             </div>
             <div class="st-ack">完成</div>
           </div>`
@@ -389,7 +400,7 @@ const slowPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">慢动员</span><span class="x">×</span></div>
             <div class="kvs"><span>集团军 <b>30th</b></span><span>配额 <b>2</b></span><span>应解锁 <b>2</b></span><span>已选 <b>2</b></span></div>
             <div class="pk pk--34">
-${pickGrid(14, sovietImgs)}
+${pickGrid(6, sovietImgs)}
             </div>
             <div class="st-ack">提交本回合解锁（2.4）</div>
           </div>`
@@ -464,7 +475,11 @@ const frames5 =
     'p31',
     `<b>q · 增援阶段 · 重建与整编（320）</b>
         同一张窗的下一段：只有 可重建 一个键值 ＋ 死亡堆算子阵列；点阵中算子即从死亡堆重建，点「完成」结束本段。1.6c 给的免费重建（含轴方选出的那枚营）已在当日援军那一步进场，这里不再重复列`,
-    mkFrame('p31', rebuildPanelV2, '战况', '增援阶段', '重建与整编'),
+    mkFrame('p31', rebuildPanelV2, '战况', '增援阶段', '重建与整编')
+      .split('1941.7.12')
+      .join('1941.8.19')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">13/16</b>'),
   )
 
 const frames6 =
@@ -517,6 +532,16 @@ const frames7 =
       .join('1941.8.19')
       .split('<b class="num">3/8</b>')
       .join('<b class="num">13/16</b>'),
+  ) +
+  wrap(
+    'p41',
+    `<b>y · 同一扇窗的苏军一侧：重建与整编（320，同一套壳，只换算子与 PAX/EQ 数）</b>
+        苏军的重建窗与德军同形：窗头一枚 <code>可重建 n</code>，阵列首两格是没花完的 PAX / EQ 池，后面是死亡堆里的算子。之所以仍留这一扇，是因为"花点数从死亡堆重建"是玩家自己的选择，跟掷骰给的东西不同——后者在当日援军那一步就已落图`,
+    mkFrame('p41', rebuildPanelSoviet, '战况', '增援阶段', '重建与整编', true)
+      .split('1941.7.12')
+      .join('1941.7.22')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">5/19</b>'),
   )
 
 fs.writeFileSync(OUT, src.replace('  </body>', frames7 + '  </body>'), 'utf8')

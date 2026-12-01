@@ -19,6 +19,7 @@ const shots = [
   ['p38', 'v10-当日援军判定苏军.png'],
   ['p39', 'v10-拆点落位.png'],
   ['p40', 'v10-当日援军判定德军-撤离.png'],
+  ['p41', 'v10-重建整编苏军.png'],
 ]
 
 const browser = await chromium.launch({ channel: 'msedge' })
