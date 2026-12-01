@@ -230,6 +230,9 @@ const subStyle = `<style>
   .kvs b { color: #e7ece7; font-variant-numeric: tabular-nums; }
   .pk--34 { grid-template-columns: repeat(7, 34px); }
   .pk--34 .pk__c { width: 34px; height: 34px; }
+  .pk__sp { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 1px solid #6f776f; color: #e7ece7; }
+  .pk__sp span { font-size: 9px; color: #b3bab4; letter-spacing: 0.08em; }
+  .pk__sp b { font-size: 16px; font-variant-numeric: tabular-nums; }
 
   /* 按钮钉在窗底：阵列吃满剩余高度、自己上下滚，按钮不跟着动 */
   .sheet--full .pk { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 4px; }
@@ -278,6 +281,24 @@ const randomPanelSoviet = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">随机事件</span><span class="x">×</span></div>
             <div class="kvs"><span>掷骰 <b>6</b></span><span>结果 <b>飞机</b></span></div>
             <div class="kvs"><span>全部 <b>转非激活</b></span></div>
+            <div class="st-ack">完成</div>
+          </div>`
+const afterRollAxis = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
+            <div class="kvs"><span>随机事件 <b>补给列车</b></span><span>SP <b>+2</b></span></div>
+            <div class="pk">
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+${pickGrid(11, axisImgs)}
+            </div>
+            <div class="st-ack">完成</div>
+          </div>`
+
+const afterRollSoviet = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
+            <div class="kvs"><span>随机事件 <b>飞机</b></span><span>全部 <b>转非激活</b></span></div>
+            <div class="pk">
+${pickGrid(12, sovietImgs)}
+            </div>
             <div class="st-ack">完成</div>
           </div>`
 const slowPanel = `          <div class="sheet sheet--full">
@@ -393,16 +414,16 @@ const frames6 =
 const frames7 =
   frames6 +
   wrap(
-    'p35',
-    `<b>u · 增援阶段 · 随机事件（320，德军）</b>
-        随机判定单独成窗，窗里只有骰、结果与去向三个键值；德军这一格掷出补给列车时，SP 直接进手牌`,
-    mkFrame('p35', randomPanelAxis, '战况', '增援阶段', '随机事件'),
+    'p37',
+    `<b>u · 放完 → 点下一步：随机事件自动判完，东西直接进算子栏（德军）</b>
+        同一张「当日援军」窗的第二屏：玩家把当日援军放完、点「完成」后，补给表 / 补员表 / 随机事件一次判完，得到的 SP 与补员算子直接落在阵列里（这里 SP 2 是一枚 SP 块），按钮位置不动`,
+    mkFrame('p37', afterRollAxis, '战况', '增援阶段', '当日援军'),
   ) +
   wrap(
-    'p36',
-    `<b>v · 增援阶段 · 随机事件（320，苏军）</b>
-        同一张窗的苏军一侧：掷出飞机时全部转非激活，窗里同样只有键值，不带任何说明句`,
-    mkFrame('p36', randomPanelSoviet, '战况', '增援阶段', '随机事件', true),
+    'p38',
+    `<b>v · 同一屏的苏军一侧</b>
+        苏军这一格随机事件掷出飞机，判定结果是全部转非激活，窗内只多一行键值，阵列照旧只放苏军算子`,
+    mkFrame('p38', afterRollSoviet, '战况', '增援阶段', '当日援军', true),
   )
 
 fs.writeFileSync(OUT, src.replace('  </body>', frames7 + '  </body>'), 'utf8')
