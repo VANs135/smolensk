@@ -168,8 +168,33 @@
 
 合计 61 + 6 = 67。
 
-## 10. 样稿与接口的差异（必须先拍的三条）
+## 10. 三条形态已拍板（2026-12-01）与影响
 
-1. **抽屉方向**：代码现状安卓是**底部 sheet**（`max-height: 60%`，导航栏之上）；v8/v9 样稿定的是**右侧 sheet**（168 / 320 整高）。这不是换皮，而是容器形态变更 —— 要改 `android.css:224-258`、`gt__drawer` 定位与抽屉头，**接口（`drawer`/`openedDrawers`/`panelCollapsed`）不变**。
-2. **L2 会话形态**：现状是 `MapDock` 浮窗（宽 430、可拖、可折叠、`refused` 不可关）；样稿若改右侧 sheet，则 12 个面板全部复用同一壳，`MapDock` 的拖动/位置记忆要退役，`sessionKey`/`closePolicy`/`collapsedSessionKey` 只保留语义层。
-3. **L3 战况四域合一**：`ActionFeedbackStrip` + 阶段三选一 + `VictoryPanel` 的互斥写死在宿主 `:858-869`；改版要么保留这条 `v-if` 链（样稿也照抄），要么把四块各自成窗 —— 后者等于加窗口，需先定。
+用户裁定（原话：「抽屉变成菜单，点什么出什么，会话还是可拖动弹窗，战况拆就行了」）：
+
+### 10.1 抽屉 → 菜单：点什么出什么
+
+- 语义：**不再有常驻抽屉**。左栏/顶栏那几枚图标点一下，右侧浮出一个容器，点哪儿就是哪一窗；换一枚或再点同一枚即收起。`openedDrawers` 的"惰性挂载 + `v-show` 保状态"改为"单实例覆盖 + 开合"，`panelCollapsed`（整条收起）可退役。
+- 形状已按内容分三档（v10 样稿）：**168** 键值/短行（记录轨、格组）、**240** 带句子的短列表（操作反馈）、**320** 要读的（增援、补给账本、胜利条件、表、战报）。
+- 代码影响：`GameTableView.vue:828-1001` 的 `aside.gt__drawer` 改成浮层容器（`position:absolute` 贴右、`top` 贴顶栏下、`bottom` 贴底行上）；`android.css:224-258` 的底部 sheet 段（`bottom: var(--android-nav-height)`、`max-height:60%`、拖动条）整段退役。**四个抽屉主体的组件与 props 一律不动。**
+
+### 10.2 L2 会话：保持 `MapDock` 可拖动弹窗
+
+- `MapDock` 原契约全保留：`title` / `rule` / `width`（实传 `min(430px, 94%)`）/ `sessionKey`（位置记忆）/ `closePolicy` / `closeBlockedReason` / emit `close` / 头内折叠 / 拖动与双击复位。
+- 因此改版只做**窗内形态**（步骤行、拒绝行、选单位阵列），不做容器替换；`sessionKey`、`collapsedSessionKey`、`sessionBase` 12 分支抢占顺序全部原地保留。
+
+### 10.3 战况拆开
+
+- 现宿主 `:846-870` 是"`ActionFeedbackStrip` + 阶段三选一 + `VictoryPanel`"四域塞一抽屉，靠 `v-if` 互斥；拆后每域独立成窗、独立入口，互斥链（`:858-869`）退化为"菜单项可用性"判断，不再决定同屏显示哪块。
+- 拆法（v10 样稿的菜单五项，均由原抽屉内既有组件承担，不新建组件）：
+
+  | 菜单项 | 承载组件 | 原来源 |
+  | --- | --- | --- |
+  | 操作反馈 | `ActionFeedbackStrip` | 原战况首块 |
+  | 记录轨与盒 | `ContainersPanel only="info"` | 原战况兜底块 |
+  | 增援 | `ReinforcementPanel only="info"` | 原 `phase==='reinforcement'` 分支 |
+  | 补给账本 | `SupplyPanel only="ledger"` | 原 `phase==='supply'` 分支 |
+  | 胜利条件 | `VictoryPanel` | 原战况末块（v8 c 帧已有 320 样稿） |
+
+- 影响：`ContainersPanel` 从"兜底 else 分支"变成"常态可开"，它在非增援/非补给阶段也允许玩家点开（内容只读，`only="info"`）。
+

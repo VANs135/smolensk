@@ -1,0 +1,149 @@
+import fs from 'node:fs'
+
+const FILE = 'D:/OCS/smolensk/docs/specs/2026-12-01-UI改版与安卓适配/mockup-v9.html'
+const OUT = 'D:/OCS/smolensk/docs/specs/2026-12-01-UI改版与安卓适配/mockup-v10.html'
+
+const src = fs.readFileSync(FILE, 'utf8')
+const lines = src.split('\n')
+
+/** 取 class="phone" id="pNN" 的帧整块（按 <div / </div> 计数） */
+function frameById(id) {
+  const startLine = lines.findIndex((l) => l.includes(`class="phone" id="${id}"`))
+  if (startLine < 0) throw new Error('frame not found: ' + id)
+  let depth = 0
+  for (let i = startLine; i < lines.length; i++) {
+    depth += (lines[i].match(/<div\b/g) || []).length - (lines[i].match(/<\/div>/g) || []).length
+    if (depth === 0) return lines.slice(startLine, i + 1)
+  }
+  throw new Error('unclosed frame: ' + id)
+}
+
+const base = frameById('p15').join('\n')
+
+/** 把 on 挪到指定 title 的那枚图标 */
+function barWithOn(text, onTitle) {
+  return text
+    .replace(/<div class="ico([^"]*)"( title="([^"]*)")?>/g, (m, cls, t) => {
+      const clean = cls.replace(/\s*\bon\b/g, '').trim()
+      return `<div class="ico${clean === '' ? '' : ' ' + clean}"${t ?? ''}>`
+    })
+    .replace(
+      new RegExp(`<div class="ico([^"]*)" title="${onTitle}">`),
+      `<div class="ico$1 on" title="${onTitle}">`,
+    )
+}
+
+/** 把面板插到 .map 的闭合 </div> 之前（即 foot 之前那一行） */
+function withPanel(text, panel) {
+  const ls = text.split('\n')
+  const footAt = ls.findIndex((l) => l.includes('<div class="foot">'))
+  let closeAt = footAt - 1
+  while (ls[closeAt].trim() === '') closeAt--
+  if (!ls[closeAt].includes('</div>')) throw new Error('map close not found: ' + ls[closeAt])
+  return ls.slice(0, closeAt).concat(panel.split('\n'), ls.slice(closeAt)).join('\n')
+}
+
+const menuPanel = `          <div class="menu menu--list">
+            <div class="menu__head"><b>战况</b><span class="x">×</span></div>
+            <div class="menu__grid menu__grid--one">
+              <div class="mi"><span>操作反馈</span></div>
+              <div class="mi"><span>记录轨与盒</span></div>
+              <div class="mi"><span>增援</span></div>
+              <div class="mi on"><span>补给账本</span></div>
+              <div class="mi"><span>胜利条件</span></div>
+            </div>
+          </div>`
+
+const reinforcePanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援与编制</b><span class="x">×</span></div>
+            <div class="st-row">
+              <span class="st-tag">? 13.5</span>
+              <span class="st-tag">? 13.6</span>
+              <span class="st-tag">? 13.9</span>
+              <span class="st-tag">? 20.0</span>
+            </div>
+            <div class="st-line"><b>人工操作</b> · 本环节：到货落位（13.6 / 1.6a）</div>
+            <div class="st-line st-line--dim">只铺本环节要做的区块；其余子环节的区块已隐去（切到对应环节再出现）。</div>
+            <div class="st-sep"></div>
+            <div class="st-line"><b>到货落位</b></div>
+            <div class="st-line st-line--dim">到达表投放（入口格 / 空军基地 / 死亡堆 1.6a）</div>
+            <div class="st-ack">本步完成 / 跳过</div>
+          </div>`
+
+const feedbackPanel = `          <div class="sheet sheet--mid sheet--full">
+            <div class="sheet__head"><b>操作反馈</b><span class="x">×</span></div>
+            <div class="st-line st-line--dim">最近 6 条</div>
+            <div class="fb fb--refusal">
+              <span class="fb__tag">拒绝</span>
+              <span class="fb__text">本次炮击结果尚未确认，不能开新的一场</span>
+            </div>
+            <div class="fb"><span class="fb__tag">拒绝</span><span class="fb__text">有参炸火炮射程够不到目标格</span></div>
+            <div class="fb"><span class="fb__tag">拒绝</span><span class="fb__text">该格本阶段已经被轰炸过</span></div>
+            <div class="fb"><span class="fb__tag">拒绝</span><span class="fb__text">至少需要 1 点轰炸值才能炮击</span></div>
+          </div>`
+
+const addStyle = `<style>
+  .sheet.sheet--narrow { width: 168px; }\n  .sheet.sheet--mid { width: 240px; }\n  .menu.menu--list { max-height: calc(100% - 20px); overflow-y: auto; }\n  .menu.menu--list .menu__grid--one .mi { height: 40px; }\n  .st-row { display: flex; gap: 4px; align-items: center; padding: 0 8px 4px; flex-wrap: wrap; }
+  .st-tag { height: 18px; line-height: 16px; padding: 0 5px; border: 1px solid var(--edge); font-size: 10px; color: var(--mute); }
+  .st-line { padding: 0 8px; font-size: 11px; line-height: 1.5; color: var(--ink); }
+  .st-line--dim { color: var(--mute); }
+  .st-sep { height: 1px; background: var(--line); margin: 6px 8px; }
+  .st-ack { margin: 8px; height: 24px; display: grid; place-items: center; border: 1px solid var(--brass); color: var(--brass2); font-size: 11px; }
+  .fb { display: flex; gap: 6px; align-items: baseline; padding: 3px 8px; border-bottom: 1px solid var(--line); }
+  .fb + .fb { border-top: 0; }
+  .fb__tag { flex: 0 0 auto; font-size: 10px; padding: 1px 4px; border: 1px solid var(--edge); color: var(--mute); }
+  .fb__text { font-size: 11px; line-height: 1.4; color: var(--dim); }
+  .fb--refusal { background: rgb(193 72 59 / 0.12); }
+  .fb--refusal .fb__tag { border-color: #e0897c; color: #e0897c; }
+  .fb--refusal .fb__text { color: #e0897c; }
+</style>
+`
+
+function mkFrame(id, panel, onTitle) {
+  const t = withPanel(base.replace('id="p15"', `id="${id}"`), panel)
+  const ls = t.split('\n')
+  const barStart = ls.findIndex((l) => l.includes('<div class="bar">'))
+  let depth = 0
+  let barEnd = barStart
+  for (let i = barStart; i < ls.length; i++) {
+    depth += (ls[i].match(/<div\b/g) || []).length - (ls[i].match(/<\/div>/g) || []).length
+    if (depth === 0) {
+      barEnd = i
+      break
+    }
+  }
+  const bar = barWithOn(ls.slice(barStart, barEnd + 1).join('\n'), onTitle)
+  return ls.slice(0, barStart).concat(bar.split('\n'), ls.slice(barEnd + 1)).join('\n')
+}
+
+function wrap(id, cap, body) {
+  return `    <div class="wrap">
+      <p class="cap">${cap}</p>
+${body}
+    </div>
+`
+}
+
+const frames =
+  addStyle +
+  wrap(
+    'p23',
+    `<b>i · 点「战况」→ 菜单 168（抽屉不再常驻，点什么出什么）</b>
+        战况拆成五块，一个图标装不下 ⇒ 图标先出菜单，点条目才出面板；当前项带标记（此处示意「补给账本」）`,
+    mkFrame('p23', menuPanel, '战况'),
+  ) +
+  wrap(
+    'p24',
+    `<b>j · 点「增援」→ 168 sheet（整高，可滚）</b>
+        标题「增援与编制」+ 四个 <code>?</code>（13.5 到达投放 / 13.6 重建 / 13.9 合并 / 20.0 拆分）；一行「人工操作 · 本环节：到货落位（13.6 / 1.6a）」；正文本步只留一步，底部「本步完成 / 跳过」`,
+    mkFrame('p24', reinforcePanel, '战况'),
+  ) +
+  wrap(
+    'p25',
+    `<b>k · 点「操作反馈」→ 168 sheet</b>
+        置顶是「此刻这一步为什么不能做」（<code>workbench.actionRefusal</code>），下面最近 6 条；文案全部取自 <code>rule-error-text.ts</code> 原句，类别标签沿用 提示 / 完成 / 注意 / 拒绝`,
+    mkFrame('p25', feedbackPanel, '战况'),
+  )
+
+fs.writeFileSync(OUT, src.replace('  </body>', frames + '  </body>'), 'utf8')
+console.log('written', OUT)
