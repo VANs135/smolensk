@@ -8,6 +8,7 @@ const shots = [
   ['p16', 'v7-菜单.png'],
   ['p17', 'v7-sheet.png'],
   ['p18', 'v7-堆叠条溢出.png'],
+  ['p19', 'v7-设置菜单.png'],
 ]
 
 const browser = await chromium.launch({ channel: 'msedge' })
