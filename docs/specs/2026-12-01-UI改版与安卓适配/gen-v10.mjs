@@ -267,7 +267,7 @@ ${pickGrid(12, axisImgs)}
 
 const rebuildPanelV2 = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
-            <div class="kvs"><span>可重建 <b>10</b></span></div>
+            <div class="kvs"><span>免费重建 <b>1</b></span><span>可重建 <b>10</b></span></div>
             <div class="pk">
               <div class="pk__c pk__sp"><span>PAX</span><b>3</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
@@ -289,7 +289,7 @@ const splitPanel = `          <div class="sheet sheet--full">
             </div>
             <div class="pk pk--tight">
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
-              <div class="pk__c pk__sp"><span>SP·古</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
 ${pickGrid(4, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
@@ -325,12 +325,12 @@ const afterRollAxis = `          <div class="sheet sheet--full">
               <div class="rolls__h">随机事件</div>
               <div class="r"><span>补给表</span><b>SP 2</b></div>
               <div class="r"><span>补员表</span><b>Pax 2 · Eq 1</b></div>
-              <div class="r"><span>特殊补员</span><b>重建 1 · 选</b></div>
+              <div class="r"><span>特殊补员</span><b>选 1 · 营</b></div>
               <div class="r"><span>补给列车</span><b>SP +2</b></div>
             </div>
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
-              <div class="pk__c pk__sp"><span>SP·列</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
               <div class="pk__c on"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
@@ -345,7 +345,7 @@ const afterRollSoviet = `          <div class="sheet sheet--full">
               <div class="rolls__h">随机事件</div>
               <div class="r"><span>补给表</span><b>SP 2</b></div>
               <div class="r"><span>补员表</span><b>Pax 1 · Eq 2</b></div>
-              <div class="r"><span>特殊补员</span><b>重建 1 · 抽 · −1 step</b></div>
+              <div class="r"><span>特殊补员</span><b>抽 · 师 −1 step + Alarm</b></div>
               <div class="r"><span>飞机</span><b>转非激活</b></div>
             </div>
             <div class="pk">
