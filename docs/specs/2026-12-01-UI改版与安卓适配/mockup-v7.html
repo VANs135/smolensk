@@ -142,11 +142,7 @@
         stroke: #4a5238;
         stroke-width: 1;
       }
-      .hex.sel polygon {
-        fill: rgba(201, 162, 39, 0.2);
-        stroke: var(--brass2);
-        stroke-width: 2;
-      }
+      /* 选中格不画额外边框：靠算子自身的金圈与堆叠条选中态表达，避免格线套框 */
       .grid {
         position: absolute;
         inset: 0;
@@ -155,21 +151,17 @@
       /* 算子：只画顶部算子 + 枚数角标，不叠字 */
       .stk {
         position: absolute;
-        width: 44px;
-        height: 50px;
+        width: 34px;
+        height: 34px;
       }
-      .stk .c,
-      .stk .c2 {
+      .stk .c {
         position: absolute;
-        left: 0;
-        right: 0;
-        height: 32px;
-        border-radius: 3px;
+        inset: 0;
+        border-radius: 2px;
         border: 1px solid #241f12;
       }
       .stk .c2 {
-        top: 4px;
-        background: linear-gradient(165deg, #86713a, #5d4f27);
+        display: none;
       }
       .stk .c {
         top: 0;
@@ -190,10 +182,7 @@
       }
       .stk.sel .c {
         border-color: var(--brass2);
-        box-shadow:
-          0 0 0 2px rgba(224, 184, 79, 0.5),
-          0 1px 0 rgba(255, 255, 255, 0.22) inset,
-          0 3px 8px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 0 0 1px rgba(224, 184, 79, 0.6);
       }
       .stk .badge {
         position: absolute;
@@ -278,7 +267,7 @@
       }
       .unit {
         width: 52px;
-        height: 56px;
+        height: 52px;
         position: relative;
         border: 1px solid #2b2415;
         background: linear-gradient(160deg, #a08a45, #6d5c2d);
@@ -310,8 +299,8 @@
       }
       .unit .glyph {
         position: absolute;
-        inset: 8px 6px auto;
-        height: 30px;
+        inset: 9px 7px auto;
+        height: 28px;
         border: 1px solid rgba(0, 0, 0, 0.35);
         border-radius: 2px;
         background: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.16) 0 6px, transparent 6px 12px);
@@ -507,7 +496,7 @@
     <div class="wrap">
       <p class="cap">
         <b>a · 主视图（安卓横屏 844×390）</b>
-        算子 34×36（格 52×45，四周留白，算子一律小于格子）；堆叠条 52×56；顶栏 44（推进 46 + 17 枚图标），地图 322；底行 24
+        算子 34×34 正方形（格 52×45，四周留白）；堆叠条 52×52 正方形；顶栏 44（推进 46 + 17 枚图标），地图 322；底行 24
       </p>
       <div class="phone" id="p15">
         <div class="bar">
@@ -607,7 +596,7 @@
           <!-- 六边形网格：52×45，水平步距 39、垂直 29 -->
 
           <!-- 选中格上的堆叠：顶部算子 + 枚数角标 -->
-          <div class="stk sel" style="left: 282px; top: 72px">
+          <div class="stk sel" style="left: 282px; top: 73px">
             <div class="c2"></div>
             <div class="c"></div>
             <div class="badge">4</div>
@@ -687,7 +676,7 @@
         <div class="map" data-sel="273,67.5">
           <div class="grid"></div>
           <div class="mask"></div>
-          <div class="stk sel" style="left: 282px; top: 72px">
+          <div class="stk sel" style="left: 282px; top: 73px">
             <div class="c2"></div>
             <div class="c"></div>
             <div class="badge">4</div>
@@ -776,7 +765,7 @@
 
         <div class="map" data-sel="195,67.5">
           <div class="grid"></div>
-          <div class="stk sel" style="left: 204px; top: 72px">
+          <div class="stk sel" style="left: 204px; top: 73px">
             <div class="c2"></div>
             <div class="c"></div>
             <div class="badge">4</div>
@@ -860,15 +849,8 @@
             grid.appendChild(el)
           }
         }
-        if (sel) {
-          const el = document.createElementNS(svgNS, 'svg')
-          el.setAttribute('class', 'hex sel')
-          el.setAttribute('viewBox', '0 0 52 45')
-          el.style.left = sel[0] + 'px'
-          el.style.top = sel[1] + 'px'
-          el.innerHTML = '<polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/>'
-          grid.appendChild(el)
-        }
+        // 选中格不再画额外边框：选中态由算子自己的金圈 + 堆叠条的选中项表达
+
       }
       document.querySelectorAll('.phone').forEach((phone) => {
         const map = phone.querySelector('.map')
