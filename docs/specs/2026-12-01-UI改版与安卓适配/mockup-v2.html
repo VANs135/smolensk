@@ -332,6 +332,25 @@
         font-size: 11px;
         color: #8a8f80;
       }
+      .tabs {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .tab {
+        flex: 1 1 0;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        border: 1px solid #2e3429;
+        color: #8a8f80;
+        font-size: 12px;
+      }
+      .tab--on {
+        border-color: #c9a227;
+        color: #e0b84f;
+        background: #22271f;
+      }
       .picks {
         display: flex;
         gap: 4px;
@@ -540,7 +559,7 @@
           <div class="head">
             <span class="t">补给账本</span>
             <span class="clause num">12.1b</span>
-            <span class="q">?</span>
+            
           </div>
 
           <div class="lb">
@@ -604,7 +623,7 @@
             <span class="t">战斗结算</span>
             <span class="clause num">9.2</span>
             <span style="font-size: 12px; color: #b0a586" class="num">格 36.13</span>
-            <span class="q">?</span>
+            
           </div>
 
           <div class="strip">
@@ -746,6 +765,57 @@
         <div class="footline">
           <span>53 步兵师 · 2 格</span>
           <span class="num" style="color: #c9a227">1 SP 已取</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ P5 改后：专规（自己选的，不用再解释） ══════════════ -->
+    <div class="wrap">
+      <div class="cap"><b>改后</b> · 专规：玩家自己点进来的分节，整段说明全删，只留分节 + 动作</div>
+      <div class="phone" id="p5">
+        <div class="status"><span class="num">09:41</span><span>轴心 · 专规</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+          <div class="chip" style="left: 118px; top: 168px; background: #6c7a52; color: #e8dfc4">
+            92<br />装
+          </div>
+          <div class="chip" style="left: 176px; top: 204px; background: #7d6b52; color: #f2e6c8">
+            41<br />步
+          </div>
+        </div>
+        <div class="dock">
+          <div class="handle"></div>
+          <div class="head">
+            <span class="t">专规动作</span>
+            <span class="clause num">专规</span>
+          </div>
+
+          <div class="tabs">
+            <span class="tab tab--on">装甲营</span>
+            <span class="tab">保安师</span>
+            <span class="tab">刺猬</span>
+            <span class="tab">标记</span>
+          </div>
+
+          <div class="pickbar">本格 <span class="num" style="color: #e8dfc4">2 枚</span></div>
+          <div class="picks">
+            <div class="pick pick--on">92<br />装</div>
+            <div class="pick pick--dim">41<br />步</div>
+          </div>
+
+          <div class="deny">
+            <span>41 步兵 不可选：非装甲营</span>
+            <span class="r num">专规 · 装甲营</span>
+          </div>
+
+          <div class="grp">
+            <span class="btn">装填</span>
+            <span class="btn">拆解</span>
+          </div>
+
+          <div class="cta">完成</div>
+          <div style="height: 16px"></div>
         </div>
       </div>
     </div>

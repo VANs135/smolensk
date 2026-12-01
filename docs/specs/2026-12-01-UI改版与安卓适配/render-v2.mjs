@@ -27,6 +27,7 @@ const targets = [
   ['p2', '补给-改后'],
   ['p3', '战斗-改后'],
   ['p4', '选格-改后'],
+  ['p5', '专规-改后'],
 ]
 for (const [id, name] of targets) {
   await page.locator(`#${id}`).screenshot({ path: join(outDir, `${name}.png`) })
