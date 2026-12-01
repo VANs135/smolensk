@@ -412,7 +412,7 @@
         position: absolute;
         right: 0;
         top: 0;
-        width: 168px;
+        width: 320px;
         background: linear-gradient(180deg, #1b2018, #15180f);
         border-left: 1px solid var(--brass);
         box-shadow: -12px 0 28px rgba(0, 0, 0, 0.5);
@@ -463,8 +463,24 @@
       }
       .sheet__note {
         margin-top: 2px;
-        font-size: 11.5px;
+        font-size: 11px;
         color: var(--mute);
+      }
+      .sheet__sec {
+        font-size: 11.5px;
+        color: var(--brass2);
+        letter-spacing: 0.04em;
+        margin-top: 4px;
+      }
+      .sheet__para {
+        font-size: 11.5px;
+        line-height: 17px;
+        color: var(--dim);
+        margin: 0;
+      }
+      .sheet__para em {
+        font-style: normal;
+        color: var(--ink);
       }
       .chips {
         display: flex;
@@ -731,8 +747,8 @@
     <!-- c 框：side sheet -->
     <div class="wrap">
       <p class="cap">
-        <b>c · 点图标 → side sheet 168（胜利条件）</b>
-        宽 = 内容宽 + 边距，只比正文略宽（168 ≈ 20% 屏宽），不再固定 300；内容只放 5.0a/5.0b 条文，进度（轴 3/11）不重复搬到面板里
+        <b>c · 点图标 → 胜利条件窗口 320（文字段落，不常开、看完即关）</b>
+        条文类窗口放 320 = 38% 屏宽，够排三段 5.0a/5.0b/5.0c 原文；进度（轴 3/11）留在底栏，不搬进来重复
       </p>
       <div class="phone" id="p17">
         <div class="bar">
@@ -794,14 +810,19 @@
               <b>胜利条件</b><span class="tag">5.0a</span><span class="x">×</span>
             </div>
             <div class="sheet__body">
-              <div class="sheet__note">5.0a 末回合结束</div>
-              <div class="sheet__row"><span>苏胜</span><b>2 城 + 7 格</b></div>
-              <div class="sheet__row"><span>轴胜</span><b>5 城 + 6 格</b></div>
-              <div class="sheet__row"><span>均未达成</span><b>平局</b></div>
-              <div class="sheet__note">5.0b 8.19 起每回合开始</div>
-              <div class="sheet__row"><span>苏 决定性</span><b>9 格</b></div>
-              <div class="sheet__row"><span>轴 决定性</span><b>8 格</b></div>
-              <div class="sheet__note">控制 5.0c：该格有可攻单位</div>
+              <div class="sheet__sec">5.0a 最终胜利判定 · 末回合结束时</div>
+              <p class="sheet__para">
+                苏军胜：控制 Vyazma、Rzhev，且所列格中至少 7 个由苏军控制；
+                轴心胜：控制 Smolensk、Vitebsk、Orsha、Mogilev、Bobruysk 的全部格，且所列格中至少 6 个由轴心控制；
+                两者都未达成：平局。</p>
+              <div class="sheet__sec">5.0b 提前判定 · 8.19 起每回合开始</div>
+              <p class="sheet__para">
+                苏军决定性：Vyazma、Rzhev + 所列格至少 9 个；
+                轴心决定性：上述五城全部格 + 所列格至少 8 个。</p>
+              <div class="sheet__sec">5.0c 控制</div>
+              <p class="sheet__para">
+                该格有一个可攻单位即由其控制；该格为空时，归最后一个曾在该格的单位所属方。</p>
+              <p class="sheet__note">所列格 11 处，与底栏 VP 分母同一来源。</p>
             </div>
           </div>
         </div>
