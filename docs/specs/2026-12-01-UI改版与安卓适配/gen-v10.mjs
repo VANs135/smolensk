@@ -246,6 +246,15 @@ const subStyle = `<style>
   .rolls .r { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #b3bab4; }
   .rolls .r span { opacity: 0.9; }
   .rolls .r b { margin-left: auto; color: #e7ece7; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
+
+  /* 消息栏：一条消息一行，「随机判定」起头，后面直接排判定结果；不够就换行，不另起条目 */
+  .msg { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; padding: 5px 10px 6px; border-bottom: 1px solid #2a2f2a; }
+  .msg__l { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 11px; line-height: 16px; color: #e7ece7; }
+  .msg__h { color: #f2f6f3; letter-spacing: 0.04em; margin-right: 2px; }
+  .msg__k { color: #b3bab4; margin-right: 2px; }
+  .mv { display: inline-flex; align-items: baseline; gap: 4px; color: #e7ece7; }
+  .mv em { font-style: normal; color: #7f8880; }
+  .msg__l span { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .mini { border: 1px solid #6f776f; padding: 1px 7px; font-size: 10px; line-height: 15px; color: #e7ece7; }
   .mini--on { border-color: #c6d0cb; background: #2b321f; color: #f2f6f3; }
 </style>
@@ -256,6 +265,13 @@ const pickGrid = (n, imgs) =>
     const img = imgs[i % imgs.length]
     return `              <div class="pk__c"><img src="样稿素材/${img}.png" alt="" /></div>`
   }).join('\n')
+
+/* 消息栏：一条消息一行（「随机判定」起头，后面直接跟各表的判定结果，名字暗、数值亮），可选行另起 */
+const msgBlock = (items, opt = '') => `            <div class="msg">
+              <div class="msg__l"><span class="msg__h">随机判定</span>${items
+                .map(([k, v]) => `<span class="mv"><em>${k}</em>${v}</span>`)
+                .join('')}</div>${opt ? `\n              ${opt}` : ''}
+            </div>`
 
 const arrivingPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
@@ -278,17 +294,18 @@ ${pickGrid(10, axisImgs)}
 
 const ssrImgs = ['轴-SSR-德意志团', '轴-SSR-元首团', '轴-SSR-11步兵团', '轴-SSR-炮兵团', '轴-SSR-侦察营', '轴-SSR-摩托营']
 
-/* SP 拆分落位：随机事件账在上；装甲集群只在有运输点 SP 时才出现，按哪一方就先给哪一方 */
+/* SP 拆分落位：消息栏在上（随机判定 + 3.4b 可选）；装甲集群只在有运输点 SP 时才出现，勾哪方就记哪方 */
 const splitPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-            <div class="rolls">
-              <div class="rolls__h">随机事件</div>
-              <div class="r"><span>补给表</span><b>SP 4</b></div>
-              <div class="r"><span>补给列车</span><b>SP +2</b></div>
-              <div class="r"><span>装甲集群</span><b><span class="mini mini--on">☑ Guderian</span><span class="mini">☐ Hoth</span></b></div>
-            </div>
+${msgBlock(
+  [
+    ['补给表', 'SP 4'],
+    ['补给列车', 'SP +2'],
+  ],
+  `<div class="msg__l"><span class="msg__k">3.4b 可选</span><span class="mini mini--on">☑ Guderian</span><span class="mini">☐ Hoth</span></div>`
+)}
             <div class="pk pk--tight">
-              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>4</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
 ${pickGrid(4, axisImgs)}
             </div>
@@ -321,13 +338,7 @@ const randomPanelSoviet = `          <div class="sheet sheet--full">
           </div>`
 const afterRollAxis = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-            <div class="rolls">
-              <div class="rolls__h">随机事件</div>
-              <div class="r"><span>补给表</span><b>SP 2</b></div>
-              <div class="r"><span>补员表</span><b>Pax 2 · Eq 1</b></div>
-              <div class="r"><span>特殊补员</span><b>选 1 · 营</b></div>
-              <div class="r"><span>补给列车</span><b>SP +2</b></div>
-            </div>
+${msgBlock([['补给表', 'SP 2'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '选 1 · 营'], ['补给列车', 'SP +2']])}
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
@@ -341,13 +352,7 @@ ${pickGrid(10, axisImgs.slice(1))}
 
 const afterRollSoviet = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-            <div class="rolls">
-              <div class="rolls__h">随机事件</div>
-              <div class="r"><span>补给表</span><b>SP 2</b></div>
-              <div class="r"><span>补员表</span><b>Pax 1 · Eq 2</b></div>
-              <div class="r"><span>特殊补员</span><b>抽 · 师 −1 step + Alarm</b></div>
-              <div class="r"><span>飞机</span><b>转非激活</b></div>
-            </div>
+${msgBlock([['补给表', 'SP 2'], ['补员表', 'Pax 1 · Eq 2'], ['特殊补员', '抽 1 · 师 −1 · Alarm'], ['飞机', '停飞']])}
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>PAX</span><b>1</b></div>
