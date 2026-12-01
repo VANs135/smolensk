@@ -243,6 +243,29 @@
       .tray .unit {
         flex: 0 0 auto;
       }
+      .demo {
+        width: 844px;
+        margin: 26px auto 0;
+      }
+      .demo > b {
+        display: block;
+        font-size: 12px;
+        color: #b0a586;
+        margin-bottom: 8px;
+      }
+      .demo-tray {
+        position: relative;
+        left: auto;
+        right: auto;
+        bottom: auto;
+        width: 844px;
+      }
+
+      /* 右缘渐隐：只有真的还有算子被挡住时才挂（.over 由脚本按 scrollWidth 判定） */
+      .tray.over {
+        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent 100%);
+        mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent 100%);
+      }
       .tray__meta {
         display: flex;
         flex-direction: column;
@@ -535,7 +558,7 @@
     <div class="wrap">
       <p class="cap">
         <b>a · 主视图（安卓横屏 844×390）</b>
-        算子 34×34 正方形（格 52×45，四周留白）；堆叠条 52×52 正方形；顶栏 44（推进 46 + 17 枚图标），地图 322；底行 24
+        算子 34×34 正方形（格 52×45，四周留白）；堆叠条 52×52 正方形；顶栏 44（推进 46 + 17 枚图标），地图 324；底行 22
       </p>
       <div class="phone" id="p15">
         <div class="bar">
@@ -765,7 +788,7 @@
     <div class="wrap">
       <p class="cap">
         <b>c · 点图标 → 胜利条件窗口 320（文字段落，不常开、看完即关）</b>
-        条文类窗口放 320 = 38% 屏宽，够排三段 5.0a/5.0b/5.0c 原文；进度（轴 3/11）留在底栏，不搬进来重复
+        条文类窗口 320 = 38% 屏宽，排两段 5.0a/5.0b 原文 + 目标清单；进度（轴 3/11）留在底栏，不搬进来重复
       </p>
       <div class="phone" id="p17">
         <div class="bar">
@@ -863,6 +886,31 @@
       </div>
     </div>
   
+    <div class="demo">
+      <b>d · 堆叠超过一屏时，右缘才挂渐隐（示例 20 枚）</b>
+      <div class="tray demo-tray" id="p18">
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-12军HQ.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-12军HQ.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-12军HQ.png" alt="" /></div>
+        <div class="unit"><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+      </div>
+    </div>
     <script>
       // 六边形网格：52×45，水平步距 39、垂直 29；按坐标做确定性的地形色，保证每次渲染一致
       const TINT = [
@@ -905,6 +953,10 @@
         const map = phone.querySelector('.map')
         const sel = map.dataset.sel ? map.dataset.sel.split(',').map(Number) : null
         paint(map, sel)
+      })
+      // 堆叠条：只有真的有多余算子被挡住时，才挂右缘渐隐
+      document.querySelectorAll('.tray').forEach((tray) => {
+        tray.classList.toggle('over', tray.scrollWidth - tray.clientWidth > 1)
       })
     </script>
   </body>
