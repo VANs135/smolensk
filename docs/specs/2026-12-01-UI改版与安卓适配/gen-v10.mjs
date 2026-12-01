@@ -267,10 +267,11 @@ ${pickGrid(12, axisImgs)}
 
 const rebuildPanelV2 = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
-            <div class="kvs"><span>Pax <b>3</b></span><span>Eq <b>2</b></span><span>缓存 <b>3</b></span></div>
-            <div class="kvs"><span>免费重建 <b>1</b></span><span>可重建 <b>5</b></span></div>
+            <div class="kvs"><span>可重建 <b>10</b></span></div>
             <div class="pk">
-${pickGrid(12, axisImgs)}
+              <div class="pk__c pk__sp"><span>PAX</span><b>3</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
+${pickGrid(10, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
           </div>`
