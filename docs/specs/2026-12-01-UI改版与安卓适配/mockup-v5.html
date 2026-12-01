@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>v5 · PC 主页面（现状 / PZC 式）</title>
+    <style>
+      :root {
+        --bg: #0b0d09;
+        --panel: #1a1e17;
+        --line: #2e3429;
+        --brass: #c9a227;
+        --brass2: #e0b84f;
+        --ink: #e8dfc4;
+        --dim: #b0a586;
+        --mute: #7d836f;
+        --oxide: #d47460;
+        --mono: ui-monospace, 'IBM Plex Mono', Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .cap {
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .cap b {
+        color: var(--brass2);
+      }
+      .desk {
+        position: relative;
+        width: 1440px;
+        height: 900px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .num {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      svg.i {
+        width: 20px;
+        height: 20px;
+        display: block;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        fill: none;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        opacity: 0.85;
+      }
+
+      /* ── 顶栏 ── */
+      .bar {
+        flex: 0 0 44px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 10px;
+        border-bottom: 1px solid var(--line);
+        background: #12150f;
+        font-size: 13px;
+      }
+      .bar__menu {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 8px;
+        border: 1px solid var(--line);
+        color: var(--ink);
+        font-size: 12px;
+      }
+      .bar__brand {
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        font-size: 13px;
+        color: var(--ink);
+      }
+      .bar__seg {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      .bar__seg b {
+        color: var(--ink);
+        font-size: 13px;
+      }
+      .bar__letter {
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border: 1px solid var(--brass);
+        color: var(--brass2);
+        font-size: 11px;
+        font-family: var(--mono);
+      }
+      .bar__sep {
+        width: 1px;
+        height: 20px;
+        background: var(--line);
+      }
+      .bar__score {
+        display: flex;
+        gap: 10px;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      .bar__score b {
+        color: var(--ink);
+      }
+      .bar__adv {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        background: var(--brass);
+        color: #17190f;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .bar__icons {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .bar__icons .g {
+        color: var(--mute);
+        font-size: 11px;
+        padding: 0 2px;
+      }
+      .ico {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--line);
+        color: var(--dim);
+        background: #171b14;
+      }
+      .ico--on {
+        border-color: var(--brass);
+        color: var(--brass2);
+        background: #221f12;
+      }
+      .ico--idle {
+        color: #565d4e;
+      }
+      .grow {
+        flex: 1 1 auto;
+      }
+
+      /* ── 主体 ── */
+      .ws {
+        flex: 1 1 auto;
+        display: flex;
+        min-height: 0;
+      }
+      .rail {
+        flex: 0 0 46px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 0;
+        border-right: 1px solid var(--line);
+        background: #12150f;
+      }
+      .rail .grp {
+        color: var(--mute);
+        font-size: 10px;
+        margin: 2px 0;
+      }
+      .rail .spacer {
+        flex: 1 1 auto;
+      }
+      .map {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+        background: linear-gradient(160deg, #79855f, #5c6a48);
+        overflow: hidden;
+      }
+      .hexgrid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          repeating-linear-gradient(60deg, rgba(0, 0, 0, 0.13) 0 1px, transparent 1px 22px),
+          repeating-linear-gradient(-60deg, rgba(0, 0, 0, 0.13) 0 1px, transparent 1px 22px),
+          repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.09) 0 1px, transparent 1px 37px);
+      }
+      .chip {
+        position: absolute;
+        width: 36px;
+        height: 42px;
+        border: 1px solid rgba(0, 0, 0, 0.45);
+        display: grid;
+        place-items: center;
+        align-content: center;
+        gap: 1px;
+        line-height: 1;
+      }
+      .chip b {
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .chip span {
+        font-size: 9px;
+        opacity: 0.9;
+      }
+      .stackbadge {
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+        background: #1d2016;
+        border: 1px solid var(--brass);
+        color: var(--brass2);
+        font-size: 12px;
+        font-family: var(--mono);
+      }
+      .hxcell {
+        position: absolute;
+        width: 76px;
+        height: 66px;
+      }
+      .town {
+        position: absolute;
+        background: rgba(24, 26, 18, 0.72);
+        border: 1px solid rgba(0, 0, 0, 0.4);
+        color: #ded3b2;
+        font-size: 10px;
+        padding: 2px 5px;
+      }
+
+      /* ── 右栏 ── */
+      .drawer {
+        flex: 0 0 316px;
+        display: flex;
+        flex-direction: column;
+        border-left: 1px solid var(--line);
+        background: var(--panel);
+        min-height: 0;
+      }
+      .drawer__head {
+        flex: 0 0 40px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .drawer__head i {
+        font-style: normal;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      .drawer__body {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--dim);
+        overflow: hidden;
+      }
+      .blk {
+        border: 1px solid var(--line);
+        background: #14180f;
+      }
+      .blk__h {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--ink);
+      }
+      .blk__h em {
+        font-style: normal;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--brass2);
+        border: 1px solid #4a4120;
+        padding: 0 4px;
+      }
+      .blk__b {
+        padding: 9px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .kv {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .kv b {
+        color: var(--ink);
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .ghost {
+        padding: 6px 10px;
+        border: 1px dashed #3a4230;
+        color: #6f7663;
+        font-size: 11px;
+        text-align: center;
+      }
+
+      /* ── 左上格盒 / 左下堆叠条 / 底行 ── */
+      .hexbox {
+        position: absolute;
+        left: 14px;
+        top: 14px;
+        width: 168px;
+        background: rgba(18, 21, 15, 0.94);
+        border: 1px solid #3a4230;
+      }
+      .hexbox .h {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        padding: 7px 9px;
+        border-bottom: 1px solid #2b3126;
+      }
+      .hexbox .h b {
+        font-size: 14px;
+        font-family: var(--mono);
+      }
+      .hexbox .h span {
+        font-size: 11px;
+        color: var(--brass2);
+      }
+      .hexbox .r {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 9px;
+        font-size: 11px;
+        color: var(--dim);
+        border-bottom: 1px solid #23281d;
+      }
+      .hexbox .r b {
+        color: var(--ink);
+        font-family: var(--mono);
+      }
+
+      .tray {
+        position: absolute;
+        left: 14px;
+        bottom: 14px;
+        background: rgba(18, 21, 15, 0.96);
+        border: 1px solid #3a4230;
+        border-top: 2px solid var(--brass);
+      }
+      .tray__top {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px;
+      }
+      .tray__card {
+        width: 62px;
+        display: grid;
+        align-content: center;
+        gap: 2px;
+        padding-left: 2px;
+      }
+      .tray__card b {
+        font-size: 16px;
+        font-family: var(--mono);
+      }
+      .tray__card span {
+        font-size: 11px;
+        color: var(--dim);
+      }
+      .tray__units {
+        display: flex;
+        gap: 6px;
+      }
+      .u {
+        position: relative;
+        width: 72px;
+        height: 78px;
+        background: linear-gradient(180deg, #7d6b52, #6a5a45);
+        border: 1px solid rgba(0, 0, 0, 0.5);
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 2px;
+        line-height: 1;
+        color: #f2e9cf;
+      }
+      .u .id {
+        font-size: 19px;
+        font-weight: 700;
+      }
+      .u .ty {
+        font-size: 12px;
+        opacity: 0.92;
+      }
+      .u i {
+        position: absolute;
+        right: 4px;
+        top: 4px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+      }
+      .u i[data-s='todo'] {
+        background: var(--brass2);
+      }
+      .u i[data-s='done'] {
+        background: #8a8f80;
+      }
+      .u i[data-s='out'] {
+        background: var(--oxide);
+      }
+      .u--on {
+        outline: 2px solid var(--brass2);
+        outline-offset: 0;
+        transform: translateY(-1px);
+      }
+      .tray__bot {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 22px;
+        padding: 6px 9px 7px;
+        border-top: 1px solid #2b3126;
+        font-size: 11px;
+        color: var(--dim);
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .tray__bot b {
+        color: var(--ink);
+      }
+
+      .status {
+        flex: 0 0 28px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 12px;
+        border-top: 1px solid var(--line);
+        background: #12150f;
+        font-size: 11px;
+        color: var(--dim);
+        font-family: var(--mono);
+      }
+      .status b {
+        color: var(--ink);
+      }
+      .status .adv {
+        color: var(--brass2);
+        font-weight: 700;
+      }
+
+      /* ── 右键菜单 ── */
+      .menu {
+        position: absolute;
+        width: 246px;
+        background: rgba(20, 23, 18, 0.985);
+        border: 1px solid #3a4230;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      }
+      .mhead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px 6px;
+        border-bottom: 1px solid #2b3126;
+      }
+      .mhead .t {
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .mhead .clause {
+        font-size: 10px;
+        color: var(--brass2);
+        border: 1px solid #4a4120;
+        padding: 1px 4px;
+        font-family: var(--mono);
+      }
+      .mitem {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        height: 32px;
+        padding: 0 10px;
+        font-size: 13px;
+        border-bottom: 1px solid #1f241b;
+      }
+      .mitem .r {
+        font-size: 10px;
+        color: var(--mute);
+        font-family: var(--mono);
+      }
+      .mitem--off {
+        color: #6f7663;
+      }
+      .mitem--off .r {
+        color: #565d4e;
+      }
+      .mdeny {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 10px;
+        font-size: 11px;
+        color: var(--oxide);
+        background: rgba(60, 24, 18, 0.35);
+      }
+      .mdeny .r {
+        font-family: var(--mono);
+        font-size: 10px;
+      }
+
+      /* ── 标注 ── */
+      .pin {
+        position: absolute;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--brass);
+        color: #17190f;
+        font-size: 11px;
+        font-weight: 700;
+        font-family: var(--mono);
+        box-shadow: 0 0 0 2px rgba(11, 13, 9, 0.7);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ══════════ P13 PC 现状 ══════════ -->
+    <div class="wrap">
+      <div class="cap">
+        <b>现状</b> · 顶栏一条流程条（8 段）｜<b>2</b> 左栏 46px 竖导轨：盒组 + 战况/表/战报 + 存/设/撤｜<b>3</b> 右栏
+        316px 抽屉默认展开（战况）→ 地图只剩 <b>1,078px</b>
+      </div>
+      <div class="desk" id="p13">
+        <div class="bar">
+          <div class="bar__menu">
+            <svg class="i" viewBox="0 0 24 24"><path d="M4 7h16 M4 12h16 M4 17h16" /></svg>
+            主菜单
+          </div>
+          <div class="bar__brand">斯摩棱斯克</div>
+          <div class="bar__sep"></div>
+          <div class="bar__seg"><b class="num">3</b>/<span class="num">8</span> 回合</div>
+          <div class="bar__seg num">1941.7.12</div>
+          <div class="bar__sep"></div>
+          <div class="bar__seg">决策方 <b>轴心</b></div>
+          <div class="bar__sep"></div>
+          <div class="bar__seg"><span class="bar__letter">C</span><b>移动</b><span class="num">6.1</span></div>
+          <div class="bar__seg num">1/4</div>
+          <div class="bar__score">轴 <b class="num">12</b> ｜ 苏 <b class="num">8</b></div>
+          <div class="grow"></div>
+          <div class="bar__adv">推进 →</div>
+        </div>
+        <div class="ws">
+          <nav class="rail">
+            <div class="grp">轴</div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h16v10H4z M7 8V6h4v2" /></svg></div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16v4H4z M4 10h16v8H4z" /></svg></div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M12 4l7 4v8l-7 4-7-4V8z" /></svg></div>
+            <div class="grp">苏</div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h16v10H4z M7 8V6h4v2" /></svg></div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16v4H4z M4 10h16v8H4z" /></svg></div>
+            <div class="spacer"></div>
+            <div class="ico" style="border-color: var(--brass); color: var(--brass2)">
+              <svg class="i" viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6z M9 4v5h6" /></svg>
+            </div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 12h16 M12 4v16" /></svg></div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M5 19l10-10 3 3-10 10z M15 9l3 3" /></svg></div>
+            <div class="spacer"></div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4z M8 4v6h8" /></svg></div>
+            <div class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 4v3 M12 17v3 M4 12h3 M17 12h3" /></svg></div>
+            <div class="ico ico--idle"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" /></svg></div>
+          </nav>
+          <div class="map">
+            <div class="hexgrid"></div>
+            <div class="town" style="left: 420px; top: 220px">斯摩棱斯克</div>
+            <div class="chip" style="left: 300px; top: 300px; background: #6c7a52; color: #e8dfc4">
+              <b>92</b><span>步</span>
+            </div>
+            <div class="chip" style="left: 236px; top: 214px; background: #6c7a52; color: #e8dfc4">
+              <b>78</b><span>突</span>
+            </div>
+            <div class="chip" style="left: 480px; top: 392px; background: #6c7a52; color: #e8dfc4">
+              <b>11</b><span>炮</span>
+            </div>
+            <div class="chip" style="left: 566px; top: 250px; background: #7d6b52; color: #efe4c8">
+              <b>5-6</b><span>掷弹</span>
+            </div>
+            <div class="chip" style="left: 640px; top: 170px; background: #6c7a52; color: #e8dfc4">
+              <b>GD</b><span>掷弹</span>
+            </div>
+          </div>
+          <aside class="drawer">
+            <div class="drawer__head"><span>战况</span><i>×</i></div>
+            <div class="drawer__body">
+              <div class="blk">
+                <div class="blk__h">胜利判定 <em>17.0</em></div>
+                <div class="blk__b">
+                  <div class="kv"><span>轴心 得分</span><b>12</b></div>
+                  <div class="kv"><span>苏军 得分</span><b>8</b></div>
+                  <div class="ghost">（其余整块为规则说明与判定文字）</div>
+                </div>
+              </div>
+              <div class="blk">
+                <div class="blk__h">当前段 <em>6.1</em></div>
+                <div class="blk__b">
+                  <div class="kv"><span>环节</span><b>移动</b></div>
+                  <div class="kv"><span>步</span><b>1/4</b></div>
+                </div>
+              </div>
+              <div class="ghost">战况 / 表 / 战报 / 设置 四个抽屉共用这 316px</div>
+            </div>
+          </aside>
+        </div>
+        <div class="pin" style="left: 964px; top: 13px">1</div>
+        <div class="pin" style="left: 56px; top: 700px">2</div>
+        <div class="pin" style="left: 1100px; top: 700px">3</div>
+      </div>
+    </div>
+
+    <!-- ══════════ P14 PC 按 PZC 排 ══════════ -->
+    <div class="wrap">
+      <div class="cap">
+        <b>改后</b> · 按 PZC 四块：<b>①</b> 顶栏只留图标带（左栏 11 枚横移上来）｜<b>②</b> 左上格信息盒｜<b>③</b> 左下选中件盒（＝堆叠条）｜<b>④</b>
+        底行一条状态；右栏改浮层，地图满幅 1,440
+      </div>
+      <div class="desk" id="p14">
+        <div class="bar">
+          <div class="bar__menu">
+            <svg class="i" viewBox="0 0 24 24"><path d="M4 7h16 M4 12h16 M4 17h16" /></svg>
+          </div>
+          <div class="bar__icons">
+            <span class="g">轴</span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h16v10H4z M7 8V6h4v2" /></svg></span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16v4H4z M4 10h16v8H4z" /></svg></span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M12 4l7 4v8l-7 4-7-4V8z" /></svg></span>
+            <span class="g">苏</span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h16v10H4z M7 8V6h4v2" /></svg></span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16v4H4z M4 10h16v8H4z" /></svg></span>
+            <span class="g">｜</span>
+            <span class="ico ico--on"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6z M9 4v5h6" /></svg></span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 12h16 M12 4v16" /></svg></span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M5 19l10-10 3 3-10 10z M15 9l3 3" /></svg></span>
+            <span class="g">｜</span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4z M8 4v6h8" /></svg></span>
+            <span class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 4v3 M12 17v3 M4 12h3 M17 12h3" /></svg></span>
+            <span class="ico ico--idle"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" /></svg></span>
+          </div>
+          <div class="grow"></div>
+          <div class="bar__brand" style="font-size: 12px; color: var(--mute)">斯摩棱斯克</div>
+        </div>
+
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="town" style="left: 420px; top: 220px">斯摩棱斯克</div>
+
+          <svg class="hxcell" style="left: 284px; top: 290px" viewBox="0 0 66 58">
+            <polygon
+              points="17,1 49,1 65,29 49,57 17,57 1,29"
+              fill="rgba(224,184,79,0.18)"
+              stroke="#fff3cc"
+              stroke-width="2.2"
+            />
+          </svg>
+          <div class="chip" style="left: 300px; top: 300px; background: #6c7a52; color: #e8dfc4">
+            <b>92</b><span>步</span>
+          </div>
+          <div class="stackbadge" style="left: 326px; top: 284px">4</div>
+          <div class="chip" style="left: 236px; top: 214px; background: #6c7a52; color: #e8dfc4">
+            <b>78</b><span>突</span>
+          </div>
+          <div class="chip" style="left: 480px; top: 392px; background: #6c7a52; color: #e8dfc4">
+            <b>11</b><span>炮</span>
+          </div>
+          <div class="chip" style="left: 566px; top: 250px; background: #7d6b52; color: #efe4c8">
+            <b>5-6</b><span>掷弹</span>
+          </div>
+          <div class="chip" style="left: 640px; top: 170px; background: #6c7a52; color: #e8dfc4">
+            <b>GD</b><span>掷弹</span>
+          </div>
+
+          <!-- ② 左上 格信息盒 -->
+          <div class="hexbox">
+            <div class="h"><b>36.13</b><span>城镇</span></div>
+            <div class="r"><span>控制</span><b>轴心</b></div>
+            <div class="r"><span>堆叠</span><b>4 枚</b></div>
+            <div class="r" style="border-bottom: none"><span>工事</span><b>—</b></div>
+          </div>
+
+          <!-- ③ 左下 选中件盒 = 堆叠条 -->
+          <div class="tray">
+            <div class="tray__top">
+              <div class="tray__card"><b>36.13</b><span>城镇</span></div>
+              <div class="tray__units">
+                <div class="u u--on"><span class="id">92</span><span class="ty">步兵</span><i data-s="todo"></i></div>
+                <div class="u"><span class="id">57</span><span class="ty">步兵</span><i data-s="done"></i></div>
+                <div class="u"><span class="id">GD</span><span class="ty">掷弹</span></div>
+                <div class="u"><span class="id">3-4</span><span class="ty">步兵</span><i data-s="out"></i></div>
+              </div>
+            </div>
+            <div class="tray__bot"><span><b>4</b> / 4 堆叠</span><span><b>92</b> · MA <b>6</b> · AR <b>5</b></span></div>
+          </div>
+
+          <!-- 右键菜单（桌面一次展开到二级） -->
+          <div class="menu" style="left: 700px; top: 420px">
+            <div class="mhead">
+              <span class="t">工程</span>
+              <span class="clause">13.8b</span>
+            </div>
+            <div class="mitem mitem--off">建桥<span class="r">专规 3.5</span></div>
+            <div class="mitem mitem--off">简易机场<span class="r">专规 3.5</span></div>
+            <div class="mitem mitem--off">缩基地<span class="r">15.4</span></div>
+            <div class="mdeny"><span>工程 不可选：先结束移动</span><span class="r">6.1</span></div>
+          </div>
+        </div>
+
+        <!-- ④ 底行状态 -->
+        <div class="status">
+          <span>回合 <b>3</b>/8</span>
+          <span>1941.7.12</span>
+          <span>决策方 <b>轴心</b></span>
+          <span><b>C</b> 移动 6.1 · 1/4</span>
+          <div class="grow"></div>
+          <span>轴 <b>12</b> ｜ 苏 <b>8</b></span>
+          <span class="adv">推进 →</span>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
