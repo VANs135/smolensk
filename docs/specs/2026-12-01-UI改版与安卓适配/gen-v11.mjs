@@ -115,33 +115,43 @@ const addStyle = `<style>
 </style>
 `
 
-/* ── 一、记录轨与盒（240，只读） ── */
-const trackRows = [
-  ['死亡堆', '26 枚', ''],
-  ['损毁池', '3 枚', ''],
-  ['编队抽牌', '0 枚', ''],
-  ['特殊补员', '2 枚', ''],
-  ['空军盒', '轴 4 · 苏 2', ''],
-  ['图边盒', '苏 3', ''],
-]
-const trackList = trackRows
-  .map(([k, v]) => `              <div class="rl__r"><span class="rl__k">${k}</span><b>${v}</b></div>`)
-  .join('\n')
+/* ── 一、记录轨与盒（240，只读；轴 / 苏各一帧，名册与本方盒子按边给） ── */
+const trackRowsOf = (rows) =>
+  rows
+    .map(([k, v]) => `              <div class="rl__r"><span class="rl__k">${k}</span><b>${v}</b></div>`)
+    .join('\n')
 
-const trackPanel = `          <div class="sheet sheet--mid">
+const modeTrackPanel = (sideLabel, cache, boxRows) => `          <div class="sheet sheet--mid">
             <div class="sheet__head"><b>战况</b><span class="sub">记录轨与盒</span><span class="x">×</span></div>
             <div class="rl">
               <div class="rl__r"><span class="rl__k">回合</span><b>T13 · 1941.8.19</b></div>
               <div class="rl__r"><span class="rl__k">轨位</span><b>13 / 16</b></div>
               <div class="rl__r"><span class="rl__k">天气</span><b>受限飞行</b></div>
               <div class="rl__r"><span class="rl__k">铁路容量</span><b>轴 1 · 苏 3</b><i class="hint">7.19 升</i></div>
-              <div class="rl__r"><span class="rl__k">缓存</span><b>轴 1 · 苏 2</b></div>
+              <div class="rl__r"><span class="rl__k">缓存 · ${sideLabel}</span><b>${cache}</b></div>
             </div>
-            <div class="rl__h">盒 · 名册</div>
+            <div class="rl__h">盒 · 名册 · ${sideLabel}</div>
             <div class="rl">
-${trackList}
+${trackRowsOf(boxRows)}
             </div>
           </div>`
+
+const trackPanel = modeTrackPanel('轴', '1', [
+  ['死亡堆', '26 枚'],
+  ['损毁池', '3 枚'],
+  ['编队抽牌', '0 枚'],
+  ['特殊补员', '2 枚'],
+  ['空军盒 · 轴', '4 枚'],
+])
+
+const trackPanelSoviet = modeTrackPanel('苏', '2', [
+  ['死亡堆', '22 枚'],
+  ['损毁池', '2 枚'],
+  ['编队抽牌', '3 枚'],
+  ['特殊补员', '1 枚'],
+  ['空军盒 · 苏', '2 枚'],
+  ['图边盒 · 苏', '3 枚'],
+])
 
 /* ── 三、胜利条件复核（320，只读） ── */
 const cityRows = [
@@ -225,9 +235,19 @@ const frames =
   addStyle +
   wrap(
     'p42',
-    `<b>p42 · 战况 → 记录轨与盒（240，只读）</b>
-        这窗只摆读数：回合 / 轨位 / 天气 / 铁路容量 / 缓存五行（前四个是记录轨的三个标记——2.2 回合标记、专规 1.5 天气、13.3b 铁路容量，8.19 后轴 1 · 苏 3；缓存就是 `+ '`supplyCacheHoldings`' + ` 的两方持有量，2026-12-01 定：原来那扇只放缓存数的「补给账本」窗取消，并成这一行）。下面「盒 · 名册」列六个盒各自在册多少枚。名册与判定全来自引擎，这里不铺任何改表按钮（推进回合标记 / 置天气 / 设运力是裁判工具，只在验证页出现）`,
+    `<b>p42 · 战况 → 记录轨与盒（240，只读）· 轴方</b>
+        这窗只摆读数：回合 / 轨位 / 天气 / 铁路容量 / 缓存五行（前四项是记录轨的三个标记——2.2 回合标记、专规 1.5 天气、13.3b 铁路容量，8.19 后轴 1 · 苏 3），下面「盒 · 名册」列本方盒各自在册多少枚。**轴苏分开给帧**：本帧只列轴方的盒（死亡堆 / 损毁池 / 编队抽牌 / 特殊补员 / 空军盒），图边盒是苏方专属（offMapBox.edge.sovietOnly），轴方窗里整行不出现；缓存也只写本方那一枚数`,
     mkFrame('p42', trackPanel, '战况', '增援阶段', '当日援军')
+      .split('1941.7.12')
+      .join('1941.8.19')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">13/16</b>'),
+  ) +
+  wrap(
+    'p46',
+    `<b>p46 · 同一扇窗的苏方（底行决策方改苏军、算子换苏军，名册只列苏方盒）</b>
+        同一个组件换个边就是另一扇：底行「决策方 苏军」、左上格盒「控制 苏军」、堆叠条四枚一起换成苏军算子；名册多出「图边盒 · 苏」（1.4b / 6.1b 的图边进场盒是苏方专属），空军盒只写本方那 2 枚。缓存那行也只写苏方的 2 枚，不把对面数混进来`,
+    mkFrame('p46', trackPanelSoviet, '战况', '增援阶段', '当日援军', true)
       .split('1941.7.12')
       .join('1941.8.19')
       .split('<b class="num">3/8</b>')

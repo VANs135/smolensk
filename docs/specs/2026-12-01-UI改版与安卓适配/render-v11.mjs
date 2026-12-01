@@ -7,6 +7,7 @@ const PAGE = 'file:///' + encodeURI(DIR + '/mockup-v11.html')
 const shots = [
   ['p23', 'v11-战况菜单.png'],
   ['p42', 'v11-记录轨与盒.png'],
+  ['p46', 'v11-记录轨与盒苏军.png'],
   ['p44', 'v11-胜利条件.png'],
   ['p45', 'v11-设置.png'],
 ]
