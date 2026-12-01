@@ -257,6 +257,8 @@ const subStyle = `<style>
   .msg__l span { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .mini { border: 1px solid #6f776f; padding: 1px 7px; font-size: 10px; line-height: 15px; color: #e7ece7; }
   .mini--on { border-color: #c6d0cb; background: #2b321f; color: #f2f6f3; }
+  /* 待选格：虚线框（不是骰子给的，是玩家点开死亡堆候选挑出来的那枚） */
+  .pk__pick { border-style: dashed; border-color: #c6d0cb; }
 </style>
 `
 
@@ -283,7 +285,7 @@ ${pickGrid(12, axisImgs)}
 
 const rebuildPanelV2 = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
-            <div class="kvs"><span>免费重建 <b>1</b></span><span>可重建 <b>10</b></span></div>
+            <div class="kvs"><span>可重建 <b>10</b></span></div>
             <div class="pk">
               <div class="pk__c pk__sp"><span>PAX</span><b>3</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>2</b></div>
@@ -338,13 +340,13 @@ const randomPanelSoviet = `          <div class="sheet sheet--full">
           </div>`
 const afterRollAxis = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-${msgBlock([['补给表', 'SP 5'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '骰 5 · 选 1 营'], ['补给列车', 'SP +2']])}
+${msgBlock([['补给表', 'SP 5'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '选 1 营'], ['补给列车', 'SP +2']])}
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
-              <div class="pk__c on"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c on pk__pick"><img src="样稿素材/轴-29摩步侦察营.png" alt="" /></div>
 ${pickGrid(10, axisImgs.slice(1))}
             </div>
             <div class="st-ack">完成</div>
@@ -352,7 +354,7 @@ ${pickGrid(10, axisImgs.slice(1))}
 
 const afterRollSoviet = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-${msgBlock([['补给表', 'SP 7'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '骰 5 · 师 −1 · Alarm']])}
+${msgBlock([['补给表', 'SP 7'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '师 −1 · Alarm']])}
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>7</b></div>
               <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
@@ -447,7 +449,7 @@ const frames5 =
   wrap(
     'p31',
     `<b>q · 增援阶段 · 重建与整编（320）</b>
-        同一张窗的下一段：只有 Pax / Eq / 免费重建 / 可重建 四个键值 ＋ 死亡堆算子阵列；点阵中算子即从死亡堆重建，点「完成」结束本段`,
+        同一张窗的下一段：只有 可重建 一个键值 ＋ 死亡堆算子阵列；点阵中算子即从死亡堆重建，点「完成」结束本段。1.6c 给的免费重建（含轴方选出的那枚营）已在当日援军那一步进场，这里不再重复列`,
     mkFrame('p31', rebuildPanelV2, '战况', '增援阶段', '重建与整编'),
   ) +
   wrap(
@@ -483,7 +485,7 @@ const frames7 =
   wrap(
     'p37',
     `<b>u · 放完 → 点下一步：随机判定自动跑完，东西直接进算子栏（德军）</b>
-        同一张「当日援军」窗的第二屏：玩家把当日援军放完、点「完成」后，三张表（补给表 1.6b / 补员表 1.6b / 特殊补员表 1.6c）与随机事件 3.6 一次判完，结果压成顶上一条「随机判定」，SP / Pax / Eq 直接落进阵列。本帧日期拨到 1941.7.19（回合 4/16）：3.6 随机事件只在 19 Jul–15 Aug 的轴方增援阶段才掷，7.12 那张根本没有补给列车`,
+        同一张「当日援军」窗的第二屏：玩家把当日援军放完、点「完成」后，三张表（补给表 1.6b / 补员表 1.6b / 特殊补员表 1.6c）与随机事件 3.6 一次判完，结果压成顶上一条「随机判定」，SP / Pax / Eq 直接落进阵列。特殊补员的营是虚线框那格——骰子只判「有营」，具体是哪一枚由玩家点开死亡堆候选挑，挑完当场落图（1.6c 不可保存）。本帧日期拨到 1941.7.19（回合 4/16）：3.6 随机事件只在 19 Jul–15 Aug 的轴方增援阶段才掷，7.12 那张根本没有补给列车`,
     mkFrame('p37', afterRollAxis, '战况', '增援阶段', '当日援军')
       .split('1941.7.12')
       .join('1941.7.19')
