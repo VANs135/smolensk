@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>OCS 斯摩棱斯克 · UI 改版样稿</title>
+    <style>
+      :root {
+        font-family: 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 40px;
+        background: #0b0c0a;
+        display: flex;
+        gap: 32px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .cap {
+        color: #8a8f80;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+      }
+      .cap b {
+        color: #e8dfc4;
+      }
+      .phone {
+        width: 390px;
+        display: flex;
+        flex-direction: column;
+        height: 844px;
+        position: relative;
+        overflow: hidden;
+        border-radius: 26px;
+      }
+      .status {
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 18px;
+        font-size: 12px;
+        letter-spacing: 0.02em;
+      }
+      .map {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 120px;
+        overflow: hidden;
+      }
+      .hexgrid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          repeating-linear-gradient(60deg, transparent 0 22px, rgba(0, 0, 0, 0.16) 22px 23px),
+          repeating-linear-gradient(-60deg, transparent 0 22px, rgba(0, 0, 0, 0.16) 22px 23px);
+      }
+      .river {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(120px 40px at 40% 55%, rgba(70, 120, 150, 0.55), transparent 70%),
+          radial-gradient(90px 26px at 78% 30%, rgba(70, 120, 150, 0.45), transparent 70%);
+      }
+      .chip {
+        position: absolute;
+        width: 34px;
+        height: 34px;
+        border: 1px solid rgba(0, 0, 0, 0.5);
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .sheet {
+        position: relative;
+        overflow: hidden;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+      .btn {
+        display: grid;
+        place-items: center;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      /* ============ 0. 现状（模拟当前面板的文字密度） ============ */
+      #s0 .status {
+        color: #e8dfc4;
+        background: #1a1d16;
+      }
+      #s0 .map {
+        background: linear-gradient(160deg, #7e8a63, #66744d 60%, #5a6746);
+      }
+      #s0 .sheet {
+        background: #22271f;
+        padding: 18px 22px;
+        color: #e8dfc4;
+      }
+      #s0 h3 {
+        margin: 14px 0 6px;
+        font-size: 15px;
+        color: #e0b84f;
+      }
+      #s0 p {
+        margin: 0 0 12px;
+        font-size: 12px;
+        line-height: 1.75;
+        color: #b0a586;
+      }
+      #s0 .big {
+        font-size: 26px;
+        color: #e8dfc4;
+        margin: 10px 0 4px;
+      }
+
+      /* ============ A. 战术仪表盘（暗色·数字优先） ============ */
+      #sA {
+        background: #1b1f17;
+      }
+      #sA .status {
+        color: #b0a586;
+      }
+      #sA .map {
+        background: linear-gradient(160deg, #79855f, #5c6a48);
+        filter: saturate(0.85) brightness(0.94);
+      }
+      #sA .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px 8px;
+        color: #e8dfc4;
+        font-size: 13px;
+      }
+      #sA .topbar .side {
+        border: 1px solid #4a5238;
+        padding: 3px 8px;
+        font-size: 11px;
+        color: #c9a227;
+      }
+      #sA .sheet {
+        background: #141712;
+        color: #e8dfc4;
+        padding: 0 12px;
+      }
+      #sA .handle {
+        width: 36px;
+        height: 3px;
+        background: #4a5238;
+        margin: 8px auto 10px;
+      }
+      #sA .unitbox {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 10px;
+        border: 1px solid #2e3429;
+        background: #22271f;
+      }
+      #sA .thumb {
+        width: 40px;
+        height: 40px;
+        background: #2e3429;
+        border: 1px solid #4a5238;
+        display: grid;
+        place-items: center;
+        font-size: 9px;
+        color: #b0a586;
+      }
+      #sA .nm {
+        font-size: 14px;
+        font-weight: 700;
+      }
+      #sA .meta {
+        font-size: 11px;
+        color: #b0a586;
+        margin-top: 2px;
+      }
+      #sA .statgrid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1px;
+        background: #2e3429;
+        margin-top: 10px;
+      }
+      #sA .stat {
+        background: #141712;
+        padding: 8px 6px 7px;
+        text-align: center;
+      }
+      #sA .stat .v {
+        font-size: 18px;
+        font-weight: 700;
+        color: #e8dfc4;
+      }
+      #sA .stat .k {
+        font-size: 10px;
+        color: #8a8f80;
+      }
+      #sA .odds {
+        margin-top: 10px;
+        border: 1px solid #4a5238;
+        padding: 12px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      #sA .odds .v {
+        font-size: 34px;
+        font-weight: 800;
+        color: #e0b84f;
+        letter-spacing: -0.02em;
+      }
+      #sA .odds .k {
+        font-size: 11px;
+        color: #b0a586;
+      }
+      #sA .mod {
+        font-size: 11px;
+        color: #c9a227;
+      }
+      #sA .loss {
+        margin-top: 10px;
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      #sA .step {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border: 1px solid #2e3429;
+        padding: 6px 8px;
+        font-size: 12px;
+      }
+      #sA .step .b {
+        width: 26px;
+        height: 26px;
+        border: 1px solid #4a5238;
+        display: grid;
+        place-items: center;
+        color: #b0a586;
+      }
+      #sA .rule {
+        margin-top: 10px;
+        display: flex;
+        gap: 6px;
+        font-size: 11px;
+        color: #8a8f80;
+      }
+      #sA .rule span {
+        border: 1px solid #2e3429;
+        padding: 2px 6px;
+      }
+      #sA .cta {
+        margin: 8px 0 0;
+        height: 52px;
+        background: #c9a227;
+        color: #141712;
+        font-size: 16px;
+      }
+      #sA .cta2 {
+        margin: 14px 0 0;
+        height: 40px;
+        border: 1px solid #4a5238;
+        color: #b0a586;
+        font-size: 13px;
+      }
+
+      /* ============ B. 档案纸卡（浅色·低留白、高秩序） ============ */
+      #sB {
+        background: #efe8d6;
+      }
+      #sB .status {
+        color: #3c3728;
+      }
+      #sB .map {
+        background: linear-gradient(160deg, #8d9a74, #6f7d55);
+      }
+      #sB .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px 9px;
+        color: #241f14;
+        font-size: 13px;
+        border-bottom: 1px solid #cabf9f;
+      }
+      #sB .topbar .side {
+        font-size: 11px;
+        color: #7a2f22;
+        border-bottom: 2px solid #7a2f22;
+        padding-bottom: 1px;
+      }
+      #sB .sheet {
+        background: #f6f1e3;
+        color: #241f14;
+        padding: 0 14px;
+        border-top: 2px solid #241f14;
+      }
+      #sB .handle {
+        display: none;
+      }
+      #sB .head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 12px 0 10px;
+        border-bottom: 1px solid #d9cfb4;
+      }
+      #sB .head h2 {
+        margin: 0;
+        font-size: 17px;
+        letter-spacing: 0.01em;
+      }
+      #sB .head .ref {
+        font-size: 11px;
+        color: #6f6752;
+      }
+      #sB .unit {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 0;
+        border-bottom: 1px solid #d9cfb4;
+      }
+      #sB .thumb {
+        width: 36px;
+        height: 36px;
+        border: 1px solid #a99f83;
+        background: #e7dfc9;
+        display: grid;
+        place-items: center;
+        font-size: 9px;
+        color: #6f6752;
+      }
+      #sB .nm {
+        font-size: 14px;
+        font-weight: 700;
+      }
+      #sB .meta {
+        font-size: 11px;
+        color: #6f6752;
+        margin-top: 2px;
+      }
+      #sB .inline {
+        display: flex;
+        gap: 14px;
+        padding: 10px 0;
+        border-bottom: 1px solid #d9cfb4;
+        font-size: 12px;
+      }
+      #sB .inline .k {
+        color: #6f6752;
+        font-size: 11px;
+        margin-right: 4px;
+      }
+      #sB .inline b {
+        font-size: 15px;
+      }
+      #sB .odds {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 12px 0 10px;
+      }
+      #sB .odds .v {
+        font-size: 40px;
+        font-weight: 800;
+        color: #7a2f22;
+        line-height: 1;
+      }
+      #sB .odds .k {
+        font-size: 11px;
+        color: #6f6752;
+      }
+      #sB .loss {
+        display: flex;
+        gap: 8px;
+        padding-bottom: 10px;
+      }
+      #sB .step {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border: 1px solid #cabf9f;
+        background: #eee7d4;
+        padding: 5px 7px;
+        font-size: 12px;
+      }
+      #sB .cta {
+        margin: 8px 0 0;
+        height: 52px;
+        background: #241f14;
+        color: #f6f1e3;
+        font-size: 16px;
+      }
+      #sB .cta2 {
+        margin: 14px 0 0;
+        height: 38px;
+        border: 1px solid #cabf9f;
+        color: #6f6752;
+        font-size: 13px;
+      }
+
+      /* ============ C. Material 3 原生（Android） ============ */
+      #sC {
+        background: #12140f;
+      }
+      #sC .status {
+        color: #cac6b8;
+      }
+      #sC .map {
+        background: linear-gradient(160deg, #7b8560, #5f6b47);
+      }
+      #sC .appbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 16px 10px;
+        color: #eae7dc;
+      }
+      #sC .appbar .title {
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+      #sC .appbar .sub {
+        font-size: 11px;
+        color: #cac6b8;
+      }
+      #sC .fab {
+        position: absolute;
+        right: 16px;
+        bottom: 16px;
+        width: 56px;
+        height: 56px;
+        border-radius: 28px;
+        background: #c9a227;
+        color: #141712;
+        font-size: 12px;
+        font-weight: 700;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+        z-index: 3;
+      }
+      #sC .sheet {
+        background: #1e2018;
+        border-radius: 28px 28px 0 0;
+        color: #eae7dc;
+        padding: 0 20px 84px;
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+      }
+      #sC .handle {
+        width: 32px;
+        height: 4px;
+        border-radius: 2px;
+        background: #4a4d40;
+        margin: 12px auto 6px;
+      }
+      #sC .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 0 12px;
+      }
+      #sC .head h2 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+      }
+      #sC .assist {
+        font-size: 12px;
+        color: #a8a493;
+      }
+      #sC .card {
+        background: #262920;
+        border-radius: 20px;
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      #sC .thumb {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: #33372b;
+        display: grid;
+        place-items: center;
+        font-size: 9px;
+        color: #a8a493;
+      }
+      #sC .nm {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      #sC .meta {
+        font-size: 12px;
+        color: #a8a493;
+        margin-top: 3px;
+      }
+      #sC .chips {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+      }
+      #sC .chipm {
+        border-radius: 999px;
+        background: #2a2e23;
+        color: #d8d4c6;
+        font-size: 12px;
+        padding: 6px 12px;
+      }
+      #sC .chipm.on {
+        background: rgba(201, 162, 39, 0.22);
+        color: #e0b84f;
+      }
+      #sC .oddsrow {
+        margin-top: 12px;
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        padding: 12px 16px;
+        border-radius: 20px;
+        background: #262920;
+      }
+      #sC .oddsrow .v {
+        font-size: 32px;
+        font-weight: 700;
+        color: #e0b84f;
+      }
+      #sC .oddsrow .k {
+        font-size: 12px;
+        color: #a8a493;
+      }
+      #sC .btnfilled {
+        margin: 16px 0 0;
+        height: 52px;
+        border-radius: 26px;
+        background: #c9a227;
+        color: #141712;
+        font-size: 15px;
+      }
+      #sC .nav {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 72px;
+        background: #1a1d15;
+        display: flex;
+        justify-content: space-around;
+        align-items: center;
+        border-top: 1px solid #262920;
+      }
+      #sC .nav .it {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        font-size: 10px;
+        color: #8b8a7c;
+      }
+      #sC .nav .it.on {
+        color: #e0b84f;
+      }
+      #sC .nav .dot {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        background: #33372b;
+      }
+      #sC .nav .it.on .dot {
+        background: #e0b84f;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 0. 现状 -->
+    <div class="wrap">
+      <div class="cap"><b>现状</b> · 面板用整段规则文字解释（截取真实结构示意）</div>
+      <div class="phone" id="s0">
+        <div class="status"><span>21:04</span><span>▮▮▮ ⌁ 82%</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+        </div>
+        <div class="sheet">
+          <h3>战斗结算（OCS 9.0 章）</h3>
+          <p>
+            只走 9.2 九步结算：战斗补给（9.5/12.4）→ 行动值（9.6）→ 逐堆叠地形（9.4b/9.4c）→
+            奇袭（9.8）→ 战斗骰（9.9）→ 强制损失（9.11）→ 选项（9.10）→ 撤退（9.12）→
+            战后推进与进击（9.12g/9.13）。
+          </p>
+          <h3>当前战斗</h3>
+          <p>
+            攻方 12th Panzer Division（24-15）行动值 4，守方 5-1 步兵师，战斗比 3:1， 因奇袭判定
+            +1；地形为城市，装甲不享地形修正。守方补给来源已声明两座， 若未声明将按 12.4
+            视为无补给并额外 +1。
+          </p>
+          <div class="big">3 : 1</div>
+          <p>
+            损失分配：双方各须承受 1 点，超出的部分按 9.11 由行动值单位优先承受；
+            撤退方向需为合法落点，选项「退 1 格 + 吃 1 点」按 9.10 结算。
+          </p>
+          <p>※ 以上文字用于说明，不参与判定；判定一律以 store 调引擎的结果为准。</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- A. 战术仪表盘 -->
+    <div class="wrap">
+      <div class="cap"><b>A 战术仪表盘</b> · 暗色 · 数字优先 · 说明收进 chip</div>
+      <div class="phone" id="sA">
+        <div class="status"><span>21:04</span><span>▮▮▮ ⌁ 82%</span></div>
+        <div class="topbar"><span>第 1/8 回合 · 7 月 8 日</span><span class="side">轴心</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+        </div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="unitbox">
+            <div class="thumb">NATO</div>
+            <div>
+              <div class="nm num">12th Panzer</div>
+              <div class="meta num">24-15 · 装甲 · 行动值 4</div>
+            </div>
+          </div>
+          <div class="statgrid">
+            <div class="stat">
+              <div class="v num">3</div>
+              <div class="k">攻</div>
+            </div>
+            <div class="stat">
+              <div class="v num">1</div>
+              <div class="k">守</div>
+            </div>
+            <div class="stat">
+              <div class="v num">+1</div>
+              <div class="k">奇袭</div>
+            </div>
+            <div class="stat">
+              <div class="v num">城市</div>
+              <div class="k">地形</div>
+            </div>
+          </div>
+          <div class="odds">
+            <div>
+              <div class="k">战斗比</div>
+              <div class="v num">3 : 1</div>
+            </div>
+            <div class="mod">9.4b 已计入</div>
+          </div>
+          <div class="loss">
+            <div class="step">
+              <span>攻方损失</span><span class="num">1</span>
+              <div class="b">+</div>
+            </div>
+            <div class="step">
+              <span>守方损失</span><span class="num">1</span>
+              <div class="b">+</div>
+            </div>
+          </div>
+          <div class="rule"><span>9.9 骰</span><span>9.11 损失</span><span>9.12 撤退 ▸</span></div>
+          <div class="cta2 btn">取消战斗</div>
+          <div class="cta btn">掷战斗骰</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- B. 档案纸卡 -->
+    <div class="wrap">
+      <div class="cap"><b>B 档案纸卡</b> · 浅色 · 战报感 · 一屏一决策</div>
+      <div class="phone" id="sB">
+        <div class="status"><span>21:04</span><span>▮▮▮ ⌁ 82%</span></div>
+        <div class="topbar"><span>第 1/8 回合 · 7 月 8 日</span><span class="side">轴心</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+        </div>
+        <div class="sheet">
+          <div class="head">
+            <h2>战斗结算</h2>
+            <span class="ref num">9.2 · 第 5 步 / 9</span>
+          </div>
+          <div class="unit">
+            <div class="thumb">NATO</div>
+            <div>
+              <div class="nm num">12th Panzer</div>
+              <div class="meta num">24-15 · 装甲 · 行动值 4 · 补给 ✓</div>
+            </div>
+          </div>
+          <div class="inline num">
+            <div><span class="k">攻</span><b>3</b></div>
+            <div><span class="k">守</span><b>1</b></div>
+            <div><span class="k">奇袭</span><b>+1</b></div>
+            <div><span class="k">地形</span><b>城市</b></div>
+          </div>
+          <div class="odds">
+            <div class="v num">3:1</div>
+            <div class="k">已计入 9.4b 地形修正</div>
+          </div>
+          <div class="loss">
+            <div class="step"><span>攻方损失</span><span class="num">1</span></div>
+            <div class="step"><span>守方损失</span><span class="num">1</span></div>
+          </div>
+          <div class="cta2 btn">取消战斗</div>
+          <div class="cta btn">掷战斗骰</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C. Material 3 -->
+    <div class="wrap">
+      <div class="cap"><b>C Material 3 原生</b> · 底部 sheet 三档 · FAB · 系统导航</div>
+      <div class="phone" id="sC">
+        <div class="status"><span>21:04</span><span>▮▮▮ ⌁ 82%</span></div>
+        <div class="appbar">
+          <div>
+            <div class="title">斯摩棱斯克</div>
+            <div class="sub num">第 1/8 回合 · 7 月 8 日 · 轴心</div>
+          </div>
+        </div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+          <div class="fab btn">掷骰</div>
+        </div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="head">
+            <div>
+              <h2>战斗结算</h2>
+              <div class="assist num">9.2 · 第 5 步 / 9 · 城市地形</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="thumb">NATO</div>
+            <div style="flex: 1">
+              <div class="nm num">12th Panzer</div>
+              <div class="meta num">24-15 · 行动值 4 · 补给 ✓</div>
+            </div>
+          </div>
+          <div class="chips">
+            <div class="chipm">攻 3</div>
+            <div class="chipm">守 1</div>
+            <div class="chipm on">奇袭 +1</div>
+            <div class="chipm">损失 1 / 1</div>
+          </div>
+          <div class="oddsrow">
+            <div class="v num">3:1</div>
+            <div class="k">战斗比<br />9.4b 已计入</div>
+          </div>
+          <div class="btnfilled btn">掷战斗骰</div>
+        </div>
+        <div class="nav">
+          <div class="it on">
+            <div class="dot"></div>
+            <span>对局</span>
+          </div>
+          <div class="it">
+            <div class="dot"></div>
+            <span>算子</span>
+          </div>
+          <div class="it">
+            <div class="dot"></div>
+            <span>补给</span>
+          </div>
+          <div class="it">
+            <div class="dot"></div>
+            <span>规则</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
