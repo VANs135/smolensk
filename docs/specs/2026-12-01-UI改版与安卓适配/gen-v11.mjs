@@ -135,32 +135,11 @@ ${trackList}
             </div>
           </div>`
 
-/* ── 二、补给账本（320，SP 站 + 缓存投放） ── */
-const dumpRows = [
-  ['36.13', '3 SP + 2 T'],
-  ['34.17', '2 SP'],
-  ['19.27', '1 SP'],
-]
-const dumpList = dumpRows
-  .map(
-    ([hex, v]) => `              <div class="rl__r"><span class="rl__k">${hex}</span><b>${v}</b><span class="rl__sp"></span><span class="mini">拆 1</span><span class="mini">加总</span></div>`,
-  )
-  .join('\n')
-
-const ledgerPanel = `          <div class="sheet">
+/* ── 二、补给账本（168，只放缓存持有量） ── */
+const ledgerPanel = `          <div class="sheet sheet--narrow">
             <div class="sheet__head"><b>战况</b><span class="sub">补给账本</span><span class="x">×</span></div>
             <div class="rl">
-              <div class="rl__r"><span class="rl__k">持仓</span><b>轴 6 SP · 2 T</b></div>
-              <div class="rl__r"><span class="rl__k"></span><b>苏 7 SP · 5 T</b></div>
-              <div class="rl__r"><span class="rl__k">缓存</span><b>轴 1 · 苏 2</b><span class="rl__sp"></span><span class="mini mini--on">投放</span></div>
-            </div>
-            <div class="rl__h">补给站 · 轴方</div>
-            <div class="rl">
-${dumpList}
-            </div>
-            <div class="rl__h">运输点数</div>
-            <div class="rl">
-              <div class="rl__r"><span class="rl__k">轴方</span><b>2 枚 · 5 点</b><i class="hint">已载 1</i><span class="rl__sp"></span><span class="mini">合并</span><span class="mini">拆分</span></div>
+              <div class="rl__r"><span class="rl__k">缓存</span><b>轴 1 · 苏 2</b></div>
             </div>
           </div>`
 
@@ -215,8 +194,8 @@ const frames =
   ) +
   wrap(
     'p43',
-    `<b>p43 · 战况 → 补给账本（320）</b>
-        第二块是账本：顶上两行是全方持仓（SP 与 T 分开；1 SP = 4 T）与补给缓存枚数，缓存那行右侧是唯一的动作「投放」——按下即关窗、转地图选格。下面按格列补给站（含 SP 的位置即补给站，12.1b），每行右端两枚小钮是 12.1a 的拆分 / 加总；再下面一行是运输点数（13.2c 合并 / 拆分、13.2f 装卸）。本帧在 19 Aug 之后，3.4b 的装甲集群归属行已整块消失`,
+    `<b>p43 · 战况 → 补给账本（168，只放缓存持有量）</b>
+        这窗只管一件事：补给缓存还剩几枚（<code>supplyCacheHoldings</code>，初值取剧本 <code>setup.supplyCache</code>、缺省回落 <code>supplyCachePerSide</code>）。补给站与运输点数**不在这里列**——那两样是玩家在地图上点选、就地拆点 / 合并的，账本再列一遍就是同一份东西写两处；SP 与 T 也直接看得见，所以本窗只剩一行数`,
     mkFrame('p43', ledgerPanel, '战况', '增援阶段', '当日援军')
       .split('1941.7.12')
       .join('1941.8.19')
