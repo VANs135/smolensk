@@ -140,17 +140,10 @@ ${renderSteps(rows)}
           </div>`
 const axisPanel = sheetOf(axisSteps)
 const sovietPanel = sheetOf(sovietSteps)
-const arrayImgs = [
-  '轴-106步兵师',
-  '轴-129步兵师',
-  '轴-15步兵师',
-  '轴-184装甲营',
-  '轴-12军HQ',
-  '苏-145步兵师',
-  '苏-210步兵师',
-]
+const axisImgs = ['轴-106步兵师', '轴-129步兵师', '轴-15步兵师', '轴-184装甲营', '轴-12军HQ']
+const sovietImgs = ['苏-145步兵师', '苏-210步兵师', '苏-26坦克步兵师', '苏-38坦克步兵师', '苏-109步兵师', '苏-103摩托化师']
 const pkSlots = Array.from({ length: 24 }, (_, i) => {
-  const img = arrayImgs[i % arrayImgs.length]
+  const img = axisImgs[i % axisImgs.length]
   const cls = i === 0 ? ' on' : i === 8 ? ' dim' : i === 15 ? ' off' : ''
   return `              <div class="pk__c${cls}"><img src="样稿素材/${img}.png" alt="" /></div>`
 }).join('\n')
@@ -191,7 +184,7 @@ const addStyle = `<style>
 </style>
 `
 
-function mkFrame(id, panel, onTitle, stage, seg) {
+function mkFrame(id, panel, onTitle, stage, seg, soviet) {
   const t = withPanel(base.replace('id="p15"', `id="${id}"`), panel)
   const ls = t.split('\n')
   const barStart = ls.findIndex((l) => l.includes('<div class="bar">'))
@@ -208,6 +201,14 @@ function mkFrame(id, panel, onTitle, stage, seg) {
   let out = ls.slice(0, barStart).concat(bar.split('\n'), ls.slice(barEnd + 1)).join('\n')
   if (stage !== undefined) out = out.split('移动阶段').join(stage)
   if (seg !== undefined) out = out.split('模式与移动环节').join(seg)
+  if (soviet === true) {
+    out = out
+      .split('轴心').join('苏军')
+      .split('轴-106步兵师').join('苏-145步兵师')
+      .split('轴-129步兵师').join('苏-210步兵师')
+      .split('轴-15步兵师').join('苏-26坦克步兵师')
+      .split('轴-184装甲营').join('苏-38坦克步兵师')
+  }
   return out
 }
 
@@ -227,19 +228,21 @@ const subStyle = `<style>
   .sheet__head .sub { margin-left: 8px; font-size: 11px; color: #b3bab4; font-weight: 400; }
   .kvs { display: flex; gap: 14px; padding: 6px 10px 2px; font-size: 12px; color: #b3bab4; }
   .kvs b { color: #e7ece7; font-variant-numeric: tabular-nums; }
+  .pk--34 { grid-template-columns: repeat(7, 34px); }
+  .pk--34 .pk__c { width: 34px; height: 34px; }
 </style>
 `
 
-const pickGrid = (n) =>
+const pickGrid = (n, imgs) =>
   Array.from({ length: n }, (_, i) => {
-    const img = arrayImgs[i % arrayImgs.length]
+    const img = imgs[i % imgs.length]
     return `              <div class="pk__c"><img src="样稿素材/${img}.png" alt="" /></div>`
   }).join('\n')
 
 const arrivingPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="pk">
-${pickGrid(12)}
+${pickGrid(12, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
           </div>`
@@ -248,7 +251,7 @@ const rebuildPanelV2 = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
             <div class="kvs"><span>Pax <b>3</b></span><span>Eq <b>2</b></span><span>免费重建 <b>1</b></span><span>可重建 <b>5</b></span></div>
             <div class="pk">
-${pickGrid(12)}
+${pickGrid(12, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
           </div>`
@@ -256,9 +259,26 @@ ${pickGrid(12)}
 const leavingPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">撤离</span><span class="x">×</span></div>
             <div class="pk">
-${pickGrid(6)}
+${pickGrid(6, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
+          </div>`
+const slowPanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">慢动员</span><span class="x">×</span></div>
+            <div class="kvs"><span>集团军 <b>30th</b></span><span>配额 <b>2</b></span><span>应解锁 <b>2</b></span><span>已选 <b>2</b></span></div>
+            <div class="pk pk--34">
+${pickGrid(14, sovietImgs)}
+            </div>
+            <div class="st-ack">提交本回合解锁（2.4）</div>
+          </div>`
+
+const reservePanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">方面军预备队</span><span class="x">×</span></div>
+            <div class="kvs"><span>SP <b>2</b></span><span>编制转化 <b>1</b></span><span>免费重建 <b>2</b></span></div>
+            <div class="pk">
+${pickGrid(6, sovietImgs)}
+            </div>
+            <div class="st-ack">领取方面军预备队（2.3c）</div>
           </div>`
 const frames =
   addStyle +
@@ -338,5 +358,20 @@ const frames5 =
     mkFrame('p32', leavingPanel, '战况', '增援阶段', '撤离'),
   )
 
-fs.writeFileSync(OUT, src.replace('  </body>', frames5 + '  </body>'), 'utf8')
+const frames6 =
+  frames5 +
+  wrap(
+    'p33',
+    `<b>s · 增援阶段 · 慢动员（320，仅苏方）</b>
+        苏方专属窗口：集团军 / 配额 / 应解锁 / 已选 四个键值 ＋ 仍锁定师的阵列（34dp、七列），点算子选中、再点取消，凑满应解锁数后点「提交本回合解锁（2.4）」`,
+    mkFrame('p33', slowPanel, '战况', '增援阶段', '慢动员', true),
+  ) +
+  wrap(
+    'p34',
+    `<b>t · 增援阶段 · 方面军预备队（320，仅苏方、仅三个时点）</b>
+        苏方专属窗口：SP / 编制转化 / 免费重建 三个键值 ＋ 可领取单位的阵列，点「领取方面军预备队（2.3c）」；22 Jul / 1 Aug / 1 Sep 之外不出现`,
+    mkFrame('p34', reservePanel, '战况', '增援阶段', '方面军预备队', true),
+  )
+
+fs.writeFileSync(OUT, src.replace('  </body>', frames6 + '  </body>'), 'utf8')
 console.log('written', OUT)
