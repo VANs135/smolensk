@@ -478,6 +478,27 @@
         color: var(--dim);
         margin: 0;
       }
+      .sheet__list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0 12px;
+        margin: 1px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 11px;
+      }
+      .sheet__list li {
+        display: flex;
+        justify-content: space-between;
+        gap: 4px;
+        line-height: 15px;
+        color: var(--dim);
+      }
+      .sheet__list b {
+        color: var(--mute);
+        font-family: var(--mono);
+        font-weight: 400;
+      }
       .sheet__para em {
         font-style: normal;
         color: var(--ink);
@@ -819,6 +840,20 @@
               <p class="sheet__para">
                 苏军决定性：Vyazma、Rzhev + 所列格至少 9 个；
                 轴心决定性：上述五城全部格 + 所列格至少 8 个。</p>
+              <div class="sheet__sec">目标 · 所列格 11 处</div>
+              <ul class="sheet__list">
+                <li><span>Pochinok</span><b>36.13</b></li>
+                <li><span>Dukhovshchina</span><b>37.24</b></li>
+                <li><span>Roslavl</span><b>38.05</b></li>
+                <li><span>Zharkovskiy</span><b>40.31</b></li>
+                <li><span>Yartsevo</span><b>41.21</b></li>
+                <li><span>Yelnya</span><b>43.14</b></li>
+                <li><span>Dorogobuzh</span><b>46.17</b></li>
+                <li><span>Safonovo</span><b>46.20</b></li>
+                <li><span>Bely</span><b>46.29</b></li>
+                <li><span>Pusii</span><b>48.25</b></li>
+                <li><span>Spas-Demyansk</span><b>52.09</b></li>
+              </ul>
 
             </div>
           </div>
