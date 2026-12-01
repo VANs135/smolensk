@@ -259,6 +259,9 @@ const subStyle = `<style>
   .mini--on { border-color: #c6d0cb; background: #2b321f; color: #f2f6f3; }
   /* 待选格：虚线框（不是骰子给的，是玩家点开死亡堆候选挑出来的那枚） */
   .pk__pick { border-style: dashed; border-color: #c6d0cb; }
+  /* 二选一格：横跨两格，两枚候选并排同一虚线框内，点开才在其中定一枚 */
+  .pk__either { grid-column: span 2; width: auto; padding: 1px; display: flex; gap: 2px; }
+  .pk__either img { width: 40px; height: 36px; }
 </style>
 `
 
@@ -375,8 +378,10 @@ ${pickGrid(14, sovietImgs)}
 
 const reservePanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">方面军预备队</span><span class="x">×</span></div>
-            <div class="kvs"><span>SP <b>2</b></span><span>编制转化 <b>1</b></span><span>免费重建 <b>2</b></span></div>
+            <div class="kvs"><span>SP <b>2</b></span><span>编制转化 <b>1</b></span></div>
             <div class="pk">
+              <div class="pk__c on pk__pick"><img src="样稿素材/苏-IL2.png" alt="" /></div>
+              <div class="pk__c on pk__pick pk__either"><img src="样稿素材/苏-20军HQ.png" alt="" /><img src="样稿素材/苏-炮兵旅.png" alt="" /></div>
 ${pickGrid(6, sovietImgs)}
             </div>
             <div class="st-ack">领取方面军预备队（2.3c）</div>
@@ -476,8 +481,12 @@ const frames6 =
   wrap(
     'p34',
     `<b>t · 增援阶段 · 方面军预备队（320，仅苏方、仅三个时点）</b>
-        苏方专属窗口：SP / 编制转化 / 免费重建 三个键值 ＋ 可领取单位的阵列，点「领取方面军预备队（2.3c）」；22 Jul / 1 Aug / 1 Sep 之外不出现`,
-    mkFrame('p34', reservePanel, '战况', '增援阶段', '方面军预备队', true),
+        苏方专属窗口：键值只剩 SP / 编制转化 两个，剩下两次免费重建直接摆进阵列——IL.2 一格虚线框、HQ 或炮兵两枚并排塞在同一虚线框里，点开才在候选里定一枚；虚线＝「骰子没指定是哪枚，玩家自己挑」，与轴方特殊补员营那格同一套手势。22 Jul / 1 Aug / 1 Sep 之外不出现`,
+    mkFrame('p34', reservePanel, '战况', '增援阶段', '方面军预备队', true)
+      .split('1941.7.12')
+      .join('1941.7.22')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">5/19</b>'),
   )
 
 const frames7 =
