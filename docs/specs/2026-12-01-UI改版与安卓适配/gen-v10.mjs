@@ -79,6 +79,38 @@ const feedbackPanel = `          <div class="sheet sheet--mid sheet--full">
             <div class="fb"><span class="fb__tag">拒绝</span><span class="fb__text">至少需要 1 点轰炸值才能炮击</span></div>
           </div>`
 
+const stepRows = [
+  ['1', '掷骰与统一放置', '1.6b / 1.6c / 3.3c / 3.6 / 2.3c', 'done'],
+  ['2', '到货落位', '13.6 / 1.6a', 'done'],
+  ['3', '随机事件（轴方）', '专规 3.6', 'now'],
+  ['4', '补给列车落点（轴方）', '专规 3.6', 'wait'],
+  ['5', '可变撤离（轴方）', '专规 3.3c', 'wait'],
+  ['6', '重建与整编', '13.5 / 13.9', 'wait'],
+  ['7', '特殊补员抽取', '专规 1.6c', 'wait'],
+  ['8', '方面军预备队（苏方）', '专规 2.3c', 'wait'],
+]
+const stepList = stepRows
+  .map(([n, label, rule, st]) => `              <div class="stp stp--${st}"><span class="stp__n">${n}</span><span class="stp__l">${label}</span><span class="stp__r">${rule}</span></div>`)
+  .join('\n')
+
+const stepStyle = `<style>
+  .stp { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 10px; border-left: 2px solid transparent; font-size: 12px; }
+  .stp__n { width: 12px; color: #7f8880; font-variant-numeric: tabular-nums; }
+  .stp__l { flex: 1; color: #b3bab4; white-space: nowrap; overflow: hidden; }
+  .stp__r { color: #7f8880; font-size: 10px; white-space: nowrap; }
+  .stp--done .stp__l { color: #a8d1a4; }
+  .stp--now { border-left-color: #f2f6f3; background: #1b1f1b; }
+  .stp--now .stp__l { color: #e7ece7; font-weight: 600; }
+  .stp--wait { opacity: 0.5; }
+</style>
+`
+
+const stepPanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援与编制</b><span class="x">×</span></div>
+            <div class="st-row"><span class="st-tag">? 13.5</span><span class="st-tag">? 13.6</span><span class="st-tag">? 13.9</span><span class="st-tag">? 20.0</span></div>
+${stepList}
+            <div class="st-ack">本步完成 / 跳过</div>
+          </div>`
 const arrayImgs = [
   '轴-106步兵师',
   '轴-129步兵师',
@@ -185,5 +217,16 @@ const frames2 =
         沿用 <code>CounterPicker</code> 口径：卡 40dp 见方、间距 4dp、<code>auto-fill</code> 列数由窗宽算、四行封顶（176dp）超出内部纵向滚动；选中金框 + 1px 上浮，压暗只表状态，禁用降饱和。320 窗实算 6 列 × 4 行 ＝ 24 张一屏（<code>maxRows</code> 默认四行封顶），触摸屏卡涨到 44dp 后同为 6 列`,
     mkFrame('p26', arrayPanel, '战况'),
   )
-fs.writeFileSync(OUT, src.replace('  </body>', frames2 + '  </body>'), 'utf8')
+
+const frames3 =
+  frames2 +
+  stepStyle +
+  wrap(
+    'p27',
+    `<b>m · 环节＝窗口，步＝窗内一行</b>
+        增援这一环节的 8 步（<code>sop-segments.ts</code> 原值）在窗内排成一列：已完成转绿、当前行左竖线加亮、未到压暗；点行即跳到该步，底部仍只有「本步完成 / 跳过」。不再把八步的内容一屏铺开`,
+    mkFrame('p27', stepPanel, '战况'),
+  )
+
+fs.writeFileSync(OUT, src.replace('  </body>', frames3 + '  </body>'), 'utf8')
 console.log('written', OUT)
