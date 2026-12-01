@@ -357,13 +357,23 @@ ${pickGrid(10, axisImgs.slice(1))}
 
 const afterRollSoviet = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-${msgBlock([['补给表', 'SP 7'], ['补员表', 'Pax 2 · Eq 1'], ['特殊补员', '师 −1 · Alarm']])}
+${msgBlock(
+  [
+    ['补给表', 'SP 7'],
+    ['补员表', 'Pax 2 · Eq 1'],
+    ['特殊补员', '师 −1 · Alarm'],
+  ],
+  `<div class="msg__l"><span class="msg__h">方面军预备队到达</span><span class="mv"><em>SP</em>2</span><span class="mv"><em>编制</em>69 Mtr → 107 Mtr</span></div>`
+)}
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>7</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
               <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
               <div class="pk__c on"><img src="样稿素材/苏-109步兵师.png" alt="" /></div>
-${pickGrid(10, sovietImgs.slice(1))}
+              <div class="pk__c on pk__pick"><img src="样稿素材/苏-IL2.png" alt="" /></div>
+              <div class="pk__c on pk__pick pk__either"><img src="样稿素材/苏-20军HQ.png" alt="" /><img src="样稿素材/苏-炮兵旅.png" alt="" /></div>
+${pickGrid(5, ['苏-145步兵师', '苏-210步兵师', '苏-26坦克步兵师', '苏-38坦克步兵师', '苏-103摩托化师'])}
             </div>
             <div class="st-ack">完成</div>
           </div>`
@@ -376,16 +386,7 @@ ${pickGrid(14, sovietImgs)}
             <div class="st-ack">提交本回合解锁（2.4）</div>
           </div>`
 
-const reservePanel = `          <div class="sheet sheet--full">
-            <div class="sheet__head"><b>增援阶段</b><span class="sub">方面军预备队</span><span class="x">×</span></div>
-            <div class="kvs"><span>SP <b>2</b></span><span>编制转化 <b>1</b></span></div>
-            <div class="pk">
-              <div class="pk__c on pk__pick"><img src="样稿素材/苏-IL2.png" alt="" /></div>
-              <div class="pk__c on pk__pick pk__either"><img src="样稿素材/苏-20军HQ.png" alt="" /><img src="样稿素材/苏-炮兵旅.png" alt="" /></div>
-${pickGrid(6, sovietImgs)}
-            </div>
-            <div class="st-ack">领取方面军预备队（2.3c）</div>
-          </div>`
+const reservePanel = null
 const frames =
   addStyle +
   wrap(
@@ -477,16 +478,6 @@ const frames6 =
     `<b>s · 增援阶段 · 慢动员（320，仅苏方）</b>
         苏方专属窗口：集团军 / 配额 / 应解锁 / 已选 四个键值 ＋ 仍锁定师的阵列（34dp、七列），点算子选中、再点取消，凑满应解锁数后点「提交本回合解锁（2.4）」`,
     mkFrame('p33', slowPanel, '战况', '增援阶段', '慢动员', true),
-  ) +
-  wrap(
-    'p34',
-    `<b>t · 增援阶段 · 方面军预备队（320，仅苏方、仅三个时点）</b>
-        苏方专属窗口：键值只剩 SP / 编制转化 两个，剩下两次免费重建直接摆进阵列——IL.2 一格虚线框、HQ 或炮兵两枚并排塞在同一虚线框里，点开才在候选里定一枚；虚线＝「骰子没指定是哪枚，玩家自己挑」，与轴方特殊补员营那格同一套手势。22 Jul / 1 Aug / 1 Sep 之外不出现`,
-    mkFrame('p34', reservePanel, '战况', '增援阶段', '方面军预备队', true)
-      .split('1941.7.12')
-      .join('1941.7.22')
-      .split('<b class="num">3/8</b>')
-      .join('<b class="num">5/19</b>'),
   )
 
 const frames7 =
@@ -505,7 +496,11 @@ const frames7 =
     'p38',
     `<b>v · 同一屏的苏军一侧</b>
         苏军只有补给表、补员表、特殊补员表三张，**没有随机事件、也没有可变撤离**（3.6 与 3.3c 都明写只发生在 Axis Reinforcement Phase），所以这一侧的消息栏不会出现补给列车或飞机。特殊补员是一颗独立的骰：骰 1–2 出「师 −1 + 缓存」，骰 3–6 出「师 −1 + Alarm 单位」；固定项那个师从死亡堆随机抽，不由玩家挑`,
-    mkFrame('p38', afterRollSoviet, '战况', '增援阶段', '当日援军', true),
+    mkFrame('p38', afterRollSoviet, '战况', '增援阶段', '当日援军', true)
+      .split('1941.7.12')
+      .join('1941.7.22')
+      .split('<b class="num">3/8</b>')
+      .join('<b class="num">5/19</b>'),
   ) +
   wrap(
     'p39',
