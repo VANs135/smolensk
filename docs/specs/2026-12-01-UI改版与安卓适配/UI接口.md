@@ -1,0 +1,175 @@
+# UI 接口清单（2026-12-01 全量）
+
+> 目的：把"改版要动的每个窗口"连同**它对外暴露的接口**（props / emits / slots）、**挂载点**、**形态与宽度**、**读的 store** 一次列全，作为样稿与后续代码落地的对照底账。
+> 关系：`窗口清单.md` 出"有哪些窗、多少字、有什么毛病"；本文出"每个窗长什么样、谁挂它、接口叫什么"。`方案.md` 出设计口径。
+> 口径：读源码（`src/App.vue` + `src/views/*.vue` 6 个 + `src/components/**/*.vue` 61 个），**未改任何程序**，未跑 AI 对打。行数为当前文件行数（含注释与样式）。
+
+## 0. 覆盖证明
+
+- `.vue` 文件共 **67** = 视图 6 + 组件 61，逐个登记在 §9，无遗漏、无"未归属"。
+- 首次挂载点检查只有 2 个组件在 `.vue` 树里找不到父级：`ToastHost`、`SaveLoadDialog` —— 二者挂在 **`App.vue`**（`src/App.vue:88`、`:87`），属全局壳，不是孤儿。
+- `src/App.vue`（212 行）另持有应用头 `shell__bar`（17 · 斯摩棱斯克 · 路由名 · 存档钮）与 `<component :is="activeRoute.component" />`；对局台通过 `shell--board` 收起应用头。
+
+## 1. 全局壳与基础件接口（真值）
+
+| 件 | 文件 | props（含默认） | emits / slots | 说明 |
+| --- | --- | --- | --- | --- |
+| 路由壳 | `App.vue` | — | — | `ui.currentView: home \| lobby \| scenario \| game \| workbench \| map`；对局台隐藏应用头 |
+| `BaseDialog` | `base/BaseDialog.vue` 204 | `open` 必填、`title`、`width`、`zIndex`（缺省 `--z-panel`）、`titleClass`、`closable`（默认 true） | `update:open`、`close`；slots：默认 + `footer` | 所有 L5 模态的壳（遮罩 / × / Esc） |
+| `BasePanel` | `base/BasePanel.vue` 97 | `title`、`flat`（可被 `PANEL_FLAT` 注入覆盖） | slots：`header` / 默认 / `footer` | L2/L4/L5 面板与验证页的统一壳 |
+| `BaseButton` | `base/BaseButton.vue` 169 | `variant`、`size`、`disabled`、`loading`、`type` | `click` | 全程序 280 枚静态按钮 |
+| `BaseIcon` | `base/BaseIcon.vue` 63 | `name`（`chevron-right/chevron-down/close/plus/minus/external/plane`）、`size` | — | 顶栏与列表箭头 |
+| `BaseTag` | `base/BaseTag.vue` 105 | `kind`、`closable` | `close` | 标题右侧条款号徽标（`MapDock:247`） |
+| `RuleTip` | `base/RuleTip.vue` 69 | `rule` 必填 | slot（说明正文） | `?` 悬停；全程序 55 处 / 16 组件 |
+| `RuleNote` | `base/RuleNote.vue` 67 | `title` 必填、`rule`、`open` | slot | 折叠说明块；32 处 / 9 组件 |
+| `UiField` | `components/UiField.vue` 150 | `modelValue`、`type`、`placeholder`、`stepper`、`readonly`、`min`、`step`、`max` | `update:modelValue` | 数字默认即步进 |
+| `ToastHost` / `ToastItem` | `base/Toast*.vue` 64 / 101 | `toast`（Item） | `dismiss`（Item） | 全局提示，挂 `App.vue` |
+| `SessionStep` | `session/SessionStep.vue` 111 | `item`、`ackable`、`ackDisabled`、`ackLabel` | `ack` | 会话窗里的"步骤行"，10 个面板在用 |
+| `DerivationSteps` | `session/DerivationSteps.vue` 149 | `derivation` | — | 掷骰/复算的推导展开 |
+| `CounterPicker` | `game/CounterPicker.vue` 495 | `items`、`title`、`hint`、`size`(40/32)、`maxRows`、`groupMode`(`select`/`sections`)、`pickActionLabel`、`readonly` | `pick`、`hover`、`context`、`action` | 选单位唯一范式，41 处 |
+| `ChartsTable` | `game/ChartsTable.vue` 123 | `table`、`footnotes` | — | 只画表，数据由调用方给 |
+| `MapPopover` | `map/MapPopover.vue` 278 | `open`、`x`、`y`、`title`、`rule`、`ruleNote`、`width`、`bounds` | `close` | 通用小窗；条款号只进 `?` 的 `title` |
+| `EdgeBandTag` | `game/EdgeBandTag.vue` 62 | `x`、`y`、`label`、`hexText` | `choose(useRailCap)` | 专规 1.4b 费用二选一 |
+| `SpDumpGroupTag` / `SpPoolOverview` | `supply/*.vue` 18 / 28 | `dumpId` / — | — | 补给站的组标与总览 |
+
+## 2. 五层容器契约
+
+| 层 | 宿主 | 契约（真值） | 现状尺寸 |
+| --- | --- | --- | --- |
+| L1 | `App.vue` + `views/registry` | 6 个整屏视图按 `ui.currentView` 换 `:is` | 整屏 |
+| L2 | `MapDock`（`map/MapDock.vue` 374） | props：`title` 必填、`rule`、`width`、`sessionKey` 必填（位置记忆键）、`closePolicy`、`closeBlockedReason`；emit `close`；slot 默认体；头内折叠（只折体不关会话）、拖动/双击复位、`refused` 时 × 换"▣ 不可关" | 各会话 `width` 实传 `min(430px, 94%)`，`MapDock` 缺省 `min(430px, 92%)` |
+| L3 | `GameTableView.vue:828-1001` 的 `aside.gt__drawer` | `drawer: 'status' \| 'charts' \| 'log' \| 'settings'`；`openedDrawers` 惰性挂载（开过才渲染，之后 `v-show` 保状态）；头 = `drawers[].label` + 收起钮；`hotkeys.panelCollapsed` 整条收起 | 桌面 `--command-drawer: 316px`，`log` 走 `--command-drawer-wide: 498px`；**安卓现状是底部 sheet**（`android.css:224-258`：`left/right:0` + `bottom: var(--android-nav-height)` + `max-height: 60%` + 顶部拖动条） |
+| L4 | `MapCanvas` 的 `#overlay` slot（`GameTableView.vue:709-822`） | 浮层由本层绝对定位在自己身上（`left/top` 由事件坐标给），不占布局 | 会话/浮层均"贴图内"，不压左栏与顶栏 |
+| L5 | `BaseDialog` + 各模态 | 见 §1；`SaveLoadDialog` 挂 `App.vue` 全局，`VictoryDialog`/`QuestionPrompt`/`TerminationNotice`/`mode-gate` 挂 `GameTableView` | 遮屏 |
+
+**地图侧接口（改版要用到的三条通道）**：`MapCanvas` props 里 `highlightHex`（单格）/ `highlightHexes`（多候选）/ `hexLabels`（格上短标）/ `hint`（带 `rule` 的地图提示条）；emits `hexClick` / `hexContext` / `hexDblClick` / `hexHover` / `counterDrag` / `counterDrop` / `edgeBandClick` / `blankClick`。画布不读 store，一律"上层算好传入"。
+
+## 3. L1 页面（6）
+
+| 页面 | 文件 | 行数 | 进入方式 | 内部件 | 接口 |
+| --- | --- | --- | --- | --- | --- |
+| `HomeView` | `views/HomeView.vue` | 236 | `currentView='home'` | 3 枚入口（继续对局 / 新建对局 / 联机大厅）+ 新建确认 `BaseDialog`（2 段） | 读 `GameSession/Online/Setup/Ui`；无 props |
+| `ScenarioSetupView` | `views/ScenarioSetupView.vue` | 964 | `'scenario'` | 战役部署、剧本选择；内嵌 `OnlineRoomPanel variant="scenario"`（`:380`）、`ConsensusChecklist`（`:531`）、`ScenarioBriefingDialog`（`:538`） | 读 6 store；无 props |
+| `GameTableView` | `views/GameTableView.vue` | 1,606 | `'game'` | 对局台本体：顶栏 + 左栏 + 地图 + 4 抽屉 + 12 会话 + 浮层 + 模态 | 读 12 store；无 props |
+| `WorkbenchView` | `views/WorkbenchView.vue` | 937 | `'workbench'` | 引擎验证页：`FlowStrip variant="panel" stepwise` + **8 个 `BasePanel`**（局况与切方 2.2/2.3/4.9a、工具与摆算子、移动 6.1/6.1b/6.1f、模式切换 5.4、燃料支付 12.5、选中算子、引擎投影表、日志）+ 各领域面板（`AirPanel`/`CombatPanel`/`SupplyPanel`/`ReinforcementPanel`/`BarragePanel`/`ContainersPanel`/`ExclusiveRulesPanel`/`SettlementLogPanel`/`VictoryPanel`/`QuestionPrompt`/`TerminationNotice`/`ChartsTable`） | 读 5 store |
+| `MapView` | `views/MapView.vue` | 206 | `'map'` | 纯地图 + 3 个只读 `BasePanel`（图层 / 格信息 / 图层数据量） | 读 `Ui` |
+| `OnlineLobbyView` | `views/OnlineLobbyView.vue` | 1,234 | `'lobby'` | 联机大厅：身份 / 恢复房间 / 当前房间 / 成员；内嵌 `OnlineChat` | 读 4 store |
+
+> `WorkbenchView` 是 `stepwise` 的唯一来源，`FlowStrip stepwise` 与各面板的 `stepwise` 只在此页成立；对局台不传。
+
+## 4. L2 地图会话框（1 壳 / 12 kind / 20 个标题）
+
+壳契约见 §2。**所有会话宽度实传 `min(430px, 94%)`**（`map-view.ts` 12 处同值）。抢占顺序 = `sessionBase` computed 的分支先后（`map-view.ts:4266-4589`）。
+
+| # | kind | 标题（源码实取） | rule | 面板 + 面板 props | 选单位 | 选格 | 平铺方式 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `fuel` | `加油（{三法}）· {单位名}` | 12.5c | `FuelPanel`（无 props） | 1 | — | `CounterPicker` |
+| 2 | `ops` | `炮击（10.1）· 格 x.y` | 10.1b | `OpsFlowPanel`（无 props） | 否 | 高亮 | `SessionStep` 步骤行 |
+| 3 | `ops` | `轰炸（10.2）· 格 x.y` | 14.2f | 同上 | 否 | 高亮 | 同上 |
+| 4 | `ops` | `低空扫射（14.7d）· 格 x.y` | 14.7d | 同上 | 否 | 高亮 | 同上 |
+| 5 | `combat` | `战斗结算（9.2）· 格 x.y` | 9.2 | `CombatPanel`（`stepwise?`） | 5 处 | 推进格 | **7 步向导**（补给支付→宣布 AR→防御地形→掷骰→战果） |
+| 6 | `combat` | `突袭结算（8.1）· 格 x.y` | 8.1 | 同上 | 5 处 | 同上 | 同上 |
+| 7 | `barrage` | `宣布轰炸（10.0d）` | 10.0d | `BarragePanel`（无 props） | 3 处 | 目标格 | `SessionStep` |
+| 8 | `barrage` | `轰炸结算（10.0）` | 10.0 | 同上 | — | — | 同上 |
+| 9 | `air` | `空军任务（14.2f）· {任务类}` | 14.2f / `14.2f-A`（未开任务时） | `AirPanel only="mission"`（另 `baseId?`、`stepwise?`；emit `openOnline`） | 9 处 | 目标格/基地 | 三段副题：选飞机发起 / 结算任务 / 返航 |
+| 10 | `supply` | `补给检查（12.6 → 12.3 → 12.6c/d）` | 12.0 | `SupplyPanel only="check"`（另 `subjectId?`、`subjectHex?`） | 10 处 | 来源格 | 分区平铺 |
+| 11 | `unit` | `{intent.label}`，或按 family 兜底（补给点 / 运输 12.1·13.2·9.14、空军基地 14.1a·15.1·15.3、工事 16.0b） | 由 `intent.rule` | `UnitPanel`（无 props；内嵌 `CounterOrderPanel` / `ExclusiveRulesPanel` / `AircraftRoster` / `ContainersPanel` / `SupplyPanel`） | 1 | 有 | 按 family 分支 |
+| 12 | `move` | `移动结算（6.1）· {单位名}`（突袭时附「（突袭进行中，8.1a）」） | 6.1 / 8.1a | `MovePanel`（无 props） | 2 处 | 高亮路径 | 步骤行 |
+| 13 | `move` | `移动准备（6.1）：已选 N 枚待开拔 · 开始移动` | 6.1 | 同上 | 2 处 | — | 取子清单 |
+| 14 | `move` | `移动工具就绪（6.1）· 点下一支己方堆叠` | 6.1 | 同上 | — | 高亮堆叠 | linger 态 |
+| 15 | `containers` | `盒内动作：{盒卡名}`（**唯一无条款号**） | 无 | `ContainersPanel only="actions"` | 1 | 4 处文字按钮 | 按盒卡分区 |
+| 16 | `reinforce` | `增援`（`reinforcement.arrival`） | **字面 `'?'`** | `ReinforcementPanel`（`only?: 'info' \| 'actions' \| 'rebuild'`） | 5 处 | 合法落点 | 段内步骤行 |
+| 17 | `reinforce` | `增援与编制·重建与整编（{段名}）`（rebuild） | 段 rule | 同上（`only="rebuild"`） | 5 处 | 同上 | 同上 |
+| 18 | `reinforce` | `增援与编制（{段名}）` | 13.5 / 13.6 | 同上 | — | — | 同上 |
+| 19 | `breakout` | `突围（12.8e）` | 12.8e | `BreakoutPanel`（无 props） | 2 处 | 返场格 | 步骤行 |
+| 20 | `exclusive` | `专规动作：{分节名}` | 专规（取首个动作 rule） | `ExclusiveRulesPanel only="actions" \| ...`（`mapView.sessionExclusiveSection`） | 2 处 | 4 处文字按钮 | 分节列表 |
+
+**会话层三项既有基建（改形态必须保住）**：`closePolicy='refused'` + `closeBlockedReason`（× 换"▣ 不可关"）；`collapsedSessionKey`（按环节 key 收起，换环节重现）；`sessionBase` 12 分支抢占顺序。
+
+**注意（改版风险）**：12 个面板里 **7 个无任何 props**（`FuelPanel`/`OpsFlowPanel`/`BarragePanel`/`MovePanel`/`UnitPanel`/`BreakoutPanel`/`CombatPanel` 仅 `stepwise`），全部直连 `Workbench` store。因此"把会话改成右侧 sheet"只是换容器，**面板本身不用改**；但如果要改**窗内步骤形态**（如 `CombatPanel` 7 步向导），改的就是这 7 个面板的内部结构。
+
+## 5. L3 侧栏抽屉（4）
+
+| 抽屉 | 宿主代码 | 主体 | 接口 |
+| --- | --- | --- | --- |
+| 战况 `status` | `GameTableView.vue:846-870` | `ActionFeedbackStrip`（无 props）+ **按阶段三选一**：`phase==='reinforcement' && session?.kind!=='reinforce'` ⇒ `ReinforcementPanel only="info"`；`phase==='supply'` ⇒ `SupplyPanel only="ledger"`；否则 `ContainersPanel only="info"` + `VictoryPanel`（`referee?`） | 三选一靠 `workbench.phase` 与 `mapView.session.kind`；阶段互斥写死在宿主 |
+| 表 `charts` | `:876-883` | `ChartTableDrawer`（**无 props**；内部 `SCREENS` 四项 = `CRT` / `补给与补员` / `TEC` / `变量与事件`，卡面来自 `src/data/panel-scans.json` 12 张） | 全内部状态，宿主不管 |
+| 战报 `log` | `:885-892` | `SettlementLogPanel`（无 props；统计 chips + 筛选 + 搜索 + 复算 + 逐条行） | 读 `GameSession` |
+| 设置 `settings` | `:894-1000` | 4 段 `<h2>`：视图（10 个 checkbox：图层 N + ZOC + 整堆叠 + 深色）/ 联机（`OnlineRoomPanel variant="game"`）/ 对局控制（模式只读、席位、看轴心/看苏联、快捷键）/ 记录器（开始记录 + `RuleTip rule="记录器"`）；末尾 `HotkeyHelpPanel v-if="hotkeys.helpOpen"` | `hotkeys.panelCollapsed`、`hotkeys.helpOpen` |
+
+## 6. L4 地图浮层（8 + 3 内联小签）
+
+| 浮层 | 文件 | 行数 | 挂载点 | 接口 | 已知问题 |
+| --- | --- | --- | --- | --- | --- |
+| `DecisionQueue` | `game/DecisionQueue.vue` | 1,565 | `GameTableView.vue:710`（`#overlay` 首位，`v-if setup.applied && (!setup.finished \|\| setup.setupStartEntryVisible) && !onlineWaiting`） | 无 props；读 `Hotseat/Online/Setup/Tutorial/Workbench` | 独一套头/进度/拖动，与 `MapDock` 不同壳 |
+| `OverstackPanel` | `game/OverstackPanel.vue` | 149 | `:785`（`v-if setup.finished && !onlineWaiting`） | 无 props；读 `Workbench` | 唯一还用 `checkbox` + 名字行 |
+| `SupplyPhasePanel` | `supply/SupplyPhasePanel.vue` | 446 | `:786`（`v-if setup.finished && phase==='supply' && session===null && !onlineWaiting`） | 无 props；读 `Workbench` | 自带 `§12.6 / §12.8` 条款显示，格式与 `?` 不一致 |
+| `MapActionPopover` | `game/MapActionPopover.vue` | 1,012 | `:824` | `readOnly?`；读 `MapView/Workbench` | 9 组 → 叶子；13 条 label 自带条款号 |
+| `MapPopover` | `map/MapPopover.vue` | 278 | 由 `MapActionPopover` 用 | 见 §1 | 已合规 |
+| `EdgeBandTag` | `game/EdgeBandTag.vue` | 62 | `:727`（`v-if edgeBandChoice !== null && !onlineSpectating`） | `x/y/label/hexText` + `choose(useRailCap)` | 合规 |
+| 铁路运输确认（内联） | `GameTableView.vue:735-765` | — | 同处 | `workbench.pendingRailTransport`（`label/cost/side`）+ `confirmRailTransportNow` / `cancelRailTransportNow` | 合规 |
+| 铁路抵达撤回（内联） | `:767-783` | — | 同处 | `workbench.arrivalRailUndo`（同上）+ `undoArrivalRailNow` | 合规 |
+| 空军盒菜单（内联） | `:717-725` | — | 同处 | `airBoxMenu{x,y}` + `submitAirBoxMenu`；文案「放入地图外空军盒 · 1.4a」 | 合规 |
+
+## 7. L5 模态（8）
+
+| 模态 | 文件 | 行数 | 挂载点 | 接口 |
+| --- | --- | --- | --- | --- |
+| `QuestionPrompt`（待答：先手骰 / 共识） | `session/QuestionPrompt.vue` | 290 | `GameTableView.vue:1007`、`WorkbenchView` | 无 props；读 `GameSession/Online/Workbench` |
+| `VictoryDialog` | `victory/VictoryDialog.vue` | 95 | `:1006` | 无 props；读 `GameSession/Workbench` |
+| `SaveLoadDialog` | `save/SaveLoadDialog.vue` | 360 | **`App.vue:87` 全局** | `open` + `update:open`；读 `GameSession/Ui/Workbench` |
+| `ScenarioBriefingDialog` | `setup/ScenarioBriefingDialog.vue` | 110 | `ScenarioSetupView.vue:538` | `open`、`title`、`briefing`；emit `update:open` / `confirm` |
+| `HotkeyHelpPanel` | `game/HotkeyHelpPanel.vue` | 75 | `GameTableView.vue:999`（设置抽屉内，`v-if helpOpen`） | 无 props；读 `Hotkey` |
+| `mode-gate`（读档后补选模式） | `GameTableView.vue:1015-1078`（样式 `:1404-1515`） | 内联 | 同宿主 | `hotseat.modeGateNeeded`；写 `hotseat.mode` / `aiSide` |
+| `TerminationNotice` | `session/TerminationNotice.vue` | 84 | `:1004`（`v-if gameSession.terminated`） | 无 props；读 `GameSession/Setup` |
+| 主页新建确认 | `HomeView.vue:100-107` | 内联 `BaseDialog` | 同宿主 | `confirmNew` + `onRestart` |
+
+## 8. 常驻件（不属于五层窗口，但改版同样要定）
+
+| 件 | 宿主 / 契约 | 现状 |
+| --- | --- | --- |
+| 顶栏 `FlowStrip variant="bar"` | `FlowStrip.vue` 827；props `stepwise?`、`variant`(`panel`/`bar`)、`boardHead?`；emit `menu`；读 8 store | 已按 v8 定稿：日期 / 回合 / 天气 / 决策方 / 阶段 / 环节 / 报错位 / 控制 |
+| `FlowStrip variant="panel"` | 同上 | 只在 `WorkbenchView` 与桌面右栏用，**未改版** |
+| 左栏导轨 | `GameTableView` 的 `gt__rail`；`box-rail.ts` 的 `BoxRailGroup.label` 只有 `轴 \| 苏 \| 共` | v8 定稿：7 枚盒图标 + 战况/表/战报 + 设置；按阵营着色 |
+| 堆叠条 | `GameTableView` 底部通栏 58dp；判据 `scrollWidth − clientWidth > 1` | v8 定稿：34dp→52dp 算子、末 44dp `mask-image` 渐隐 |
+| 格盒 | `GameTableView` 左上 96×50 | 字段：格号 + 地形 + 控制 + 堆叠 + 工事 |
+| 盒卡浮窗 `BoxCard` | props `card: AuxCardView`、`readOnly?`；内嵌 `BoxCardFace card/width/readOnly` | 挂 `.gt__box-anchors`，每盒一枚 |
+| 教学 `TutorialGuide` | props `hexToWindow?`；读 `Tutorial/Ui`；`v-if !androidUi` | 安卓壳把教学卡内联进顶部流程条（`#trail`） |
+| 教学 `IntroTurnGuide` | 无 props；读 `GameSession` | 挂在 `FlowStrip` 内 |
+| 共识 `ConsensusChecklist` | 无 props；读 `GameSession/Hotseat` | 挂 `ScenarioSetupView` |
+
+## 9. 61 个组件归属总表（防漏）
+
+| 目录 | 组件（层 · 宿主） |
+| --- | --- |
+| `base/`（9） | `BaseButton`(全局) `BaseDialog`(L5 壳) `BaseIcon`(全局) `BasePanel`(各层面板壳) `BaseTag`(L2 标题) `RuleTip`(全局 `?`) `RuleNote`(全局折叠) `ToastHost`(App) `ToastItem`(ToastHost) |
+| `air/`（4） | `AirPanel`(L2 `air` + 验证页) `AirConstructionSection`(AirPanel 内) `AircraftRoster`(AirPanel/ContainersPanel/UnitPanel 内) `AirTeamInterception`(AirPanel/OnlineRoomPanel 内) |
+| `barrage/`（1） | `BarragePanel`(L2 `barrage`) |
+| `breakout/`（1） | `BreakoutPanel`(L2 `breakout`) |
+| `combat/`（1） | `CombatPanel`(L2 `combat`) |
+| `containers/`（1） | `ContainersPanel`(L2 `containers` + L3 战况兜底) |
+| `exclusive/`（1） | `ExclusiveRulesPanel`(L2 `exclusive` + UnitPanel + 验证页) |
+| `fuel/`（1） | `FuelPanel`(L2 `fuel`) |
+| `game/`（13） | `ActionFeedbackStrip`(L3 战况首块) `BoxCard`/`BoxCardFace`(盒卡浮窗) `ChartsTable`(表/验证页) `ChartTableDrawer`(L3 表) `CounterOrderPanel`(UnitPanel 内) `CounterPicker`(41 处) `DecisionQueue`(L4) `EdgeBandTag`(L4) `HotkeyHelpPanel`(L3 设置内) `MapActionPopover`(L4) `OverstackPanel`(L4) `UnitPanel`(L2 `unit`) |
+| `hotseat/`（1） | `ConsensusChecklist`(剧本页) |
+| `map/`（3） | `MapCanvas`(L1 对局台/调试页/验证页) `MapDock`(L2 壳) `MapPopover`(L4) |
+| `move/`（1） | `MovePanel`(L2 `move` ×3 标题) |
+| `online/`（2） | `OnlineChat`(联机大厅/联机面板) `OnlineRoomPanel`(L3 联机段 + 剧本页) |
+| `ops/`（2） | `OpsFlowPanel`(L2 `ops` ×3) `OpsLossPicker`(OpsFlowPanel/BarragePanel/AirPanel 内) |
+| `reinforcement/`（2） | `ReinforcementPanel`(L2 `reinforce` + L3 战况) `SupplyEdgeSplitPanel`(ReinforcementPanel 内) |
+| `save/`（1） | `SaveLoadDialog`(App 全局 L5) |
+| `session/`（7） | `DerivationSteps`(CombatPanel/SettlementLogPanel/验证页 内) `FlowStrip`(顶栏/验证页) `IntroTurnGuide`(FlowStrip 内) `QuestionPrompt`(L5) `SessionStep`(10 个面板内) `SettlementLogPanel`(L3 战报) `TerminationNotice`(L5) |
+| `setup/`（2） | `ScenarioBriefingDialog`(L5，剧本页) `SetupPanel`(验证页初设) |
+| `supply/`（4） | `SupplyPanel`(L2 `supply` + L3 战况) `SupplyPhasePanel`(L4) `SpDumpGroupTag`/`SpPoolOverview`(SupplyPanel 内) |
+| `tutorial/`（1） | `TutorialGuide`(对局台，桌面 only) |
+| `victory/`（2） | `VictoryDialog`(L5) `VictoryPanel`(L3 战况末块 + 验证页) |
+| 根（1） | `UiField`(各表单) |
+| `views/`（6） | `HomeView` `ScenarioSetupView` `GameTableView` `WorkbenchView` `MapView` `OnlineLobbyView` |
+
+合计 61 + 6 = 67。
+
+## 10. 样稿与接口的差异（必须先拍的三条）
+
+1. **抽屉方向**：代码现状安卓是**底部 sheet**（`max-height: 60%`，导航栏之上）；v8/v9 样稿定的是**右侧 sheet**（168 / 320 整高）。这不是换皮，而是容器形态变更 —— 要改 `android.css:224-258`、`gt__drawer` 定位与抽屉头，**接口（`drawer`/`openedDrawers`/`panelCollapsed`）不变**。
+2. **L2 会话形态**：现状是 `MapDock` 浮窗（宽 430、可拖、可折叠、`refused` 不可关）；样稿若改右侧 sheet，则 12 个面板全部复用同一壳，`MapDock` 的拖动/位置记忆要退役，`sessionKey`/`closePolicy`/`collapsedSessionKey` 只保留语义层。
+3. **L3 战况四域合一**：`ActionFeedbackStrip` + 阶段三选一 + `VictoryPanel` 的互斥写死在宿主 `:858-869`；改版要么保留这条 `v-if` 链（样稿也照抄），要么把四块各自成窗 —— 后者等于加窗口，需先定。
