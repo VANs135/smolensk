@@ -223,6 +223,43 @@ ${body}
 `
 }
 
+const subStyle = `<style>
+  .sheet__head .sub { margin-left: 8px; font-size: 11px; color: #b3bab4; font-weight: 400; }
+  .kvs { display: flex; gap: 14px; padding: 6px 10px 2px; font-size: 12px; color: #b3bab4; }
+  .kvs b { color: #e7ece7; font-variant-numeric: tabular-nums; }
+</style>
+`
+
+const pickGrid = (n) =>
+  Array.from({ length: n }, (_, i) => {
+    const img = arrayImgs[i % arrayImgs.length]
+    return `              <div class="pk__c"><img src="样稿素材/${img}.png" alt="" /></div>`
+  }).join('\n')
+
+const arrivingPanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
+            <div class="pk">
+${pickGrid(12)}
+            </div>
+            <div class="st-ack">完成</div>
+          </div>`
+
+const rebuildPanelV2 = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">重建与整编</span><span class="x">×</span></div>
+            <div class="kvs"><span>Pax <b>3</b></span><span>Eq <b>2</b></span><span>免费重建 <b>1</b></span><span>可重建 <b>5</b></span></div>
+            <div class="pk">
+${pickGrid(12)}
+            </div>
+            <div class="st-ack">完成</div>
+          </div>`
+
+const leavingPanel = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">撤离</span><span class="x">×</span></div>
+            <div class="pk">
+${pickGrid(6)}
+            </div>
+            <div class="st-ack">完成</div>
+          </div>`
 const frames =
   addStyle +
   wrap(
@@ -279,5 +316,27 @@ const frames4 =
     mkFrame('p29', sovietPanel, '战况', '增援阶段', '到货落位'),
   )
 
-fs.writeFileSync(OUT, src.replace('  </body>', frames4 + '  </body>'), 'utf8')
+const frames5 =
+  frames4 +
+  subStyle +
+  wrap(
+    'p30',
+    `<b>p · 增援阶段 · 当日援军（320，直接铺算子）</b>
+        标题只写「增援阶段」，小标题「当日援军」挂右侧；窗里就是当日到货的算子阵列（40dp、六列），点「完成」后剩余随机判定自动跑完，判定出的算子直接落进这张阵列里等玩家放；要撤走的单位另开一张「撤离」窗`,
+    mkFrame('p30', arrivingPanel, '战况', '增援阶段', '当日援军'),
+  ) +
+  wrap(
+    'p31',
+    `<b>q · 增援阶段 · 重建与整编（320）</b>
+        同一张窗的下一段：只有 Pax / Eq / 免费重建 / 可重建 四个键值 ＋ 死亡堆算子阵列；点阵中算子即从死亡堆重建，点「完成」结束本段`,
+    mkFrame('p31', rebuildPanelV2, '战况', '增援阶段', '重建与整编'),
+  ) +
+  wrap(
+    'p32',
+    `<b>r · 增援阶段 · 撤离（320，按需才开）</b>
+        有可变撤离时才出这张窗，窗里只放可撤走的单位阵列，选完即关；不撤离时根本不开`,
+    mkFrame('p32', leavingPanel, '战况', '增援阶段', '撤离'),
+  )
+
+fs.writeFileSync(OUT, src.replace('  </body>', frames5 + '  </body>'), 'utf8')
 console.log('written', OUT)

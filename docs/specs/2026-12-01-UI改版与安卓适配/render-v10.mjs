@@ -10,6 +10,11 @@ const shots = [
   ['p25', 'v10-操作反馈.png'],
   ['p26', 'v10-算子阵列.png'],
   ['p27', 'v10-增援步序.png'],
+  ['p28', 'v10-增援德军.png'],
+  ['p29', 'v10-增援苏军.png'],
+  ['p30', 'v10-当日援军.png'],
+  ['p31', 'v10-重建整编.png'],
+  ['p32', 'v10-撤离.png'],
 ]
 
 const browser = await chromium.launch({ channel: 'msedge' })
