@@ -168,6 +168,20 @@
       .grow {
         flex: 1 1 auto;
       }
+      /* 推进：顶栏第一枚，暗红底把"不可逆的最后一步"从其余图标里挑出来（PZC 同法） */
+      .adv {
+        flex: 0 0 46px;
+        align-self: stretch;
+        display: grid;
+        place-items: center;
+        background: #7a1f12;
+        border-right: 1px solid #2e3429;
+        margin: -0px 0 0 -10px;
+      }
+      .adv svg {
+        width: 22px;
+        height: 22px;
+      }
 
       /* ── 主体 ── */
       .ws {
@@ -656,11 +670,14 @@
     <!-- ══════════ P14 PC 按 PZC 排 ══════════ -->
     <div class="wrap">
       <div class="cap">
-        <b>改后</b> · 按 PZC 四块：<b>①</b> 顶栏只留图标带（左栏 11 枚横移上来）｜<b>②</b> 左上格信息盒｜<b>③</b> 左下选中件盒（＝堆叠条）｜<b>④</b>
+        <b>改后</b> · 按 PZC 四块：<b>①</b> 顶栏首枚是推进（暗红沙漏）＋左栏 11 枚横移上来｜<b>②</b> 左上格信息盒｜<b>③</b> 左下选中件盒（＝堆叠条）｜<b>④</b>
         底行一条状态；右栏改浮层，地图满幅 1,440
       </div>
       <div class="desk" id="p14">
         <div class="bar">
+          <div class="adv" title="进入下一环节">
+            <svg viewBox="0 0 24 24"><path d="M7 3h10l-5 8 5 8H7l5-8z" fill="#e0b84f" stroke="none" /></svg>
+          </div>
           <div class="bar__menu">
             <svg class="i" viewBox="0 0 24 24"><path d="M4 7h16 M4 12h16 M4 17h16" /></svg>
           </div>
@@ -757,7 +774,6 @@
           <span><b>C</b> 移动 6.1 · 1/4</span>
           <div class="grow"></div>
           <span>轴 <b>12</b> ｜ 苏 <b>8</b></span>
-          <span class="adv">推进 →</span>
         </div>
       </div>
     </div>
