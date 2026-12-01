@@ -263,6 +263,19 @@ ${pickGrid(6, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
           </div>`
+const randomPanelAxis = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">随机事件</span><span class="x">×</span></div>
+            <div class="kvs"><span>掷骰 <b>4</b></span><span>结果 <b>补给列车</b></span></div>
+            <div class="kvs"><span>SP <b>+2</b></span><span>去向 <b>手牌</b></span></div>
+            <div class="st-ack">完成</div>
+          </div>`
+
+const randomPanelSoviet = `          <div class="sheet sheet--full">
+            <div class="sheet__head"><b>增援阶段</b><span class="sub">随机事件</span><span class="x">×</span></div>
+            <div class="kvs"><span>掷骰 <b>6</b></span><span>结果 <b>飞机</b></span></div>
+            <div class="kvs"><span>全部 <b>转非激活</b></span></div>
+            <div class="st-ack">完成</div>
+          </div>`
 const slowPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">慢动员</span><span class="x">×</span></div>
             <div class="kvs"><span>集团军 <b>30th</b></span><span>配额 <b>2</b></span><span>应解锁 <b>2</b></span><span>已选 <b>2</b></span></div>
@@ -373,5 +386,20 @@ const frames6 =
     mkFrame('p34', reservePanel, '战况', '增援阶段', '方面军预备队', true),
   )
 
-fs.writeFileSync(OUT, src.replace('  </body>', frames6 + '  </body>'), 'utf8')
+const frames7 =
+  frames6 +
+  wrap(
+    'p35',
+    `<b>u · 增援阶段 · 随机事件（320，德军）</b>
+        随机判定单独成窗，窗里只有骰、结果与去向三个键值；德军这一格掷出补给列车时，SP 直接进手牌`,
+    mkFrame('p35', randomPanelAxis, '战况', '增援阶段', '随机事件'),
+  ) +
+  wrap(
+    'p36',
+    `<b>v · 增援阶段 · 随机事件（320，苏军）</b>
+        同一张窗的苏军一侧：掷出飞机时全部转非激活，窗里同样只有键值，不带任何说明句`,
+    mkFrame('p36', randomPanelSoviet, '战况', '增援阶段', '随机事件', true),
+  )
+
+fs.writeFileSync(OUT, src.replace('  </body>', frames7 + '  </body>'), 'utf8')
 console.log('written', OUT)
