@@ -61,12 +61,8 @@ const SEG = (a, b, c, on = 0) =>
     .join('') +
   `</div>\n`
 
-const SUB = (title, n) => `          <div class="setb__sub"><b>${title}</b><span class="n">${n}</span></div>\n`
-
 const FOOT2 = `<div class="bbtn bbtn--g">自动放置</div><div class="bbtn bbtn--p">确认</div>`
-const FOOT1 = `<div class="bbtn bbtn--p">完成</div>`
 const FB_SETUP = ['1941.7.8', '1/19', '正常飞行', '初设']
-const FB_REINF = ['1941.7.19', '4/19', '正常飞行', '增援阶段']
 
 const pc = (img, o = {}) =>
   `<div class="pk__c ${o.on ? 'on' : ''} ${o.off ? 'off' : ''}"><img src="样稿素材/${img}" alt="" /></div>`
@@ -141,34 +137,6 @@ const p116 = shell('p116', {
   footBar: FB_SETUP,
 })
 
-/* ---------- p117 当日援军：窗的原样不动，只换成同一套放置/置灰/回手 ---------- */
-const reinfUnits = [
-  '轴-12军HQ.png',
-  '轴-106步兵师.png',
-  '轴-129步兵师.png',
-  '轴-15步兵师.png',
-  '轴-184装甲营.png',
-  '轴-29摩步侦察营.png',
-  '轴-SSR-德意志团.png',
-  '轴-SSR-元首团.png',
-  '轴-SSR-炮兵团.png',
-  '轴-SSR-摩托营.png',
-]
-const p117 = shell('p117', {
-  head: '增援阶段',
-  tag: '13.6',
-  segOrSub: SUB('当日援军', '8'),
-  body: ARR(reinfUnits.map((f, i) => pc(f, { off: i < 2 })).join('')),
-  foot: FOOT1,
-  extra:
-    `<div class="stk" style="left:282px;top:73px"><div class="c2"></div><img class="c" src="样稿素材/${reinfUnits[0]}" alt="" /></div>` +
-    '\n          ' +
-    `<div class="stk" style="left:321px;top:95.5px"><div class="c2"></div><img class="c" src="样稿素材/${reinfUnits[1]}" alt="" /></div>`,
-  pend: '8 项',
-  footBar: FB_REINF,
-  side: '轴心',
-})
-
 const frames =
   css +
   `    <div class="wrap">
@@ -187,12 +155,6 @@ ${p115}
       <p class="cap"><b>p116 · 运输点不合并，单枚封顶 5 点</b>
         同类运输点在同格只并排、不合成一枚：先有 Truck 3，再落 Truck 2 就是两枚各自计数；单枚最大 5 点，所以永远不会出现 7 点一张卡车，缺口由再落一枚补。</p>
 ${p116}
-    </div>
-` +
-  `    <div class="wrap">
-      <p class="cap"><b>p117 · 当日援军：窗不动，机制跟初设一套</b>
-        头仍是「增援阶段 13.6」＋「当日援军」，没有三段签；阵列、底行「完成」都照原样。变的只是行为：落下的算子留在原位压暗，点它即收回该枚，「当日援军」右的数字随之回。</p>
-${p117}
     </div>
 `
 

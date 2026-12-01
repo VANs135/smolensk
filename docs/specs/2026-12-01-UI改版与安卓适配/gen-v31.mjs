@@ -8,9 +8,9 @@ const barAt = src.indexOf('<div class="bar">', baseAt)
 const mapAt = src.indexOf('<div class="map"', barAt)
 const barHTML = src.slice(barAt, mapAt).trim()
 
-/* 壳照 v26 的 p106：初设同款 setbox（头「增援」＋ tag 13.6 ＋ 一段签「当日援军」＋ 40dp 阵列 ＋ 动作带 ＋ 底行） */
+/* 壳照 v26 的 p106：初设同款 setbox（头「增援」＋ tag 13.6 ＋ 一段签「当日援军」＋ 40dp 阵列 ＋ 底行；动作带整块删掉） */
 function winReinf(id, o) {
-  const { seg, body, acts, foot, extra = '', pend, side = '轴心', date = '1941.7.19', turn = '4/19' } = o
+  const { seg, body, foot, extra = '', side = '轴心', date = '1941.7.19', turn = '4/19' } = o
   return `      <div class="phone setup" id="${id}">
         ${barHTML}
 
@@ -25,8 +25,6 @@ ${extra}
           <div class="setb__seg"><span class="on">${seg}</span></div>
           <div class="setb__arr" style="display:block;padding:0">
 ${body}          </div>
-          <div class="setb__acts">
-${acts}          </div>
           <div class="setb__foot">${foot}</div>
         </div>
         <div class="foot">
@@ -64,36 +62,32 @@ const ARR = (cards) => `            <div class="setb__arr" style="padding:7px 9p
 const stk = (i, left, top) =>
   `<div class="stk" style="left:${left}px;top:${top}px"><div class="c2"></div><img class="c" src="样稿素材/${units[i]}" alt="" /></div>`
 
-/* p125 两枚已投放：窗里那两枚压暗，其余亮着 */
+/* p125 两枚已投放：窗里那两枚压暗，其余亮着；计数只在段头（剩 8） */
 const p125 = winReinf('p125', {
-  seg: '当日援军 <i>10</i>',
+  seg: '当日援军 <i>8</i>',
   body: ARR(units.map((f, i) => pc(f, { off: i < 2 })).join('')),
-  acts: `            <div class="axt"><span>已投放 2 枚</span><span class="ct">8 枚</span></div>\n`,
   foot: FOOT1,
   extra: stk(0, 282, 73) + '\n          ' + stk(1, 321, 95.5),
-  pend: '8 项',
 })
 
-/* p126 点第一张压暗的回手：那张亮回，已投放降到 1 枚 */
+/* p126 点第一张压暗的回手：那张亮回，段头回 9 */
 const p126 = winReinf('p126', {
-  seg: '当日援军 <i>10</i>',
+  seg: '当日援军 <i>9</i>',
   body: ARR(units.map((f, i) => pc(f, { off: i === 1, on: i === 0 })).join('')),
-  acts: `            <div class="axt"><span>已投放 1 枚</span><span class="ct">9 枚</span></div>\n`,
   foot: FOOT1,
   extra: stk(1, 321, 95.5),
-  pend: '9 项',
 })
 
 const frames =
   `    <div class="wrap">
-      <p class="cap"><b>p125 · 当日援军：窗照 v26 的 p106，一点不改</b>
-        头「增援 13.6」、一段签「当日援军 10」、40dp 阵列、动作带、底行「完成」——全是 v26 的版式。变的只有操作：落下的两枚<b>留在原位压暗</b>，不抽走、不重排。</p>
+      <p class="cap"><b>p125 · 当日援军：窗照 v26 的 p106，动作带整块去掉</b>
+        头「增援 13.6」、一段签、40dp 阵列、底行「完成」照旧；阵列下面那排「已投放 X 枚 / Y 枚」删掉，剩几枚只看段头。变的只有操作：落下的两枚<b>留在原位压暗</b>，不抽走、不重排。</p>
 ${p125}
     </div>
 ` +
   `    <div class="wrap">
       <p class="cap"><b>p126 · 点那张灰图就回窗口</b>
-        点压暗的第一张 ⇒ 它亮回原位、地图上那枚消失、动作带「已投放 2 枚 → 1 枚」、底行「8 项 → 9 项」。窗还是那扇窗，只这一下不一样。</p>
+        点压暗的第一张 ⇒ 它亮回原位、地图上那枚消失、段头「8 → 9」。窗还是那扇窗，只这一下不一样。</p>
 ${p126}
     </div>
 `

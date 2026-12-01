@@ -5,7 +5,6 @@ const OUT = [
   ['p114', 'v29-初设战斗单位去计数.png'],
   ['p115', 'v29-SP落格自动合并.png'],
   ['p116', 'v29-运输点不合并封顶5.png'],
-  ['p117', 'v29-当日援军同机制.png'],
 ]
 const browser = await chromium.launch({ channel: 'msedge' })
 const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 2 })
