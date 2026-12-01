@@ -6,9 +6,9 @@ const SHOTS = DIR + '/shots'
 const dataUri = (file) => 'data:image/png;base64,' + fs.readFileSync(SHOTS + '/' + file).toString('base64')
 
 const items = [
-  ['v17-首页有存档.png', 'p64 首页 · 有存档（继续当前对局为主）'],
-  ['v17-首页无存档.png', 'p65 首页 · 无存档（新建对局为主）'],
-  ['v17-首页联机中.png', 'p66 首页 · 联机中（只剩一枚）'],
+  ['v17-首页有存档.png', 'p64 首页 · 有存档（读取存档为主）'],
+  ['v17-首页无存档.png', 'p65 首页 · 无存档（新建对局为主，读取存档置暗）'],
+  ['v17-首页联机中.png', 'p66 首页 · 联机中（中间一枚换文案）'],
   ['v17-新建确认.png', 'p67 新建确认 · 有对局文案'],
 ]
 

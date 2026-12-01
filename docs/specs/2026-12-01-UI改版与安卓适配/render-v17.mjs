@@ -7,7 +7,6 @@ const OUT = [
   ['p66', 'v17-首页联机中.png'],
   ['p67', 'v17-新建确认.png'],
 ]
-
 const browser = await chromium.launch({ channel: 'msedge' })
 const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 2 })
 await page.goto('file:///' + encodeURI(DIR + '/mockup-v17.html'))
