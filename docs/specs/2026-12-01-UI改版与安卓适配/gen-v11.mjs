@@ -110,6 +110,8 @@ const addStyle = `<style>
   .ck { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 15px; color: #b3bab4; }
   .ck__b { position: relative; flex: 0 0 auto; width: 11px; height: 11px; border: 1px solid #6f776f; }
   .ck__b.on::after { content: ''; position: absolute; inset: 2px; background: #e7ece7; }
+  /* 菜单当前项：v10 只写了 on 类、没给样式，这里补一条左缘白线 */
+  .mi.on { color: #f2f6f3; box-shadow: inset 2px 0 0 #f2f6f3; }
 </style>
 `
 
@@ -133,18 +135,11 @@ const trackPanel = `          <div class="sheet sheet--mid">
               <div class="rl__r"><span class="rl__k">轨位</span><b>13 / 16</b></div>
               <div class="rl__r"><span class="rl__k">天气</span><b>受限飞行</b></div>
               <div class="rl__r"><span class="rl__k">铁路容量</span><b>轴 1 · 苏 3</b><i class="hint">7.19 升</i></div>
+              <div class="rl__r"><span class="rl__k">缓存</span><b>轴 1 · 苏 2</b></div>
             </div>
             <div class="rl__h">盒 · 名册</div>
             <div class="rl">
 ${trackList}
-            </div>
-          </div>`
-
-/* ── 二、补给账本（168，只放缓存持有量） ── */
-const ledgerPanel = `          <div class="sheet sheet--narrow">
-            <div class="sheet__head"><b>战况</b><span class="sub">补给账本</span><span class="x">×</span></div>
-            <div class="rl">
-              <div class="rl__r"><span class="rl__k">缓存</span><b>轴 1 · 苏 2</b></div>
             </div>
           </div>`
 
@@ -231,18 +226,8 @@ const frames =
   wrap(
     'p42',
     `<b>p42 · 战况 → 记录轨与盒（240，只读）</b>
-        第一块只摆读数：回合 / 轨位 / 天气 / 铁路容量四行是记录轨的三个标记（2.2 回合标记、专规 1.5 天气、13.3b 铁路容量，8.19 后轴 1 · 苏 3），下面「盒 · 名册」列六个盒各自在册多少枚。名册与判定全来自引擎，这里不铺任何改表按钮（推进回合标记 / 置天气 / 设运力是裁判工具，只在验证页出现）`,
+        这窗只摆读数：回合 / 轨位 / 天气 / 铁路容量 / 缓存五行（前四个是记录轨的三个标记——2.2 回合标记、专规 1.5 天气、13.3b 铁路容量，8.19 后轴 1 · 苏 3；缓存就是 `+ '`supplyCacheHoldings`' + ` 的两方持有量，2026-12-01 定：原来那扇只放缓存数的「补给账本」窗取消，并成这一行）。下面「盒 · 名册」列六个盒各自在册多少枚。名册与判定全来自引擎，这里不铺任何改表按钮（推进回合标记 / 置天气 / 设运力是裁判工具，只在验证页出现）`,
     mkFrame('p42', trackPanel, '战况', '增援阶段', '当日援军')
-      .split('1941.7.12')
-      .join('1941.8.19')
-      .split('<b class="num">3/8</b>')
-      .join('<b class="num">13/16</b>'),
-  ) +
-  wrap(
-    'p43',
-    `<b>p43 · 战况 → 补给账本（168，只放缓存持有量）</b>
-        这窗只管一件事：补给缓存还剩几枚（<code>supplyCacheHoldings</code>，初值取剧本 <code>setup.supplyCache</code>、缺省回落 <code>supplyCachePerSide</code>）。补给站与运输点数**不在这里列**——那两样是玩家在地图上点选、就地拆点 / 合并的，账本再列一遍就是同一份东西写两处；SP 与 T 也直接看得见，所以本窗只剩一行数`,
-    mkFrame('p43', ledgerPanel, '战况', '增援阶段', '当日援军')
       .split('1941.7.12')
       .join('1941.8.19')
       .split('<b class="num">3/8</b>')
@@ -269,5 +254,14 @@ const frames =
       .join('<b class="num">13/16</b>'),
   )
 
-fs.writeFileSync(OUT, src.replace('  </body>', frames + '  </body>'), 'utf8')
+/* 战况菜单（v10 的 p23）：撤掉「补给账本」一项，把「记录轨与盒」标成当前项，并改说明文字 */
+const menuPatched = src
+  .replace(/\n\s*<div class="mi on"><span>补给账本<\/span><\/div>/g, '')
+  .replace('<div class="mi"><span>记录轨与盒</span></div>', '<div class="mi on"><span>记录轨与盒</span></div>')
+  .replace(
+    '战况拆成五块，一个图标装不下 ⇒ 图标先出菜单，点条目才出面板；当前项带标记（此处示意「补给账本」）',
+    '战况拆成四块（操作反馈 / 记录轨与盒 / 增援 / 胜利条件），一个图标装不下 ⇒ 图标先出菜单，点条目才出面板；当前项带标记（此处示意「记录轨与盒」）',
+  )
+
+fs.writeFileSync(OUT, menuPatched.replace('  </body>', frames + '  </body>'), 'utf8')
 console.log('written', OUT)

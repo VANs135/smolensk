@@ -1622,7 +1622,7 @@
 </style>
     <div class="wrap">
       <p class="cap"><b>i · 点「战况」→ 菜单 168（抽屉不再常驻，点什么出什么）</b>
-        战况拆成五块，一个图标装不下 ⇒ 图标先出菜单，点条目才出面板；当前项带标记（此处示意「补给账本」）</p>
+        战况拆成四块（操作反馈 / 记录轨与盒 / 增援 / 胜利条件），一个图标装不下 ⇒ 图标先出菜单，点条目才出面板；当前项带标记（此处示意「记录轨与盒」）</p>
       <div class="phone" id="p23">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -1722,9 +1722,8 @@
             <div class="menu__head"><b>战况</b><span class="x">×</span></div>
             <div class="menu__grid menu__grid--one">
               <div class="mi"><span>操作反馈</span></div>
-              <div class="mi"><span>记录轨与盒</span></div>
+              <div class="mi on"><span>记录轨与盒</span></div>
               <div class="mi"><span>增援</span></div>
-              <div class="mi on"><span>补给账本</span></div>
               <div class="mi"><span>胜利条件</span></div>
             </div>
           </div>
@@ -3636,10 +3635,12 @@
   .ck { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 15px; color: #b3bab4; }
   .ck__b { position: relative; flex: 0 0 auto; width: 11px; height: 11px; border: 1px solid #6f776f; }
   .ck__b.on::after { content: ''; position: absolute; inset: 2px; background: #e7ece7; }
+  /* 菜单当前项：v10 只写了 on 类、没给样式，这里补一条左缘白线 */
+  .mi.on { color: #f2f6f3; box-shadow: inset 2px 0 0 #f2f6f3; }
 </style>
     <div class="wrap">
       <p class="cap"><b>p42 · 战况 → 记录轨与盒（240，只读）</b>
-        第一块只摆读数：回合 / 轨位 / 天气 / 铁路容量四行是记录轨的三个标记（2.2 回合标记、专规 1.5 天气、13.3b 铁路容量，8.19 后轴 1 · 苏 3），下面「盒 · 名册」列六个盒各自在册多少枚。名册与判定全来自引擎，这里不铺任何改表按钮（推进回合标记 / 置天气 / 设运力是裁判工具，只在验证页出现）</p>
+        这窗只摆读数：回合 / 轨位 / 天气 / 铁路容量 / 缓存五行（前四个是记录轨的三个标记——2.2 回合标记、专规 1.5 天气、13.3b 铁路容量，8.19 后轴 1 · 苏 3；缓存就是 `supplyCacheHoldings` 的两方持有量，2026-12-01 定：原来那扇只放缓存数的「补给账本」窗取消，并成这一行）。下面「盒 · 名册」列六个盒各自在册多少枚。名册与判定全来自引擎，这里不铺任何改表按钮（推进回合标记 / 置天气 / 设运力是裁判工具，只在验证页出现）</p>
       <div class="phone" id="p42">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -3742,6 +3743,7 @@
               <div class="rl__r"><span class="rl__k">轨位</span><b>13 / 16</b></div>
               <div class="rl__r"><span class="rl__k">天气</span><b>受限飞行</b></div>
               <div class="rl__r"><span class="rl__k">铁路容量</span><b>轴 1 · 苏 3</b><i class="hint">7.19 升</i></div>
+              <div class="rl__r"><span class="rl__k">缓存</span><b>轴 1 · 苏 2</b></div>
             </div>
             <div class="rl__h">盒 · 名册</div>
             <div class="rl">
@@ -3751,125 +3753,6 @@
               <div class="rl__r"><span class="rl__k">特殊补员</span><b>2 枚</b></div>
               <div class="rl__r"><span class="rl__k">空军盒</span><b>轴 4 · 苏 2</b></div>
               <div class="rl__r"><span class="rl__k">图边盒</span><b>苏 3</b></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="foot">
-          <span class="num">1941.8.19</span>
-          <span>回合 <b class="num">13/16</b></span>
-          <span>受限飞行</span>
-          <i class="fd"></i>
-          <span>决策方 <b>轴心</b></span>
-          <span>增援阶段</span>
-          <span>当日援军</span>
-          <i class="fd"></i>
-          <span class="vp num">控制 轴 2 · 苏 9</span>
-        </div>
-      </div>
-    </div>
-    <div class="wrap">
-      <p class="cap"><b>p43 · 战况 → 补给账本（168，只放缓存持有量）</b>
-        这窗只管一件事：补给缓存还剩几枚（<code>supplyCacheHoldings</code>，初值取剧本 <code>setup.supplyCache</code>、缺省回落 <code>supplyCachePerSide</code>）。补给站与运输点数**不在这里列**——那两样是玩家在地图上点选、就地拆点 / 合并的，账本再列一遍就是同一份东西写两处；SP 与 T 也直接看得见，所以本窗只剩一行数</p>
-      <div class="phone" id="p43">
-        <div class="bar">
-          <div class="adv" title="推进（沙漏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M7 3h10 M7 21h10 M8.6 3v3.2l3.4 4.4 3.4-4.4V3 M8.6 21v-3.2l3.4-4.4 3.4 4.4V21" />
-            </svg>
-          </div>
-          <div class="ico ax" title="死人堆">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
-            </svg>
-          </div>
-          <div class="ico ax" title="空军盒">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
-            </svg>
-          </div>
-          <div class="ico ax" title="地图外盒">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico sv" title="死人堆（苏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
-            </svg>
-          </div>
-          <div class="ico sv" title="空军盒（苏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
-            </svg>
-          </div>
-          <div class="ico sv" title="地图外盒（苏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico" title="容量轨（共用）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M4 8.4h16v7.2H4z M8 8.4v2.4 M12 8.4v3.6 M16 8.4v2.4" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico on" title="战况">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M3 12h4l3-7 4 14 3-7h4" />
-            </svg>
-          </div>
-          <div class="ico" title="战报">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 17h4" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico dim" title="撤回上一步（无可撤）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" />
-            </svg>
-          </div>
-          <div class="ico" title="设置（表 / 存档 / 主菜单 已并入本菜单）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M4 7h16 M4 17h16 M9 4v6 M15 14v6" />
-            </svg>
-          </div>
-        </div>
-
-        <div class="map" data-sel="273,67.5">
-          <div class="grid"></div>
-          <!-- 六边形网格：52×45，水平步距 39、垂直 29 -->
-
-          <!-- 选中格上的堆叠：顶部算子 + 枚数角标 -->
-          <div class="stk sel" style="left: 282px; top: 73px">
-            <div class="c2"></div>
-            <img class="c" src="样稿素材/轴-106步兵师.png" alt="" />
-            <div class="badge">4</div>
-          </div>
-
-          <div class="hexbox">
-            <div class="hexbox__head"><b class="num">36.13</b><span>城镇</span></div>
-            <div class="kv"><span>控制</span><b>轴心</b></div>
-            <div class="kv"><span>堆叠</span><b class="num">4 / 4</b></div>
-            <div class="kv"><span>工事</span><b class="num">2</b></div>
-          </div>
-
-          <div class="tray">
-
-            <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
-            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
-            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
-            <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
-          </div>
-
-
-          <div class="sheet sheet--narrow">
-            <div class="sheet__head"><b>战况</b><span class="sub">补给账本</span><span class="x">×</span></div>
-            <div class="rl">
-              <div class="rl__r"><span class="rl__k">缓存</span><b>轴 1 · 苏 2</b></div>
             </div>
           </div>
         </div>
