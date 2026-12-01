@@ -240,12 +240,14 @@ const subStyle = `<style>
   .sheet--full .pk--tight { flex: 0 0 auto; }
   .sheet--full .st-ack { flex: 0 0 auto; margin-top: auto; }
 
-  /* 掷骰判定块：一行一张表，条款号小签 + 名称 + 值；不放句子 */
+  /* 随机事件账：抬头一行 + 逐条（名称左、值右），不标条款号；一行不写句子 */
   .rolls { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 6px; border-bottom: 1px solid #2a2f2a; }
+  .rolls__h { font-size: 11px; color: #f2f6f3; letter-spacing: 0.04em; padding-bottom: 2px; }
   .rolls .r { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #b3bab4; }
-  .rolls .r .tag { font-size: 9.5px; line-height: 14px; padding: 0 4px; }
-  .rolls .r b { margin-left: auto; color: #e7ece7; font-variant-numeric: tabular-nums; display: flex; gap: 6px; }
+  .rolls .r span { opacity: 0.9; }
+  .rolls .r b { margin-left: auto; color: #e7ece7; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
   .mini { border: 1px solid #6f776f; padding: 1px 7px; font-size: 10px; line-height: 15px; color: #e7ece7; }
+  .mini--on { border-color: #c6d0cb; background: #2b321f; color: #f2f6f3; }
 </style>
 `
 
@@ -275,17 +277,18 @@ ${pickGrid(12, axisImgs)}
 
 const ssrImgs = ['轴-SSR-德意志团', '轴-SSR-元首团', '轴-SSR-11步兵团', '轴-SSR-炮兵团', '轴-SSR-侦察营', '轴-SSR-摩托营']
 
-/* SP 拆分落位：事件账照旧在上，池块只写「是什么 + 还有几点」，落点交给地图高亮 */
+/* SP 拆分落位：随机事件账在上；装甲集群只在有运输点 SP 时才出现，按哪一方就先给哪一方 */
 const splitPanel = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="rolls">
-              <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 4</b></div>
-              <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>补给列车 SP +2</b></div>
-              <div class="r"><span class="tag">3.4b</span><span>装甲集群</span><b><span class="mini">Guderian</span><span class="mini">Hoth</span></b></div>
+              <div class="rolls__h">随机事件</div>
+              <div class="r"><span>补给表</span><b>SP 4</b></div>
+              <div class="r"><span>补给列车</span><b>SP +2</b></div>
+              <div class="r"><span>装甲集群</span><b><span class="mini mini--on">☑ Guderian</span><span class="mini">☐ Hoth</span></b></div>
             </div>
             <div class="pk pk--tight">
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
-              <div class="pk__c pk__sp"><span>SP·列</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>SP·古</span><b>2</b></div>
 ${pickGrid(4, axisImgs)}
             </div>
             <div class="st-ack">完成</div>
@@ -318,10 +321,11 @@ const randomPanelSoviet = `          <div class="sheet sheet--full">
 const afterRollAxis = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="rolls">
-              <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 2</b></div>
-              <div class="r"><span class="tag">1.6b</span><span>补员表</span><b>Pax 2 · Eq 1</b></div>
-              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>重建 1 · 选</b></div>
-              <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>补给列车 SP +2</b></div>
+              <div class="rolls__h">随机事件</div>
+              <div class="r"><span>补给表</span><b>SP 2</b></div>
+              <div class="r"><span>补员表</span><b>Pax 2 · Eq 1</b></div>
+              <div class="r"><span>特殊补员</span><b>重建 1 · 选</b></div>
+              <div class="r"><span>补给列车</span><b>SP +2</b></div>
             </div>
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
@@ -337,10 +341,11 @@ ${pickGrid(10, axisImgs.slice(1))}
 const afterRollSoviet = `          <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
             <div class="rolls">
-              <div class="r"><span class="tag">1.6b</span><span>补给表</span><b>SP 2</b></div>
-              <div class="r"><span class="tag">1.6b</span><span>补员表</span><b>Pax 1 · Eq 2</b></div>
-              <div class="r"><span class="tag">1.6c</span><span>特殊补员</span><b>重建 1 · 抽 · −1 step</b></div>
-              <div class="r"><span class="tag">3.6</span><span>随机事件</span><b>飞机 转非激活</b></div>
+              <div class="rolls__h">随机事件</div>
+              <div class="r"><span>补给表</span><b>SP 2</b></div>
+              <div class="r"><span>补员表</span><b>Pax 1 · Eq 2</b></div>
+              <div class="r"><span>特殊补员</span><b>重建 1 · 抽 · −1 step</b></div>
+              <div class="r"><span>飞机</span><b>转非激活</b></div>
             </div>
             <div class="pk">
               <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
