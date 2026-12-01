@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>OCS 斯摩棱斯克 · 修改后样式（v2）</title>
+    <style>
+      :root {
+        font-family: 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 36px;
+        background: #0b0c0a;
+        display: flex;
+        gap: 26px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .cap {
+        color: #8a8f80;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+      }
+      .cap b {
+        color: #e8dfc4;
+      }
+      .cap s {
+        color: #7a4636;
+      }
+      .phone {
+        width: 390px;
+        height: 844px;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        overflow: hidden;
+        border-radius: 26px;
+        background: #141712;
+      }
+      .status {
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 18px;
+        font-size: 12px;
+        color: #b0a586;
+        flex: 0 0 auto;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+      .map {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 90px;
+        overflow: hidden;
+        background: linear-gradient(160deg, #79855f, #5c6a48);
+        filter: saturate(0.85) brightness(0.94);
+      }
+      .hexgrid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          repeating-linear-gradient(60deg, transparent 0 22px, rgba(0, 0, 0, 0.16) 22px 23px),
+          repeating-linear-gradient(-60deg, transparent 0 22px, rgba(0, 0, 0, 0.16) 22px 23px);
+      }
+      .river {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(120px 40px at 40% 55%, rgba(70, 120, 150, 0.5), transparent 70%),
+          radial-gradient(90px 26px at 78% 30%, rgba(70, 120, 150, 0.42), transparent 70%);
+      }
+      .chip {
+        position: absolute;
+        width: 34px;
+        height: 34px;
+        border: 1px solid rgba(0, 0, 0, 0.55);
+        display: grid;
+        place-items: center;
+        font-size: 9px;
+        font-weight: 700;
+        line-height: 1.1;
+        text-align: center;
+      }
+
+      /* ══════════════════ P1 · 改前：补给面板（当前形态） ══════════════════ */
+      .sheet {
+        background: #22271f;
+        color: #e8dfc4;
+        padding: 16px 18px 18px;
+        flex: 0 0 auto;
+      }
+      #p1 .h3 {
+        font-size: 15px;
+        font-weight: 700;
+        color: #e0b84f;
+        margin: 0 0 10px;
+      }
+      #p1 p {
+        margin: 0 0 10px;
+        font-size: 12px;
+        line-height: 1.8;
+        color: #b0a586;
+      }
+      #p1 .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      #p1 .tag {
+        font-size: 11px;
+        border: 1px solid #4a5238;
+        padding: 2px 6px;
+        color: #c9a227;
+      }
+      #p1 .led {
+        font-size: 13px;
+        color: #e8dfc4;
+      }
+      #p1 .field {
+        font-size: 11px;
+        color: #8a8f80;
+      }
+      #p1 .inp {
+        width: 26px;
+        height: 24px;
+        border: 1px solid #4a5238;
+        background: #1b1f17;
+        color: #e8dfc4;
+        font-size: 12px;
+        display: grid;
+        place-items: center;
+      }
+      #p1 .b {
+        font-size: 12px;
+        border: 1px solid #4a5238;
+        padding: 5px 9px;
+        color: #c9a227;
+        background: #1b1f17;
+        white-space: nowrap;
+      }
+      #p1 .b--ghost {
+        color: #b0a586;
+      }
+      #p1 .line {
+        height: 1px;
+        background: #2e3429;
+        margin: 12px 0 10px;
+      }
+      #p1 .mi {
+        font-size: 11px;
+        color: #7d836f;
+        margin-top: 10px;
+        line-height: 1.7;
+      }
+
+      /* ══════════════════ P2 · 改后：补给账本 ══════════════════ */
+      .dock {
+        background: #141712;
+        color: #e8dfc4;
+        padding: 0 12px 12px;
+        flex: 0 0 auto;
+        border-top: 2px solid #c9a227;
+      }
+      .handle {
+        width: 36px;
+        height: 3px;
+        background: #4a5238;
+        margin: 8px auto 10px;
+        border-radius: 2px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #2e3429;
+      }
+      .head .t {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+      .head .clause {
+        font-size: 10px;
+        line-height: 1;
+        padding: 4px 5px;
+        border: 1px solid #4a5238;
+        color: #c9a227;
+        letter-spacing: 0.02em;
+      }
+      .head .q {
+        margin-left: auto;
+        width: 20px;
+        height: 20px;
+        border: 1px solid #4a5238;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        color: #8a8f80;
+      }
+      .lb {
+        display: grid;
+        grid-template-columns: 62px 1fr 74px;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 0;
+        border-bottom: 1px solid #23281f;
+        font-size: 12px;
+      }
+      .lb .hxn {
+        color: #b0a586;
+      }
+      .lb .st {
+        color: #e8dfc4;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .lb .st small {
+        font-size: 10px;
+        color: #8a8f80;
+        font-weight: 400;
+        margin-left: 3px;
+      }
+      .lb .ops {
+        display: flex;
+        gap: 4px;
+        justify-content: flex-end;
+      }
+      .ico {
+        width: 30px;
+        height: 26px;
+        border: 1px solid #4a5238;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        color: #c9a227;
+        background: #1b1f17;
+      }
+      .ico--off {
+        color: #5c6153;
+        border-color: #2e3429;
+      }
+      .grp {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .btn {
+        height: 40px;
+        border: 1px solid #4a5238;
+        background: #1b1f17;
+        color: #c9a227;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        letter-spacing: 0.03em;
+      }
+      .btn--off {
+        color: #5c6153;
+        border-color: #2e3429;
+        background: #161a13;
+      }
+      .deny {
+        margin-top: 8px;
+        font-size: 11px;
+        line-height: 1.5;
+        color: #d47460;
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+      }
+      .deny .r {
+        color: #8a8f80;
+        font-size: 10px;
+      }
+      .cta {
+        margin-top: 10px;
+        height: 52px;
+        background: #c9a227;
+        color: #141712;
+        display: grid;
+        place-items: center;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+      }
+
+      /* ══════════════════ P3 · 改后：战斗结算 ══════════════════ */
+      .strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1px;
+        background: #2e3429;
+        margin-top: 10px;
+      }
+      .strip div {
+        background: #141712;
+        padding: 7px 4px 6px;
+        text-align: center;
+      }
+      .strip .v {
+        font-size: 17px;
+        font-weight: 700;
+        color: #e8dfc4;
+      }
+      .strip .v--gold {
+        color: #e0b84f;
+        font-size: 20px;
+      }
+      .strip .k {
+        font-size: 10px;
+        color: #8a8f80;
+        margin-top: 2px;
+      }
+      .pickbar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 12px;
+        font-size: 11px;
+        color: #8a8f80;
+      }
+      .picks {
+        display: flex;
+        gap: 4px;
+        margin-top: 6px;
+        flex-wrap: wrap;
+      }
+      .pick {
+        width: 44px;
+        height: 44px;
+        border: 1px solid #2e3429;
+        background: #22271f;
+        display: grid;
+        place-items: center;
+        font-size: 9px;
+        line-height: 1.15;
+        text-align: center;
+        color: #b0a586;
+        position: relative;
+      }
+      .pick--on {
+        border-color: #e0b84f;
+        box-shadow: inset 0 0 0 1px #e0b84f;
+        color: #e8dfc4;
+        transform: translateY(-1px);
+      }
+      .pick--dim {
+        opacity: 0.5;
+      }
+      .divider {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 12px 0 0;
+        font-size: 10px;
+        color: #8a8f80;
+      }
+      .divider i {
+        flex: 1;
+        height: 1px;
+        background: #2e3429;
+      }
+
+      /* ══════════════════ P4 · 改后：地图选格 ══════════════════ */
+      #p4 .map {
+        background: linear-gradient(160deg, #6f7c56, #55633f);
+      }
+      .hexc {
+        position: absolute;
+        width: 52px;
+        height: 58px;
+        clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+        background: rgba(201, 162, 39, 0.16);
+        box-shadow: inset 0 0 0 2px #e0b84f;
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        color: #fff3cc;
+        text-align: center;
+        line-height: 1.15;
+      }
+      .hexc--far {
+        background: rgba(201, 162, 39, 0.07);
+        box-shadow: inset 0 0 0 1px rgba(224, 184, 79, 0.5);
+      }
+      .hexc--live {
+        background: rgba(224, 184, 79, 0.3);
+        box-shadow:
+          inset 0 0 0 2px #fff3cc,
+          0 0 14px rgba(224, 184, 79, 0.5);
+      }
+      .hxcell {
+        position: absolute;
+        width: 52px;
+        height: 45px;
+      }
+      .hint {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 12px;
+        height: 40px;
+        background: rgba(20, 23, 18, 0.92);
+        border: 1px solid #4a5238;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 10px;
+        font-size: 12px;
+        color: #e8dfc4;
+      }
+      .hint .clause {
+        font-size: 10px;
+        padding: 3px 5px;
+        border: 1px solid #4a5238;
+        color: #c9a227;
+        line-height: 1;
+      }
+      .hint .x {
+        margin-left: auto;
+        width: 24px;
+        height: 24px;
+        border: 1px solid #4a5238;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        color: #b0a586;
+      }
+      .fab {
+        position: absolute;
+        right: 14px;
+        bottom: 14px;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: rgba(20, 23, 18, 0.9);
+        border: 1px solid #4a5238;
+        color: #b0a586;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        text-align: center;
+        line-height: 1.1;
+      }
+      .footline {
+        background: #141712;
+        color: #8a8f80;
+        font-size: 11px;
+        padding: 9px 14px;
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px solid #2e3429;
+        flex: 0 0 auto;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ══════════════ P1 改前 ══════════════ -->
+    <div class="wrap">
+      <div class="cap"><s>改前</s> · <b>补给面板（现状 1,447 字 / 40 钮 / 12 枚带条款号）</b></div>
+      <div class="phone" id="p1">
+        <div class="status"><span class="num">09:41</span><span>轴心 · C 移动</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+          <div class="chip" style="left: 120px; top: 150px; background: #6c7a52; color: #e8dfc4">
+            57<br />步
+          </div>
+          <div class="chip" style="left: 176px; top: 118px; background: #7d6b52; color: #f2e6c8">
+            GD<br />5-4
+          </div>
+        </div>
+        <div class="sheet">
+          <div class="h3">补给与 SP（OCS 12.0）</div>
+          <p>
+            补给站账本（12.1b：任何含 SP 的位置都是补给站；**1 SP = 4 T**）。 本操作台以账本代替盘面上的 SP
+            算子——12.1a 的拆分/找零需要多枚等额算子，引擎只看持仓数值。
+          </p>
+          <div class="row">
+            <span class="tag">36.13</span><span class="tag">Guderian</span>
+            <span class="led num">5 SP + 2 T</span>
+            <span class="field">（可加总：12.1a）</span>
+          </div>
+          <div class="row">
+            <span class="field">拆</span><span class="inp num">2</span><span class="field">SP</span>
+            <span class="b">拆分（12.1a）</span><span class="b">加总（12.1a）</span>
+            <span class="b b--ghost">销毁补给站（12.11a）</span>
+          </div>
+          <div class="row">
+            <span class="b">铁路运货：选中的单位（13.3e）</span>
+          </div>
+          <div class="row">
+            <span class="b">铁路运货：SP（13.3a）</span>
+            <span class="b">铁路运货：选中的运输点数（13.3a / 4.7）</span>
+          </div>
+          <div class="line"></div>
+          <div class="row">
+            <span class="b">落盘：喂食 + 断补标记（12.6c / 12.6d）</span>
+          </div>
+          <div class="row">
+            <span class="b">掷损耗骰（12.8b）</span><span class="b b--ghost">清空计划（改输入后重载）</span>
+          </div>
+          <div class="mi">
+            3.4b 新到 SP 归属：解除日之前，任何德军 SP 到场都必须由玩家指定集群，不提供「不属任何集群」。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ P2 改后 ══════════════ -->
+    <div class="wrap">
+      <div class="cap"><b>改后</b> · 同一屏：标题 + 条款号，账本只留数字，动作只留动词</div>
+      <div class="phone" id="p2">
+        <div class="status"><span class="num">09:41</span><span>轴心 · C 移动</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+          <div class="chip" style="left: 120px; top: 150px; background: #6c7a52; color: #e8dfc4">
+            57<br />步
+          </div>
+          <div class="chip" style="left: 176px; top: 118px; background: #7d6b52; color: #f2e6c8">
+            GD<br />5-4
+          </div>
+        </div>
+        <div class="dock">
+          <div class="handle"></div>
+          <div class="head">
+            <span class="t">补给账本</span>
+            <span class="clause num">12.1b</span>
+            <span class="q">?</span>
+          </div>
+
+          <div class="lb">
+            <span class="hxn num">36.13</span>
+            <span><span class="tag" style="font-size: 10px; border: 1px solid #4a5238; padding: 1px 4px; color: #c9a227">GUD</span></span>
+            <span class="st num">5<small>SP</small> 2<small>T</small></span>
+          </div>
+          <div class="lb">
+            <span class="hxn num">36.14</span>
+            <span><span class="tag" style="font-size: 10px; border: 1px solid #4a5238; padding: 1px 4px; color: #c9a227">HOT</span></span>
+            <span class="st num">3<small>SP</small> 0<small>T</small></span>
+          </div>
+          <div class="lb" style="border-bottom: none">
+            <span class="hxn num">33.09</span>
+            <span><span class="tag" style="font-size: 10px; border: 1px solid #4a5238; padding: 1px 4px; color: #8a8f80">无组</span></span>
+            <span class="st num">1<small>SP</small> 4<small>T</small></span>
+          </div>
+
+          <div class="lb" style="grid-template-columns: 1fr; border-bottom: none; padding: 8px 0 0">
+            <div class="ops" style="justify-content: flex-start; gap: 6px">
+              <span class="ico">拆</span><span class="ico">并</span><span class="ico ico--off">销</span>
+            </div>
+          </div>
+
+          <div class="grp">
+            <span class="btn">铁路运货</span>
+            <span class="btn">喂食 · 断补</span>
+            <span class="btn">掷损耗</span>
+            <span class="btn">装卸 SP</span>
+          </div>
+
+          <div class="deny">
+            <span>销 不可用：本段无补给站销毁额度</span>
+            <span class="r num">12.11a</span>
+          </div>
+
+          <div class="cta">结束补给段</div>
+          <div style="height: 16px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ P3 改后：战斗 ══════════════ -->
+    <div class="wrap">
+      <div class="cap"><b>改后</b> · 战斗结算：四格数字 + 单位阵列 + 就地拒绝行</div>
+      <div class="phone" id="p3">
+        <div class="status"><span class="num">09:41</span><span>轴心 · 战斗 9.2</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+          <div class="chip" style="left: 130px; top: 160px; background: #7d6b52; color: #f2e6c8">
+            78<br />突
+          </div>
+          <div class="chip" style="left: 196px; top: 196px; background: #8a6a58; color: #f2e6c8">
+            3-4<br />步
+          </div>
+        </div>
+        <div class="dock">
+          <div class="handle"></div>
+          <div class="head">
+            <span class="t">战斗结算</span>
+            <span class="clause num">9.2</span>
+            <span style="font-size: 12px; color: #b0a586" class="num">格 36.13</span>
+            <span class="q">?</span>
+          </div>
+
+          <div class="strip">
+            <div><div class="v num">12</div><div class="k">攻方 AR</div></div>
+            <div><div class="v num">−2</div><div class="k">地形</div></div>
+            <div><div class="v num">+1</div><div class="k">奇袭</div></div>
+            <div><div class="v v--gold num">3:1</div><div class="k">战斗比</div></div>
+          </div>
+
+          <div class="pickbar">攻方 <span class="num" style="color: #e8dfc4">3 枚</span> · 已选 1</div>
+          <div class="picks">
+            <div class="pick pick--on">78<br />突击</div>
+            <div class="pick pick--dim">57<br />步兵</div>
+            <div class="pick pick--dim">GD<br />掷弹</div>
+          </div>
+
+          <div class="pickbar">守方 <span class="num" style="color: #e8dfc4">2 枚</span></div>
+          <div class="picks">
+            <div class="pick pick--dim">3-4<br />步兵</div>
+            <div class="pick pick--dim">2-3<br />民兵</div>
+          </div>
+
+          <div class="deny">
+            <span>2-3 民兵 不可选：本阶段已参战</span>
+            <span class="r num">9.2a</span>
+          </div>
+
+          <div class="cta">掷骰结算</div>
+          <div style="height: 8px"></div>
+          <div class="btn" style="height: 44px; border-color: #2e3429; color: #7d836f">
+            结束战斗
+          </div>
+          <div style="height: 16px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ P4 改后：地图选格 ══════════════ -->
+    <div class="wrap">
+      <div class="cap"><b>改后</b> · 选格：候选格自己亮出来，窗里不再有「点地图选格」按钮</div>
+      <div class="phone" id="p4">
+        <div class="status"><span class="num">09:41</span><span>轴心 · 补给 12.3a</span></div>
+        <div class="map">
+          <div class="hexgrid"></div>
+          <div class="river"></div>
+          <div class="hint">
+            <span style="font-size: 13px">选一个高亮格</span>
+            <span class="clause num">12.3a</span>
+            <span style="font-size: 11px; color: #8a8f80">拖取来源</span>
+            
+          </div>
+
+          <svg class="hxcell" style="left: 169px; top: 300px" viewBox="0 0 52 45">
+            <polygon
+              points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"
+              fill="rgba(201,162,39,0.10)"
+              stroke="rgba(224,184,79,0.45)"
+              stroke-width="1.4"
+            />
+            <text x="26" y="19" text-anchor="middle" font-size="9.5" fill="#e6d6a4">34.14</text>
+            <text x="26" y="33" text-anchor="middle" font-size="11" fill="#c9a227">4SP</text>
+          </svg>
+
+          <svg class="hxcell" style="left: 130px; top: 322px" viewBox="0 0 52 45">
+            <polygon
+              points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"
+              fill="rgba(201,162,39,0.18)"
+              stroke="#e0b84f"
+              stroke-width="2"
+            />
+            <text x="26" y="19" text-anchor="middle" font-size="9.5" fill="#fff3cc">36.13</text>
+            <text x="26" y="33" text-anchor="middle" font-size="11" fill="#e0b84f">5SP</text>
+          </svg>
+
+          <svg class="hxcell" style="left: 169px; top: 345px" viewBox="0 0 52 45">
+            <polygon
+              points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"
+              fill="rgba(224,184,79,0.30)"
+              stroke="#fff3cc"
+              stroke-width="2.2"
+            />
+            <text x="26" y="19" text-anchor="middle" font-size="9.5" fill="#fff8dd">36.14</text>
+            <text x="26" y="33" text-anchor="middle" font-size="11" fill="#fff3cc">3SP</text>
+          </svg>
+
+          <svg class="hxcell" style="left: 208px; top: 322px" viewBox="0 0 52 45">
+            <polygon
+              points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"
+              fill="rgba(201,162,39,0.10)"
+              stroke="rgba(224,184,79,0.45)"
+              stroke-width="1.4"
+            />
+            <text x="26" y="19" text-anchor="middle" font-size="9.5" fill="#e6d6a4">35.14</text>
+            <text x="26" y="33" text-anchor="middle" font-size="11" fill="#c9a227">2SP</text>
+          </svg>
+
+          <svg class="hxcell" style="left: 130px; top: 368px" viewBox="0 0 52 45">
+            <polygon
+              points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"
+              fill="rgba(201,162,39,0.10)"
+              stroke="rgba(224,184,79,0.45)"
+              stroke-width="1.4"
+            />
+            <text x="26" y="19" text-anchor="middle" font-size="9.5" fill="#e6d6a4">37.12</text>
+            <text x="26" y="33" text-anchor="middle" font-size="11" fill="#c9a227">1SP</text>
+          </svg>
+
+          <svg class="hxcell" style="left: 208px; top: 368px" viewBox="0 0 52 45">
+            <polygon
+              points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"
+              fill="rgba(201,162,39,0.10)"
+              stroke="rgba(224,184,79,0.45)"
+              stroke-width="1.4"
+            />
+            <text x="26" y="19" text-anchor="middle" font-size="9.5" fill="#e6d6a4">34.13</text>
+            <text x="26" y="33" text-anchor="middle" font-size="11" fill="#c9a227">4SP</text>
+          </svg>
+
+          <svg class="hxcell" style="left: 169px; top: 390px" viewBox="0 0 52 45">
+            <polygon
+              points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"
+              fill="rgba(201,162,39,0.10)"
+              stroke="rgba(224,184,79,0.45)"
+              stroke-width="1.4"
+            />
+            <text x="26" y="19" text-anchor="middle" font-size="9.5" fill="#e6d6a4">35.15</text>
+            <text x="26" y="33" text-anchor="middle" font-size="11" fill="#c9a227">2SP</text>
+          </svg>
+
+          <div class="chip" style="left: 250px; top: 470px; background: #8a6a58; color: #f2e6c8">
+            3-4<br />步
+          </div>
+          <div class="chip" style="left: 70px; top: 470px; background: #7d6b52; color: #f2e6c8">
+            78<br />突
+          </div>
+
+          <div class="fab">取消</div>
+        </div>
+        <div class="footline">
+          <span>53 步兵师 · 2 格</span>
+          <span class="num" style="color: #c9a227">1 SP 已取</span>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
