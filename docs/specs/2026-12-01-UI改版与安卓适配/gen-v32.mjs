@@ -605,7 +605,7 @@ const p159 = win('p159', {
       { img: '轴-15步兵师.png', st: 'on', b: '3 RE' },
       { img: '轴-106步兵师.png', b: '2 RE' },
       { img: '轴-129步兵师.png', b: '2 RE' },
-    ]),
+    ]) ,
   acts: `            <div class="axt"><span>攻方 点名中</span><span class="ct">守方 待宣布</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">攻方宣布</div>`,
   extra:
@@ -616,22 +616,23 @@ const p159 = win('p159', {
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
-/* ---------- p160 战斗结算 · 强制损失（9.11）：第一点已自动，只分剩下的 ---------- */
+/* ---------- p160 战斗结算 · 强制战果（9.11）：攻方视角，窗内点自己的单位 ---------- */
 const p160 = win('p160', {
   head: '战斗结算',
   tag: '9.11 · 3/3',
   step: 2,
   steplabels: COMBAT_STEPS,
   body:
-    sseg([{ t: '奇袭', st: 'dn' }, { t: '损失', st: 'on' }, { t: '选项', st: '' }, { t: '撤退', st: '' }, { t: '推进', st: '' }]) +
-    `            <div class="kv"><b>奇袭</b>无</div>\n` +
-    `            <div class="kv"><b>首点</b>已自动<span class="r">AR 单位 −1</span></div>\n` +
-    `            <div class="kv"><b>需承受</b>2 点</div>\n` +
-    acg('<b>点图上本方算子</b> 一下扣 1 点，剩下的自己分（9.11a）') +
-    `            <div class="kv"><b>已分</b>0 点</div>\n` +
-    `            <div class="kv"><b>规范分配</b>3 枚</div>\n`,
-  acts: `            <div class="axt"><span>攻方 结算中</span><span class="ct">守方 待结算</span></div>\n`,
-  foot: `<div class="bbtn bbtn--p">确认强制损失</div>`,
+    sseg([{ t: '强制战果', st: 'on' }, { t: '可选战果', st: '' }, { t: '撤退', st: '' }, { t: '推进', st: '' }]) +
+    `            <div class="kv"><b>需承受</b>2 点<span class="r">攻方 · 已分 0</span></div>\n` +
+    acg('<b>首点已自动</b> AR 单位 −1；点一枚本单位扣 1 点，点满为止（9.11b）') +
+    ug([
+      { img: '轴-15步兵师.png', st: 'on', b: '−1' },
+      { img: '轴-106步兵师.png', b: '−1' },
+      { img: '轴-129步兵师.png', b: '0' },
+    ]),
+  acts: `            <div class="axt"><span>攻方 分配中</span><span class="ct">守方 待分配</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">确认强制战果</div>`,
   extra:
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
@@ -640,20 +641,50 @@ const p160 = win('p160', {
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
-/* ---------- p161 战斗结算 · 选项（9.10）：受损或撤退，满点才提交 ---------- */
+/* ---------- p161 战斗结算 · 强制战果（9.11）：守方视角，攻方只留一行 ---------- */
 const p161 = win('p161', {
+  head: '战斗结算',
+  tag: '9.11 · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'on' }, { t: '可选战果', st: '' }, { t: '撤退', st: '' }, { t: '推进', st: '' }]) +
+    `            <div class="kv"><b>攻方已结算</b>损失 3 点<span class="r">只读</span></div>\n` +
+    `            <div class="kv"><b>需承受</b>2 点<span class="r">守方 · 已分 0</span></div>\n` +
+    acg('<b>点一枚本方单位</b> 一下扣 1 点，点满为止（9.11a）') +
+    ug([
+      { img: '苏-109步兵师.png', st: 'on', b: '−1' },
+      { img: '苏-20军HQ.png', b: '0' },
+    ]),
+  acts: `            <div class="axt"><span>守方 分配中</span><span class="ct">攻方 已结算</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">确认强制战果</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(222, 152, '+2', false, '轴-106步兵师.png') +
+    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(318, 108, '+1', false, '苏-20军HQ.png')
+})
+
+/* ---------- p162 战斗结算 · 可选战果（9.10）：攻方，先选怎么承受 ---------- */
+const p162 = win('p162', {
   head: '战斗结算',
   tag: '9.10 · 3/3',
   step: 2,
   steplabels: COMBAT_STEPS,
   body:
-    sseg([{ t: '奇袭', st: 'dn' }, { t: '损失', st: 'dn' }, { t: '选项', st: 'on' }, { t: '撤退', st: '' }, { t: '推进', st: '' }]) +
-    `            <div class="kv"><b>剩余</b>1 点</div>\n` +
-    acg('<b>点单位</b> 受损扣军力，撤退整方各 1 格（9.10a）') +
-    `            <div class="kv"><b>撤退</b>0 格</div>\n` +
-    `            <div class="kv"><b>将被消灭</b>无</div>\n`,
-  acts: `            <div class="axt"><span>未满点</span><span class="ct">放弃即按现有分配结算</span></div>\n`,
-  foot: `<div class="bbtn bbtn--g">忽略选项</div>`,
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'on' }, { t: '撤退', st: '' }, { t: '推进', st: '' }]) +
+    `            <div class="kv"><b>剩余</b>1 点<span class="r">攻方</span></div>\n` +
+    acg('<b>先选承受方式</b> 军力记在单位上，撤退记整方各 1 格（9.10a）') +
+    `            <div class="dest dest--row">\n              <div class="dest__b on">军力损失</div>\n              <div class="dest__b">撤退格数</div>\n            </div>\n` +
+    `            <div class="kv"><b>撤退</b>0 格<span class="r">无消灭</span></div>\n` +
+    ug([
+      { img: '轴-15步兵师.png', st: 'on', b: '−1' },
+      { img: '轴-106步兵师.png', b: '−1' },
+      { img: '轴-129步兵师.png', b: '0' },
+    ]),
+  acts: `            <div class="axt"><span>攻方 选承受</span><span class="ct">记军力</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">提交可选战果</div>`,
   extra:
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
@@ -662,17 +693,41 @@ const p161 = win('p161', {
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
-/* ---------- p162 战斗结算 · 撤退（9.12）：落点横排，点灰可重选 ---------- */
-const p162 = win('p162', {
+/* ---------- p163 战斗结算 · 可选战果（9.10）：守方，改记撤退 ---------- */
+const p163 = win('p163', {
+  head: '战斗结算',
+  tag: '9.10 · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'on' }, { t: '撤退', st: '' }, { t: '推进', st: '' }]) +
+    `            <div class="kv"><b>剩余</b>1 点<span class="r">守方</span></div>\n` +
+    acg('<b>先选承受方式</b> 军力记在单位上，撤退记整方各 1 格（9.10a）') +
+    `            <div class="dest dest--row">\n              <div class="dest__b">军力损失</div>\n              <div class="dest__b on">撤退格数</div>\n            </div>\n` +
+    `            <div class="kv"><b>撤退</b>1 格</div>\n` +
+    `            <div class="kv"><b>将被消灭</b>无</div>\n`,
+  acts: `            <div class="axt"><span>守方 选承受</span><span class="ct">记撤退</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">提交可选战果</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(222, 152, '+2', false, '轴-106步兵师.png') +
+    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(318, 108, '+1', false, '苏-20军HQ.png')
+})
+
+/* ---------- p164 战斗结算 · 撤退（9.12）：只有撤退的那一方有这页 ---------- */
+const p164 = win('p164', {
   head: '战斗结算',
   tag: '9.12 · 3/3',
   step: 2,
   steplabels: COMBAT_STEPS,
   body:
-    sseg([{ t: '奇袭', st: 'dn' }, { t: '损失', st: 'dn' }, { t: '选项', st: 'dn' }, { t: '撤退', st: 'on' }, { t: '推进', st: '' }]) +
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'on' }, { t: '推进', st: '' }]) +
     `            <div class="kv"><b>撤退</b>2 格<span class="r">守方</span></div>\n` +
     acg('<b>点一格落点</b> 不选即沿用默认方向') +
     dest([{ t: '26.14' }, { t: '27.13', on: true }, { t: '28.13' }], true),
+
   acts: `            <div class="axt"><span>已选 27.13</span><span class="ct">点灰可重选</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">确认撤退</div>`,
   extra:
@@ -683,14 +738,14 @@ const p162 = win('p162', {
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
-/* ---------- p163 战斗结算 · 推进（9.12g-A / 9.13）：突袭必须推进 ---------- */
-const p163 = win('p163', {
+/* ---------- p165 战斗结算 · 推进（9.13）：只有攻方有这页 ---------- */
+const p165 = win('p165', {
   head: '战斗结算',
   tag: '9.13 · 3/3',
   step: 2,
   steplabels: COMBAT_STEPS,
   body:
-    sseg([{ t: '奇袭', st: 'dn' }, { t: '损失', st: 'dn' }, { t: '选项', st: 'dn' }, { t: '撤退', st: 'dn' }, { t: '推进', st: 'on' }]) +
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'dn' }, { t: '推进', st: 'on' }]) +
     `            <div class="kv"><b>推进至</b>27.14</div>\n` +
     acg('<b>点一枚参战单位</b> 推进后本场结束（9.12g-A / 9.13）') +
     `            <div class="kv"><b>突袭</b>本次必须推进</div>\n`,
@@ -1186,32 +1241,44 @@ ${p158}
 ` +
   `    <div class="wrap">
       <p class="cap"><b>p159 · 战斗（9.6）· 宣布：攻方点名 AR 单位</b>
-        战斗收成三窗——<b>补给 / 宣布 / 战斗结算</b>。宣布窗里三段：攻方 AR、守方 AR、地形；每方点一枚参战单位担任行动值（9.6），点中的贴白框，其余留在原位不摆灰。守方堆叠有 NKVD 时只能从它们里选，由引擎判、窗里不写。</p>
+        战斗三窗——<b>补给 / 宣布 / 战斗结算</b>。宣布窗三段：攻方 AR、守方 AR、地形；每方点一枚参战单位担任行动值（9.6），点中的贴白框，其余留在原位不摆灰。</p>
 ${p159}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p160 · 战斗结算（9.11）· 强制损失：奇袭与第一点都已自动</b>
-        奇袭、横移、战斗骰与查表是自动步，<b>强制损失的第一点也自动落在 AR 单位上</b>（9.11b），所以玩家进这一窗时只剩「需承受 2 点、已分 0 点」。剩下的点由<b>本方拥有者</b>点自己堆叠里的算子（9.11a），一下扣 1 点；规范分配只报一行参考，不改手点结果。</p>
+      <p class="cap"><b>p160 · 战斗结算（9.11）· 强制战果：攻方视角</b>
+        强制战果<b>把该方参战单位放进窗里</b>，点一枚扣 1 点——不再回地图去找算子。首点已自动落在 AR 单位（9.11b），窗里只报「需承受 2 点、已分 0 点」；单位底边标的是它已经受过几点。</p>
 ${p160}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p161 · 战斗结算（9.10）· 选项：强制损失过完才可选</b>
-        选项是可选的：剩余点数没分完时只有「忽略选项」，点了按现有分配结算；满点才在同一位置换成「提交选项」。点单位＝受损扣军力；点任意一枚参战单位＝整方各撤 1 格（9.10a）。撤退格数算出的将被消灭单位只出一行状态（9.12）。</p>
+      <p class="cap"><b>p161 · 战斗结算（9.11）· 强制战果：守方视角</b>
+        守方轮到时同一扇窗换成守方单位，攻方那一半只留一行「攻方已结算 损失 3 点」只读；2v2 下由该方参战单位更多的玩家统一分配，不拆席。</p>
 ${p161}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p162 · 战斗结算（9.12）· 撤退：仍在结算窗里</b>
-        撤退不再单独成窗，收在战斗结算的第四段。落点三枚横排，选中贴亮、其余可点改——和返航落点同一套手势（p144），只有按「确认撤退」才落位；无合法落点的单位按 9.12b 直接消灭，由引擎判。</p>
+      <p class="cap"><b>p162 · 战斗结算（9.10）· 可选战果：攻方先选怎么承受</b>
+        强制战果分完，剩下的点才进可选战果：<b>先选承受方式</b>（军力损失 / 撤退格数），再在单位上落账。记军力就点单位扣点；记撤退则整方各 1 格，窗里只报格数与「将被消灭」（9.12）。</p>
 ${p162}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p163 · 战斗结算（9.12g-A / 9.13）· 推进：最后一段</b>
-        推进是战斗结算的最后一段：点一枚参战单位推进到已空的守方格，本场结束。突袭（9.13）没有「不推进」这条路，所以按钮写「推进并结束」、窗里也没有跳过键。</p>
+      <p class="cap"><b>p163 · 战斗结算（9.10）· 可选战果：守方改记撤退</b>
+        同一页换个承受方式：守方把剩余点记成撤退格数，下面的单位行随之只做参考；「提交可选战果」按当时这套账结算。两种方式都是先选再生效，不做二次确认。</p>
 ${p163}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p164 · 战斗结算（9.12）· 撤退：只有撤退方有这页</b>
+        谁被判撤退谁才出现这一页（retreatPlan.side），另一方看到的是「对方正在撤退」。落点三枚横排、点灰可重选，和返航 p144 同一手势；无合法落点的单位写明「确认后该单位被消灭」（9.12b）。</p>
+${p164}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p165 · 战斗结算（9.13）· 推进：只有攻方有这页</b>
+        推进只属于攻方（9.12g-A）：防御格已空、且付过战斗补给的单位才能进。突袭（9.13）是强制推进，按钮写「推进并结束」、窗里没有跳过键；守方在这一步是只读的「对方正在处理战后推进」。</p>
+${p165}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')

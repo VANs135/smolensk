@@ -34,10 +34,12 @@ const OUT = [
   ['p157', 'v32-炮击缓存降列.png'],
   ['p158', 'v32-炮击缓存浪费.png'],
   ['p159', 'v32-战斗宣布AR.png'],
-  ['p160', 'v32-战斗强制损失.png'],
-  ['p161', 'v32-战斗选项.png'],
-  ['p162', 'v32-战斗撤退.png'],
-  ['p163', 'v32-战斗推进.png'],
+  ['p160', 'v32-强制战果攻方.png'],
+  ['p161', 'v32-强制战果守方.png'],
+  ['p162', 'v32-可选战果攻方.png'],
+  ['p163', 'v32-可选战果守方.png'],
+  ['p164', 'v32-战斗结算撤退.png'],
+  ['p165', 'v32-战斗结算推进.png'],
 ]
 const browser = await chromium.launch({ channel: 'msedge' })
 const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 2 })
