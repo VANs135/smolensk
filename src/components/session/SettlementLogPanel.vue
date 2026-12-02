@@ -75,6 +75,7 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
         </button>
 
         <div v-if="expanded.includes(entry.index)" class="log__body">
+          <p v-if="entry.rolls.length > 0" class="num">掷骰：{{ rollsOf(entry) }}</p>
           <p class="num">{{ entry.summary }}</p>
           <DerivationSteps v-if="entry.derivation !== null" :derivation="entry.derivation" />
           <p v-for="(row, rowIndex) in entry.details" :key="rowIndex" class="num">
