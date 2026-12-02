@@ -808,6 +808,58 @@ const p169 = win('p169', {
     spm(222, 152, '+2', false, '轴-106步兵师.png')
 })
 
+/* ---------- p170 战斗结算 · 攻方被判撤退：撤退页由攻方出，推进整段不出（9.12g-B） ---------- */
+const p170 = win('p170', {
+  head: '战斗结算',
+  tag: '9.12 · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'on' }]) +
+    `            <div class="kv"><b>撤退</b>2 格 · 自 26.13<span class="r">攻方 3 单位</span></div>` +
+    acg('<b>勾几枚成一组</b> 同组须都满足撤退条件，点亮它们的共同格，点一格整组同落；剩下可另选一格') +
+    `            <div class="kv"><b>已选</b>2 枚<span class="r">同落 24.15</span></div>` +
+    ug([
+      { img: '轴-15步兵师.png', st: 'on', b: '2 格' },
+      { img: '轴-106步兵师.png', st: 'on', b: '2 格' },
+      { img: '轴-129步兵师.png', b: '待选' },
+    ]),
+  acts: `            <div class="axt"><span>已选 2 枚 · 同落</span><span class="ct">剩 1 枚 待选格</span></div>` ,
+  foot: `<div class="bbtn bbtn--p">确认撤退</div>`,
+  extra:
+    hxg(120, 236) +
+    hxg(68, 148) +
+    `<svg class="hxg on" style="left:94px;top:190px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
+    spm(162, 166, '＋1', false, '轴-129步兵师.png') +
+    spm(210, 152, '＋2', false, '轴-106步兵师.png') +
+    spm(186, 132, '', true, '轴-15步兵师.png')
+})
+
+/* ---------- p171 战斗结算 · 撤退收尾：落点已齐，9.12e 额外损失与 9.12d 跟随 ---------- */
+const p171 = win('p171', {
+  head: '战斗结算',
+  tag: '9.12e · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'on' }]) +
+    `            <div class="kv"><b>落点</b>已齐 · 2 格<span class="r">攻方 3 单位</span></div>` +
+    acg('<b>堆叠有 DG</b> 额外损失 1 点，点一枚承受；跟随者随宿主同撤') +
+    `            <div class="kv"><b>额外损失</b>1 点<span class="r">点一枚承受</span></div>` +
+    ug([
+      { img: '轴-15步兵师.png', st: 'on', b: '−1 点' },
+      { img: '轴-184装甲营.png', b: '随 15 师' },
+      { img: '轴-106步兵师.png', b: '24.15' },
+    ]),
+  acts: `            <div class="axt"><span>承受 轴-15 师</span><span class="ct">跟随 1 枚</span></div>` ,
+  foot: `<div class="bbtn bbtn--p">确认撤退</div>`,
+  extra:
+    `<svg class="hxg on" style="left:94px;top:190px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
+    spm(210, 152, '＋2', false, '轴-106步兵师.png') +
+    spm(158, 168, '随', false, '轴-184装甲营.png') +
+    spm(186, 132, '', true, '轴-15步兵师.png')
+})
+
 /* ---------- p145 炮击 · 付补给（吃图上补给的第一处） ---------- */
 const p145 = win('p145', {
   head: '炮击',
@@ -1342,6 +1394,18 @@ ${p166}
       <p class="cap"><b>p169 · 结算：守方在强制战果里打光，只剩推进</b>
         守方单位在强制战果阶段就被打到 0，没有剩余选项、也没有人可撤 ⇒ 可选与撤退两段都不出现，段条只剩推进；突袭仍是强制推进，按钮不给跳过键。</p>
 ${p169}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p170 · 结算（9.12）· 攻方被判撤退：这页出给攻方，推进整段不出</b>
+        撤退页不属于固定一方：被判撤退的是谁，就由谁在窗里选单位成组、点格落位，另一方只读「对方正在选择撤退落点」。攻方选了撤退（9.12g-B）之后就无法推进，所以段条只剩三段；突袭的撤退同样先落位再收束。</p>
+${p170}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p171 · 结算（9.12e / 9.12d）· 撤退收尾：落点已齐后还有两件事</b>
+        落点全选齐后窗里不换页：堆叠里撤退前已是 DG 的单位要额外吃 1 点损失（9.12e），谁承受由拥有者在窗内点；同格未参战的战斗单位或编内卡车勾上即随宿主同撤（9.12d），其余非战斗单位一律留原格。两件都处理完才出「确认撤退」。</p>
+${p171}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
