@@ -7527,15 +7527,13 @@
   .dest { display: flex; flex-direction: column; gap: 4px; }
   .dest--row { flex-direction: row; }
   .dest--row .dest__b { flex: 1 1 0; justify-content: center; padding: 0 4px; }
-  /* 补给支付条：吃图上补给的每一扇窗都用这一条，站＝40dp 的 SP 算子图，点一枚声明、再点取消 */
-  .pay { display: flex; gap: 4px; margin: 1px 0 5px; }
-  .pay__d { position: relative; width: 40px; height: 40px; border: 2px solid transparent; background: #0e0f0c; }
-  .pay__d img { width: 100%; height: 100%; display: block; }
-  .pay__d em { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; line-height: 10px;
-    text-align: center; font: 400 7.5px/10px var(--mono); font-style: normal;
-    background: rgba(11,12,11,.86); color: #c6d0cb; }
-  .pay__d.on { border-color: #f2f6f3; }
-  .pay__d.off { filter: grayscale(1) brightness(.5); opacity: .55; }
+  /* 补给站：就是图上的 SP 算子，选站靠点地图；点中贴白框、底边标格号 */
+  .map .spm { position: absolute; z-index: 3; width: 34px; height: 34px; }
+  .map .spm img { width: 34px; height: 34px; display: block; }
+  .map .spm em { position: absolute; left: -4px; right: -4px; top: 34px; text-align: center;
+    font: 400 7.5px/9px var(--mono); font-style: normal; color: #c6d0cb;
+    background: rgba(11,12,11,.7); }
+  .map .spm.on { outline: 2px solid #f2f6f3; outline-offset: 1px; }
   .dest__b { height: 26px; display: flex; align-items: center; padding: 0 8px; gap: 6px;
     border: 1px solid #3a413a; background: #12140f; font-size: 10.5px; color: #e7ece7; }
   .dest__b em { margin-left: auto; font: 400 8.5px/1 var(--mono); color: #7f8880; }
@@ -9598,7 +9596,11 @@
 
         <div class="map">
           <div class="grid"></div>
-<svg class="hxg" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>
+<svg class="hxg" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>      <div class="spm" style="left:120px;top:96px"><img src="样稿素材/点-SP5.png" alt="" /><em>36.13</em></div>
+      <div class="spm on" style="left:240px;top:140px"><img src="样稿素材/点-SP2.png" alt="" /><em>27.14</em></div>
+      <div class="spm" style="left:370px;top:96px"><img src="样稿素材/点-SP2.png" alt="" /><em>31.11</em></div>
+      <div class="spm" style="left:390px;top:200px"><img src="样稿素材/点-SP4.png" alt="" /><em>44.17</em></div>
+
 
         </div>
 
@@ -9607,14 +9609,13 @@
           <div class="astep astep--5"><span class="">宣布</span><span class="on">付补给</span><span class="">横移</span><span class="">掷骰</span><span class="">结果</span></div>
           <div class="win__b">
             <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>
-            <div class="acg"><b>付款补给站</b> 点一枚声明，再点同一枚取消</div>
-            <div class="pay"><div class="pay__d"><img src="样稿素材/点-SP5.png" alt="" /><em>36.13</em></div><div class="pay__d on"><img src="样稿素材/点-SP2.png" alt="" /><em>27.14</em></div><div class="pay__d"><img src="样稿素材/点-SP2.png" alt="" /><em>31.11</em></div><div class="pay__d"><img src="样稿素材/点-SP4.png" alt="" /><em>44.17</em></div></div>
+            <div class="acg"><b>在地图上点补给站</b> 点一枚声明，再点同一枚取消</div>
             <div class="kv"><b>来源</b>27.14<span class="r">2 SP ＋ 1 T ＝ 9 T</span></div>
             <div class="kv"><b>Shells</b>0 枚<span class="r">抵 0 T</span></div>
             <div class="kv"><b>付后</b>9 T<span class="r">付 2 → 余 7 T</span></div>
           </div>
           <div class="setb__acts">
-            <div class="axt"><span>来源 已声明</span><span class="ct">本段 需 2 T</span></div>
+            <div class="axt"><span>来源 已声明</span><span class="ct">可付 4 站</span></div>
           </div>
           <div class="setb__foot"><div class="bbtn bbtn--p">付 2 T</div></div>
         </div>
@@ -9703,7 +9704,11 @@
 
         <div class="map">
           <div class="grid"></div>
-<svg class="hxg" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>
+<svg class="hxg" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>      <div class="spm on" style="left:120px;top:96px"><img src="样稿素材/点-SP5.png" alt="" /><em>36.13</em></div>
+      <div class="spm" style="left:240px;top:140px"><img src="样稿素材/点-SP2.png" alt="" /><em>27.14</em></div>
+      <div class="spm" style="left:370px;top:96px"><img src="样稿素材/点-SP2.png" alt="" /><em>31.11</em></div>
+      <div class="spm" style="left:390px;top:200px"><img src="样稿素材/点-SP4.png" alt="" /><em>44.17</em></div>
+
 
         </div>
 
@@ -9712,8 +9717,7 @@
           <div class="astep"><span class="on">补给</span><span class="">AR</span><span class="">地形</span><span class="">奇袭</span><span class="">骰</span><span class="">损失</span><span class="">选项</span><span class="">撤退</span><span class="">推进</span></div>
           <div class="win__b">
             <div class="kv"><b>需付</b>3 T<span class="r">攻方 3 step</span></div>
-            <div class="acg"><b>付款补给站</b> 12.4 · 攻方须全额</div>
-            <div class="pay"><div class="pay__d on"><img src="样稿素材/点-SP5.png" alt="" /><em>36.13</em></div><div class="pay__d"><img src="样稿素材/点-SP2.png" alt="" /><em>27.14</em></div><div class="pay__d"><img src="样稿素材/点-SP2.png" alt="" /><em>31.11</em></div><div class="pay__d"><img src="样稿素材/点-SP4.png" alt="" /><em>44.17</em></div></div>
+            <div class="acg"><b>在地图上点补给站</b> 12.4 · 攻方须全额</div>
             <div class="kv"><b>来源</b>36.13<span class="r">5 SP ＋ 2 T ＝ 22 T</span></div>
             <div class="kv"><b>付后</b>22 T<span class="r">付 3 → 余 19 T</span></div>
           </div>
@@ -9735,8 +9739,8 @@
       </div>
     </div>
     <div class="wrap">
-      <p class="cap"><b>p147 · 铁蒺藜（16.0b）· 付补给：按 SP 计价也是同一支付条</b>
-        工事每级 2 SP，来源行与付后行照旧折算成 T（1 SP ＝ 4 T）再报数；付光则<b>站空、标记移除</b>（12.1c）。修建机场、改装飞机、补给阶段的恢复与喂食都套这一条，只是需付那一行换成自己的计价单位。</p>
+      <p class="cap"><b>p147 · 工事（16.0b）· 付补给：按 SP 计价也是同一支付条</b>
+        工事（Hedgehog）每级 2 SP，仍是在<b>地图上点补给站</b>声明来源，窗里只报数：来源行与付后行照旧折算成 T（1 SP ＝ 4 T）；付光则<b>站空、标记移除</b>（12.1c）。修建机场、改装飞机、补给阶段的恢复与喂食都套这一条，只是需付那一行换成自己的计价单位。</p>
       <div class="phone" id="p147">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -9807,17 +9811,20 @@
 
         <div class="map">
           <div class="grid"></div>
-<svg class="hxg" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>
+<svg class="hxg" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>      <div class="spm" style="left:120px;top:96px"><img src="样稿素材/点-SP5.png" alt="" /><em>36.13</em></div>
+      <div class="spm" style="left:240px;top:140px"><img src="样稿素材/点-SP2.png" alt="" /><em>27.14</em></div>
+      <div class="spm on" style="left:370px;top:96px"><img src="样稿素材/点-SP2.png" alt="" /><em>31.11</em></div>
+      <div class="spm" style="left:390px;top:200px"><img src="样稿素材/点-SP4.png" alt="" /><em>44.17</em></div>
+
 
         </div>
 
         <div class="setbox">
-          <div class="setbox__hd"><span>铁蒺藜</span><i>16.0b · 付补给</i></div>
+          <div class="setbox__hd"><span>工事</span><i>16.0b · 付补给</i></div>
           <div class="astep"><span class="">目标格</span><span class="on">付补给</span></div>
           <div class="win__b">
             <div class="kv"><b>需付</b>2 SP<span class="r">1 级</span></div>
-            <div class="acg"><b>付款补给站</b> 装载中的 SP 也算站</div>
-            <div class="pay"><div class="pay__d"><img src="样稿素材/点-SP5.png" alt="" /><em>36.13</em></div><div class="pay__d"><img src="样稿素材/点-SP2.png" alt="" /><em>27.14</em></div><div class="pay__d on"><img src="样稿素材/点-SP2.png" alt="" /><em>31.11</em></div><div class="pay__d"><img src="样稿素材/点-SP4.png" alt="" /><em>44.17</em></div></div>
+            <div class="acg"><b>在地图上点补给站</b> 装载中的 SP 也算站</div>
             <div class="kv"><b>来源</b>31.11<span class="r">2 SP ＋ 0 T ＝ 8 T</span></div>
             <div class="kv"><b>付后</b>8 T<span class="r">付 2 SP → 站空</span></div>
           </div>
