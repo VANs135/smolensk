@@ -41,17 +41,22 @@ const emit = defineEmits<{ choose: [useRailCap: boolean] }>()
 
 <style scoped>
 .edgetag {
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
   position: fixed;
   z-index: var(--layer-map-popup);
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: 4px 6px;
-  border: 1px solid var(--color-command-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-command-panel);
-  color: var(--color-command-ink);
-  box-shadow: var(--shadow-lg);
+  gap: 4px;
+  padding: 3px 5px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
+  color: var(--color-cold-ink);
+  box-shadow: -10px 12px 30px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(14px);
 }
 
 .edgetag__head {

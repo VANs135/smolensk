@@ -28,6 +28,14 @@ html[data-platform='android']:root {
   /* 底部导航总高（含手势条安全区）：抽屉与初设 sheet 都以此为下边界 */
   --android-nav-height: calc(68px + var(--safe-bottom));
   --android-sheet-radius: 28px;
+  /* v8 窗内尺度：手指端比桌面放大一档，但仍是样稿的紧凑排版 */
+  --window-head-height: 34px;
+  --window-title-size: 13px;
+  --window-text-sm: 12px;
+  --window-text-xs: 10.5px;
+  --window-text-lg: 13px;
+  --window-control: 38px;
+  --window-control-sm: 32px;
   --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.24);
   --shadow-md: 0 2px 8px rgb(0 0 0 / 0.28);
   --shadow-lg: 0 8px 28px rgb(0 0 0 / 0.36);

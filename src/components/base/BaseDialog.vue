@@ -114,6 +114,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .dialog__panel {
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
+  --text-lg: var(--window-text-lg);
   position: relative;
   max-width: 100%;
   max-height: 100%;
@@ -128,34 +133,40 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .dialog__header {
+  flex: 0 0 var(--window-head-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-4) var(--space-6);
-  border-bottom: 1px solid var(--color-rule);
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--color-cold-line);
 }
 
 .dialog__title {
   margin: 0;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-head);
+  overflow: hidden;
+  font-family: var(--font-head);
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dialog__close-btn {
-  width: 28px;
-  height: 28px;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: transparent;
-  color: var(--color-muted);
-  font-size: 20px;
+  color: var(--color-cold-mute);
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .dialog__close-btn:hover {
-  background: var(--color-bg-2);
-  color: var(--color-ink);
+  background: transparent;
+  color: var(--color-cold-ink);
 }
 
 .dialog__close-btn:disabled {
@@ -165,21 +176,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .dialog__close-btn:disabled:hover {
   background: transparent;
-  color: var(--color-muted);
+  color: var(--color-cold-mute);
 }
 
 .dialog__body {
-  padding: var(--space-6);
+  padding: 10px 14px 12px;
   overflow: auto;
+  font-size: var(--window-text-sm);
+  line-height: 1.5;
 }
 
 .dialog__footer {
   display: flex;
   justify-content: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-6);
-  border-top: 1px solid var(--color-rule);
-  background: var(--color-bg-2);
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-cold-line);
+  background: transparent;
 }
 
 /* ── 过渡 ── */

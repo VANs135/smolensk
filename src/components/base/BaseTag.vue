@@ -41,13 +41,13 @@ const rootClasses = computed(() => [`tag`, `tag--${props.kind}`])
 .tag {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: 2px var(--space-3);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 0;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   white-space: nowrap;
-  line-height: 1.6;
+  line-height: 1.4;
   border: 1px solid transparent;
 }
 
@@ -81,9 +81,10 @@ const rootClasses = computed(() => [`tag`, `tag--${props.kind}`])
 
 /* ── 语义 ── */
 .tag--neutral {
-  color: var(--color-muted);
-  background: var(--color-bg-2);
-  border-color: var(--color-rule);
+  color: var(--color-cold-brass-2);
+  background: transparent;
+  border-color: var(--color-cold-brass);
+  font-family: var(--font-mono);
 }
 .tag--info {
   color: var(--color-info);

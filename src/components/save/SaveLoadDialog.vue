@@ -318,16 +318,16 @@ const canSave = computed(
 }
 
 .notice {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  border-left: 3px solid var(--color-accent);
-  background: var(--color-bg-2);
+  padding: 2px 0 2px 6px;
+  border-radius: 0;
+  border-left: 2px solid var(--color-cold-brass);
+  background: transparent;
   margin: var(--space-2) 0;
-  line-height: 1.7;
+  line-height: 1.5;
 }
 
 .notice--info {
-  border-left-color: var(--color-accent-2);
+  border-left-color: var(--color-cold-brass);
 }
 
 .notice--danger {

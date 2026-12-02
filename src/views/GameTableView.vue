@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 
-import { BaseButton, RuleTip } from '@/components/base'
+import { BaseButton, PANEL_FLAT, RuleTip } from '@/components/base'
 import { AirPanel } from '@/components/air'
 import { BarragePanel } from '@/components/barrage'
 import { OpsFlowPanel } from '@/components/ops'
@@ -108,6 +108,8 @@ const app = useAppStore()
 const recorder = useRecorderStore()
 
 provideUiMode('formal')
+/** v8：抽屉内层一律扁平小节（BasePanel 不再各画一张卡） */
+provide(PANEL_FLAT, true)
 
 /**
  * AI 控制方（2026-11-09：由选剧本时定下的对局模式推出，顶栏不再给开关）
@@ -574,11 +576,13 @@ onBeforeUnmount(() => {
         </svg>
       </button>
 
-      <div v-if="quickMenu" class="gt__band-menu">
-        <button type="button" @click="openQuickDrawer('charts')">表</button>
-        <button v-if="!online.active" type="button" @click="openSaveFromMenu()">存读档</button>
-        <button type="button" @click="ui.navigate('home')">退出对局</button>
-      </div>
+      <Teleport to="body">
+        <div v-if="quickMenu" class="gt__band-menu">
+          <button type="button" @click="openQuickDrawer('settings')">设置</button>
+          <button v-if="!online.active" type="button" @click="openSaveFromMenu()">存读档</button>
+          <button type="button" @click="ui.navigate('home')">退出对局</button>
+        </div>
+      </Teleport>
     </header>
 
     <div
@@ -1216,26 +1220,27 @@ onBeforeUnmount(() => {
 }
 
 .gt__band-menu {
-  position: absolute;
+  position: fixed;
   top: 44px;
   right: 0;
-  z-index: var(--layer-popup);
+  /* 抽屉 130；齿轮菜单 Teleport 到 body，才能压在 side sheet 上 */
+  z-index: 140;
   display: flex;
   flex-direction: column;
-  min-width: 132px;
+  min-width: 180px;
   border: 1px solid var(--color-cold-edge);
   background: var(--color-frame-glass);
   backdrop-filter: blur(14px);
 }
 
 .gt__band-menu button {
-  padding: 9px 14px;
+  padding: 8px 12px;
   border: 0;
   border-bottom: 1px solid var(--color-cold-hair);
   background: transparent;
   color: var(--color-cold-ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--window-text-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -1278,6 +1283,11 @@ onBeforeUnmount(() => {
 
 /* v8 side sheet（2026-12-02）：抽屉不再挤压地图，改为贴右的安全浮层，半透明黑 */
 .gt__drawer {
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
+  --text-lg: var(--window-text-lg);
   position: absolute;
   z-index: 130;
   top: 0;
@@ -1299,19 +1309,34 @@ onBeforeUnmount(() => {
 }
 
 .gt__drawer-head {
+  flex: 0 0 var(--window-head-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-rule);
+  gap: 4px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--color-cold-line);
+}
+
+.gt__drawer-head strong {
+  overflow: hidden;
+  color: var(--color-cold-ink);
+  font-family: var(--font-head);
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gt__drawer-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 8px;
   overflow: auto;
-  padding: var(--space-3);
+  padding: 6px 8px 8px;
+  font-size: var(--window-text-sm);
+  line-height: 1.5;
   overscroll-behavior: contain;
 }
 
@@ -1331,16 +1356,25 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.gt__settings + .gt__settings {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-cold-line);
 }
 
 .gt__settings h2 {
   width: 100%;
-  margin: 0;
-  font-size: var(--text-sm);
+  margin: 0 0 2px;
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-head);
+  font-size: var(--window-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .gt__layers {

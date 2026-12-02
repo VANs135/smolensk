@@ -244,7 +244,7 @@ function resetPosition(): void {
       @dblclick="resetPosition"
     >
       <span class="dock__title">{{ title }}</span>
-      <BaseTag v-if="props.rule !== undefined" kind="info">{{ props.rule }}</BaseTag>
+      <BaseTag v-if="props.rule !== undefined" kind="neutral">{{ props.rule }}</BaseTag>
       <!-- 收起（状态保留）：只折体，不碰会话 -->
       <button
         class="dock__ico"
@@ -285,6 +285,12 @@ function resetPosition(): void {
 
 <style scoped>
 .dock {
+  /* v8 窗壳：方角、1px 冷线、半透明黑；头 30、正文 11.5 */
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
+  --text-lg: var(--window-text-lg);
   /* 默认停在地图窗口右上角（用户口径：以免挡视线）；拖动只改 transform 的平移量 */
   position: absolute;
   top: var(--space-3);
@@ -299,23 +305,24 @@ function resetPosition(): void {
   max-width: calc(100% - 2 * var(--space-3) - 40px);
   display: flex;
   flex-direction: column;
-  background: var(--color-panel);
-  border: 1px solid var(--color-rule);
-  border-top: 3px solid var(--color-accent);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  font-size: var(--text-sm);
+  background: var(--color-frame-glass);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  box-shadow: -10px 12px 30px rgb(0 0 0 / 0.5);
+  font-size: var(--window-text-sm);
+  backdrop-filter: blur(14px);
   resize: both;
   overflow: hidden;
 }
 
 .dock__head {
+  flex: 0 0 var(--window-head-height);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-rule);
-  background: var(--color-bg-2);
+  gap: var(--space-1);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--color-cold-line);
+  background: transparent;
   cursor: grab;
   user-select: none;
   touch-action: none;
@@ -328,10 +335,14 @@ function resetPosition(): void {
 .dock__title {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   line-height: 1.35;
   font-family: var(--font-head);
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dock__close,
@@ -342,10 +353,10 @@ function resetPosition(): void {
   height: var(--control-height-sm);
   place-items: center;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: transparent;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
+  color: var(--color-cold-mute);
+  font-size: 16px;
   cursor: pointer;
 }
 
@@ -355,8 +366,8 @@ function resetPosition(): void {
 }
 
 .dock__close:hover {
-  background: var(--color-panel);
-  color: var(--color-ink);
+  background: transparent;
+  color: var(--color-cold-ink);
 }
 
 .dock__close:disabled {
@@ -366,7 +377,7 @@ function resetPosition(): void {
 
 .dock__body {
   overflow: auto;
-  padding: var(--space-3);
+  padding: 8px 10px;
   min-height: 0;
   overscroll-behavior: contain;
 }

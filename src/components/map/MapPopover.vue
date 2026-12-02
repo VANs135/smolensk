@@ -188,6 +188,12 @@ const dragging = computed(() => drag.value !== null)
 
 <style scoped>
 .popover {
+  /* v8 窗壳：方角、1px 冷线、半透明黑，头 30、正文 11.5 */
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
+  --text-lg: var(--window-text-lg);
   max-width: calc(100vw - 2 * var(--space-2));
   max-height: calc(100vh - 2 * var(--space-2));
   display: flex;
@@ -196,21 +202,23 @@ const dragging = computed(() => drag.value !== null)
   /* 批 4：地图小窗属地图内层级，压不过右侧栏 / 流程条（shell）与模态 */
   z-index: var(--layer-map-popup);
   transform: translate(-50%, 0);
-  background: var(--color-panel);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-  font-size: var(--text-sm);
+  background: var(--color-frame-glass);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  box-shadow: -10px 10px 28px rgb(0 0 0 / 0.45);
+  font-size: var(--window-text-sm);
+  backdrop-filter: blur(14px);
 }
 
 .popover__header {
+  flex: 0 0 var(--window-head-height);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-rule);
-  background: var(--color-bg-2);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  gap: var(--space-1);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--color-cold-line);
+  background: transparent;
+  border-radius: 0;
   cursor: grab;
   /* 拖动时不要顺带选中标题文字 */
   user-select: none;
@@ -223,31 +231,36 @@ const dragging = computed(() => drag.value !== null)
 
 .popover__title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-family: var(--font-head);
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .popover__close {
-  width: 22px;
-  height: 22px;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: transparent;
-  color: var(--color-muted);
+  color: var(--color-cold-mute);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
 }
 
 .popover__close:hover {
-  background: var(--color-bg);
-  color: var(--color-ink);
+  background: transparent;
+  color: var(--color-cold-ink);
 }
 
 .popover__body {
   min-height: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: 8px 10px;
   max-height: 46vh;
   overflow: auto;
 }
@@ -256,10 +269,10 @@ const dragging = computed(() => drag.value !== null)
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--color-rule);
-  background: var(--color-bg-2);
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  padding: 8px 10px;
+  border-top: 1px solid var(--color-cold-line);
+  background: transparent;
+  border-radius: 0;
 }
 
 /*

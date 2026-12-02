@@ -899,26 +899,31 @@ function onPointerUp(): void {
   --queue-counter: 32px;
   --queue-air-counter: 32px;
   --queue-cell: 38px;
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
+  --text-lg: var(--window-text-lg);
   position: absolute;
   left: var(--space-3);
   top: var(--space-3);
   z-index: var(--layer-map-popup);
-  width: min(460px, calc(100% - 2 * var(--space-3)));
+  width: min(440px, calc(100% - 2 * var(--space-3)));
   max-height: calc(100% - 2 * var(--space-3));
   display: flex;
   flex-direction: column;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 2px var(--space-2);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-lg);
-  background: var(--color-panel);
+  padding: 0 10px 8px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
   color: var(--color-ink);
   /* 框壳半透明黑：底图会透上来，加一层模糊保住正文可读（用户 2026-12-02） */
-  backdrop-filter: blur(12px);
-  box-shadow: var(--shadow-lg);
-  font-size: var(--text-sm);
-  line-height: 1.35;
+  backdrop-filter: blur(14px);
+  box-shadow: -10px 12px 30px rgb(0 0 0 / 0.5);
+  font-size: var(--window-text-sm);
+  line-height: 1.4;
 }
 
 .queue:focus-visible {
@@ -929,8 +934,11 @@ function onPointerUp(): void {
 .queue__head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height-sm);
+  gap: var(--space-1);
+  min-height: var(--window-head-height);
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--color-cold-line);
   cursor: move;
   touch-action: none;
   user-select: none;
@@ -943,8 +951,8 @@ function onPointerUp(): void {
   gap: var(--space-2);
   margin-top: 2px;
   padding: 2px 0;
-  border-top: 1px dashed var(--color-rule);
-  font-size: var(--text-xs);
+  border-top: 1px dashed var(--color-cold-line);
+  font-size: var(--window-text-xs);
 }
 
 .queue__team-seat {
@@ -953,8 +961,9 @@ function onPointerUp(): void {
 
 .queue__title {
   font-family: var(--font-head);
-  font-weight: 700;
-  font-size: var(--text-lg);
+  font-weight: 600;
+  font-size: var(--window-title-size);
+  letter-spacing: 0.04em;
 }
 
 .queue__current {

@@ -60,7 +60,7 @@ const flat = computed<boolean>(() => props.flat || injectedFlat)
 }
 
 .panel--flat .panel__header {
-  padding: 0 0 var(--space-1);
+  padding: 0 0 3px;
   border-bottom: 0;
 }
 
@@ -70,6 +70,14 @@ const flat = computed<boolean>(() => props.flat || injectedFlat)
   letter-spacing: 0.01em;
 }
 
+/* v8 窗内小节：铜白小标 + 细线，不再是独立卡片标题 */
+.panel--flat .panel__title {
+  color: var(--color-cold-brass-2);
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
 .panel__body {
   padding: var(--space-5);
   font-size: var(--text-sm);
@@ -77,6 +85,8 @@ const flat = computed<boolean>(() => props.flat || injectedFlat)
 
 .panel--flat .panel__body {
   padding: 0;
+  font-size: var(--window-text-sm);
+  line-height: 1.5;
 }
 
 .panel__footer {

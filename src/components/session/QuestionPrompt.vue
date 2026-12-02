@@ -167,41 +167,54 @@ function answer(optionId?: string): void {
 .prompt__mask {
   position: absolute;
   inset: 0;
-  background: rgb(32 30 26 / 0.45);
+  background: rgb(0 0 0 / 0.58);
 }
 
 .prompt__panel {
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
+  --text-lg: var(--window-text-lg);
   position: relative;
-  width: 520px;
+  width: 400px;
   max-width: 100%;
-  background: var(--color-panel);
-  border-radius: var(--radius-lg);
+  background: var(--color-frame-glass);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
   box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(14px);
   display: flex;
   flex-direction: column;
 }
 
 .prompt__header {
+  flex: 0 0 var(--window-head-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-4) var(--space-6);
-  border-bottom: 1px solid var(--color-rule);
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--color-cold-line);
 }
 
 .prompt__title {
   margin: 0;
-  font-size: var(--text-lg);
+  font-family: var(--font-head);
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .prompt__body {
-  padding: var(--space-6);
+  padding: 10px 14px 12px;
+  font-size: var(--window-text-sm);
+  line-height: 1.5;
 }
 
 .prompt__prompt {
   margin: 0 0 var(--space-2);
-  font-size: var(--text-base-size);
+  font-size: 12.5px;
   color: var(--color-ink);
 }
 
@@ -209,26 +222,26 @@ function answer(optionId?: string): void {
 .prompt__rolls {
   display: grid;
   gap: 4px;
-  margin-bottom: var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-2);
+  margin-bottom: var(--space-3);
+  padding: 6px 8px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: rgb(12 14 12 / 0.5);
 }
 
 .prompt__rolls-title {
   margin: 0 0 2px;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-xs);
 }
 
 .prompt__roll-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 2px var(--space-2);
-  border-left: 3px solid var(--color-rule);
-  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  border-left: 2px solid var(--color-cold-line);
+  border-radius: 0;
 }
 
 .prompt__roll-row[data-side='axis'] {

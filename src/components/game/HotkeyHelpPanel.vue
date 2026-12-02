@@ -51,10 +51,10 @@ const hotkeys = useHotkeyStore()
 .keys__kbd {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  padding: 1px 6px;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
+  padding: 1px 5px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: transparent;
   color: var(--color-ink);
 }
 
@@ -63,7 +63,7 @@ const hotkeys = useHotkeyStore()
 }
 
 .keys__rule {
-  color: var(--color-gold);
+  color: var(--color-cold-brass-2);
 }
 
 .muted {

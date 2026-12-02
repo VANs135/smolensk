@@ -319,6 +319,15 @@
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 18px 48px rgb(0 0 0 / 0.55);
   --focus-ring: 0 0 0 3px rgb(198 208 203 / 0.24);
+  /* ── 窗内尺度（v8 样稿：sheet 头 30、正文 11.5、按钮 26）──
+     只在窗口壳上覆写，页面与主栏字号不受影响。 */
+  --window-head-height: 30px;
+  --window-title-size: 12.5px;
+  --window-text-sm: 11.5px;
+  --window-text-xs: 10px;
+  --window-text-lg: 12.5px;
+  --window-control: 32px;
+  --window-control-sm: 26px;
   color-scheme: dark;
 }
 

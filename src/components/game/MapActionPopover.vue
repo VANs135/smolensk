@@ -748,9 +748,9 @@ const ruleTags = computed<string>(() => {
   align-items: center;
   gap: var(--space-1);
   width: 100%;
-  padding: var(--space-1) var(--space-2);
+  padding: 2px 4px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: transparent;
   color: var(--color-muted);
   font-size: var(--text-xs);
@@ -770,11 +770,12 @@ const ruleTags = computed<string>(() => {
   left: 100%;
   top: 0;
   min-width: 220px;
-  padding: var(--space-1);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-panel);
-  box-shadow: var(--shadow-lg);
+  padding: 4px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
+  box-shadow: -10px 12px 30px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(14px);
   z-index: 1;
 }
 
@@ -796,18 +797,20 @@ const ruleTags = computed<string>(() => {
 
 /* 9.14 特殊战斗：待决须醒目（它是必须收束的选择） */
 .block--special {
-  padding: var(--space-2);
-  border: 1px solid var(--color-accent);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
+  padding: 2px 0 2px 6px;
+  border: 0;
+  border-left: 2px solid var(--color-cold-brass);
+  border-radius: 0;
+  background: transparent;
 }
 
 /* 6.1 堆叠取子：必须醒目（不定完就不能开拔） */
 .block--pick {
-  padding: var(--space-2);
-  border: 1px solid var(--color-accent-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
+  padding: 2px 0 2px 6px;
+  border: 0;
+  border-left: 2px solid var(--color-cold-brass);
+  border-radius: 0;
+  background: transparent;
 }
 
 .sub {
@@ -821,10 +824,12 @@ const ruleTags = computed<string>(() => {
 }
 
 .block__title {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 2px;
+  font-family: var(--font-head);
   font-size: var(--text-xs);
+  font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--color-gold);
+  color: var(--color-cold-brass-2);
 }
 
 .list {
@@ -858,10 +863,12 @@ const ruleTags = computed<string>(() => {
 }
 
 .col__title {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 2px;
+  font-family: var(--font-head);
   font-size: var(--text-xs);
+  font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--color-gold);
+  color: var(--color-cold-brass-2);
 }
 
 .chips {
@@ -876,9 +883,9 @@ const ruleTags = computed<string>(() => {
   align-items: center;
   gap: 4px;
   padding: 2px;
-  border: 1px solid var(--color-border, #3a342b);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .chip__img {
@@ -894,7 +901,7 @@ const ruleTags = computed<string>(() => {
   right: 0;
   bottom: 0;
   padding: 0 2px;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: var(--color-ink);
   color: var(--color-panel);
   font-size: var(--text-xs);

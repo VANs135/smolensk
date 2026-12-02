@@ -1436,11 +1436,12 @@ const scalePercent = computed(() => Math.round(viewport.value.scale * 100))
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
-  padding: var(--space-1);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
-  background: var(--color-panel);
-  box-shadow: var(--shadow-md);
+  padding: 3px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
+  box-shadow: -10px 12px 30px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(14px);
 }
 
 .mapcanvas__zoomer .btn {
@@ -1449,16 +1450,24 @@ const scalePercent = computed(() => Math.round(viewport.value.scale * 100))
   min-width: 30px;
   height: 30px;
   padding: 0;
+  border-color: var(--color-cold-line);
+  background: transparent;
+  color: var(--color-cold-ink);
+}
+
+.mapcanvas__zoomer .btn:hover:not(.is-disabled) {
+  border-color: var(--color-cold-brass);
+  color: var(--color-cold-brass-2);
 }
 
 .mapcanvas__zoomer-fit {
-  font-size: var(--text-xs);
+  font-size: var(--window-text-xs);
 }
 
 .mapcanvas__zoomer-pct {
   padding-top: 1px;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-xs);
   text-align: center;
 }
 

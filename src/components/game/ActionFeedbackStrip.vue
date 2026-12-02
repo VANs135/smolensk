@@ -78,22 +78,25 @@ const TONE_KINDS: Record<string, 'info' | 'success' | 'warning' | 'danger' | 'ne
 
 <style scoped>
 .feedback {
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
-  background: var(--color-panel);
-  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .feedback__head {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
+  padding-bottom: 3px;
 }
 
 .feedback__title {
   font-family: var(--font-head);
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  color: var(--color-cold-brass-2);
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .feedback__refusal {
@@ -101,10 +104,10 @@ const TONE_KINDS: Record<string, 'info' | 'success' | 'warning' | 'danger' | 'ne
   align-items: baseline;
   gap: var(--space-2);
   margin: var(--space-1) 0 0;
-  padding: var(--space-1) var(--space-2);
-  border-left: 3px solid var(--color-danger);
-  background: var(--color-bg-2);
-  font-size: var(--text-sm);
+  padding: 2px var(--space-2);
+  border-left: 2px solid var(--color-danger);
+  background: transparent;
+  font-size: var(--window-text-sm);
   line-height: 1.35;
 }
 

@@ -287,6 +287,11 @@ const dutiesSettled = computed<boolean>(() => {
 
 <style scoped>
 .phase-panel {
+  --control-height: var(--window-control);
+  --control-height-sm: var(--window-control-sm);
+  --text-sm: var(--window-text-sm);
+  --text-xs: var(--window-text-xs);
+  --text-lg: var(--window-text-lg);
   position: absolute;
   inset: var(--space-3) var(--space-3) auto auto;
   width: min(364px, calc(100% - 2 * var(--space-3)));
@@ -294,13 +299,14 @@ const dutiesSettled = computed<boolean>(() => {
   overflow: auto;
   overscroll-behavior: contain;
   z-index: var(--layer-map-popup);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-lg);
-  background: var(--color-panel);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
   color: var(--color-ink);
-  box-shadow: var(--shadow-lg);
-  font-size: var(--text-sm);
-  line-height: 1.35;
+  box-shadow: -10px 12px 30px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(14px);
+  font-size: var(--window-text-sm);
+  line-height: 1.45;
   color-scheme: dark;
 }
 
@@ -310,25 +316,31 @@ const dutiesSettled = computed<boolean>(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .phase-panel__head {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-rule);
+  padding: 0 10px;
+  min-height: var(--window-head-height);
+  border-bottom: 1px solid var(--color-cold-line);
 }
 
 .phase-panel__head h3 {
   margin: 0;
-  font-size: var(--text-lg);
+  font-family: var(--font-head);
+  font-size: var(--window-title-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .phase-panel__step {
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-command-teal-bg);
-  color: var(--color-command-teal);
-  font-weight: 700;
+  padding: 0 4px;
+  border: 1px solid var(--color-cold-brass);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-mono);
+  font-weight: 400;
 }
 
 .phase-panel__rule,

@@ -1222,9 +1222,12 @@ function boxAircraft(side: Side) {
 }
 
 .block-title {
-  margin: var(--space-1) 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink);
+  margin: var(--space-1) 0 2px;
+  font-family: var(--font-head);
+  font-size: var(--window-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-cold-brass-2);
 }
 
 .field {
@@ -1254,14 +1257,14 @@ function boxAircraft(side: Side) {
   padding: var(--space-1) 0;
 }
 
-/* 条 14：地图外空军盒独立成窗（与编队等盒的 <details> 区分边框与标题） */
+/* 条 14：地图外空军盒（窗内小节，不再画独立卡片） */
 .box--air {
-  margin: var(--space-2) 0;
-  border: 1px solid var(--color-rule);
-  border-left: 3px solid var(--color-info);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2);
-  background: var(--color-bg-2);
+  margin: var(--space-1) 0;
+  border: 0;
+  border-left: 2px solid var(--color-cold-brass);
+  border-radius: 0;
+  padding: 0 0 0 6px;
+  background: transparent;
 }
 
 .box__head {
@@ -1291,8 +1294,8 @@ function boxAircraft(side: Side) {
 
 .box__img {
   max-height: 96px;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
 }
 
 .box__section {
@@ -1321,14 +1324,15 @@ function boxAircraft(side: Side) {
 }
 
 .pile-menu {
-  margin: var(--space-2) 0;
-  padding: var(--space-2);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
+  margin: var(--space-1) 0;
+  padding: 0 0 0 6px;
+  border: 0;
+  border-left: 2px solid var(--color-cold-line);
+  border-radius: 0;
+  background: transparent;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .muted {

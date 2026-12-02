@@ -73,10 +73,10 @@ const isIconOnly = computed(() => !slots.default)
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  border-radius: var(--radius-md);
+  border-radius: 0;
   font-family: var(--font-head);
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  letter-spacing: 0.03em;
   cursor: pointer;
   user-select: none;
   border: 1px solid transparent;
@@ -106,12 +106,12 @@ const isIconOnly = computed(() => !slots.default)
 .btn--md {
   height: var(--control-height);
   padding: 0 var(--space-4);
-  font-size: 0.92rem;
+  font-size: 0.82rem;
 }
 .btn--sm {
   height: var(--control-height-sm);
   padding: 0 var(--space-3);
-  font-size: 0.82rem;
+  font-size: 0.74rem;
 }
 .btn--sm.btn--ghost {
   padding: 0 var(--space-2);
