@@ -53,6 +53,15 @@ const css = `<style>
   .dest { display: flex; flex-direction: column; gap: 4px; }
   .dest--row { flex-direction: row; }
   .dest--row .dest__b { flex: 1 1 0; justify-content: center; padding: 0 4px; }
+  /* 补给支付条：吃图上补给的每一扇窗都用这一条，站＝40dp 的 SP 算子图，点一枚声明、再点取消 */
+  .pay { display: flex; gap: 4px; margin: 1px 0 5px; }
+  .pay__d { position: relative; width: 40px; height: 40px; border: 2px solid transparent; background: #0e0f0c; }
+  .pay__d img { width: 100%; height: 100%; display: block; }
+  .pay__d em { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; line-height: 10px;
+    text-align: center; font: 400 7.5px/10px var(--mono); font-style: normal;
+    background: rgba(11,12,11,.86); color: #c6d0cb; }
+  .pay__d.on { border-color: #f2f6f3; }
+  .pay__d.off { filter: grayscale(1) brightness(.5); opacity: .55; }
   .dest__b { height: 26px; display: flex; align-items: center; padding: 0 8px; gap: 6px;
     border: 1px solid #3a413a; background: #12140f; font-size: 10.5px; color: #e7ece7; }
   .dest__b em { margin-left: auto; font: 400 8.5px/1 var(--mono); color: #7f8880; }
@@ -139,6 +148,16 @@ const row = (cards) =>
 
 const grp = (hx, level, warn) =>
   `            <div class="grp"><span class="hx">${hx}</span><span class="tg${warn ? ' tg--w' : ''}">${level}</span></div>\n`
+
+const payarr = (cards) =>
+  `            <div class="pay">` +
+  cards
+    .map(
+      (c) =>
+        `<div class="pay__d${c.on ? ' on' : ''}${c.off ? ' off' : ''}"><img src="样稿素材/${c.img}" alt="" /><em>${c.h}</em></div>`,
+    )
+    .join('') +
+  `</div>\n`
 
 const pick = (label, ok, on, img) =>
   `            <div class="pick"><span class="c${on ? ' on' : ''}"><img src="样稿素材/${img}.png" alt="" /></span><span class="nm">${label}</span>${
@@ -386,6 +405,73 @@ const p144 = win('p144', {
   acts: `            <div class="axt"><span>重选 1 架</span><span class="ct">已定 1 架</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">确认目的地</div>`,
   extra: hxg(273, 90) + apt(96, 78, true, '27.14') + apt(300, 150, false, '31.11'),
+})
+
+/* ---------- p145 炮击 · 付补给（吃图上补给的第一处） ---------- */
+const p145 = win('p145', {
+  head: '炮击',
+  tag: '10.1b · 2/5',
+  step: 1,
+  steplabels: ['宣布', '付补给', '横移', '掷骰', '结果'],
+  body:
+    `            <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>\n` +
+    acg('<b>付款补给站</b> 点一枚声明，再点同一枚取消') +
+    payarr([
+      { img: '点-SP5.png', h: '36.13' },
+      { img: '点-SP2.png', h: '27.14', on: true },
+      { img: '点-SP2.png', h: '31.11' },
+      { img: '点-SP4.png', h: '44.17' },
+    ]) +
+    `            <div class="kv"><b>来源</b>27.14<span class="r">2 SP ＋ 1 T ＝ 9 T</span></div>\n` +
+    `            <div class="kv"><b>Shells</b>0 枚<span class="r">抵 0 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>9 T<span class="r">付 2 → 余 7 T</span></div>\n`,
+  acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">本段 需 2 T</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">付 2 T</div>`,
+  extra: hxg(273, 90),
+})
+
+/* ---------- p146 战斗 · 付补给（攻方全付，守方可只半值） ---------- */
+const p146 = win('p146', {
+  head: '战斗',
+  tag: '9.5 · 2/9',
+  step: 0,
+  steplabels: ['补给', 'AR', '地形', '奇袭', '骰', '损失', '选项', '撤退', '推进'],
+  body:
+    `            <div class="kv"><b>需付</b>3 T<span class="r">攻方 3 step</span></div>\n` +
+    acg('<b>付款补给站</b> 12.4 · 攻方须全额') +
+    payarr([
+      { img: '点-SP5.png', h: '36.13', on: true },
+      { img: '点-SP2.png', h: '27.14' },
+      { img: '点-SP2.png', h: '31.11' },
+      { img: '点-SP4.png', h: '44.17' },
+    ]) +
+    `            <div class="kv"><b>来源</b>36.13<span class="r">5 SP ＋ 2 T ＝ 22 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>22 T<span class="r">付 3 → 余 19 T</span></div>\n`,
+  acts: `            <div class="axt"><span>攻方 全付</span><span class="ct">守方 未付 · 半值</span></div>\n`,
+  foot: `<div class="bbtn bbtn--g">用储备</div><div class="bbtn bbtn--p">付 3 T</div>`,
+  extra: hxg(273, 90),
+})
+
+/* ---------- p147 铁蒺藜 · 付补给（按 SP 计价的那一类） ---------- */
+const p147 = win('p147', {
+  head: '铁蒺藜',
+  tag: '16.0b · 付补给',
+  step: 1,
+  steplabels: ['目标格', '付补给'],
+  body:
+    `            <div class="kv"><b>需付</b>2 SP<span class="r">1 级</span></div>\n` +
+    acg('<b>付款补给站</b> 装载中的 SP 也算站') +
+    payarr([
+      { img: '点-SP5.png', h: '36.13' },
+      { img: '点-SP2.png', h: '27.14' },
+      { img: '点-SP2.png', h: '31.11', on: true },
+      { img: '点-SP4.png', h: '44.17' },
+    ]) +
+    `            <div class="kv"><b>来源</b>31.11<span class="r">2 SP ＋ 0 T ＝ 8 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>8 T<span class="r">付 2 SP → 站空</span></div>\n`,
+  acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">本站 刚好够</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">付 2 SP</div>`,
+  extra: hxg(273, 90),
 })
 
 /* ---------- p135 低空扫射 · 任务结算 ---------- */
@@ -666,6 +752,24 @@ ${p141}
     </div>
 ` +
   p142 +
-  p143
+  p143 +
+  `    <div class="wrap">
+      <p class="cap"><b>p145 · 炮击（10.1b）· 付补给：一条支付条，三行数</b>
+        吃图上补给的地方都长成这一条：<b>需付 → 补给站阵列 → 来源持仓 → 付后余额</b>，主按钮只写实际数字。炮兵按<b>初始列</b>付（8-11 列 2 T），Shells 先抵（21.10）；站＝40dp 的 SP 算子图，点一枚声明、再点同一枚取消。</p>
+${p145}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p146 · 战斗（9.5 / 12.4）· 付补给：同一支付条，攻方须全额</b>
+        攻方每 step 1 T（3 单位付 3 T），<b>来源不足就不能攻</b>，所以主按钮是「付 3 T」、次按钮只有「用储备」（12.10）；守方那一侧同一位置换成「不付 · 半值防御」，不另做一扇窗。</p>
+${p146}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p147 · 铁蒺藜（16.0b）· 付补给：按 SP 计价也是同一支付条</b>
+        工事每级 2 SP，来源行与付后行照旧折算成 T（1 SP ＝ 4 T）再报数；付光则<b>站空、标记移除</b>（12.1c）。修建机场、改装飞机、补给阶段的恢复与喂食都套这一条，只是需付那一行换成自己的计价单位。</p>
+${p147}
+    </div>
+`
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
 console.log('ok')

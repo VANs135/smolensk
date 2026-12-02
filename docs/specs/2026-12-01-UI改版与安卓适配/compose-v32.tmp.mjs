@@ -22,6 +22,9 @@ const items = [
   ['v32-拦截结算.png', 'p141 拦截 14.5：应答已过，只结算 14.3e-B 点名空战'],
   ['v32-援军落下压暗.png', 'p142 当日援军：落下两枚，窗里原地压暗，不抽走不重排'],
   ['v32-援军点灰回手.png', 'p143 当日援军：点压暗那张即回窗，地图堆叠 4/4 → 3/4'],
+  ['v32-炮击付补给.png', 'p145 炮击 10.1b：需付／站阵列／来源持仓／付后余额，一条支付条'],
+  ['v32-战斗付补给.png', 'p146 战斗 9.5/12.4：同一支付条，攻方全额、守方可半值'],
+  ['v32-铁蒺藜付补给.png', 'p147 铁蒺藜 16.0b：按 SP 计价仍走同一支付条，付光即站空'],
 ]
 const body = items.map(([f, c]) => `<figure><div class="win"><img src="${d(f)}"></div><figcaption>${c}</figcaption></figure>`).join('')
 const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
