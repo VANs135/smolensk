@@ -229,7 +229,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKeydown))
     <!-- C-2：浮窗（Teleport 到 body）。2026-11-26 定稿：只有贴图本身 —— 无标题栏、无边框、无留边 -->
     <Teleport to="body">
       <div
-        v-if="popped"
+        v-if="popped && !containers.openCardNeedsWindow"
         ref="popupRef"
         class="boxpopup"
         role="dialog"

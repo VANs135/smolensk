@@ -233,6 +233,17 @@ function regionStyle(rect: { x: number; y: number; w: number; h: number }): Reco
         拆分池需要「母单位 + AR + 数量」，贴图点选做不到 ⇒ 按钮显式请求既有动作窗；
         展开卡本身不再自动顶窗（唯一入口 = 这个按钮）。
       -->
+      <!-- p47：死亡堆显式入口 —— 展开只开卡面，点这个才开 430 动作窗 -->
+      <button
+        v-if="region.kind === 'dead_pile' && !readOnly"
+        type="button"
+        class="face__action"
+        title="盒内动作：选一枚、重建或永久移除"
+        @click="containers.requestCardWindow()"
+      >
+        盒内动作…
+      </button>
+
       <button
         v-if="region.kind === 'breakdown_pool' && containers.breakdownFaceAvailable && !readOnly"
         type="button"

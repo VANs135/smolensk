@@ -70,13 +70,15 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     }
   })
 
-  it('设置抽屉分「视图 / 对局控制 / 记录器」三组，记录器说明进 ?', () => {
+  it('设置抽屉分「视图 / 对局控制 / 联机 / 记录器」四组，记录器只留文件名与按钮', () => {
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('<h2>视图</h2>')
     expect(view).toContain('<h2>对局控制</h2>')
+    expect(view).toContain('<h2>联机</h2>')
     expect(view).toContain('<h2>记录器</h2>')
     expect(view).not.toContain('gt__recorder-hint')
-    expect(view).toContain('<RuleTip rule="记录器">')
+    expect(view).toContain('smolensk-log*.jsonl')
+    expect(view).not.toContain('<RuleTip rule="记录器">')
   })
 
   it('空态不铺解释句，用「—」', () => {
@@ -91,5 +93,22 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
       expect(text, `${file} 仍有解释性空态`).not.toMatch(/暂无|无可|没有可选|没有可承受/)
       expect(text, `${file} 空态未用破折号`).toContain('—')
     }
+  })
+
+  it('p47 / p48 保持 430 动作窗口径，并各自只有一个挂载分支', () => {
+    const dead = read('src/components/containers/DeadPileActionDock.vue')
+    expect(dead).toContain('盒内动作')
+    expect(dead).toContain('永久移除')
+    expect(dead).toContain('重建')
+
+    const move = read('src/components/move/MoveSettlementDock.vue')
+    expect(move).toContain('撤销一步')
+    expect(move).toContain('结束移动')
+    expect(move).toContain('放弃本次移动')
+
+    const view = read('src/views/GameTableView.vue')
+    expect(view).toContain('<DeadPileActionDock v-else-if="deadPileDock"')
+    expect(view).toContain('<MoveSettlementDock v-else-if="moveSettlementCompact"')
+    expect(read('src/stores/map-view.ts')).toContain("'盒内动作：死亡堆'")
   })
 })

@@ -718,7 +718,9 @@ export const useContainersStore = defineStore('containers', () => {
     const id = focusedCardId.value
     if (id === null) return false
     const card = cardViews.value.find((item) => item.id === id)
-    if (card === undefined || card.boxKind !== 'offboard') return false
+    // p47：死亡堆也允许由贴图上的「盒内动作…」按钮显式请求 430 动作窗
+    if (card === undefined || (card.boxKind !== 'offboard' && card.boxKind !== 'dead_pile'))
+      return false
     cardWindowRequested.value = true
     return true
   }
@@ -896,8 +898,9 @@ export const useContainersStore = defineStore('containers', () => {
   /**
    * 用户 2026-11-18：**展开这张卡还需不需要另开「盒内动作」窗**
    *
-   * 死亡堆 / 空军盒的能力已经全部落在**盒贴图上**（左键选中、右键菜单）⇒ 再顶出一个
-   * 内容重复的会话窗就成了"同一件事两个入口"。
+   * 死亡堆 / 空军盒的日常动作已经落在**盒贴图上**（左键选中、右键菜单）；
+   * p47 起死亡堆另给「盒内动作…」显式入口：贴图按钮请求时才开 430 动作窗，
+   * 展开本身仍不弹窗，避免同一件事有两个自动入口。
    * 地图外盒（`offboard`）：贴图已承载"选谁/看什么"，但拆分池的「母单位 + AR + 数量」
    * 多字段动作贴图做不到 ⇒ **只在贴图按钮显式请求时**开窗，展开本身不再弹。
    * 运力记录轨（`capacity_track`）：卡面就是**两条轨的当前格**，动作是"推标记 / 改容量"，
@@ -910,7 +913,8 @@ export const useContainersStore = defineStore('containers', () => {
     if (id === null) return false
     const card = cardViews.value.find((item) => item.id === id)
     if (card === undefined) return false
-    if (card.boxKind === 'dead_pile' || card.boxKind === 'air_box') return false
+    if (card.boxKind === 'dead_pile') return cardWindowRequested.value
+    if (card.boxKind === 'air_box') return false
     if (card.boxKind === 'capacity_track') return false
     if (card.boxKind === 'offboard') return cardWindowRequested.value
     return true

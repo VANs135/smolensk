@@ -4478,7 +4478,11 @@ export const useMapViewStore = defineStore('mapView', () => {
          *   盒卡自己保留阵营 tag —— 条款号只在各动作的 `?` 里。
          */
         title:
-          containers.openCardName === null ? '盒内动作' : `盒内动作：${containers.openCardName}`,
+          containers.openCardBoxKinds?.includes('deadPile') === true
+            ? '盒内动作：死亡堆'
+            : containers.openCardName === null
+              ? '盒内动作'
+              : `盒内动作：${containers.openCardName}`,
         width: 'min(430px, 94%)',
       }
     }

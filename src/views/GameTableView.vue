@@ -3,12 +3,12 @@
 /* eslint-disable max-lines */
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 
-import { BaseButton, PANEL_FLAT, RuleTip } from '@/components/base'
+import { BaseButton, PANEL_FLAT } from '@/components/base'
 import { AirPanel } from '@/components/air'
 import { BarragePanel } from '@/components/barrage'
 import { OpsFlowPanel } from '@/components/ops'
 import { CombatPanel } from '@/components/combat'
-import { ContainersPanel } from '@/components/containers'
+import { ContainersPanel, DeadPileActionDock } from '@/components/containers'
 import { ExclusiveRulesPanel } from '@/components/exclusive'
 import {
   ActionFeedbackStrip,
@@ -29,7 +29,7 @@ import type { StatusView } from '@/components/game/status-view'
 import { statusHeadTitleOf } from '@/components/game/status-view'
 import type { AuxCardView } from '@/stores/containers'
 import { MapCanvas, MapDock } from '@/components/map'
-import { MovePanel } from '@/components/move'
+import { MovePanel, MoveSettlementDock } from '@/components/move'
 import OnlineRoomPanel from '@/components/online/OnlineRoomPanel.vue'
 import { FuelPanel } from '@/components/fuel'
 import { BreakoutPanel } from '@/components/breakout'
@@ -216,6 +216,25 @@ const airStageTitle = computed(() => {
   if (step === 'resolveMission') return '结算任务'
   return '选飞机发起任务'
 })
+/**
+ * p48：只把「已开拔、无突袭待决」的单纯移动压成 430 结算抽屉；
+ * 开拔勾选、突袭参战、ZOC 处置仍走完整 MovePanel，避免把分支入口压没。
+ */
+const moveSettlementCompact = computed(
+  () =>
+    session.value?.kind === 'move' &&
+    workbench.moveInteraction !== null &&
+    workbench.overrunZocHeld === null &&
+    workbench.overrunCandidateUnits.length === 0,
+)
+const moveSettlementTitle = computed(() => {
+  const names = workbench.moveUnits
+    .filter((unit) => !unit.movementEnded)
+    .map((unit) => unit.name)
+    .join(' + ')
+  return names === '' ? '移动结算（6.1）' : `移动结算（6.1）· ${names}`
+})
+
 const sessionTitle = computed(() => {
   const current = session.value
   if (current === null) return ''
@@ -224,8 +243,18 @@ const sessionTitle = computed(() => {
    * 修前 `kind === 'ops'` 也拼了 `airStageTitle` ⇒ 地面炮击窗写成
    * 「炮击（10.1） · 格 10.28 · 选飞机发起任务」。ops 自带「格 X · 任务」标题，不再加副题。
    */
-  return current.kind === 'air' ? `${current.title} · ${airStageTitle.value}` : current.title
+  if (current.kind === 'air') return `${current.title} · ${airStageTitle.value}`
+  if (current.kind === 'move' && moveSettlementCompact.value) return moveSettlementTitle.value
+  return current.title
 })
+
+/** p47：展开的卡只覆盖死亡堆时，动作窗走紧凑阵列版，而不是整块 ContainersPanel */
+const deadPileDock = computed(
+  () =>
+    session.value?.kind === 'containers' &&
+    containers.openCardNeedsWindow &&
+    (containers.openCardBoxKinds?.includes('deadPile') ?? false),
+)
 const panelCollapsedOnEnter = hotkeys.panelCollapsed
 /** v32：增援 sheet 的副题按**当前会话块**走（慢动员 / 当日援军 / 重建与整编） */
 const REINFORCE_SUBTITLE: Readonly<Record<string, string>> = {
@@ -290,10 +319,6 @@ watch(
     if (open) openDrawer('settings')
   },
 )
-
-function showKeys(): void {
-  hotkeys.helpOpen = !hotkeys.helpOpen
-}
 
 /**
  * ⑧ 对局记录（用户回报 BUG 用）
@@ -802,6 +827,7 @@ onBeforeUnmount(() => {
               <SupplyPanel v-else-if="session.kind === 'supply'" only="check" />
               <ReinforcementPanel v-else-if="session.kind === 'reinforce'" embedded />
               <BreakoutPanel v-else-if="session.kind === 'breakout'" />
+              <DeadPileActionDock v-else-if="deadPileDock" />
               <ContainersPanel v-else-if="session.kind === 'containers'" only="actions" />
               <ExclusiveRulesPanel
                 v-else-if="session.kind === 'exclusive'"
@@ -809,6 +835,7 @@ onBeforeUnmount(() => {
               />
               <UnitPanel v-else-if="session.kind === 'unit'" />
               <FuelPanel v-else-if="session.kind === 'fuel'" />
+              <MoveSettlementDock v-else-if="moveSettlementCompact" />
               <MovePanel v-else />
             </MapDock>
           </template>
@@ -823,6 +850,7 @@ onBeforeUnmount(() => {
         class="gt__drawer"
         :class="{
           'gt__drawer--wide': drawer === 'log',
+          'gt__drawer--settings': drawer === 'settings',
           'gt__drawer--narrow': drawer === 'status' && statusView === 'feedback',
           'gt__drawer--record': drawer === 'status' && statusView === 'record',
         }"
@@ -918,58 +946,68 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <section class="gt__settings" aria-label="联机">
-            <h2>联机</h2>
-            <OnlineRoomPanel variant="game" />
-          </section>
-
           <section class="gt__settings" aria-label="对局控制">
             <h2>对局控制</h2>
             <!-- 2026-11-09：模式在选剧本页定下、初设后锁定 ⇒ 这里只读展示，不再给 AI 开关 -->
-            <p class="gt__mode" data-testid="match-mode">
-              对局模式 <strong>{{ modeLabel }}</strong>
+            <p class="gt__setting-row" data-testid="match-mode">
+              <span>对局模式</span>
+              <strong>{{ modeLabel }}</strong>
             </p>
-            <p v-if="hotseat.teamPveActive" class="gt__mode" data-testid="team-pve-seats">
-              席位 <strong>{{ teamPveSeatText }}</strong>
+            <p v-if="hotseat.teamPveActive" class="gt__setting-row" data-testid="team-pve-seats">
+              <span>席位</span>
+              <strong>{{ teamPveSeatText }}</strong>
             </p>
             <!--
               用户 2026-11-11：换手不自动切视角，看哪一方由玩家自己点。
               2026-11-20：PVE 下不能再看苏方（AI）⇒ 视角开关只留给人人对战。
             -->
-            <template v-if="hotseat.mode !== 'pve' && hotseat.viewerLockedTo === null">
-              <BaseButton
-                :variant="hotseat.viewerSide === 'axis' ? 'primary' : 'secondary'"
-                size="sm"
-                @click="hotseat.setViewerSide('axis')"
-              >
-                看轴心国
-              </BaseButton>
-              <BaseButton
-                :variant="hotseat.viewerSide === 'soviet' ? 'primary' : 'secondary'"
-                size="sm"
-                @click="hotseat.setViewerSide('soviet')"
-              >
-                看苏联
-              </BaseButton>
-            </template>
-            <p v-else-if="hotseat.viewerLockedTo !== null" class="gt__mode">
-              联机视角已锁定为 <strong>{{ online.mySideLabel }}</strong
-              >；不能切换到对方视角。
-            </p>
-            <BaseButton
-              variant="ghost"
-              size="sm"
-              :aria-expanded="hotkeys.helpOpen"
-              @click="showKeys"
+            <div
+              v-if="hotseat.mode !== 'pve' && hotseat.viewerLockedTo === null"
+              class="gt__setting-row"
             >
-              快捷键
-            </BaseButton>
+              <span>视角</span>
+              <span class="gt__seat-switch">
+                <BaseButton
+                  :variant="hotseat.viewerSide === 'axis' ? 'primary' : 'secondary'"
+                  size="sm"
+                  @click="hotseat.setViewerSide('axis')"
+                >
+                  轴心国
+                </BaseButton>
+                <BaseButton
+                  :variant="hotseat.viewerSide === 'soviet' ? 'primary' : 'secondary'"
+                  size="sm"
+                  @click="hotseat.setViewerSide('soviet')"
+                >
+                  苏联
+                </BaseButton>
+              </span>
+            </div>
+            <p v-else-if="hotseat.viewerLockedTo !== null" class="gt__setting-row">
+              <span>视角</span>
+              <strong>{{ online.mySideLabel }}</strong>
+            </p>
           </section>
 
-          <!-- 记录器：按钮 + `?`（说明收进折叠体，正文不铺字） -->
+          <section class="gt__settings" aria-label="联机">
+            <h2>联机</h2>
+            <div v-if="!online.active" class="gt__setting-row">
+              <span>状态</span>
+              <span class="gt__seat-switch">
+                <strong>未联机</strong>
+                <BaseButton variant="secondary" size="sm" @click="ui.navigate('lobby')">
+                  加入房间
+                </BaseButton>
+              </span>
+            </div>
+            <OnlineRoomPanel v-else variant="game" />
+          </section>
+
+          <!-- 记录器：文件名 + 单一按钮，说明不进正排 -->
           <section class="gt__settings" aria-label="记录器">
             <h2>记录器</h2>
-            <div class="gt__settings-row">
+            <div class="gt__setting-row">
+              <span class="gt__logfile">日志 <code>smolensk-log*.jsonl</code></span>
               <BaseButton
                 v-if="canRecord"
                 variant="secondary"
@@ -979,10 +1017,6 @@ onBeforeUnmount(() => {
               >
                 {{ recorder.active ? '停止并保存' : '开始记录' }}
               </BaseButton>
-              <RuleTip rule="记录器">
-                日志存到下载目录（Windows 默认「下载」，即
-                <code>%USERPROFILE%\Downloads</code>），文件名 <code>smolensk-log-*.jsonl</code>。
-              </RuleTip>
             </div>
           </section>
           <HotkeyHelpPanel v-if="hotkeys.helpOpen" />
@@ -1338,6 +1372,11 @@ onBeforeUnmount(() => {
   width: var(--command-drawer-wide);
 }
 
+/* p45：设置与胜利条件同为 320 全高 sheet */
+.gt__drawer--settings {
+  width: min(320px, 94%);
+}
+
 /* p25：操作反馈 168 窄 sheet；p42 记录轨与盒 240；其余战况视图仍 320 */
 .gt__drawer--narrow {
   width: 168px;
@@ -1391,11 +1430,8 @@ onBeforeUnmount(() => {
 }
 
 .gt__settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0;
+  display: block;
+  padding: 0 0 10px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1408,7 +1444,7 @@ onBeforeUnmount(() => {
 
 .gt__settings h2 {
   width: 100%;
-  margin: 0 0 2px;
+  margin: 0 0 6px;
   color: var(--color-cold-brass-2);
   font-family: var(--font-head);
   font-size: var(--window-text-sm);
@@ -1416,10 +1452,36 @@ onBeforeUnmount(() => {
   letter-spacing: 0.04em;
 }
 
+.gt__setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 4px 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.gt__setting-row strong {
+  color: var(--color-ink);
+}
+
+.gt__seat-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gt__logfile {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
 .gt__layers {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-1) var(--space-3);
+  gap: 4px var(--space-3);
 }
 
 .gt__check {
@@ -1427,7 +1489,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--space-2);
   color: var(--color-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
 .gt__mode {
