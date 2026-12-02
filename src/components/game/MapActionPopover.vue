@@ -181,23 +181,26 @@ const groundChips = computed(() => (airFocus.value ? [] : stackUnits.value))
 
 /**
  * p26：堆叠窗抬头按内容说话——战斗中的攻方堆叠写「攻方堆叠 36.13」，
- * 其余按格内单位方写「苏方 / 轴方堆叠」，没有单位才退回「格 36.13」。
+ * 只有飞机写「飞机堆叠」，其余按格内单位方写「苏方 / 轴方堆叠」，没有内容才退回「格 36.13」。
  * 只读窗仍在尾巴加「只读」。
  */
 const titleText = computed(() => {
   if (mapView.popup === null) return ''
   const units = stackUnits.value
+  const airOnly = units.length === 0 && stackAircraft.value.length > 0
   const attackerNow =
     workbench.combatLiveStep !== null &&
     units.some((unit) => workbench.combatAttackers.some((one) => one.instanceId === unit.id))
   const side = units[0]?.side ?? stackAircraft.value[0]?.side ?? null
-  const head = attackerNow
-    ? '攻方堆叠'
-    : side === 'soviet'
-      ? '苏方堆叠'
-      : side === 'axis'
-        ? '轴方堆叠'
-        : '格'
+  const head = airOnly
+    ? '飞机堆叠'
+    : attackerNow
+      ? '攻方堆叠'
+      : side === 'soviet'
+        ? '苏方堆叠'
+        : side === 'axis'
+          ? '轴方堆叠'
+          : '格'
   const label = `${head} ${hexLabel(mapView.popup.hex)}`
   return readOnly.value ? `${label} · 只读` : label
 })
