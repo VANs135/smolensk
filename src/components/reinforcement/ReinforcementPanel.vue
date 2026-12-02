@@ -759,6 +759,11 @@ const props = withDefaults(
   },
 )
 
+/** 已领后仍留在同窗的两次免费重建标签（候选点选走死亡堆流程，不在这里展开） */
+const frontalFreeRebuilds = computed<readonly string[]>(
+  () => workbench.frontalReservesToday?.freeRebuilds ?? [],
+)
+
 /**
  * 本次检定可点的点数（v32 定稿：SP / PAX / EQ 各占一个 40×40 方盒）
  *
@@ -786,10 +791,29 @@ const rollGridCards = computed(() =>
   placeableRollHandEntries.value.filter((entry) => !entry.id.startsWith('sp:')),
 )
 
-/** v32 状态格：只留 SP / PAX / EQ；Ftr / Tac 只以算子卡出现（定稿不摆点数格） */
-const rollGridTotals = computed(() =>
-  rollTotals.value.filter((stat) => stat.label !== 'FTR' && stat.label !== 'TAC'),
-)
+/** 本回合这批方面军预备队是否已领（领后仍在同一窗续接，不再另开一块） */
+const frontalClaimedToday = computed<boolean>(() => {
+  const today = workbench.frontalReservesToday
+  return today !== null && workbench.frontalReservesClaimed.includes(today.date)
+})
+
+/**
+ * v32 状态格：只留 SP / PAX / EQ；Ftr / Tac 只以算子卡出现（定稿不摆点数格）
+ *
+ * 方面军预备队的 2 SP 是**并入到货池的独立来源**：p38 把它与补给表的 SP 7
+ * 并列成第二枚 SP 状态格（合计 9 才是本窗可落的点数），不并进第一枚。
+ */
+const rollGridTotals = computed(() => {
+  const stats = rollTotals.value.filter((stat) => stat.label !== 'FTR' && stat.label !== 'TAC')
+  const sp = stats.filter((stat) => stat.label === 'SP')
+  const rest = stats.filter((stat) => stat.label !== 'SP')
+  const frontal = workbench.frontalReservesToday
+  const frontalSp =
+    frontalClaimedToday.value && frontal !== null && frontal.sp > 0
+      ? [{ label: 'SP', value: frontal.sp, handId: null }]
+      : []
+  return [...sp, ...frontalSp, ...rest]
+})
 
 /**
  * v32 随机判定行：一条消息一行，只排「表名 + 结果」，不铺去向与条款号。
@@ -929,12 +953,27 @@ function beginTotalPlacement(handId: string | null): void {
         </template>
         <template v-else>
           <!-- v32 定稿：顶上一条「随机判定」消息行（表名 + 结果），不铺去向与说明 -->
-          <div v-if="rollHeadline.length > 0" class="repl-msg" data-testid="roll-results">
+          <div
+            v-if="rollHeadline.length > 0"
+            class="repl-msg"
+            :class="{ 'repl-msg--stacked': frontalClaimedToday }"
+            data-testid="roll-results"
+          >
             <span class="repl-msg__h">随机判定</span>
             <span v-for="token in rollHeadline" :key="token.label" class="mv">
               <em>{{ token.label }}</em
               >{{ token.value }}
             </span>
+          </div>
+          <!-- 领后仍在同一窗续接：p38 的第三行，不另开方面军预备队块 -->
+          <div
+            v-if="frontalClaimedToday"
+            class="repl-msg repl-msg--front"
+            data-testid="roll-frontal-msg"
+          >
+            <span class="repl-msg__h">方面军预备队到达</span>
+            <span class="mv"><em>SP</em>{{ workbench.frontalReservesToday?.sp }}</span>
+            <span class="mv"><em>编制</em>{{ frontalConvertPair }}</span>
           </div>
           <!-- 40×40 方盒阵列：状态格（SP/PAX/EQ）在前，算子图接后；点状态格＝点同名手牌 -->
           <template v-if="workbench.rollPlacementOpen">
@@ -998,6 +1037,14 @@ function beginTotalPlacement(handId: string | null): void {
                 />
                 <span v-else class="arrival-hand__fallback">{{ card.short }}</span>
               </button>
+              <span
+                v-for="(label, at) in frontalClaimedToday ? frontalFreeRebuilds : []"
+                :key="`${label}-${at}`"
+                class="repl-pk__c repl-pk__c--read repl-pk__free"
+                :title="`免费重建：${label}`"
+              >
+                <span>{{ label === 'HQ or artillery' ? 'HQ/炮' : label }}</span>
+              </span>
             </div>
           </template>
         </template>

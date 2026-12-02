@@ -51,6 +51,16 @@
   font-style: normal;
 }
 
+/* 领后同窗续接：随机判定行不再单独收边，让第三行与它共用一条下分隔线 */
+.repl-msg--stacked {
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+.repl-msg--front {
+  padding-top: 0;
+}
+
 /* v32 点位/算子阵列：40×40 方盒，6 列；状态格在前，算子图接后 */
 .repl-pk {
   display: grid;
