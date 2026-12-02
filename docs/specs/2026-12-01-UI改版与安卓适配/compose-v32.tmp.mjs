@@ -33,6 +33,8 @@ const items = [
   ['v32-补给阶段选单位.png', 'p154 补给阶段 12.6c：单位网格左到右、上到下，点一个进它自己的付补给'],
   ['v32-补给阶段付补给.png', 'p155 补给阶段 12.6c：同一支付条，可达逐单位算，卡车本编队独用'],
   ['v32-炮击用缓存.png', 'p156 炮击 21.10：一枚缓存抵 2 T，降不到 0 不找零'],
+  ['v32-炮击缓存降列.png', 'p157 炮击 21.10：缓存只抵 2 T，补 1 T 足额或只打降列 8-11'],
+  ['v32-炮击缓存浪费.png', 'p158 炮击：成本 1 T 仍花缓存，溢出的 1 T 白扔'],
 ]
 const body = items.map(([f, c]) => `<figure><div class="win"><img src="${d(f)}"></div><figcaption>${c}</figcaption></figure>`).join('')
 const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>

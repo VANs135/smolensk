@@ -545,6 +545,50 @@ const p156 = win('p156', {
     spm(390, 200, '44.17', false, '点-SP4.png'),
 })
 
+/* ---------- p157 炮击 · 缓存只抵 2 T：补 1 T 打足额，或降列 ---------- */
+const p157 = win('p157', {
+  head: '炮击',
+  tag: '10.1b · 2/3',
+  step: 1,
+  steplabels: ['发起炮击', '付补给', '战果结算'],
+  body:
+    `            <div class="kv"><b>需付</b>3 T<span class="r">列 12-16 · 3 枚合计</span></div>\n` +
+    acg('<b>点一枚缓存抵 2 T</b> 不补 SP 即按 2 T 的最高列打（21.10 部分火力）') +
+    `            <div class="kv"><b>缓存</b>1 枚<span class="r">抵 2 T · 溢出 0 T</span></div>\n` +
+    chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
+    `            <div class="kv"><b>两种结算</b>补 1 T 或降列<span class="r">降列 → 8-11（2 T）</span></div>\n`,
+  acts: `            <div class="axt"><span>补差 1 T · 站 36.13</span><span class="ct">降列则值按 8-11</span></div>\n`,
+  foot: `<div class="bbtn bbtn--g">只打降列</div><div class="bbtn bbtn--p">付 1 T</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', true, '点-SP5.png') +
+    spm(240, 140, '27.14', false, '点-SP2.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', false, '点-SP4.png'),
+})
+
+/* ---------- p158 炮击 · 成本只 1 T 却花缓存：溢出 1 T 作废 ---------- */
+const p158 = win('p158', {
+  head: '炮击',
+  tag: '10.1b · 2/3',
+  step: 1,
+  steplabels: ['发起炮击', '付补给', '战果结算'],
+  body:
+    `            <div class="kv"><b>需付</b>1 T<span class="r">列 ≤2</span></div>\n` +
+    acg('<b>一枚缓存也只能抵 2 T</b> 抵不满的部分不退、不找零（21.10）') +
+    `            <div class="kv"><b>缓存</b>1 枚<span class="r">抵 1 T · 溢出 1 T</span></div>\n` +
+    chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
+    `            <div class="kv"><b>付后</b>SP 0 T<span class="r">缓存 2 → 1 · 白花 1 T</span></div>\n`,
+  acts: `            <div class="axt"><span>站不动</span><span class="ct">省不下这 1 T · 只是换个钱包</span></div>\n`,
+  foot: `<div class="bbtn bbtn--g">用 1 枚缓存</div><div class="bbtn bbtn--p">付 1 T</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', false, '点-SP5.png') +
+    spm(240, 140, '27.14', false, '点-SP2.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', false, '点-SP4.png'),
+})
+
 /* ---------- p145 炮击 · 付补给（吃图上补给的第一处） ---------- */
 const p145 = win('p145', {
   head: '炮击',
@@ -1013,6 +1057,18 @@ ${p155}
       <p class="cap"><b>p156 · 炮击（10.1b / 21.10）· 付补给：用补给缓存抵付</b>
         补给缓存（专规 1.7 ← 通规 21.10）两种用法之一：**Shells**，一枚抵 2 T 的炮兵轰炸成本，降不到 0 不找零、溢出作废，且 HQ 不在追溯补给里也能用。点一枚缓存方块即花，主按钮随之写「用 1 枚缓存」；不想动缓存就走次按钮「付 2 T」照旧点站。另一种用法 **Forage** 只在补给阶段、且只在该 HQ 被切断补给的第一个回合可用，所以不进这扇窗。</p>
 ${p156}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p157 · 炮击（10.1b / 21.10）· 缓存抵 2 T：补 1 T 打足额，或只打降列</b>
+        三枚炮兵合计 3 T（12-16 列）；一枚缓存只抵 2 T。补 1 T 就把足额打满；不补就按 2 T 能付的最高列打——21.10 的「部分火力」，这里降列到 8-11。两枚按钮各写实际动作：「只打降列」 不动站，「付 1 T」 从 36.13 补差。</p>
+${p157}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p158 · 炮击 · 成本只 1 T 却用缓存：溢出 1 T 作废</b>
+        21.10 一枚缓存抵 2 T、不找零。这笔只需 1 T（列 ≤2），花一枚缓存也只抵 1 T，另 1 T 白扔——不是省钱，只是换了个钱包。所以主按钮仍是 「付 1 T」 走站，「用 1 枚缓存」 作次出口，「付后」 行写明「白花 1 T」。</p>
+${p158}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
