@@ -860,6 +860,71 @@ const p171 = win('p171', {
     spm(186, 132, '', true, '轴-15步兵师.png')
 })
 
+/* ---------- p172 战斗结算 · 推进例外：防御格未空 ⇒ 本场不推进（9.12g） ---------- */
+const p172 = win('p172', {
+  head: '战斗结算',
+  tag: '9.12g · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'dn' }, { t: '推进', st: 'on' }]) +
+    `            <div class="kv"><b>防御格</b>未空<span class="r">27.14 仍有守方</span></div>` +
+    acg('<b>本场不推进</b> 防守格没空出来，这一步只做收束') +
+    `            <div class="kv"><b>推进</b>0 枚<span class="r">无可进</span></div>`,
+  acts: `            <div class="axt"><span>攻方 · 收束</span><span class="ct">守方 待复核</span></div>` ,
+  foot: `<div class="bbtn bbtn--p">结束战斗（不推进）</div>`,
+  extra:
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(204, 156, '＋2', false, '轴-106步兵师.png') +
+    spm(274, 90, '27.14', false, '苏-109步兵师.png') +
+    spm(318, 108, '＋1', false, '苏-20军HQ.png')
+})
+
+/* ---------- p173 战斗结算 · 推进例外：防御格已空但没有可推进的单位（9.12g-A / 9.12b） ---------- */
+const p173 = win('p173', {
+  head: '战斗结算',
+  tag: '9.12g-A · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'dn' }, { t: '推进', st: 'on' }]) +
+    `            <div class="kv"><b>防御格</b>已空<span class="r">27.14 空</span></div>` +
+    acg('<b>没有可推进的单位</b> 未付战斗补给、不可移动的都不进（9.12g-A / 9.12b）') +
+    `            <div class="kv"><b>可推进</b>0 枚<span class="r">另有 2 枚不可推进</span></div>`,
+  acts: `            <div class="axt"><span>攻方 · 无候选</span><span class="ct">收束</span></div>` ,
+  foot: `<div class="bbtn bbtn--p">结束战斗（不推进）</div>`,
+  extra:
+    `<svg class="hxg on" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(204, 156, '＋2', false, '轴-106步兵师.png') +
+    spm(168, 164, '＋1', false, '轴-129步兵师.png')
+})
+
+/* ---------- p174 战斗结算 · 推进例外：常规战一枚不进，按钮改为结束战斗 ---------- */
+const p174 = win('p174', {
+  head: '战斗结算',
+  tag: '9.12g-D · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'dn' }, { t: '推进', st: 'on' }]) +
+    `            <div class="kv"><b>推进至</b>27.14<span class="r">点该格</span></div>` +
+    acg('<b>不勾＝不推进</b> 常规战可以一枚不进，突袭才强制') +
+    `            <div class="kv"><b>已勾</b>0 枚<span class="r">可推进 3 枚</span></div>` +
+    ug([
+      { img: '轴-15步兵师.png', b: '不进' },
+      { img: '轴-106步兵师.png', b: '不进' },
+      { img: '轴-129步兵师.png', b: '不进' },
+    ]),
+  acts: `            <div class="axt"><span>已勾 0 枚</span><span class="ct">按结束收束</span></div>` ,
+  foot: `<div class="bbtn bbtn--p">结束战斗（不推进）</div>`,
+  extra:
+    `<svg class="hxg on" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(204, 156, '＋2', false, '轴-106步兵师.png') +
+    spm(168, 164, '＋1', false, '轴-129步兵师.png')
+})
+
 /* ---------- p145 炮击 · 付补给（吃图上补给的第一处） ---------- */
 const p145 = win('p145', {
   head: '炮击',
@@ -1406,6 +1471,24 @@ ${p170}
       <p class="cap"><b>p171 · 结算（9.12e / 9.12d）· 撤退收尾：落点已齐后还有两件事</b>
         落点全选齐后窗里不换页：堆叠里撤退前已是 DG 的单位要额外吃 1 点损失（9.12e），谁承受由拥有者在窗内点；同格未参战的战斗单位或编内卡车勾上即随宿主同撤（9.12d），其余非战斗单位一律留原格。两件都处理完才出「确认撤退」。</p>
 ${p171}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p172 · 结算（9.12g）· 推进例外一：防御格未空</b>
+        防御格里还有守方单位（没打光、也没撤走）⇒ 这一场根本没有可进的格，推进段只做收束：窗里报「防御格 未空」与「0 枚可进」，按钮从「推进并结束」改成「结束战斗（不推进）」，不摆任何目标环。</p>
+${p172}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p173 · 结算（9.12g-A / 9.12b）· 推进例外二：格空了但没人能进</b>
+        防御格已空，攻方却一枚都进不去：未付战斗补给的（9.12g-A，含战斗值为零者）与任何模式下都不可移动的（9.12b）都不在候选里。窗里只报「可推进 0 枚 / 另有 2 枚不可推进」，不摆灰算子；按钮同样落到「结束战斗（不推进）」。</p>
+${p173}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p174 · 结算（9.12g-D）· 推进例外三：常规战一枚不进</b>
+        常规战斗的推进是「如果有的话」——拥有者可以不进任何一枚。窗里勾选全空时按钮文案随之变成「结束战斗（不推进）」；突袭不适用这条，必须推进（p169 的突袭口径）。</p>
+${p174}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
