@@ -9727,8 +9727,8 @@
         </div>
 
         <div class="setbox">
-          <div class="setbox__hd"><span>战斗</span><i>9.5 · 1/4</i></div>
-          <div class="astep"><span class="on">补给</span><span class="">宣布</span><span class="">战果</span><span class="">收尾</span></div>
+          <div class="setbox__hd"><span>战斗</span><i>9.5 · 1/3</i></div>
+          <div class="astep"><span class="on">补给</span><span class="">宣布</span><span class="">结算</span></div>
           <div class="win__b">
             <div class="kv"><b>需付</b>3 T<span class="r">3 step</span></div>
             <div class="acg"><b>在地图上点补给站</b> 12.4 · 攻方须全额</div>
@@ -10934,7 +10934,7 @@
     </div>
     <div class="wrap">
       <p class="cap"><b>p159 · 战斗（9.6）· 宣布：攻方点名 AR 单位</b>
-        战斗收成四窗——<b>补给 / 宣布 / 战果 / 收尾</b>，窗内用细段条切子步。宣布窗里三小段：攻方 AR、守方 AR、地形，每方只能点一枚参战单位担任行动值（9.6）；点中的贴白框，其余留在原位不摆灰。守方堆叠有 NKVD 时只能从它们里选，由引擎判、窗里不写。</p>
+        战斗收成三窗——<b>补给 / 宣布 / 战斗结算</b>。宣布窗里三段：攻方 AR、守方 AR、地形；每方点一枚参战单位担任行动值（9.6），点中的贴白框，其余留在原位不摆灰。守方堆叠有 NKVD 时只能从它们里选，由引擎判、窗里不写。</p>
       <div class="phone" id="p159">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -11014,8 +11014,8 @@
         </div>
 
         <div class="setbox">
-          <div class="setbox__hd"><span>战斗</span><i>9.6 · 2/4</i></div>
-          <div class="astep"><span class="">补给</span><span class="on">宣布</span><span class="">战果</span><span class="">收尾</span></div>
+          <div class="setbox__hd"><span>战斗</span><i>9.6 · 2/3</i></div>
+          <div class="astep"><span class="">补给</span><span class="on">宣布</span><span class="">结算</span></div>
           <div class="win__b">
             <div class="sseg"><span class="on">攻方 AR</span><span class="">守方 AR</span><span class="">地形</span></div>
             <div class="kv"><b>攻方参战</b>3 单位<span class="r">26.13</span></div>
@@ -11040,8 +11040,8 @@
       </div>
     </div>
     <div class="wrap">
-      <p class="cap"><b>p160 · 战斗（9.11）· 强制损失：谁受伤谁自己点</b>
-        奇袭、横移、战斗骰与查表是自动步，不占屏，所以玩家进「战果」窗时直接看结果。<b>损失不是由对方挑，而是由本方拥有者点自己堆叠里的算子</b>（9.11a「由拥有者决定由哪些单位承受」）：一下扣 1 点，AR 单位先受第一点，之后每枚各 1 点，超出范围的损失忽略（9.11b/c）。规范分配只报一行参考，不改手点结果。</p>
+      <p class="cap"><b>p160 · 战斗结算（9.11）· 强制损失：奇袭与第一点都已自动</b>
+        奇袭、横移、战斗骰与查表是自动步，<b>强制损失的第一点也自动落在 AR 单位上</b>（9.11b），所以玩家进这一窗时只剩「需承受 2 点、已分 0 点」。剩下的点由<b>本方拥有者</b>点自己堆叠里的算子（9.11a），一下扣 1 点；规范分配只报一行参考，不改手点结果。</p>
       <div class="phone" id="p160">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -11121,14 +11121,16 @@
         </div>
 
         <div class="setbox">
-          <div class="setbox__hd"><span>战斗</span><i>9.11 · 3/4</i></div>
-          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="on">战果</span><span class="">收尾</span></div>
+          <div class="setbox__hd"><span>战斗结算</span><i>9.11 · 3/3</i></div>
+          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="on">结算</span></div>
           <div class="win__b">
-            <div class="sseg"><span class="dn">奇袭 · 骰</span><span class="on">强制损失</span><span class="">选项</span></div>
-            <div class="kv"><b>需承受</b>3 点<span class="r">攻方</span></div>
-            <div class="acg"><b>点图上本方算子</b> 一下扣 1 点，AR 单位先受第一点（9.11b）</div>
+            <div class="sseg"><span class="dn">奇袭</span><span class="on">损失</span><span class="">选项</span><span class="">撤退</span><span class="">推进</span></div>
+            <div class="kv"><b>奇袭</b>无</div>
+            <div class="kv"><b>首点</b>已自动<span class="r">AR 单位 −1</span></div>
+            <div class="kv"><b>需承受</b>2 点</div>
+            <div class="acg"><b>点图上本方算子</b> 一下扣 1 点，剩下的自己分（9.11a）</div>
             <div class="kv"><b>已分</b>0 点</div>
-            <div class="kv"><b>规范分配</b>3 步<span class="r">3 枚</span></div>
+            <div class="kv"><b>规范分配</b>3 枚</div>
           </div>
           <div class="setb__acts">
             <div class="axt"><span>攻方 结算中</span><span class="ct">守方 待结算</span></div>
@@ -11148,8 +11150,8 @@
       </div>
     </div>
     <div class="wrap">
-      <p class="cap"><b>p161 · 战斗（9.10）· 选项：受损或撤退，满点才可提交</b>
-        同一份战果账的下一段：剩余点数没分配完时，主按钮只有「忽略选项」，满点才换成「提交选项」。点单位＝受损扣军力；点任意一枚参战单位＝整方各撤 1 格（9.10a）。撤退格数算出的将被消灭单位只出一行状态（9.12），不另开窗。</p>
+      <p class="cap"><b>p161 · 战斗结算（9.10）· 选项：强制损失过完才可选</b>
+        选项是可选的：剩余点数没分完时只有「忽略选项」，点了按现有分配结算；满点才在同一位置换成「提交选项」。点单位＝受损扣军力；点任意一枚参战单位＝整方各撤 1 格（9.10a）。撤退格数算出的将被消灭单位只出一行状态（9.12）。</p>
       <div class="phone" id="p161">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -11229,10 +11231,10 @@
         </div>
 
         <div class="setbox">
-          <div class="setbox__hd"><span>战斗</span><i>9.10 · 3/4</i></div>
-          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="on">战果</span><span class="">收尾</span></div>
+          <div class="setbox__hd"><span>战斗结算</span><i>9.10 · 3/3</i></div>
+          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="on">结算</span></div>
           <div class="win__b">
-            <div class="sseg"><span class="dn">奇袭 · 骰</span><span class="dn">强制损失</span><span class="on">选项</span></div>
+            <div class="sseg"><span class="dn">奇袭</span><span class="dn">损失</span><span class="on">选项</span><span class="">撤退</span><span class="">推进</span></div>
             <div class="kv"><b>剩余</b>1 点</div>
             <div class="acg"><b>点单位</b> 受损扣军力，撤退整方各 1 格（9.10a）</div>
             <div class="kv"><b>撤退</b>0 格</div>
@@ -11256,8 +11258,8 @@
       </div>
     </div>
     <div class="wrap">
-      <p class="cap"><b>p162 · 战斗（9.12）· 撤退：落点横排，点灰可重选</b>
-        收尾窗两小段：撤退、推进。撤退落点按三枚横排，选中贴亮、其余可点改——和返航落点同一套手势（p144），不满意的落点随时换，只有按「确认撤退」才落位；无合法落点的单位按 9.12b 直接消灭，由引擎判。</p>
+      <p class="cap"><b>p162 · 战斗结算（9.12）· 撤退：仍在结算窗里</b>
+        撤退不再单独成窗，收在战斗结算的第四段。落点三枚横排，选中贴亮、其余可点改——和返航落点同一套手势（p144），只有按「确认撤退」才落位；无合法落点的单位按 9.12b 直接消灭，由引擎判。</p>
       <div class="phone" id="p162">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -11337,10 +11339,10 @@
         </div>
 
         <div class="setbox">
-          <div class="setbox__hd"><span>战斗</span><i>9.12 · 4/4</i></div>
-          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="">战果</span><span class="on">收尾</span></div>
+          <div class="setbox__hd"><span>战斗结算</span><i>9.12 · 3/3</i></div>
+          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="on">结算</span></div>
           <div class="win__b">
-            <div class="sseg"><span class="on">撤退</span><span class="">推进</span></div>
+            <div class="sseg"><span class="dn">奇袭</span><span class="dn">损失</span><span class="dn">选项</span><span class="on">撤退</span><span class="">推进</span></div>
             <div class="kv"><b>撤退</b>2 格<span class="r">守方</span></div>
             <div class="acg"><b>点一格落点</b> 不选即沿用默认方向</div>
             <div class="dest dest--row">
@@ -11367,8 +11369,8 @@
       </div>
     </div>
     <div class="wrap">
-      <p class="cap"><b>p163 · 战斗（9.12g-A / 9.13）· 推进：突袭必须推进</b>
-        最后一段只做一件事：点一枚参战单位推进到已空的守方格，本场战斗结束。突袭战（9.13）没有「不推进」这条路，所以按钮写「推进并结束」、窗里也没有跳过键；非突袭时同样只有这一枚，区别只在条件行。</p>
+      <p class="cap"><b>p163 · 战斗结算（9.12g-A / 9.13）· 推进：最后一段</b>
+        推进是战斗结算的最后一段：点一枚参战单位推进到已空的守方格，本场结束。突袭（9.13）没有「不推进」这条路，所以按钮写「推进并结束」、窗里也没有跳过键。</p>
       <div class="phone" id="p163">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -11446,10 +11448,10 @@
         </div>
 
         <div class="setbox">
-          <div class="setbox__hd"><span>战斗</span><i>9.13 · 4/4</i></div>
-          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="">战果</span><span class="on">收尾</span></div>
+          <div class="setbox__hd"><span>战斗结算</span><i>9.13 · 3/3</i></div>
+          <div class="astep"><span class="">补给</span><span class="">宣布</span><span class="on">结算</span></div>
           <div class="win__b">
-            <div class="sseg"><span class="dn">撤退</span><span class="on">推进</span></div>
+            <div class="sseg"><span class="dn">奇袭</span><span class="dn">损失</span><span class="dn">选项</span><span class="dn">撤退</span><span class="on">推进</span></div>
             <div class="kv"><b>推进至</b>27.14</div>
             <div class="acg"><b>点一枚参战单位</b> 推进后本场结束（9.12g-A / 9.13）</div>
             <div class="kv"><b>突袭</b>本次必须推进</div>
