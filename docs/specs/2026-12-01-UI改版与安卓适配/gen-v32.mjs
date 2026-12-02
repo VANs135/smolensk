@@ -509,12 +509,12 @@ const p155 = win('p155', {
   steplabels: ['选单位', '付补给'],
   body:
     `            <div class="kv"><b>单位</b>轴-15步兵师<span class="r">27.14 · 3 RE</span></div>\n` +
-    `            <div class="kv"><b>需付</b>2 T<span class="r">累计 3 RE → 1 T/2 RE</span></div>\n` +
+    `            <div class="kv"><b>需付</b>2 T</div>\n` +
     acg('<b>点站，或点本编队的编内卡车</b> 只算本单位可达') +
-    `            <div class="kv"><b>来源</b>36.13<span class="r">5 SP ＋ 0 T ＝ 20 T</span></div>\n` +
-    `            <div class="kv"><b>付后</b>20 T<span class="r">付 2 → 余 4 SP ＋ 2 T</span></div>\n`,
+    `            <div class="kv"><b>来源</b>36.13<span class="r">20 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>18 T</div>\n`,
   acts: `            <div class="axt"><span>本阶段 已付 4 T</span><span class="ct">还 6 单位</span></div>\n`,
-  foot: `<div class="bbtn bbtn--p">付 2 T</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', true, '点-SP5.png') +
@@ -530,11 +530,11 @@ const p156 = win('p156', {
   step: 1,
   steplabels: ['发起炮击', '付补给', '战果结算'],
   body:
-    `            <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>\n` +
+    `            <div class="kv"><b>需付</b>2 T<span class="r">8-11 列</span></div>\n` +
     acg('<b>点一枚缓存＝先用它</b> 21.10：一枚抵 2 T，够不够看付后行') +
     chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
     `            <div class="kv"><b>来源</b>缓存 1 枚<span class="r">不补 SP</span></div>\n` +
-    `            <div class="kv"><b>付后</b>足额 8-11<span class="r">缓存 2 → 1 · 站不动</span></div>\n`,
+    `            <div class="kv"><b>付后</b>足额 8-11<span class="r">缓存 2 → 1</span></div>\n`,
   acts: `            <div class="axt"><span>缓存抵 2 T</span><span class="ct">溢出 0 T · 不退</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
@@ -556,8 +556,8 @@ const p157 = win('p157', {
     acg('<b>点缓存＝先用它</b> 不够再点地图上的 SP 续上，够不够自己看付后行') +
     `            <div class="kv"><b>缓存</b>1 枚<span class="r">抵 2 T</span></div>\n` +
     chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
-    `            <div class="kv"><b>来源</b>缓存 1 ＋ 36.13<span class="r">补 1 T ＝ 足额</span></div>\n` +
-    `            <div class="kv"><b>付后</b>足额 12-16<span class="r">不补则 降列 8-11</span></div>\n`,
+    `            <div class="kv"><b>来源</b>缓存 1 ＋ 36.13<span class="r">补 1 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>足额 12-16<span class="r">不补 8-11</span></div>\n`,
   acts: `            <div class="axt"><span>缓存 2 → 1</span><span class="ct">站 5 SP → 4 SP</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
@@ -577,9 +577,9 @@ const p158 = win('p158', {
   body:
     `            <div class="kv"><b>需付</b>1 T<span class="r">列 ≤2</span></div>\n` +
     acg('<b>一枚缓存也只能抵 2 T</b> 抵不满的部分不退、不找零（21.10）') +
-    `            <div class="kv"><b>缓存</b>1 枚<span class="r">抵 1 T · 溢出 1 T</span></div>\n` +
+    `            <div class="kv"><b>缓存</b>1 枚<span class="r">溢出 1 T</span></div>\n` +
     chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
-    `            <div class="kv"><b>付后</b>SP 0 T<span class="r">缓存 2 → 1 · 白花 1 T</span></div>\n`,
+    `            <div class="kv"><b>付后</b>SP 0 T<span class="r">白花 1 T</span></div>\n`,
   acts: `            <div class="axt"><span>站不动</span><span class="ct">省不下这 1 T · 只是换个钱包</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
@@ -597,13 +597,13 @@ const p145 = win('p145', {
   step: 1,
   steplabels: ['发起炮击', '付补给', '战果结算'],
   body:
-    `            <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>\n` +
+    `            <div class="kv"><b>需付</b>2 T<span class="r">8-11 列</span></div>\n` +
     acg('<b>在地图上点补给站</b> 点一枚声明，再点同一枚取消') +
-    `            <div class="kv"><b>来源</b>27.14<span class="r">2 SP ＋ 1 T ＝ 9 T</span></div>\n` +
-    `            <div class="kv"><b>Shells</b>0 枚<span class="r">抵 0 T</span></div>\n` +
-    `            <div class="kv"><b>付后</b>9 T<span class="r">付 2 → 余 7 T</span></div>\n`,
+    `            <div class="kv"><b>来源</b>27.14<span class="r">9 T</span></div>\n` +
+    `            <div class="kv"><b>Shells</b>0 枚<span class="r">0 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>7 T</div>\n`,
   acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">可付 4 站</span></div>\n`,
-  foot: `<div class="bbtn bbtn--p">付 2 T</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', false, '点-SP5.png') +
@@ -619,12 +619,12 @@ const p146 = win('p146', {
   step: 0,
   steplabels: ['补给', 'AR', '地形', '奇袭', '骰', '损失', '选项', '撤退', '推进'],
   body:
-    `            <div class="kv"><b>需付</b>3 T<span class="r">攻方 3 step</span></div>\n` +
+    `            <div class="kv"><b>需付</b>3 T<span class="r">3 step</span></div>\n` +
     acg('<b>在地图上点补给站</b> 12.4 · 攻方须全额') +
-    `            <div class="kv"><b>来源</b>36.13<span class="r">5 SP ＋ 2 T ＝ 22 T</span></div>\n` +
-    `            <div class="kv"><b>付后</b>22 T<span class="r">付 3 → 余 19 T</span></div>\n`,
+    `            <div class="kv"><b>来源</b>36.13<span class="r">22 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>19 T</div>\n`,
   acts: `            <div class="axt"><span>攻方 全付</span><span class="ct">守方 未付 · 半值</span></div>\n`,
-  foot: `<div class="bbtn bbtn--g">用储备</div><div class="bbtn bbtn--p">付 3 T</div>`,
+  foot: `<div class="bbtn bbtn--g">用储备</div><div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', true, '点-SP5.png') +
@@ -640,12 +640,12 @@ const p148 = win('p148', {
   step: 1,
   steplabels: ['发起炮击', '付补给', '战果结算'],
   body:
-    `            <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>\n` +
+    `            <div class="kv"><b>需付</b>2 T<span class="r">8-11 列</span></div>\n` +
     acg('<b>点站，或点本编队的编内卡车</b> 卡上的 SP 不卸载（13.2g-A）') +
-    `            <div class="kv"><b>来源</b>编内卡车 27.14<span class="r">1 SP ＝ 4 T</span></div>\n` +
-    `            <div class="kv"><b>付后</b>4 T<span class="r">付 2 → 余 2 T</span></div>\n`,
+    `            <div class="kv"><b>来源</b>编内卡车 27.14<span class="r">4 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>2 T</div>\n`,
   acts: `            <div class="axt"><span>站 3 站可付</span><span class="ct">卡车 本编队独用 · 13.2g-B</span></div>\n`,
-  foot: `<div class="bbtn bbtn--p">付 2 T</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', false, '点-SP5.png') +
@@ -661,12 +661,12 @@ const p149 = win('p149', {
   step: 1,
   steplabels: ['目标格', '付补给'],
   body:
-    `            <div class="kv"><b>需付</b>1 SP<span class="r">1 级 · 2 T</span></div>\n` +
+    `            <div class="kv"><b>需付</b>1 SP<span class="r">1 级</span></div>\n` +
     acg('<b>在地图上点补给站</b> 须施工者可达') +
-    `            <div class="kv"><b>来源</b>44.17<span class="r">4 SP ＋ 0 T ＝ 16 T</span></div>\n` +
-    `            <div class="kv"><b>付后</b>16 T<span class="r">付 1 SP → 余 3 SP</span></div>\n`,
+    `            <div class="kv"><b>来源</b>44.17<span class="r">16 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>12 T</div>\n`,
   acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">可付 4 站</span></div>\n`,
-  foot: `<div class="bbtn bbtn--p">付 1 SP</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', false, '点-SP5.png') +
@@ -682,12 +682,12 @@ const p150 = win('p150', {
   step: 1,
   steplabels: ['选基地', '付补给'],
   body:
-    `            <div class="kv"><b>需付</b>1 T<span class="r">每基地 1 T</span></div>\n` +
+    `            <div class="kv"><b>需付</b>1 T</div>\n` +
     acg('<b>在地图上点补给站</b> 盒内整备 0 T，不在此步') +
-    `            <div class="kv"><b>来源</b>36.13<span class="r">5 SP ＋ 0 T ＝ 20 T</span></div>\n` +
-    `            <div class="kv"><b>付后</b>20 T<span class="r">付 1 → 余 19 T</span></div>\n`,
+    `            <div class="kv"><b>来源</b>36.13<span class="r">20 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>19 T</div>\n`,
   acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">本回合 已整备 2 架</span></div>\n`,
-  foot: `<div class="bbtn bbtn--p">付 1 T</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', true, '点-SP5.png') +
@@ -703,10 +703,10 @@ const p147 = win('p147', {
   body:
     `            <div class="kv"><b>需付</b>2 SP<span class="r">1 级</span></div>\n` +
     acg('<b>在地图上点补给站</b> 装载中的 SP 也算站') +
-    `            <div class="kv"><b>来源</b>31.11<span class="r">2 SP ＋ 0 T ＝ 8 T</span></div>\n` +
-    `            <div class="kv"><b>付后</b>8 T<span class="r">付 2 SP → 站空</span></div>\n`,
+    `            <div class="kv"><b>来源</b>31.11<span class="r">8 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>0 T</div>\n`,
   acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">本站 刚好够</span></div>\n`,
-  foot: `<div class="bbtn bbtn--p">付 2 SP</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', false, '点-SP5.png') +
