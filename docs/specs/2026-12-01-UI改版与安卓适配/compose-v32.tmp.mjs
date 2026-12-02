@@ -25,6 +25,9 @@ const items = [
   ['v32-炮击付补给.png', 'p145 炮击 10.1b：地图点站＋需付／来源持仓／付后余额'],
   ['v32-战斗付补给.png', 'p146 战斗 9.5/12.4：同样地图点站，攻方全额、守方可半值'],
   ['v32-工事付补给.png', 'p147 工事 16.0b：按 SP 计价同样地图点站，付光即站空'],
+  ['v32-炮击付补给-编内卡车.png', 'p148 炮击：改点编内卡车上的 SP，13.2g-B 本编队独用、不卸载'],
+  ['v32-修建付补给.png', 'p149 修建 15.2：每级 1 SP，同一套点站与三行数'],
+  ['v32-整备付补给.png', 'p150 整备 15.1：每基地 1 T，盒内 0 T 不进此步'],
 ]
 const body = items.map(([f, c]) => `<figure><div class="win"><img src="${d(f)}"></div><figcaption>${c}</figcaption></figure>`).join('')
 const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>

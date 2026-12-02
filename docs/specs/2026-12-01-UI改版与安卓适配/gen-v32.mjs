@@ -442,7 +442,68 @@ const p146 = win('p146', {
     spm(390, 200, '44.17', false, '点-SP4.png'),
 })
 
-/* ---------- p147 工事 · 付补给（按 SP 计价的那一类） ---------- */
+/* ---------- p148 炮击 · 付补给：改选编内卡车上的 SP ---------- */
+const p148 = win('p148', {
+  head: '炮击',
+  tag: '10.1b · 2/5',
+  step: 1,
+  steplabels: ['宣布', '付补给', '横移', '掷骰', '结果'],
+  body:
+    `            <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>\n` +
+    acg('<b>点站，或点本编队的编内卡车</b> 卡上的 SP 不卸载（13.2g-A）') +
+    `            <div class="kv"><b>来源</b>编内卡车 27.14<span class="r">1 SP ＝ 4 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>4 T<span class="r">付 2 → 余 2 T</span></div>\n`,
+  acts: `            <div class="axt"><span>站 3 站可付</span><span class="ct">卡车 本编队独用 · 13.2g-B</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">付 2 T</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', false, '点-SP5.png') +
+    spm(240, 140, '1 SP', true, '点-Truck2.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', false, '点-SP4.png'),
+})
+
+/* ---------- p149 修建 · 付补给：简易机场 1 SP/级 ---------- */
+const p149 = win('p149', {
+  head: '修建',
+  tag: '15.2 · 付补给',
+  step: 1,
+  steplabels: ['目标格', '付补给'],
+  body:
+    `            <div class="kv"><b>需付</b>1 SP<span class="r">1 级 · 2 T</span></div>\n` +
+    acg('<b>在地图上点补给站</b> 须施工者可达') +
+    `            <div class="kv"><b>来源</b>44.17<span class="r">4 SP ＋ 0 T ＝ 16 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>16 T<span class="r">付 1 SP → 余 3 SP</span></div>\n`,
+  acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">可付 4 站</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">付 1 SP</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', false, '点-SP5.png') +
+    spm(240, 140, '27.14', false, '点-SP2.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', true, '点-SP4.png'),
+})
+
+/* ---------- p150 整备 · 付补给：每基地 1 T ---------- */
+const p150 = win('p150', {
+  head: '整备',
+  tag: '15.1 · 付补给',
+  step: 1,
+  steplabels: ['选基地', '付补给'],
+  body:
+    `            <div class="kv"><b>需付</b>1 T<span class="r">每基地 1 T</span></div>\n` +
+    acg('<b>在地图上点补给站</b> 盒内整备 0 T，不在此步') +
+    `            <div class="kv"><b>来源</b>36.13<span class="r">5 SP ＋ 0 T ＝ 20 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>20 T<span class="r">付 1 → 余 19 T</span></div>\n`,
+  acts: `            <div class="axt"><span>来源 已声明</span><span class="ct">本回合 已整备 2 架</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">付 1 T</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', true, '点-SP5.png') +
+    spm(240, 140, '27.14', false, '点-SP2.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', false, '点-SP4.png'),
+})
 const p147 = win('p147', {
   head: '工事',
   tag: '16.0b · 付补给',
@@ -743,8 +804,8 @@ ${p141}
   p142 +
   p143 +
   `    <div class="wrap">
-      <p class="cap"><b>p145 · 炮击（10.1b）· 付补给：一条支付条，三行数</b>
-        吃图上补给的地方都长成这一条：<b>需付 → 补给站阵列 → 来源持仓 → 付后余额</b>，主按钮只写实际数字。炮兵按<b>初始列</b>付（8-11 列 2 T），Shells 先抵（21.10）；站＝40dp 的 SP 算子图，点一枚声明、再点同一枚取消。</p>
+      <p class="cap"><b>p145 · 炮击（10.1b）· 付补给：地图点站，窗里三行数</b>
+        吃图上补给的地方都长成这一条：<b>需付 → 在地图上点补给站 → 来源持仓 → 付后余额</b>，主按钮只写实际数字。炮兵按<b>初始列</b>付（8-11 列 2 T），Shells 先抵（21.10）；站就是图上的 SP 算子，点一枚声明、再点同一枚取消。</p>
 ${p145}
     </div>
 ` +
@@ -758,6 +819,24 @@ ${p146}
       <p class="cap"><b>p147 · 工事（16.0b）· 付补给：按 SP 计价也是同一支付条</b>
         工事（Hedgehog）每级 2 SP，仍是在<b>地图上点补给站</b>声明来源，窗里只报数：来源行与付后行照旧折算成 T（1 SP ＝ 4 T）；付光则<b>站空、标记移除</b>（12.1c）。修建机场、改装飞机、补给阶段的恢复与喂食都套这一条，只是需付那一行换成自己的计价单位。</p>
 ${p147}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p148 · 炮击 · 付补给：改选编内卡车上的 SP</b>
+        同一条支付条，来源不止补给站：<b>编内卡车上的 SP 也是图上具象的补给</b>（12.1b「任何含 SP 的位置」，装载中的 SP 不必先卸载），点那辆带载的卡车即可声明。可用范围比站窄——<b>只有同一多单位编队的单位能吃</b>（13.2g-B），且编内卡车永远不能在地图上卸载（13.2g-A），所以只能在付款这一步直接扣。</p>
+${p148}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p149 · 修建（15.2）· 付补给：简易机场每级 1 SP</b>
+        修建、工事、整备三处只是「需付」的计价不同（1 SP/级、2 SP/级、1 T/基地），点站、报数、付后三行完全同一套；这一帧选 44.17，付 1 SP 后本站仍剩 3 SP，不触发站空。</p>
+${p149}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p150 · 整备（15.1）· 付补给：每基地 1 T</b>
+        整备的「选基地」在图上点，付款仍回这一条：需付 1 T、来源报站与持仓、付后报余额。盒内整备（容量无限、0 T）不进这一步，所以提示行写明「盒内整备不在此步」，避免玩家在盒里找站。</p>
+${p150}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')

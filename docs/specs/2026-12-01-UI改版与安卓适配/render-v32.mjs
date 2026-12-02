@@ -23,6 +23,9 @@ const OUT = [
   ['p145', 'v32-炮击付补给.png'],
   ['p146', 'v32-战斗付补给.png'],
   ['p147', 'v32-工事付补给.png'],
+  ['p148', 'v32-炮击付补给-编内卡车.png'],
+  ['p149', 'v32-修建付补给.png'],
+  ['p150', 'v32-整备付补给.png'],
 ]
 const browser = await chromium.launch({ channel: 'msedge' })
 const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 2 })
