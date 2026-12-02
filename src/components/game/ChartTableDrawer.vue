@@ -131,7 +131,7 @@ watch(screen, () => {
 .charts__tab--on {
   background: var(--color-cold-brass);
   border-color: var(--color-cold-brass);
-  color: var(--color-cold-ink);
+  color: var(--color-cold-bg);
 }
 
 /* 没选表时不占高度：只留 chip 一行（口径：打开只有头 + chip） */
