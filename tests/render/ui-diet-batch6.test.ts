@@ -189,5 +189,6 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(popover).toContain('class="chips chips--stack"')
     expect(popover).toContain('grid-template-columns: repeat(6, 40px)')
     expect(popover).toContain('max-height: 172px')
+    expect(popover).toContain("'攻方堆叠'")
   })
 })

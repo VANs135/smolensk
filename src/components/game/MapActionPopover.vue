@@ -63,7 +63,6 @@ watch(
 )
 const content = computed(() => mapView.popupContent)
 const title = computed(() => (mapView.popup === null ? '' : `格 ${hexLabel(mapView.popup.hex)}`))
-const titleText = computed(() => (readOnly.value ? `${title.value} · 只读` : title.value))
 
 /**
  * 条 25（D2 修订）：**小窗只剩两种**——`content` 常规小窗、`context` 右键菜单
@@ -179,6 +178,29 @@ const stackAircraft = computed(() => content.value?.airUnits ?? [])
  */
 const airFocus = computed(() => mapView.popup?.airFocus === true)
 const groundChips = computed(() => (airFocus.value ? [] : stackUnits.value))
+
+/**
+ * p26：堆叠窗抬头按内容说话——战斗中的攻方堆叠写「攻方堆叠 36.13」，
+ * 其余按格内单位方写「苏方 / 轴方堆叠」，没有单位才退回「格 36.13」。
+ * 只读窗仍在尾巴加「只读」。
+ */
+const titleText = computed(() => {
+  if (mapView.popup === null) return ''
+  const units = stackUnits.value
+  const attackerNow =
+    workbench.combatLiveStep !== null &&
+    units.some((unit) => workbench.combatAttackers.some((one) => one.instanceId === unit.id))
+  const side = units[0]?.side ?? stackAircraft.value[0]?.side ?? null
+  const head = attackerNow
+    ? '攻方堆叠'
+    : side === 'soviet'
+      ? '苏方堆叠'
+      : side === 'axis'
+        ? '轴方堆叠'
+        : '格'
+  const label = `${head} ${hexLabel(mapView.popup.hex)}`
+  return readOnly.value ? `${label} · 只读` : label
+})
 
 /** 飞机 chip 可选中（整备段走 15.1 的复选框，避免两套勾选） */
 function airPickable(): boolean {
