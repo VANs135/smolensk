@@ -30,6 +30,9 @@ const items = [
   ['v32-整备付补给.png', 'p150 整备 15.1：每基地 1 T，盒内 0 T 不进此步'],
   ['v32-炮击发起.png', 'p151 炮击 10.1a：只定目标格与参炸单位，取消只在这一窗'],
   ['v32-炮击战果.png', 'p153 炮击 10.0a：横移与骰面已自动，目标格单位更多的玩家点选承受'],
+  ['v32-补给阶段选单位.png', 'p154 补给阶段 12.6c：单位网格左到右、上到下，点一个进它自己的付补给'],
+  ['v32-补给阶段付补给.png', 'p155 补给阶段 12.6c：同一支付条，可达逐单位算，卡车本编队独用'],
+  ['v32-炮击用缓存.png', 'p156 炮击 21.10：一枚缓存抵 2 T，降不到 0 不找零'],
 ]
 const body = items.map(([f, c]) => `<figure><div class="win"><img src="${d(f)}"></div><figcaption>${c}</figcaption></figure>`).join('')
 const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>

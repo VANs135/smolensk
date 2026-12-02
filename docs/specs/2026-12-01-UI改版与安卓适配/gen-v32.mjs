@@ -60,6 +60,20 @@ const css = `<style>
     font: 400 7.5px/9px var(--mono); font-style: normal; color: #c6d0cb;
     background: rgba(11,12,11,.7); }
   .map .spm.on { outline: 2px solid #f2f6f3; outline-offset: 1px; }
+  /* 补给阶段：单位网格（从左到右、从上到下），点一个即进入它自己的付补给 */
+  .ug { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; width: 238px; }
+  .ug__c { position: relative; width: 34px; height: 34px; border: 2px solid transparent; margin-bottom: 11px; }
+  .ug__c img { width: 34px; height: 34px; display: block; }
+  .ug__c.on { border-color: #f2f6f3; }
+  .ug__c.dn { filter: grayscale(1) brightness(.45); opacity: .6; }
+  .ug__c em { position: absolute; left: -2px; right: -2px; bottom: -9px; text-align: center;
+    font: 400 7.5px/9px var(--mono); font-style: normal; color: #c6d0cb; }
+  /* 补给缓存：一枚一个小方块，点一枚＝花掉、再点取消 */
+  .ch { display: flex; gap: 4px; align-items: center; margin: 2px 0 5px; }
+  .ch__m { width: 18px; height: 18px; border: 1px solid #6f776f; background: #2a2118;
+    color: #c6d0cb; font: 400 8px/16px var(--mono); text-align: center; letter-spacing: .04em; }
+  .ch__m.on { border: 2px solid #f2f6f3; background: #3a2c1c; color: #f2f6f3; }
+  .ch__m.off { opacity: .35; border-style: dashed; }
   .dest__b { height: 26px; display: flex; align-items: center; padding: 0 8px; gap: 6px;
     border: 1px solid #3a413a; background: #12140f; font-size: 10.5px; color: #e7ece7; }
   .dest__b em { margin-left: auto; font: 400 8.5px/1 var(--mono); color: #7f8880; }
@@ -149,6 +163,25 @@ const grp = (hx, level, warn) =>
 
 const spm = (left, top, hex, on, img) =>
   `      <div class="spm${on ? ' on' : ''}" style="left:${left}px;top:${top}px"><img src="样稿素材/${img}" alt="" /><em>${hex}</em></div>
+`
+/* 单位网格：从左到右、从上到下；on＝当前选中的那个，dn＝已付过 */
+const ug = (items) =>
+  `            <div class="ug">` +
+  items
+    .map(
+      (c) =>
+        `<div class="ug__c${c.st ? ' ' + c.st : ''}"><img src="样稿素材/${c.img}" alt="" />${c.b ? `<em>${c.b}</em>` : ''}</div>`,
+    )
+    .join('') +
+  `</div>
+`
+/* 补给缓存：每枚一方块，on＝本次要花，off＝已花 */
+const chips = (items) =>
+  `            <div class="ch">` +
+  items
+    .map((c) => `<div class="ch__m${c.st ? ' ' + c.st : ''}">${c.t ?? 'S'}</div>`)
+    .join('') +
+  `</div>
 `
 
 const pick = (label, ok, on, img) =>
@@ -437,6 +470,79 @@ const p153 = win('p153', {
     hxg(273, 90) +
     spm(240, 140, '27.14', false, '苏-109步兵师.png') +
     spm(276, 152, '+2', false, '苏-103摩托化师.png'),
+})
+
+/* ---------- p154 补给阶段 · 选单位（单位网格，逐个进入付补给） ---------- */
+const p154 = win('p154', {
+  head: '补给阶段',
+  tag: '12.6c · 1/2',
+  step: 0,
+  steplabels: ['选单位', '付补给'],
+  body:
+    `            <div class="kv"><b>可付</b>12 T<span class="r">可达站 4 处</span></div>\n` +
+    `            <div class="kv"><b>待喂食</b>7 单位<span class="r">合计 12 RE</span></div>\n` +
+    acg('<b>点一个单位</b> 已付的压暗；吃不吃是自愿（12.6c）') +
+    ug([
+      { img: '轴-15步兵师.png', st: 'on', b: '3 RE' },
+      { img: '轴-106步兵师.png', b: '2 RE' },
+      { img: '轴-129步兵师.png', b: '2 RE' },
+      { img: '轴-184装甲营.png', b: '1 RE' },
+      { img: '轴-29摩步侦察营.png', b: '1 RE' },
+      { img: '轴-SSR-摩托营.png', b: '1 RE' },
+      { img: '轴-SSR-炮兵团.png', b: '2 RE' },
+    ]),
+  acts: `            <div class="axt"><span>已付 0 单位</span><span class="ct">按 RE 升序 · 12.6c</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">结束补给阶段</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', false, '点-SP5.png') +
+    spm(240, 140, '27.14', false, '轴-15步兵师.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', false, '点-SP4.png'),
+})
+
+/* ---------- p155 补给阶段 · 该单位付补给（站或编内卡车） ---------- */
+const p155 = win('p155', {
+  head: '补给阶段',
+  tag: '12.6c · 2/2',
+  step: 1,
+  steplabels: ['选单位', '付补给'],
+  body:
+    `            <div class="kv"><b>单位</b>轴-15步兵师<span class="r">27.14 · 3 RE</span></div>\n` +
+    `            <div class="kv"><b>需付</b>2 T<span class="r">累计 3 RE → 1 T/2 RE</span></div>\n` +
+    acg('<b>点站，或点本编队的编内卡车</b> 只算本单位可达') +
+    `            <div class="kv"><b>来源</b>36.13<span class="r">5 SP ＋ 0 T ＝ 20 T</span></div>\n` +
+    `            <div class="kv"><b>付后</b>20 T<span class="r">付 2 → 余 4 SP ＋ 2 T</span></div>\n`,
+  acts: `            <div class="axt"><span>本阶段 已付 4 T</span><span class="ct">还 6 单位</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">付 2 T</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', true, '点-SP5.png') +
+    spm(240, 140, '27.14', false, '轴-15步兵师.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', false, '点-SP4.png'),
+})
+
+/* ---------- p156 炮击 · 付补给：用补给缓存抵付（21.10 Shells） ---------- */
+const p156 = win('p156', {
+  head: '炮击',
+  tag: '10.1b · 2/3',
+  step: 1,
+  steplabels: ['发起炮击', '付补给', '战果结算'],
+  body:
+    `            <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>\n` +
+    acg('<b>点一枚缓存</b> 21.10：一枚抵 2 T，降不到 0 不找零') +
+    `            <div class="kv"><b>缓存</b>2 枚<span class="r">枚 1＝2 T</span></div>\n` +
+    chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
+    `            <div class="kv"><b>付后</b>SP 0 T<span class="r">缓存 2 → 1 · 站不动</span></div>\n`,
+  acts: `            <div class="axt"><span>缓存抵 2 T</span><span class="ct">溢出 0 T · 不退</span></div>\n`,
+  foot: `<div class="bbtn bbtn--g">付 2 T</div><div class="bbtn bbtn--p">用 1 枚缓存</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(120, 96, '36.13', false, '点-SP5.png') +
+    spm(240, 140, '27.14', false, '点-SP2.png') +
+    spm(370, 96, '31.11', false, '点-SP2.png') +
+    spm(390, 200, '44.17', false, '点-SP4.png'),
 })
 
 /* ---------- p145 炮击 · 付补给（吃图上补给的第一处） ---------- */
@@ -889,6 +995,24 @@ ${p151}
       <p class="cap"><b>p153 · 炮击（10.0a）· 战果结算：谁的点数谁点选</b>
         这一窗只报三行：横移后的列、骰面、结果。<b>承受损失的单位由「目标格内单位更多的玩家」点选</b>（平局归主位），不是发起炮击的一方——被炮击方自己的单位自己挑哪个挨打，点一下图扣 1 点，扣满结果点数为止；DG 对全格自动生效，不点。</p>
 ${p153}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p154 · 补给阶段（12.6c）· 选单位：单位从左到右、从上到下</b>
+        先把本阶段要喂的战斗单位铺成一张网格（左到右、上行到下行的阅读顺序，一行七个），点一个就进入它自己的付补给，付过的压暗；动作带报「已付几个」，底边写「按 RE 升序」——12.6c 是按剩余 T 自前向后分配，先喂 RE 小的才不浪费。吃不吃永远是自愿（12.6c 游戏说明「永不强迫」）。</p>
+${p154}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p155 · 补给阶段（12.6c）· 付补给：只算这个单位够得着的站</b>
+        同一张支付条，但可达是**逐单位**算（12.3a 直拖 5 MP ∪ 12.3b HQ 投递，supply-phase.ts:161），所以同一扇窗换个单位，来源行就会换站；卡车上的 SP 仍是本编队独用（13.2g-B）。需付按累计 RE 折：每 2 RE 1 T、上取整（trace-supply.ts:1567）。</p>
+${p155}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p156 · 炮击（10.1b / 21.10）· 付补给：用补给缓存抵付</b>
+        补给缓存（专规 1.7 ← 通规 21.10）两种用法之一：**Shells**，一枚抵 2 T 的炮兵轰炸成本，降不到 0 不找零、溢出作废，且 HQ 不在追溯补给里也能用。点一枚缓存方块即花，主按钮随之写「用 1 枚缓存」；不想动缓存就走次按钮「付 2 T」照旧点站。另一种用法 **Forage** 只在补给阶段、且只在该 HQ 被切断补给的第一个回合可用，所以不进这扇窗。</p>
+${p156}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
