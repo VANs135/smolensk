@@ -716,7 +716,7 @@ const p163 = win('p163', {
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
-/* ---------- p164 战斗结算 · 撤退（9.12）：只有撤退方有这页 ---------- */
+/* ---------- p164 战斗结算 · 撤退（9.12）：窗内选单位，地图点亮可退格，点格落位 ---------- */
 const p164 = win('p164', {
   head: '战斗结算',
   tag: '9.12 · 3/3',
@@ -724,20 +724,24 @@ const p164 = win('p164', {
   steplabels: COMBAT_STEPS,
   body:
     sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'on' }, { t: '推进', st: '' }]) +
-    `            <div class="kv"><b>撤退</b>2 格<span class="r">守方</span></div>\n` +
-    acg('<b>点一格落点</b> 直线距离须等于格数，须背离参战敌军（9.12c）') +
-    dest([{ t: '26.13' }, { t: '27.13', on: true }, { t: '28.13' }], true),
-  acts: `            <div class="axt"><span>已选 27.13</span><span class="ct">点灰可重选</span></div>\n`,
+    `            <div class="kv"><b>撤退</b>2 格<span class="r">守方</span></div>` +
+    acg('<b>先点单位再点格</b> 窗内选中一枚，地图点亮它可退的格，点格即落于该格') +
+    ug([
+      { img: '苏-109步兵师.png', st: 'on', b: '2 格' },
+      { img: '苏-20军HQ.png', b: '2 格' },
+    ]),
+  acts: `            <div class="axt"><span>已选 苏-109</span><span class="ct">点高亮格落位</span></div>` ,
   foot: `<div class="bbtn bbtn--p">确认撤退</div>`,
   extra:
-    hxg(273, 90) +
-    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
-    spm(222, 152, '+2', false, '轴-106步兵师.png') +
+    hxg(348, 60) +
+    hxg(348, 140) +
+    hxg(372, 96) +
+    `<svg class="hxg on" style="left:372px;top:96px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
     spm(282, 96, '27.14', false, '苏-109步兵师.png') +
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
-/* ---------- p165 战斗结算 · 推进（9.13）：只有攻方有这页 ---------- */
+/* ---------- p165 战斗结算 · 推进（9.13）：窗内勾单位，点空出的防守格推进 ---------- */
 const p165 = win('p165', {
   head: '战斗结算',
   tag: '9.13 · 3/3',
@@ -745,14 +749,17 @@ const p165 = win('p165', {
   steplabels: COMBAT_STEPS,
   body:
     sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'dn' }, { t: '推进', st: 'on' }]) +
-    `            <div class="kv"><b>推进至</b>27.14<span class="r">目标格 已空</span></div>\n` +
-    acg('<b>点一枚参战单位</b> 付过战斗补给、非 DG 的才可进（9.12g-A）') +
-    `            <div class="kv"><b>推进</b>1 枚<span class="r">可选</span></div>\n` +
-    `            <div class="kv"><b>突袭</b>否<span class="r">不强制</span></div>\n`,
-  acts: `            <div class="axt"><span>守方 已撤 2 格</span><span class="ct">目标格 已空</span></div>\n`,
+    `            <div class="kv"><b>推进至</b>27.14<span class="r">点该格</span></div>` +
+    acg('<b>先勾单位再点格</b> 窗内勾出要进的枚数，点地图上守方空出的格即全部进入') +
+    ug([
+      { img: '轴-15步兵师.png', st: 'on', b: '进 27.14' },
+      { img: '轴-106步兵师.png', st: 'on', b: '进 27.14' },
+      { img: '轴-129步兵师.png', b: '留 26.13' },
+    ]),
+  acts: `            <div class="axt"><span>已勾 2 枚</span><span class="ct">目标格 已空</span></div>` ,
   foot: `<div class="bbtn bbtn--p">推进并结束</div>`,
   extra:
-    hxg(273, 90) +
+    `<svg class="hxg on" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
     spm(222, 152, '+2', false, '轴-106步兵师.png')
 })
@@ -1312,14 +1319,14 @@ ${p163}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p164 · 结算（9.12）· 撤退：只有撤退方有这页</b>
-        谁被判撤退谁才出现这一页，另一方看到的是「对方正在撤退」。落点须与起始格直线距离等于撤退格数、且大致背离参战敌军（9.12c），点灰可重选；无合法落点写明「确认后该单位被消灭」（9.12b）。</p>
+      <p class="cap"><b>p164 · 结算（9.12）· 撤退：窗内选单位，地图点亮可退格，点格落位</b>
+        谁被判撤退谁才出现这一页，另一方看到的是「对方正在撤退」。窗里只列撤退方的单位，选中一枚，地图把它 2 格距、大致背离敌军的合法落点全点亮（虚线）；点其中一格即落于该格，选中格加实线环。无合法落点写明「确认后该单位被消灭」（9.12b）。</p>
 ${p164}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p165 · 结算（9.13）· 推进：只有攻方有这页</b>
-        推进只属于攻方（9.12g-A）：只有付过战斗补给、非 DG 的单位能进；常规战不强制，突袭才必须推进。守方在这一步是只读的「对方正在处理战后推进」。</p>
+      <p class="cap"><b>p165 · 结算（9.13）· 推进：窗内勾单位，点空出的防守格</b>
+        推进只属于攻方（9.12g-A）：窗里勾出要进的枚数，地图上守方空出的格加实线环，点它＝勾中的单位全部进入，无需额外 MP。常规战可以一枚不进，突袭才强制推进。守方在这一步是只读的「对方正在处理战后推进」。</p>
 ${p165}
     </div>
 ` +
