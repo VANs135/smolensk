@@ -914,6 +914,8 @@ function onPointerUp(): void {
   border-radius: var(--radius-lg);
   background: var(--color-panel);
   color: var(--color-ink);
+  /* 框壳半透明黑：底图会透上来，加一层模糊保住正文可读（用户 2026-12-02） */
+  backdrop-filter: blur(12px);
   box-shadow: var(--shadow-lg);
   font-size: var(--text-sm);
   line-height: 1.35;

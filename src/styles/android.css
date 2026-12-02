@@ -89,6 +89,8 @@ html[data-platform='android']:root {
   --color-warning: var(--ops-brass-hi);
   --color-danger: var(--ops-oxide);
   --focus-ring: 0 0 0 3px rgb(201 162 39 / 0.32);
+  /* 框壳：安卓沙盘也走半透明深底（与桌面同一口径，只是换回沙盘黑） */
+  --color-frame-glass: rgb(20 23 18 / 0.9);
 
   /* ── 对局 HUD 玻璃令牌（深帆布 + 卡其字，与入口页同源） ─────────── */
   --glass-bg: rgb(34 39 31 / 0.92);

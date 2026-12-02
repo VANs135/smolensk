@@ -210,6 +210,7 @@
   --color-cold-danger: #c1483b;
   --color-cold-axis: #9dc0e2; /* 轴心 */
   --color-cold-soviet: #e0a79d; /* 苏军 */
+  --color-frame-glass: rgb(16 19 16 / 0.86); /* 框壳：半透明黑（叠在军图上；安卓沙盘另覆写） */
 
   /*
    * 安全区（刘海 / 圆角屏 / 手势条）
@@ -256,6 +257,68 @@
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.4);
   --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.5);
   --focus-ring: 0 0 0 3px rgb(120 226 206 / 0.24);
+  color-scheme: dark;
+}
+
+/* ═══════════════════════════════════════════════════════════
+ * v32 冷灰外壳（2026-12-02）
+ *
+ * 用户：「改浅色命令壳，还有联机大厅等，这个之前忘改了」「框壳不要是纯黑，
+ * 最好是半透明的黑」。入口页（首页 / 战役部署）已经改用 `--color-cold-*`，
+ * 但对话框、存档窗、联机大厅、工坊、地图页仍读 `--color-command-*` 的浅纸色
+ * ⇒ 这里把整组命令令牌重新指到冷灰，让遗留视图一次到位，不必逐窗重写样式。
+ *
+ * 选择器带属性 = 与 `data-theme=dark` 同级（0,2,0），靠书写顺序压过它；
+ * 安卓沙盘主题 `html[data-platform='android']:root`（0,2,1）仍优先，不受影响。
+ * ═══════════════════════════════════════════════════════════ */
+:root[data-shell='v32'] {
+  --color-command-bg: var(--color-cold-bg);
+  --color-command-panel: rgb(21 24 21 / 0.9);
+  --color-command-raised: var(--color-cold-raised);
+  --color-command-ink: var(--color-cold-ink);
+  --color-command-muted: var(--color-cold-mute);
+  --color-command-line: var(--color-cold-line);
+  --color-command-teal: var(--color-cold-brass);
+  --color-command-teal-bg: var(--color-cold-select);
+  --color-command-amber: var(--color-cold-lock);
+  --color-command-danger: var(--color-cold-danger);
+  --color-command-axis: var(--color-cold-axis);
+  --color-command-soviet: var(--color-cold-soviet);
+  --color-command-accent-solid: var(--color-cold-brass);
+  --color-command-accent-solid-hover: var(--color-cold-brass-2);
+  --color-command-danger-hover: #a33a2f;
+  --color-command-on-accent: var(--color-cold-on-brass);
+  --color-command-info-bg: #1b2530;
+  --color-command-success-bg: #1c241d;
+  --color-command-warning-bg: #242019;
+  --color-command-danger-bg: #2a1a18;
+  /* 核心调色板同步换到冷灰：遗留视图（大厅 / 工坊 / 地图页 / 弹层）直接读这一组，
+     body 底色也由 --color-bg 决定，不换会让冷灰面板浮在米白页面上。 */
+  --color-bg: var(--color-cold-bg);
+  --color-bg-2: var(--color-cold-raised);
+  --color-panel: var(--color-cold-panel);
+  --color-ink: var(--color-cold-ink);
+  --color-muted: var(--color-cold-mute);
+  --color-rule: var(--color-cold-line);
+  --color-border: var(--color-cold-edge);
+  --color-accent: var(--color-cold-brass);
+  --color-accent-2: var(--color-cold-brass);
+  --color-gold: var(--color-cold-lock);
+  --color-on-accent: var(--color-cold-on-brass);
+  --color-accent-2-hover: var(--color-cold-brass-2);
+  --color-danger-hover: #a33a2f;
+  --color-info: var(--color-cold-axis);
+  --color-success: var(--color-cold-ok);
+  --color-warning: var(--color-cold-lock);
+  --color-danger: var(--color-cold-danger);
+  --color-info-bg: #1b2530;
+  --color-success-bg: #1c241d;
+  --color-warning-bg: #242019;
+  --color-danger-bg: #2a1a18;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 18px 48px rgb(0 0 0 / 0.55);
+  --focus-ring: 0 0 0 3px rgb(198 208 203 / 0.24);
   color-scheme: dark;
 }
 

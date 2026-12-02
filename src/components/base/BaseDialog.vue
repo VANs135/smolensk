@@ -110,7 +110,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .dialog__mask {
   position: absolute;
   inset: 0;
-  background: rgb(32 30 26 / 0.45);
+  background: rgb(0 0 0 / 0.58);
 }
 
 .dialog__panel {
@@ -118,9 +118,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   max-width: 100%;
   max-height: 100%;
   overflow: auto;
-  background: var(--color-panel);
-  border-radius: var(--radius-lg);
+  background: var(--color-frame-glass);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
   box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(14px);
   display: flex;
   flex-direction: column;
 }
