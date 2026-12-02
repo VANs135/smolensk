@@ -170,25 +170,24 @@ ${menu}
         </div>
       </div>`
 
-/* ---------- p128 空军轰炸 14.7b：五步一窗 ---------- */
+/* ---------- p128 空军轰炸 14.7b：选机 → 横移 → 掷骰 → 确认（不吃补给） ---------- */
 const p128 = win('p128', {
   head: '空军轰炸',
-  tag: '14.7b · 1/5',
+  tag: '14.7b · 1/4',
   step: 0,
-  steplabels: ['宣布', '付货', '横移', '掷骰', '确认'],
+  steplabels: ['选机', '横移', '掷骰', '确认'],
   body:
     `            <div class="kv"><b>目标格</b>27.14<span class="r">2 架</span></div>\n` +
-    grp('27.14', '目标格') +
+    grp('27.14', '出发 · 轴基地') +
     row([
       { img: '轴-Ju88-F.png', on: true, d: '12/106' },
       { img: '轴-Ju88-F.png', on: true, d: '12/106' },
       { img: '轴-He111-F.png', off: true, d: '12/183' },
     ]) +
     `            <div class="kv"><b>初始列</b>3<span class="r">横移 0</span></div>\n` +
-    `            <div class="kv"><b>付补给</b>1 SP / 列<span class="r">补给 6 → 3</span></div>\n` +
     `            <div class="kv"><b>同格防空</b>2<span class="r">14.4</span></div>\n`,
   acts: `            <div class="axt"><span>参战 2 架</span><span class="ct">初始列 3</span></div>\n`,
-  foot: `<div class="bbtn bbtn--g">放弃本次轰炸</div><div class="bbtn bbtn--p">按初始列付补给</div>`,
+  foot: `<div class="bbtn bbtn--g">放弃本次轰炸</div><div class="bbtn bbtn--p">确认横移</div>`,
   extra: hxg(273, 90),
 })
 
@@ -197,16 +196,17 @@ const p129 = win('p129', {
   head: '低空扫射',
   tag: '14.7d · 1/3',
   step: 0,
-  steplabels: ['宣布', '结算', '返航'],
+  steplabels: ['选机', '结算', '返航'],
   body:
     `            <div class="kv"><b>目标格</b>27.14<span class="r">敌 1 个单位</span></div>\n` +
-    pick('20 步兵师', '目标', true, '苏-109步兵师.png') +
+    grp('27.14', '出发 · 轴基地') +
+    row([
+      { img: '轴-Ju87b-F.png', on: true, d: '12/49' },
+      { img: '轴-Ju88-F.png', off: true, d: '12/106' },
+    ]) +
     `            <div class="kv"><b>编成</b>1 架<span class="r">14.7d-B 单机</span></div>\n` +
-    row([{ img: '轴-Ju87b-F.png', on: true, d: '12/49' }]) +
     chk(true, '观察员在位（10.0b）') +
-    chk(true, '天气正常（14.7d / 专规 3.2a）') +
-    chk(false, '本次不兼破交（14.7d-D）') +
-    `            <div class="kv"><b>同格防空</b>1<span class="r">14.4</span></div>\n`,
+    chk(true, '天气正常（14.7d / 专规 3.2a）'),
   acts: `            <div class="axt"><span>参战 1 架</span><span class="ct">观察员 有</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">发起任务</div>`,
   extra: hxg(273, 90),
@@ -217,7 +217,7 @@ const p130 = win('p130', {
   head: '破交',
   tag: '14.8 · 1/4',
   step: 0,
-  steplabels: ['宣布', '掷骰', '结算', '返航'],
+  steplabels: ['选机', '掷骰', '结算', '返航'],
   body:
     `            <div class="kv"><b>目标格</b>44.17<span class="r">铁路</span></div>\n` +
     grp('27.14', '出发 · 轴基地') +
@@ -227,49 +227,45 @@ const p130 = win('p130', {
     ]) +
     `            <div class="kv"><b>战果</b>运输破坏标记<span class="r">14.8c</span></div>\n` +
     chk(true, '天气允许飞行（14.1f）') +
-    chk(true, '天气正常（14.7d / 专规 3.2a）') +
-    `            <div class="kv"><b>同格防空</b>0<span class="r">14.4</span></div>\n`,
+    chk(true, '天气正常（14.7d / 专规 3.2a）'),
   acts: `            <div class="axt"><span>参战 1 架</span><span class="ct">航程内 2 架可点</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">发起任务</div>`,
   extra: hxg(273, 90),
 })
 
-/* ---------- p131 空运 14.9：装载、卸载、超限 ---------- */
+/* ---------- p131 空运 14.9：先选运输机，装货在后一步 ---------- */
 const p131 = win('p131', {
   head: '空运',
   tag: '14.9 · 1/5',
-  step: 1,
-  steplabels: ['宣布', '装载', '卸载', '结算', '返航'],
+  step: 0,
+  steplabels: ['选机', '装载', '卸载', '结算', '返航'],
   body:
     `            <div class="kv"><b>目标格</b>36.13<span class="r">运力 1 T</span></div>\n` +
-    stepRow('装载 SP（T）', 0, '14.9a 机型印值') +
-    `            <div class="kv"><b>单位货物</b>1 件<span class="r">装载格 27.14</span></div>\n` +
-    pick('109 步兵师', '已选', true, '苏-109步兵师.png') +
-    `            <div class="kv"><b>卸载格</b>36.13<span class="r">简易机场</span></div>\n` +
-    chk(true, '超限卸载时，本次运输机全部留在目的地并转非激活（14.9f）'),
-  acts:
-    `            <div class="axt"><span>本次货物</span><span>0 T SP ＋ 1 单位</span><span class="ct">卸 36.13</span></div>\n` +
-    `            <div class="axt"><span class="chip on">恢复自动卸载</span><span class="chip">本次全部退运</span></div>\n`,
+    grp('27.14', '出发 · 轴基地') +
+    row([
+      { img: '轴-Ju52-F.png', on: true, d: '0/62' },
+      { img: '轴-He111-F.png', off: true, d: '12/183' },
+    ]) +
+    `            <div class="kv"><b>装载格</b>27.14<span class="r">本基地</span></div>\n` +
+    `            <div class="kv"><b>货舱</b>1 T<span class="r">14.9a 机型印值</span></div>\n`,
+  acts: `            <div class="axt"><span>参战 1 架</span><span class="ct">货物 待装</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">发起任务</div>`,
+  extra: hxg(273, 90),
 })
 
 /* ---------- p132 空投 14.10：计划回合早于执行回合 ---------- */
 const p132 = win('p132', {
   head: '空投',
   tag: '14.10 · 1/5',
-  step: 1,
-  steplabels: ['宣布', '装载', '投放', '结算', '返航'],
+  step: 0,
+  steplabels: ['选机', '装载', '投放', '结算', '返航'],
   body:
     `            <div class="kv"><b>投放格</b>44.17<span class="r">无敌方地面单位</span></div>\n` +
-    stepRow('装载 SP（T）', 1, '运力 1 T') +
-    stepRow('计划回合', 5, '') +
-    stepRow('执行回合', 7, '14.10b 早 ≥2') +
-    `            <div class="kv"><b>检定</b>逐件 2 骰<span class="r">14.10</span></div>\n` +
     grp('27.14', '出发 · 轴基地') +
-    row([{ img: '轴-Ju52-F.png', on: true, d: '0/62' }]),
-  acts:
-    `            <div class="axt"><span>本次货物</span><span>1 T SP ＋ 0 单位</span><span class="ct">空投 44.17</span></div>\n` +
-    `            <div class="axt"><span>参战 1 架</span><span class="ct">计划 5 → 执行 7</span></div>\n`,
+    row([{ img: '轴-Ju52-F.png', on: true, d: '0/62' }]) +
+    `            <div class="kv"><b>计划回合</b>5<span class="r">执行 7（14.10b 早 ≥2）</span></div>\n` +
+    `            <div class="kv"><b>检定</b>逐件 2 骰<span class="r">14.10</span></div>\n`,
+  acts: `            <div class="axt"><span>参战 1 架</span><span class="ct">货舱 1 T</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">发起任务</div>`,
   extra: hxg(273, 90),
 })
@@ -278,8 +274,8 @@ const p132 = win('p132', {
 const p133 = win('p133', {
   head: '战机扫荡',
   tag: '14.6 · 1/4',
-  step: 1,
-  steplabels: ['宣布', '空战', '掷骰', '返航'],
+  step: 0,
+  steplabels: ['选机', '空战', '掷骰', '返航'],
   body:
     `            <div class="kv"><b>目标格</b>19.28<span class="r">敌基地 · 2 架激活</span></div>\n` +
     grp('27.14', '出发 · 轴基地') +
@@ -289,7 +285,6 @@ const p133 = win('p133', {
       { img: '轴-Bf109f-F.png', off: true, d: '1/44' },
     ]) +
     `            <div class="kv"><b>空战</b>修 2 骰 ＋ ACV 差<span class="r">14.3</span></div>\n` +
-    `            <div class="kv"><b>迎战机</b>IL.2<span class="r">引擎取 ACV 最高</span></div>\n` +
     `            <div class="kv"><b>对地</b>不掷<span class="r">14.6</span></div>\n`,
   acts: `            <div class="axt"><span>参战 2 架</span><span class="ct">敌激活 2 架</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">发起任务</div>`,
@@ -316,17 +311,16 @@ const p134 = win('p134', {
   extra: hxg(273, 90),
 })
 
-/* ---------- p135 拦截 14.5：防守方那一扇 ---------- */
+/* ---------- p135 拦截 14.5：防守方那一扇，先选拦截机 ---------- */
 const p135 = win('p135', {
   head: '拦截',
-  tag: '14.5 · 1/4',
-  step: 1,
-  steplabels: ['宣布', '拦截机', '空战', '返航'],
+  tag: '14.5 · 1/3',
+  step: 0,
+  steplabels: ['选机', '空战', '返航'],
   side: '苏',
   body:
     `            <div class="kv"><b>来袭</b>Ju.52 × 1<span class="r">任务格 36.13 空运</span></div>\n` +
     `            <div class="kv"><b>拦截资格</b>巡逻区内<span class="r">14.4c</span></div>\n` +
-    `            <div class="kv"><b>拦截机</b>1 架<span class="r">14.5 一次一架</span></div>\n` +
     row([
       { img: '苏-Yak4-F.png', on: true, d: '0/27' },
       { img: '苏-I16-F.png', off: true, d: '1/25' },
@@ -338,6 +332,43 @@ const p135 = win('p135', {
   extra: hxg(273, 90),
 })
 
+/* ---------- p136 / p137 当日援军两态：直接克隆 v25 的 p30 帧，只改压暗与地图堆叠 ---------- */
+const v25 = fs.readFileSync(DIR + '/mockup-v25.html', 'utf8')
+const p30wrap = (() => {
+  const at = v25.indexOf('id="p30"')
+  const st = v25.lastIndexOf('<div class="wrap">', at)
+  return v25.slice(st, v25.indexOf('<div class="wrap">', at))
+})()
+function replFrame(id, cap, capText, offCount, dropUnit, stack) {
+  let b = p30wrap.replace('id="p30"', 'id="' + id + '"')
+  b = b.replace(/<p class="cap"><b>[\s\S]*?<\/p>/, '<p class="cap"><b>' + cap + '</b>\n        ' + capText + '</p>')
+  let n = 0
+  b = b.replace(/<div class="pk__c">/g, (m) => (++n <= offCount ? '<div class="pk__c off">' : m))
+  if (dropUnit) {
+    const pat = new RegExp('<div class="unit[^"]*"><span class="dot"></span><img class="uimg" src="样稿素材/' + dropUnit + '\\.png" alt="" /></div>')
+    b = b.replace(pat, '')
+  }
+  if (stack) {
+    b = b.replace('4 / 4', stack)
+    b = b.replace('class="badge">4<', 'class="badge">3<')
+  }
+  return b
+}
+const p136 = replFrame(
+  'p136',
+  'p136 · 当日援军：落下即原地压暗',
+  '地图上落两枚，窗里那两张<b>不抽走、不重排</b>，原地压暗；版式一格未动。',
+  2,
+)
+const p137 = replFrame(
+  'p137',
+  'p137 · 点压暗那张＝该枚回窗',
+  '点窗里压暗的那张，该枚<b>收回窗口</b>、亮度复原，地图上对应算子同时撤走（堆叠 4/4 → 3/4）。',
+  1,
+  '轴-129步兵师',
+  '3 / 4',
+)
+
 const frames =
   `    <div class="wrap">
       <p class="cap"><b>p127 · 任务类型在右键菜单里就定死</b>
@@ -346,38 +377,38 @@ ${p127}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p128 · 空军轰炸（14.7b）：一窗五步</b>
-        窗头写死任务名与条款，步短签就是这条链：宣布 / 付货 / 横移 / 掷骰 / 确认。初始列与付补给在同一窗里给，不另开轰炸窗。</p>
+      <p class="cap"><b>p128 · 空军轰炸（14.7b）：一窗四步，第一步在窗里点机</b>
+        步短签：选机 / 横移 / 掷骰 / 确认。第一步就在窗内的机队里点要出动的飞机（不再先回地图点机），压暗的是航程不够或已出动的那几张；轰炸<b>不吃补给</b>，窗里没有付补给一行，初始列与横移只作读数。</p>
 ${p128}
     </div>
 ` +
   `    <div class="wrap">
       <p class="cap"><b>p129 · 低空扫射（14.7d）：三步，单机</b>
-        自己的链只有 宣布 / 结算 / 返航；单机由 14.7d-B 卡住（选第二架即拒），观察员 10.0b、天气正常、不得兼破交 都是这一窗的输入。</p>
+        自己的链是 选机 / 结算 / 返航；机队里点第二架即拒（14.7d-B 单机），观察员 10.0b、天气正常 都是这一窗的输入。</p>
 ${p129}
     </div>
 ` +
   `    <div class="wrap">
       <p class="cap"><b>p130 · 破交（14.8）：打铁路格，落运输破坏标记</b>
-        目标必须是铁路格，战果不是伤亡而是运输破坏标记（14.8c）；窗里没有对地损伤分配那一段。</p>
+        链是 选机 / 掷骰 / 结算 / 返航；第一步在窗里点机（He.111 打得到、Ju.88 航程不够就压暗）。目标必须是铁路格，战果是运输破坏标记（14.8c），窗里没有对地损伤分配那一段。</p>
 ${p130}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p131 · 空运（14.9）：装 SP 与单位，卸在目的地</b>
-        装载 SP 用步进器（机型运力 14.9a），单位货物点选，超限卸载是 14.9f 的那一条例外；退路在一行里：恢复自动卸载 / 本次全部退运。</p>
+      <p class="cap"><b>p131 · 空运（14.9）：先选运输机，装货在后一步</b>
+        链是 选机 / 装载 / 卸载 / 结算 / 返航。第一步只点机（运力不够的压暗），货舱容量按机型印值 14.9a 先报出来；装 SP 的步进器、超限卸载 14.9f 都落在「装载」那一步。</p>
 ${p131}
     </div>
 ` +
   `    <div class="wrap">
       <p class="cap"><b>p132 · 空投（14.10）：计划回合必须早执行回合 ≥2</b>
-        比空运多两格步进器（计划 / 执行），少卸载与超限；货物落地逐件 2 骰（14.10），所以窗里只报「2 T SP ＋ 0 单位」。</p>
+        链是 选机 / 装载 / 投放 / 结算 / 返航。第一步在窗里点运输机，计划回合与执行回合的差在窗里先亮出 14.10b 的 ≥2 约束；落地逐件 2 骰，放在「投放」那一步。</p>
 ${p132}
     </div>
 ` +
   `    <div class="wrap">
       <p class="cap"><b>p133 · 战机扫荡（14.6）：只打空战，不掷对地</b>
-        目标就是敌基地，结算只有 14.3 的空战；「对地 不掷」这一行明写，免得玩家等一轮轰炸结果。</p>
+        链是 选机 / 空战 / 掷骰 / 返航，第一步先点两架 Bf.110；目标就是敌基地，结算只有 14.3 的空战，「对地 不掷」明写，免得玩家等一轮轰炸结果。</p>
 ${p133}
     </div>
 ` +
@@ -388,11 +419,13 @@ ${p134}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p135 · 拦截（14.5）：防守方那一扇</b>
-        这一扇归防守方：看资格（14.4c 巡逻区）、点一架拦截机（一次一架、不强制），结算走 14.3e-B 的点名空战；放弃就是「不拦截」。</p>
+      <p class="cap"><b>p135 · 拦截（14.5）：防守方那一扇，第一步在窗里选拦截机</b>
+        这一扇归防守方：看资格（14.4c 巡逻区）、在窗里点一架拦截机（一次一架、不强制），结算走 14.3e-B 的点名空战；放弃就是「不拦截」。</p>
 ${p135}
     </div>
-`
+` +
+  p136 +
+  p137
 
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
 console.log('ok')
