@@ -32,8 +32,8 @@ const SCREENS: readonly { key: ScreenKey; label: string }[] = [
   { key: 'vars', label: '变量与事件' },
 ]
 
-/** 当前选中的表（null = 还没选，抽屉只有 chip 一行） */
-const screen = ref<ScreenKey | null>(null)
+/** 当前选中的表（p21 定稿：CRT 为默认屏，打开即可看原卡） */
+const screen = ref<ScreenKey | null>('crt')
 
 /** 当前屏的印卡扫描图（没选表 ⇒ 空数组） */
 const scans = computed(() => (screen.value === null ? [] : panelScansOf(screen.value)))
@@ -85,7 +85,7 @@ watch(screen, () => {
     </div>
 
     <p v-if="scans.length === 0" class="charts__blank" aria-hidden="true"></p>
-    <div v-for="scan in scans" :key="scan.id" class="charts__scan">
+    <div v-for="(scan, i) in scans" :key="scan.id" class="charts__scan">
       <a class="charts__link" :href="scanUrl(scan.image)" target="_blank" rel="noopener">
         <span v-if="!scanReady(scan.image)" class="charts__img charts__img--pending"
           >正在读图…</span
@@ -97,6 +97,7 @@ watch(screen, () => {
           :alt="scan.title"
           @load="markReady(scanUrl(scan.image))"
         />
+        <span class="charts__cap num">官方图表 v4.3 · 第 {{ i + 1 }} 页</span>
       </a>
     </div>
   </div>
@@ -106,30 +107,31 @@ watch(screen, () => {
 .charts {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
+  padding: 8px 9px;
 }
 
 .charts__tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: 6px;
 }
 
 .charts__tab {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
-  color: var(--color-ink);
-  font-size: var(--text-xs);
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--color-cold-ink);
+  font-size: var(--window-text-xs);
   cursor: pointer;
 }
 
 .charts__tab--on {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-  font-weight: 700;
+  background: var(--color-cold-brass);
+  border-color: var(--color-cold-brass);
+  color: var(--color-cold-ink);
 }
 
 /* 没选表时不占高度：只留 chip 一行（口径：打开只有头 + chip） */
@@ -142,22 +144,44 @@ watch(screen, () => {
 }
 
 .charts__link {
+  position: relative;
   display: block;
+  width: 302px;
   max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 2px;
+  background: var(--color-cold-panel);
 }
 
 .charts__img {
-  max-width: 100%;
+  display: block;
+  width: 100%;
   height: auto;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
+}
+
+.charts__cap {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 19px;
+  padding: 2px 7px 0;
+  background: rgb(0 0 0 / 0.72);
+  color: var(--color-cold-ink);
+  font-size: var(--window-text-xs);
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .charts__img--pending {
-  display: block;
-  padding: var(--space-3);
+  width: 100%;
+  height: 96px;
+  padding: 8px;
   color: var(--color-muted);
-  font-size: var(--text-xs);
+  font-size: var(--window-text-xs);
+  line-height: 1.3;
 }
 </style>

@@ -34,33 +34,42 @@ const railText = computed(() => {
   return `轴 ${axis} · 苏 ${soviet} ${boost}升`
 })
 
-const boxText = computed(() => `${containers.boxes.length} 盒`)
+const boxText = computed(
+  () => `${containers.boxes.filter((box) => box.side === workbench.activeSide).length} 盒`,
+)
 
 const cacheSide = computed(() => (workbench.activeSide === 'soviet' ? '苏' : '轴'))
 const cacheText = computed(() => String(workbench.supplyCacheHoldings[workbench.activeSide]))
 
 function holdingsOf(kind: BoxKind): number {
   return containers.boxes
-    .filter((box) => box.kind === kind)
+    .filter((box) => box.kind === kind && box.side === workbench.activeSide)
     .reduce((sum, box) => sum + box.holdings.length, 0)
 }
 
-const rows = computed<readonly { label: string; value: string }[]>(() => [
-  { label: '回合', value: `T${containers.turn} · ${shortDate(containers.date)}` },
-  {
-    label: '轨位',
-    value: `${containers.turnTrack.currentTurn}/${containers.turnTrack.slots.length}`,
-  },
-  { label: '天气', value: weatherText.value },
-  { label: '铁路容量', value: railText.value },
-  { label: `缓存 · ${cacheSide.value}`, value: cacheText.value },
-  { label: '盒 · 名录', value: boxText.value },
-  { label: '死亡堆', value: `${holdingsOf('deadPile')} 枚` },
-  { label: '损毁池', value: '—' },
-  { label: '编队抽牌', value: '—' },
-  { label: '特殊补员', value: `${holdingsOf('specialReplBox')} 枚` },
-  { label: '空军盒 · 盘', value: `${holdingsOf('airBox')} 枚` },
-])
+const rows = computed<readonly { label: string; value: string }[]>(() => {
+  const side = cacheSide.value
+  const base = [
+    { label: '回合', value: `T${containers.turn} · ${shortDate(containers.date)}` },
+    {
+      label: '轨位',
+      value: `${containers.turnTrack.currentTurn}/${containers.turnTrack.slots.length}`,
+    },
+    { label: '天气', value: weatherText.value },
+    { label: '铁路容量', value: railText.value },
+    { label: `缓存 · ${side}`, value: cacheText.value },
+    { label: `盒 · 名册 · ${side}`, value: boxText.value },
+    { label: '死亡堆', value: `${holdingsOf('deadPile')} 枚` },
+    { label: '损毁池', value: '—' },
+    { label: '编队抽牌', value: '—' },
+    { label: '特殊补员', value: `${holdingsOf('specialReplBox')} 枚` },
+    { label: `空军盒 · ${side}`, value: `${holdingsOf('airBox')} 枚` },
+  ]
+  // p46：苏方另有东北 / 东南两个边缘盒；轴方无此栏（p42 只到空军盒）
+  return workbench.activeSide === 'soviet'
+    ? [...base, { label: `图边盒 · ${side}`, value: `${holdingsOf('edgeBox')} 枚` }]
+    : base
+})
 </script>
 
 <template>

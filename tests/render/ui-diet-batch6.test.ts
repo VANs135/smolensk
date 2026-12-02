@@ -111,4 +111,38 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(view).toContain('<MoveSettlementDock v-else-if="moveSettlementCompact"')
     expect(read('src/stores/map-view.ts')).toContain("'盒内动作：死亡堆'")
   })
+
+  it('p21 表：CRT 默认屏、302 宽原卡与 19 高图注', () => {
+    const charts = read('src/components/game/ChartTableDrawer.vue')
+    expect(charts).toContain("ref<ScreenKey | null>('crt')")
+    expect(charts).toContain('官方图表 v4.3')
+    expect(charts).toContain('charts__cap')
+    expect(charts).toContain('width: 302px')
+
+    const view = read('src/views/GameTableView.vue')
+    expect(view).toContain('gt__drawer--charts')
+    expect(view).toContain('.gt__drawer--charts')
+  })
+
+  it('p22 战报：只留三数与一行一条，检索 / 重放 / 规则索引不再进面板', () => {
+    const log = read('src/components/session/SettlementLogPanel.vue')
+    expect(log).toContain('log__stats')
+    expect(log).toContain('共 <b>')
+    expect(log).toContain('成功 <b>')
+    expect(log).toContain('被拒 <b>')
+    expect(log).toContain('rowsNewest')
+    expect(log).not.toContain('重放复算')
+    expect(log).not.toContain('按规则号筛选')
+    expect(log).not.toContain('只看被拒')
+    expect(read('src/views/GameTableView.vue')).toContain('gt__drawer--log')
+  })
+
+  it('p46 记录轨与盒按当前方过滤，苏方多一栏图边盒', () => {
+    const panel = read('src/components/game/StatusRecordPanel.vue')
+    expect(panel).toContain('box.side === workbench.activeSide')
+    expect(panel).toContain('盒 · 名册 · ${side}')
+    expect(panel).toContain('空军盒 · ${side}')
+    expect(panel).toContain('图边盒 · ${side}')
+    expect(panel).toContain("workbench.activeSide === 'soviet'")
+  })
 })

@@ -849,7 +849,8 @@ onBeforeUnmount(() => {
         v-show="!hotkeys.panelCollapsed"
         class="gt__drawer"
         :class="{
-          'gt__drawer--wide': drawer === 'log',
+          'gt__drawer--log': drawer === 'log',
+          'gt__drawer--charts': drawer === 'charts',
           'gt__drawer--settings': drawer === 'settings',
           'gt__drawer--narrow': drawer === 'status' && statusView === 'feedback',
           'gt__drawer--record': drawer === 'status' && statusView === 'record',
@@ -1368,8 +1369,13 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(14px);
 }
 
-.gt__drawer--wide {
-  width: var(--command-drawer-wide);
+/* p21 表 / p22 战报：320 全高（与设置、胜利条件同宽） */
+.gt__drawer--log {
+  width: min(320px, 94%);
+}
+
+.gt__drawer--charts {
+  width: min(320px, 94%);
 }
 
 /* p45：设置与胜利条件同为 320 全高 sheet */
