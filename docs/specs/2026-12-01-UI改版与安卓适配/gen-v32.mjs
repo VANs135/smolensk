@@ -531,12 +531,12 @@ const p156 = win('p156', {
   steplabels: ['发起炮击', '付补给', '战果结算'],
   body:
     `            <div class="kv"><b>需付</b>2 T<span class="r">初始列 8-11</span></div>\n` +
-    acg('<b>点一枚缓存</b> 21.10：一枚抵 2 T，降不到 0 不找零') +
-    `            <div class="kv"><b>缓存</b>2 枚<span class="r">枚 1＝2 T</span></div>\n` +
+    acg('<b>点一枚缓存＝先用它</b> 21.10：一枚抵 2 T，够不够看付后行') +
     chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
-    `            <div class="kv"><b>付后</b>SP 0 T<span class="r">缓存 2 → 1 · 站不动</span></div>\n`,
+    `            <div class="kv"><b>来源</b>缓存 1 枚<span class="r">不补 SP</span></div>\n` +
+    `            <div class="kv"><b>付后</b>足额 8-11<span class="r">缓存 2 → 1 · 站不动</span></div>\n`,
   acts: `            <div class="axt"><span>缓存抵 2 T</span><span class="ct">溢出 0 T · 不退</span></div>\n`,
-  foot: `<div class="bbtn bbtn--g">付 2 T</div><div class="bbtn bbtn--p">用 1 枚缓存</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', false, '点-SP5.png') +
@@ -545,7 +545,7 @@ const p156 = win('p156', {
     spm(390, 200, '44.17', false, '点-SP4.png'),
 })
 
-/* ---------- p157 炮击 · 缓存只抵 2 T：补 1 T 打足额，或降列 ---------- */
+/* ---------- p157 炮击 · 缓存抵 2 T 后点站续 1 T：单一「支付完成」 ---------- */
 const p157 = win('p157', {
   head: '炮击',
   tag: '10.1b · 2/3',
@@ -553,12 +553,13 @@ const p157 = win('p157', {
   steplabels: ['发起炮击', '付补给', '战果结算'],
   body:
     `            <div class="kv"><b>需付</b>3 T<span class="r">列 12-16 · 3 枚合计</span></div>\n` +
-    acg('<b>点一枚缓存抵 2 T</b> 不补 SP 即按 2 T 的最高列打（21.10 部分火力）') +
-    `            <div class="kv"><b>缓存</b>1 枚<span class="r">抵 2 T · 溢出 0 T</span></div>\n` +
+    acg('<b>点缓存＝先用它</b> 不够再点地图上的 SP 续上，够不够自己看付后行') +
+    `            <div class="kv"><b>缓存</b>1 枚<span class="r">抵 2 T</span></div>\n` +
     chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
-    `            <div class="kv"><b>两种结算</b>补 1 T 或降列<span class="r">降列 → 8-11（2 T）</span></div>\n`,
-  acts: `            <div class="axt"><span>补差 1 T · 站 36.13</span><span class="ct">降列则值按 8-11</span></div>\n`,
-  foot: `<div class="bbtn bbtn--g">只打降列</div><div class="bbtn bbtn--p">付 1 T</div>`,
+    `            <div class="kv"><b>来源</b>缓存 1 ＋ 36.13<span class="r">补 1 T ＝ 足额</span></div>\n` +
+    `            <div class="kv"><b>付后</b>足额 12-16<span class="r">不补则 降列 8-11</span></div>\n`,
+  acts: `            <div class="axt"><span>缓存 2 → 1</span><span class="ct">站 5 SP → 4 SP</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', true, '点-SP5.png') +
@@ -580,7 +581,7 @@ const p158 = win('p158', {
     chips([{ st: 'on', t: 'S' }, { t: 'S' }]) +
     `            <div class="kv"><b>付后</b>SP 0 T<span class="r">缓存 2 → 1 · 白花 1 T</span></div>\n`,
   acts: `            <div class="axt"><span>站不动</span><span class="ct">省不下这 1 T · 只是换个钱包</span></div>\n`,
-  foot: `<div class="bbtn bbtn--g">用 1 枚缓存</div><div class="bbtn bbtn--p">付 1 T</div>`,
+  foot: `<div class="bbtn bbtn--p">支付完成</div>`,
   extra:
     hxg(273, 90) +
     spm(120, 96, '36.13', false, '点-SP5.png') +
