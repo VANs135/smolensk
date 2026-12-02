@@ -18,11 +18,19 @@ import { feedbackRowsOf, useWorkbenchStore } from '@/stores'
  */
 const workbench = useWorkbenchStore()
 
+/** p25：战况菜单的「操作反馈」sheet 用 168 窄窗；标题由抽屉头承担，体内只留条数 */
+const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
+
 /** 展示条数（最近 N 条） */
 const LIMIT = 6
 
 const rows = computed(() =>
   feedbackRowsOf({ log: workbench.log, moveBlocked: workbench.moveBlocked, limit: LIMIT }),
+)
+
+/** p25：窄窗是“为什么这一步不行”，已完成的流水账（success）不占这 168 */
+const shownRows = computed(() =>
+  props.compact ? rows.value.filter((row) => row.tone !== 'success') : rows.value,
 )
 
 /**
@@ -51,17 +59,17 @@ const TONE_KINDS: Record<string, 'info' | 'success' | 'warning' | 'danger' | 'ne
 </script>
 
 <template>
-  <section class="feedback" aria-label="操作反馈">
+  <section class="feedback" :class="{ 'feedback--compact': props.compact }" aria-label="操作反馈">
     <div class="feedback__head">
-      <span class="feedback__title">操作反馈</span>
+      <span v-if="!props.compact" class="feedback__title">操作反馈</span>
       <span class="muted num">最近 {{ LIMIT }} 条</span>
     </div>
     <p v-if="refusal !== null" class="feedback__refusal" :title="refusal.rule">
       <span class="feedback__text">{{ refusal.reason }}</span>
     </p>
-    <ul v-if="rows.length > 0" class="feedback__list">
+    <ul v-if="shownRows.length > 0" class="feedback__list">
       <li
-        v-for="row in rows"
+        v-for="row in shownRows"
         :key="row.id"
         class="feedback__row"
         :class="`feedback__row--${row.tone}`"
@@ -141,5 +149,20 @@ const TONE_KINDS: Record<string, 'info' | 'success' | 'warning' | 'danger' | 'ne
 .feedback__text {
   flex: 1;
   word-break: break-word;
+}
+
+/* p25：168 窄窗只留条数与条目，标题交给抽屉头 */
+.feedback--compact .feedback__head {
+  justify-content: flex-start;
+  padding-bottom: 2px;
+}
+
+.feedback--compact .feedback__row {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-cold-hair);
+}
+
+.feedback--compact .feedback__list {
+  max-height: none;
 }
 </style>

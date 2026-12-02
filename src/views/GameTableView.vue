@@ -1,4 +1,6 @@
+<!-- 对局台宿主：地图 / 抽屉 / 会话同屏；拆分另案 -->
 <script setup lang="ts">
+/* eslint-disable max-lines */
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 
 import { BaseButton, PANEL_FLAT, RuleTip } from '@/components/base'
@@ -14,11 +16,17 @@ import {
   ChartTableDrawer,
   DecisionQueue,
   EdgeBandTag,
+  GearMenu,
   HotkeyHelpPanel,
   MapActionPopover,
   OverstackPanel,
+  StatusMenu,
+  StatusRecordPanel,
+  StatusVictoryPanel,
   UnitPanel,
 } from '@/components/game'
+import type { StatusView } from '@/components/game/status-view'
+import { statusHeadTitleOf } from '@/components/game/status-view'
 import type { AuxCardView } from '@/stores/containers'
 import { MapCanvas, MapDock } from '@/components/map'
 import { MovePanel } from '@/components/move'
@@ -38,7 +46,7 @@ import { TutorialGuide } from '@/components/tutorial'
 import { provideUiMode } from '@/components/ui-mode'
 import { useBoxRail } from '@/components/game/box-rail'
 import { useOnlineTableIsolation } from '@/components/game/online-isolation'
-import { VictoryDialog, VictoryPanel } from '@/components/victory'
+import { VictoryDialog } from '@/components/victory'
 import type { HexRef } from '@/data'
 import HexInfoBox from '@/components/game/HexInfoBox.vue'
 import StackTray from '@/components/game/StackTray.vue'
@@ -193,6 +201,10 @@ function tutorialHexToWindow(hex: HexRef): { x: number; y: number } | null {
 const mapLayerToggles = reactive({ ...DEFAULT_MAP_LAYERS })
 const drawer = ref<TableDrawer>('status')
 const openedDrawers = reactive(new Set<TableDrawer>())
+/** p23：战况图标先出 168 菜单，点什么再开对应 sheet；不再把整本战况常驻在一扇窗里 */
+const statusMenu = ref(false)
+const statusView = ref<StatusView>('record')
+const statusHeadTitle = computed(() => statusHeadTitleOf(statusView.value))
 const session = computed(() => mapView.session)
 /**
  * 用户 2026-11-13：空军任务窗按三面板给标题（① 选飞机发起 → ② 结算任务 → ③ 返航），
@@ -230,11 +242,28 @@ const sessionSubtitle = computed(() => {
   return REINFORCE_SUBTITLE[mapView.sessionStep?.id ?? ''] ?? current.subtitle
 })
 function openDrawer(next: TableDrawer): void {
+  statusMenu.value = false
   drawer.value = next
   openedDrawers.add(next)
   hotkeys.panelCollapsed = false
 }
 useOnlineInterceptionDrawer(openDrawer)
+
+/** p23：点战况图标出菜单；再点同一图标收起；菜单项负责开 sheet */
+function toggleStatusMenu(): void {
+  if (!hotkeys.panelCollapsed && drawer.value === 'status') {
+    hotkeys.panelCollapsed = true
+    statusMenu.value = false
+    return
+  }
+  statusMenu.value = !statusMenu.value
+}
+
+/** p23：菜单项 → 对应 sheet；窗头副题随选项换，窗宽由视图决定 */
+function openStatusView(view: StatusView): void {
+  statusView.value = view
+  openDrawer('status')
+}
 
 /*
  * 2026-11-25：盒面常驻地图下方（托盘只剩盒段），重建教学的「开盒 / 关盒」不再需要代劳——
@@ -530,9 +559,15 @@ onBeforeUnmount(() => {
         class="gt__band-btn"
         :title="item.label"
         :aria-label="item.label"
-        :aria-expanded="!hotkeys.panelCollapsed && drawer === item.id"
-        :aria-controls="'table-drawer-' + item.id"
-        @click="toggleDrawer(item.id)"
+        :aria-expanded="
+          item.id === 'status'
+            ? statusMenu || (!hotkeys.panelCollapsed && drawer === 'status')
+            : !hotkeys.panelCollapsed && drawer === item.id
+        "
+        :aria-controls="
+          item.id === 'status' ? 'table-status-menu table-drawer-status' : 'table-drawer-' + item.id
+        "
+        @click="item.id === 'status' ? toggleStatusMenu() : toggleDrawer(item.id)"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path :d="item.icon" />
@@ -591,11 +626,19 @@ onBeforeUnmount(() => {
       </button>
 
       <Teleport to="body">
-        <div v-if="quickMenu" class="gt__band-menu">
-          <button type="button" @click="openQuickDrawer('settings')">设置</button>
-          <button v-if="!online.active" type="button" @click="openSaveFromMenu()">存读档</button>
-          <button type="button" @click="ui.navigate('home')">退出对局</button>
-        </div>
+        <GearMenu
+          v-if="quickMenu"
+          :show-save="!online.active"
+          @settings="openQuickDrawer('settings')"
+          @save="openSaveFromMenu()"
+          @exit="ui.navigate('home')"
+        />
+        <!-- p23：战况先出 168 菜单；点什么再开对应 sheet -->
+        <StatusMenu
+          v-if="statusMenu"
+          @select="openStatusView"
+          @close="statusMenu = false"
+        />
       </Teleport>
     </header>
 
@@ -778,11 +821,19 @@ onBeforeUnmount(() => {
       <aside
         v-show="!hotkeys.panelCollapsed"
         class="gt__drawer"
-        :class="{ 'gt__drawer--wide': drawer === 'log' }"
-        :aria-label="drawers.find((item) => item.id === drawer)?.label"
+        :class="{
+          'gt__drawer--wide': drawer === 'log',
+          'gt__drawer--narrow': drawer === 'status' && statusView === 'feedback',
+          'gt__drawer--record': drawer === 'status' && statusView === 'record',
+        }"
+        :aria-label="drawer === 'status' ? statusHeadTitle : drawers.find((item) => item.id === drawer)?.label"
       >
         <header class="gt__drawer-head">
-          <strong>{{ drawers.find((item) => item.id === drawer)?.label }}</strong>
+          <strong>{{
+            drawer === 'status'
+              ? statusHeadTitle
+              : drawers.find((item) => item.id === drawer)?.label
+          }}</strong>
           <BaseButton
             size="sm"
             variant="ghost"
@@ -799,24 +850,12 @@ onBeforeUnmount(() => {
           id="table-drawer-status"
           class="gt__drawer-body"
         >
-          <ActionFeedbackStrip />
-          <!--
-            #6 + R1 + R3（用户 2026-11-16）：**状态抽屉按段只留一段**。
-            增援 / 补给 / 容器三块不再同时挂：只显示当前段那一块（另两块让位，不是删除）；
-            增援会话开着时抽屉的 `only="info"` 也让位给地图会话，会话关掉后抽屉仍完整。
-          -->
-          <template v-if="workbench.phase === 'reinforcement' && session?.kind !== 'reinforce'">
-            <ReinforcementPanel only="info" />
-          </template>
-          <template v-else-if="workbench.phase === 'supply'">
-            <SupplyPanel only="ledger" />
-          </template>
-          <ContainersPanel v-else only="info" />
-          <!--
-            用户 2026-11-11：战况里删两块挂载 —— 初设面板与专规机制；
-            组件与数据不动，裁判视图另有挂载。
-          -->
-          <VictoryPanel />
+          <!-- p23 / p25 / p42 / p44：战况按菜单项分视图，一屏只留当前那一块 -->
+          <ActionFeedbackStrip v-if="statusView === 'feedback'" compact />
+          <StatusRecordPanel v-else-if="statusView === 'record'" />
+          <ReinforcementPanel v-else-if="statusView === 'reinforcement'" only="info" />
+          <SupplyPanel v-else-if="statusView === 'supply'" only="ledger" />
+          <StatusVictoryPanel v-else />
         </div>
 
         <!--
@@ -1240,41 +1279,6 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 
-.gt__band-menu {
-  position: fixed;
-  top: 44px;
-  right: 0;
-  /* 抽屉 130；齿轮菜单 Teleport 到 body，才能压在 side sheet 上 */
-  z-index: 140;
-  display: flex;
-  flex-direction: column;
-  min-width: 180px;
-  border: 1px solid var(--color-cold-edge);
-  background: var(--color-frame-glass);
-  backdrop-filter: blur(14px);
-}
-
-.gt__band-menu button {
-  padding: 8px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--color-cold-hair);
-  background: transparent;
-  color: var(--color-cold-ink);
-  font: inherit;
-  font-size: var(--window-text-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.gt__band-menu button:last-child {
-  border-bottom: 0;
-}
-
-.gt__band-menu button:hover {
-  background: #211d0f;
-  color: var(--color-cold-brass-2);
-}
-
 .gt__workspace {
   display: flex;
   position: relative;
@@ -1332,6 +1336,15 @@ onBeforeUnmount(() => {
 
 .gt__drawer--wide {
   width: var(--command-drawer-wide);
+}
+
+/* p25：操作反馈 168 窄 sheet；p42 记录轨与盒 240；其余战况视图仍 320 */
+.gt__drawer--narrow {
+  width: 168px;
+}
+
+.gt__drawer--record {
+  width: 240px;
 }
 
 .gt__drawer-head {
@@ -1572,6 +1585,14 @@ onBeforeUnmount(() => {
   .gt__drawer--wide {
     width: min(var(--command-drawer-wide), calc(100% - 2 * var(--space-2)));
   }
+
+  .gt__drawer--narrow {
+    width: 168px;
+  }
+
+  .gt__drawer--record {
+    width: 240px;
+  }
 }
 
 /*
@@ -1592,6 +1613,14 @@ onBeforeUnmount(() => {
 
   .gt__drawer--wide {
     width: min(var(--command-drawer-wide), calc(100% - 2 * var(--space-2)));
+  }
+
+  .gt__drawer--narrow {
+    width: 168px;
+  }
+
+  .gt__drawer--record {
+    width: 240px;
   }
 }
 </style>

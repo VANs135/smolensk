@@ -1,0 +1,108 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { useContainersStore, useWorkbenchStore } from '@/stores'
+import type { BoxKind } from '@/engine/rules'
+
+/**
+ * p42 记录轨与盒（240 窄表）
+ *
+ * 只铺“一眼读数”：回合 / 轨位 / 天气 / 铁路容量 / 缓存 / 盒名录与六类盒存量。
+ * 设计里“损毁池”“编队抽牌”在现有 store 没有直接计数源，先照实显示 `—`，
+ * 不用近似数冒充规则账。
+ */
+const containers = useContainersStore()
+const workbench = useWorkbenchStore()
+
+const weatherText = computed(() =>
+  containers.weather.air === 'normal' ? '正常飞行' : '受限飞行',
+)
+
+/** 设计用短日期：1941-07-08 → 1941.7.8 */
+function shortDate(text: string): string {
+  const parts = text.split('-').map((part) => Number(part))
+  return parts.length === 3 && parts.every((part) => Number.isFinite(part))
+    ? `${parts[0]}.${parts[1]}.${parts[2]}`
+    : text
+}
+
+const railText = computed(() => {
+  const entries = containers.railCapTrack.sides
+  const axis = entries.find((entry) => entry.side === 'axis')?.current ?? 0
+  const soviet = entries.find((entry) => entry.side === 'soviet')?.current ?? 0
+  const boost = shortDate(containers.railCapTrack.boostDate).split('.').slice(1).join('.')
+  return `轴 ${axis} · 苏 ${soviet} ${boost}升`
+})
+
+const boxText = computed(() => `${containers.boxes.length} 盒`)
+
+const cacheSide = computed(() => (workbench.activeSide === 'soviet' ? '苏' : '轴'))
+const cacheText = computed(() => String(workbench.supplyCacheHoldings[workbench.activeSide]))
+
+function holdingsOf(kind: BoxKind): number {
+  return containers.boxes
+    .filter((box) => box.kind === kind)
+    .reduce((sum, box) => sum + box.holdings.length, 0)
+}
+
+const rows = computed<readonly { label: string; value: string }[]>(() => [
+  { label: '回合', value: `T${containers.turn} · ${shortDate(containers.date)}` },
+  {
+    label: '轨位',
+    value: `${containers.turnTrack.currentTurn}/${containers.turnTrack.slots.length}`,
+  },
+  { label: '天气', value: weatherText.value },
+  { label: '铁路容量', value: railText.value },
+  { label: `缓存 · ${cacheSide.value}`, value: cacheText.value },
+  { label: '盒 · 名录', value: boxText.value },
+  { label: '死亡堆', value: `${holdingsOf('deadPile')} 枚` },
+  { label: '损毁池', value: '—' },
+  { label: '编队抽牌', value: '—' },
+  { label: '特殊补员', value: `${holdingsOf('specialReplBox')} 枚` },
+  { label: '空军盒 · 盘', value: `${holdingsOf('airBox')} 枚` },
+])
+</script>
+
+<template>
+  <table class="record-table" aria-label="记录轨与盒">
+    <tbody>
+      <tr v-for="row in rows" :key="row.label">
+        <th scope="row">{{ row.label }}</th>
+        <td :title="row.value">{{ row.value }}</td>
+      </tr>
+    </tbody>
+  </table>
+</template>
+
+<style scoped>
+.record-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.record-table th,
+.record-table td {
+  height: 26px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--color-cold-hair);
+  font-size: var(--window-text-xs);
+  line-height: 1.3;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.record-table th {
+  width: 82px;
+  color: var(--color-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.record-table td {
+  overflow: hidden;
+  color: var(--color-cold-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

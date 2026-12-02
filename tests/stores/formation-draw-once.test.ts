@@ -135,15 +135,15 @@ describe('战况抽屉挂载与一键预设初设唯一入口', () => {
     return view.slice(start, end)
   }
 
-  it('战况抽屉不再挂初设面板与专规机制，只留战况三块与阶段仪表', () => {
+  it('战况抽屉不挂初设面板与专规机制，按 p23 菜单只挂当前一块', () => {
     const drawer = statusDrawerSource()
     expect(drawer).not.toContain('<SetupPanel')
     expect(drawer).not.toContain('<ExclusiveRulesPanel')
-    expect(drawer).toContain('<VictoryPanel />')
-    // 阶段仪表（2026-11-10 #6）与容器信息（盒子唯一展示）仍保留；
-    // R3（2026-11-16）：三块按段只留一段 ⇒ 容器块是链尾的 `v-else`
-    expect(drawer).toContain('<ReinforcementPanel only="info" />')
-    expect(drawer).toMatch(/<ContainersPanel\s+v-else\s+only="info"\s*\/>/)
+    // p23：战况先出菜单，抽屉按 statusView 只挂一块；胜利条件是默认尾块
+    expect(drawer).toContain('<ActionFeedbackStrip v-if="statusView === \'feedback\'" compact />')
+    expect(drawer).toMatch(/<StatusRecordPanel v-else-if="statusView === 'record'" \/>/)
+    expect(drawer).toMatch(/<ReinforcementPanel\s+v-else-if="statusView === 'reinforcement'"\s+only="info"\s*\/>/)
+    expect(drawer).toMatch(/<StatusVictoryPanel v-else \/>/)
   })
 
   it('一键预设（自动放置）只在地图左上角「初设」栏可点', () => {
