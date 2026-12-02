@@ -777,6 +777,72 @@ const p166 = win('p166', {
     spm(222, 152, '+2', false, '轴-106步兵师.png')
 })
 
+/* ---------- p167 战斗结算 · 只有守方挨打（攻方 0 点，强制段对攻方整段跳过） ---------- */
+const p167 = win('p167', {
+  head: '战斗结算',
+  tag: '9.11 · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'on' }, { t: '撤退', st: '' }]) +
+    `            <div class="kv"><b>攻方</b>0 点<span class="r">整段跳过</span></div>\n` +
+    acg('<b>只有守方挨打</b> 攻方没有战果可分，守方照常分点（9.11a）') +
+    `            <div class="kv"><b>需承受</b>2 点<span class="r">守方 · 已分 0</span></div>\n` +
+    ug([
+      { img: '苏-109步兵师.png', st: 'on', b: '−1' },
+      { img: '苏-20军HQ.png', b: '0' },
+    ]),
+  acts: `            <div class="axt"><span>守方 分配中</span><span class="ct">攻方 无战果</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">确认强制战果</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(222, 152, '+2', false, '轴-106步兵师.png') +
+    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(318, 108, '+1', false, '苏-20军HQ.png')
+})
+
+/* ---------- p168 战斗结算 · 点全转撤退（可选战果整段不出，守方直接选落点） ---------- */
+const p168 = win('p168', {
+  head: '战斗结算',
+  tag: '9.12 · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '强制战果', st: 'dn' }, { t: '撤退', st: 'on' }]) +
+    `            <div class="kv"><b>撤退</b>2 格<span class="r">守方</span></div>\n` +
+    acg('<b>剩余点全记撤退</b> 点数转成格数后没有可分配的点，可选战果不出（9.10a）') +
+    dest([{ t: '26.14' }, { t: '27.13', on: true }, { t: '28.13' }], true),
+  acts: `            <div class="axt"><span>已选 27.13</span><span class="ct">点灰可重选</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">确认撤退</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(222, 152, '+2', false, '轴-106步兵师.png') +
+    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(318, 108, '+1', false, '苏-20军HQ.png')
+})
+
+/* ---------- p169 战斗结算 · 守方被消灭（无战果、无撤退，只剩推进） ---------- */
+const p169 = win('p169', {
+  head: '战斗结算',
+  tag: '9.13 · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '推进', st: 'on' }]) +
+    `            <div class="kv"><b>守方</b>已消灭<span class="r">27.14 空</span></div>\n` +
+    acg('<b>无战果可结</b> 目标格已空，没有强制战果也没有撤退段（9.12g-A）') +
+    `            <div class="kv"><b>推进至</b>27.14</div>\n` +
+    `            <div class="kv"><b>突袭</b>本次必须推进</div>\n`,
+  acts: `            <div class="axt"><span>守方 无单位</span><span class="ct">目标格 已空</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">推进并结束</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(222, 152, '+2', false, '轴-106步兵师.png')
+})
+
 /* ---------- p145 炮击 · 付补给（吃图上补给的第一处） ---------- */
 const p145 = win('p145', {
   head: '炮击',
@@ -1305,6 +1371,27 @@ ${p165}
       <p class="cap"><b>p166 · 战斗结算 · 掷骰 0 点：战果段整段不出</b>
         强制战果与可选战果都来自这一场的骰点，没打出来就<b>整段不出现</b>——段条只剩 <b>推进</b> 一格，不摆灰、不留空位、编号也不预占。守方侧同一场看到的是「已结 0 点」只读。</p>
 ${p166}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p167 · 结算：只有守方挨打，攻方强制段整段跳过</b>
+        战果表打出的点数按方各算，某方 0 点就不给它开强制战果——攻方这一侧没有段可走，守方照常在自己的单位上分点。段条里攻方的战果段根本不存在，不是压暗。
+      </p>
+${p167}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p168 · 结算：点全转撤退，可选战果整段不出</b>
+        点数被记成撤退格数后就没有剩余点可分配，可选战果这一段直接不出现，守方从强制战果一步进撤退；落点仍是三枚横排、点灰可重选。
+      </p>
+${p168}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p169 · 结算：守方被消灭，只剩推进</b>
+        目标格为空、守方已无单位 ⇒ 没有战果可分、也没有人撤退，段条只剩推进一格；突袭仍是强制推进，按钮不给跳过键。
+      </p>
+${p169}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
