@@ -18,3 +18,5 @@ backup/
 *.jpg
 *.jpeg
 *.vsav
+# 样稿与拼图产物（逐字节留档：mockup-v*/gen-v*/render-v*/compose-v* 与四份定稿文档）
+docs/specs/2026-12-01-UI改版与安卓适配/

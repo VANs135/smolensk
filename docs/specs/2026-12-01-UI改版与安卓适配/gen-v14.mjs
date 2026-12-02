@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars -- 样稿生成脚本：保留的草稿片段不参与门禁 */
 import fs from 'node:fs'
 
 const DIR = 'D:/OCS/smolensk/docs/specs/2026-12-01-UI改版与安卓适配'
