@@ -73,59 +73,40 @@ describe('界面硬伤：源码守卫', () => {
     expect(ratio(solid!, onAccent!)).toBeGreaterThanOrEqual(4.5)
   })
 
-  // UI-6（2026-11-26 实机复核）：左栏 z 高于待答遮罩后，教学卡若还钉 left:12 会被栏背裁掉首字
-  it('UI-6 教学卡让开左栏宽度（不被左栏压掉首字）', () => {
+  // UI-6（2026-12-02 v8 重排）：左栏已删，教学卡不再让 62px，回到贴左 12px
+  it('UI-6 教学卡贴左（左栏已删，不再让栏宽）', () => {
     const guide = read('src/components/tutorial/TutorialGuide.vue')
     const block = guide.slice(guide.indexOf('.tut__card {'))
     const rule = block.slice(0, block.indexOf('}')).replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(rule).toContain('left: calc(var(--command-rail) + 12px)')
-    expect(rule).toContain('var(--command-rail)')
-    expect(rule).not.toMatch(/left:\s*12px/)
+    expect(rule).toContain('left: 12px')
+    expect(rule).not.toContain('--command-rail')
   })
 
-  // UI-7（2026-11-26 用户，v5 口径）：左栏一律纯图标、盒组压在最上、栏底 存档→设置→撤销；
-  // 下方托盘整条删除（盒入口只有左栏这一处，不再有第二条）
-  it('UI-7 左栏：纯图标居中、盒组在最上、栏底存档→设置→撤销，且不再有底部托盘', () => {
+  // UI-7（2026-12-02 用户「主页面按 v8 完整重排」）：左栏整条删除，44px 顶栏图标带一条排下；
+  // 盒组按方着色、功能图标随后、设置钉最右，撤销在设置左侧。
+  it('UI-7 顶栏图标带：盒组在前、功能图标随后、设置钉最右，且不再有左栏与底部托盘', () => {
     const table = read('src/views/GameTableView.vue')
-    // 盒组：单字分组（轴/苏/共）＋ 一盒一枚，点开走 BoxCard 浮窗（不另做抽屉式盒窗）
-    expect(table).toContain('gt__rail-group')
+    expect(table).not.toContain('class="gt__rail"')
+    expect(table).toContain('<header class="gt__band"')
     expect(table).toContain('boxRailGroups')
     expect(table).toContain('containers.setPopupCard(card.id)')
-    // 盒组必须排在抽屉列之前（「压在最上」）—— 必须在**模板切片**里比，直接比全文会被
-    // script 里的解构（`useBoxRail()`）抢先命中，断言恒真等于没守
-    const railTemplate = table.slice(table.indexOf('<nav class="gt__rail"'))
-    expect(railTemplate).toContain('boxRailGroups')
-    expect(railTemplate.indexOf('boxRailGroups')).toBeLessThan(
-      railTemplate.indexOf('gt__rail-main'),
-    )
-    // 抽屉列排除设置；栏底三枚按 存档 / 设置 / 撤销 排
-    expect(table).toContain("drawers.filter((item) => item.id !== 'settings')")
-    const save = table.indexOf('aria-label="存档 / 读档"')
-    const settings = table.indexOf('table-drawer-settings')
-    const undo = table.indexOf('gt__rail-undo')
-    expect(save).toBeGreaterThan(0)
-    expect(settings).toBeGreaterThan(save)
-    expect(undo).toBeGreaterThan(settings)
-    // 一律纯图标 ⇒ 按钮居中（既不是 icon 上字下，也不再是左靠的文字列）
+    const band = table.slice(table.indexOf('<header class="gt__band"'))
+    expect(band.indexOf('boxRailGroups')).toBeLessThan(band.indexOf('railDrawers'))
+    expect(band.indexOf('railDrawers')).toBeLessThan(band.indexOf('gt__band-undo'))
+    expect(band.indexOf('gt__band-undo')).toBeLessThan(band.indexOf('gt__band-gear'))
+    // 设置菜单只三行：表 / 存读档 / 退出对局（退出最后一行）
+    expect(band).toContain('退出对局')
+    expect(band.indexOf('退出对局')).toBeGreaterThan(band.indexOf('存读档'))
+    // 图标一律居中（不是 icon 上字下）
     const rule = table.slice(
-      table.indexOf('.gt__rail-button {'),
-      table.indexOf('.gt__rail-button {' + 900),
+      table.indexOf('.gt__band-btn {'),
+      table.indexOf('.gt__band-btn {' + 900),
     )
-    expect(rule).toContain('flex-direction: row')
     expect(rule).toContain('justify-content: center')
-    expect(rule).not.toContain('justify-content: flex-start')
-
     // 下方不留栏：托盘整条删除（组件不再挂、样式也清掉）
     expect(table).not.toContain('BottomTray')
     expect(table).not.toContain('.gt__tray-dock')
-    // 顶栏收成一行（2026-11-26 用户）：对局页的应用头整条隐藏，品牌与「☰ 主菜单」并进 `FlowStrip` 的
-    // 44px 单行顶栏 —— 于是整条顶栏只有一行，`nowrap` 不许折成两行
-    const flow = read('src/components/session/FlowStrip.vue')
-    expect(flow).toContain('主菜单')
-    expect(flow).toContain('bar__menu-mark')
-    expect(flow).toMatch(/\.bar\s*\{[^}]*height:\s*44px/s)
-    expect(flow).toMatch(/\.bar\s*\{[^}]*flex-wrap:\s*nowrap/s)
-    expect(table).toContain('board-head')
+    // 应用头仍隐藏，地图上方只这一条 44px 工具带
     const app = read('src/App.vue')
     expect(app).toMatch(/\.shell--board \.shell__bar\s*\{[^}]*display:\s*none/s)
   })

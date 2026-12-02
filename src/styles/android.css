@@ -177,85 +177,60 @@ html[data-platform='android'] .tray__body::-webkit-scrollbar {
     order: 1;
   }
 
-  html[data-platform='android'] .gt__rail {
-    order: 2;
-    flex: 0 0 auto;
-    flex-direction: row;
-    align-items: stretch;
-    min-height: var(--android-nav-height);
-    padding: 6px calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom))
-      calc(8px + var(--safe-left));
-    border-top: 1px solid var(--android-hairline);
-    background: var(--color-command-panel);
-    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.08);
-    overflow: visible;
-  }
-
-  /* 五项等分：图标在上、11px 标签在下（Material navigation bar） */
-  html[data-platform='android'] .gt__rail-button {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 56px;
-    padding: 4px 2px;
+  /* v8（2026-12-02）：左栏删除，盒 / 抽屉 / 存设撤全部进 44px 顶栏；触屏热区 44×44 */
+  html[data-platform='android'] .gt__band {
+    height: 44px;
     gap: 2px;
-    border-radius: 16px;
-    font-size: var(--text-xs);
-    line-height: 1.1;
+    padding: 0 2px;
   }
 
-  html[data-platform='android'] .gt__rail-button svg {
+  html[data-platform='android'] .gt__band-box,
+  html[data-platform='android'] .gt__band-btn {
+    width: 44px;
+  }
+
+  html[data-platform='android'] .gt__band-box svg,
+  html[data-platform='android'] .gt__band-btn svg {
     width: 24px;
     height: 24px;
   }
 
-  /* 当前面板：药丸底 + 主题色（Material 的 active indicator） */
-  html[data-platform='android'] .gt__rail-button[aria-expanded='true'] {
-    background: var(--color-command-teal-bg);
-    color: var(--color-command-teal);
-    font-weight: 700;
+  html[data-platform='android'] .gt__band-btn[aria-expanded='true'] {
+    border-color: var(--color-command-teal);
+    background: #211d0f;
+    color: var(--color-cold-brass-2);
   }
 
-  html[data-platform='android'] .gt__rail-end {
-    flex: 1 1 0;
-    margin-left: 0;
+  html[data-platform='android'] .gt__band-sep {
+    display: none;
   }
 }
 
-/* ────────────────────────────── 抽屉 → 底部 sheet ────────────────────────────── */
+/* ────────────────────────────── 抽屉 → 右侧 side sheet ────────────────────────────── */
 
 @media (max-width: 1024px), (orientation: landscape) {
   html[data-platform='android'] .gt__drawer,
   html[data-platform='android'] .gt__drawer--wide {
-    top: auto;
-    left: 0;
+    top: 0;
+    left: auto;
     right: 0;
-    bottom: var(--android-nav-height);
-    width: auto;
-    /* 2026-11-19（用户第 1 条）：其它面板同样收紧，不再占 72% 大屏 */
-    max-height: 60%;
+    bottom: var(--safe-bottom);
+    width: min(var(--command-drawer), 82vw);
+    max-height: none;
     border: 0;
-    border-radius: var(--android-sheet-radius) var(--android-sheet-radius) 0 0;
-    background: var(--color-command-panel);
-    box-shadow: 0 -10px 36px rgb(0 0 0 / 0.26);
-    animation: android-sheet-up 180ms var(--ease-out);
+    border-left: 1px solid var(--color-cold-brass);
+    border-radius: 0;
+    background: var(--color-frame-glass);
+    box-shadow: -12px 0 28px rgb(0 0 0 / 0.5);
+    animation: android-sheet-in 180ms var(--ease-out);
   }
 
-  /* 顶部拖动指示条（纯装饰，不接手势；关闭仍点导航栏同一项） */
-  html[data-platform='android'] .gt__drawer::before {
-    content: '';
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    z-index: 2;
-    width: 36px;
-    height: 4px;
-    transform: translateX(-50%);
-    border-radius: 2px;
-    background: var(--color-command-line);
+  html[data-platform='android'] .gt__drawer--wide {
+    width: min(var(--command-drawer-wide), 82vw);
   }
 
   html[data-platform='android'] .gt__drawer-head {
-    padding-top: 18px;
+    padding-top: var(--space-2);
   }
 }
 
@@ -652,13 +627,13 @@ html[data-platform='android'] .queue__more-body {
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.4);
 }
 
-@keyframes android-sheet-up {
+@keyframes android-sheet-in {
   from {
-    transform: translateY(24px);
+    transform: translateX(24px);
     opacity: 0.6;
   }
   to {
-    transform: translateY(0);
+    transform: translateX(0);
     opacity: 1;
   }
 }

@@ -136,12 +136,12 @@ describe('触摸基线：视口与全局样式', () => {
     expect(read('src/App.vue')).toContain('var(--safe-top)')
   })
 
-  it('窄屏把竖栏转到底部横排、抽屉改成底部浮层（否则手机上地图只剩一条缝）', () => {
+  it('窄屏：左栏已删，抽屉保持右侧 side sheet（v8，不再压成底部浮层）', () => {
     const css = read('src/views/GameTableView.vue')
     const narrow = css.slice(css.indexOf('@media (max-width: 900px)'))
-    expect(narrow).toContain('flex-direction: column')
-    expect(narrow).toContain('.gt__rail')
-    expect(narrow).toContain('flex-direction: row')
-    expect(narrow).toContain('position: absolute')
+    expect(css).not.toContain('gt__rail-button')
+    expect(narrow).toContain('.gt__drawer')
+    expect(narrow).toContain('width: min(var(--command-drawer)')
+    expect(narrow).not.toContain('bottom: calc(34px')
   })
 })

@@ -21,17 +21,19 @@ import { readStoreSource } from '../shared/store-source'
  *   与 `requireAction` 同源，故"界面判据"与"闸门判据"不会走散。
  */
 describe('B35：流程条 / 工具按钮 / 纯文字面板（源码守卫）', () => {
-  it('★ 流程条挂在地图上方，且是 `bar` 形态（只留阶段 / 环节 / 推进 / 一行提示）', () => {
+  it('★ 流程条落在对局台底部，且是 `foot` 形态（22px 七项状态）', () => {
     const game = readFileSync('src/views/GameTableView.vue', 'utf8')
-    expect(game).toContain('<FlowStrip variant="bar">')
-    // 位置：模板里 FlowStrip 必须在 <MapCanvas> **之前**
-    expect(game.indexOf('<FlowStrip variant="bar">')).toBeLessThan(game.indexOf('<MapCanvas'))
+    expect(game).toContain('<FlowStrip ref="flowStrip" variant="foot" />')
+    // 位置：v8 把流程条压到底行，模板里必须在 <MapCanvas> **之后**
+    expect(game.indexOf('<FlowStrip ref="flowStrip" variant="foot" />')).toBeGreaterThan(
+      game.indexOf('<MapCanvas'),
+    )
 
     const strip = readFileSync('src/components/session/FlowStrip.vue', 'utf8')
-    expect(strip).toContain("variant?: 'panel' | 'bar'")
+    expect(strip).toContain("variant?: 'panel' | 'bar' | 'foot'")
     expect(strip).toContain("const isBar = computed<boolean>(() => props.variant === 'bar')")
     const barStart = strip.indexOf('<div v-if="isBar" class="bar"')
-    const barEnd = strip.indexOf('<BasePanel v-else title="流程条（2.2 流程表）">')
+    const barEnd = strip.indexOf('<BasePanel v-else-if="!isFoot" title="流程条（2.2 流程表）">')
     expect(barStart).toBeGreaterThan(0)
     expect(barEnd).toBeGreaterThan(barStart)
     const bar = strip.slice(barStart, barEnd)
@@ -111,20 +113,20 @@ describe('B35：流程条 / 工具按钮 / 纯文字面板（源码守卫）', (
  * （托盘里的"数据表"那一面在 B35 切片 A 已删，note 却还写着"下方数据表…"）。
  */
 describe('批 D 切片 1：界面收口（右栏 / 盒图 / 辅助卡）', () => {
-  it('① 右栏只留只读信息：`<FlowStrip />` 那一份已从对局台删除，地图上方各平台各留一条 bar', () => {
+  it('① 右栏不再有 `FlowStrip`：对局台只留底行一条 foot', () => {
     const game = readFileSync('src/views/GameTableView.vue', 'utf8')
     /*
-     * 2026-11-20：安卓单层顶栏（`gt__topbar`）与桌面 `shell__bar` 是 v-if / v-else 两条
-     * 互斥分支，模板里各有一条 `<FlowStrip variant="bar">`；panel 形态仍不从对局台出现。
+     * 2026-12-02（v8 重排）：顶部两条 bar（安卓 `gt__topbar` / 桌面 `board-head`）已删，
+     * 顶栏改成图标带 `.gt__band`；对局台只剩地图下方一条 foot，panel 形态仍留给验证页。
      */
-    expect((game.match(/<FlowStrip/g) ?? []).length).toBe(2)
-    expect((game.match(/<FlowStrip[^>]*variant="bar"/g) ?? []).length).toBe(2)
-    expect(game).toContain('gt__topbar')
+    expect((game.match(/<FlowStrip/g) ?? []).length).toBe(1)
+    expect((game.match(/<FlowStrip[^>]*variant="foot"/g) ?? []).length).toBe(1)
+    expect(game).toContain('gt__band')
     // panel 形态本身仍留给引擎验证页
     const bench = readFileSync('src/views/WorkbenchView.vue', 'utf8')
     expect(bench).toContain('<FlowStrip stepwise />')
     expect(readFileSync('src/components/session/FlowStrip.vue', 'utf8')).toContain(
-      "variant?: 'panel' | 'bar'",
+      "variant?: 'panel' | 'bar' | 'foot'",
     )
   })
 

@@ -31,7 +31,7 @@ describe('UI6-a：正式页可见标题不带批次编号', () => {
     // U1-a：原本当抬头的「对局台」标签也收掉（改由 L0 常驻条承担方/阶段/回合）
     const game = read('src/views/GameTableView.vue')
     expect(game).not.toContain('<BaseTag kind="info">对局台</BaseTag>')
-    expect(game).toContain('<FlowStrip variant="bar">')
+    expect(game).toContain('<FlowStrip ref="flowStrip" variant="foot" />')
     expect(read('src/components/save/SaveLoadDialog.vue')).not.toContain('存档 / 读档（W7 C15）')
   })
 

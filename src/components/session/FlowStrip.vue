@@ -56,7 +56,7 @@ const props = withDefaults(
      * · `panel`（缺省）：完整面板 —— 阶段灯 / 会话日志 / 重置 / 专规 5.0b 勾选 / 共识提示全在（右栏与验证页用）；
      * · `bar`：**地图窗口上方的一条线** —— 只留「阶段名 + 环节名 + 推进按钮 + 一行该做什么」。
      */
-    variant?: 'panel' | 'bar'
+    variant?: 'panel' | 'bar' | 'foot'
     /**
      * 顶栏一行（2026-11-26 用户「顶栏收成一行」）：`bar` 形态在最左补「17 斯摩棱斯克 / 对局台」、
      * 最右补「☰ 主菜单」。传真的页面（对局台）连同应用头（`.shell__bar`）一起隐藏，整条顶栏只剩这一行。
@@ -72,6 +72,8 @@ const emit = defineEmits<{ menu: [] }>()
 
 /** 是不是"地图上方那一条" */
 const isBar = computed<boolean>(() => props.variant === 'bar')
+/** v8 主视图的 22px 底行（七项状态 + 报错位） */
+const isFoot = computed<boolean>(() => props.variant === 'foot')
 
 const gameSession = useGameSessionStore()
 const workbench = useWorkbenchStore()
@@ -277,8 +279,35 @@ const notice = computed(() => {
   return { text, rule: blocker.rule }
 })
 
+/** 底行只报「名 + 后缀词」：常规阶段补「阶段」，回合准备/结束原样；环节去掉角色前缀、条款号与第 n/m 环 */
+const phaseFoot = computed<string>(() => {
+  if (inSetup.value) return '布设'
+  const phase = gameSession.records?.phase ?? workbench.phase
+  if (phase === 'preTurn') return '回合准备'
+  if (phase === 'turnEnd') return '回合结束'
+  return `${(workbench.PHASE_LABELS[phase] ?? flow.value.phaseLabel).replace(/^[A-H]\s+/, '')}阶段`
+})
+const segmentFoot = computed<string>(() => {
+  if (inSetup.value) return '初设'
+  const label = flow.value.segmentLabel
+  if (label === '（本段无环节）') return '—'
+  return `${label
+    .replace(/^(先手方|后手方) · /, '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/（[^）]*）/g, '')
+    .replace(/第\s*\d+\s*\/\s*\d+\s*环/g, '')
+    .trim()}环节`
+})
+const sideFoot = computed<string>(() => (decidingSide.value === 'axis' ? '轴心' : '苏联'))
+
 /** 日志尾部（最近 6 条；Smoke 第 2 项要看的就是「自动段在日志里连续出现」） */
 const logTail = computed(() => gameSession.log.slice(-6).reverse())
+/** 供外部顶栏图标带复用同一套推进判定（不复制规则） */
+defineExpose({
+  advanceNow: onAdvance,
+  canAdvance: (): boolean => showAdvance.value,
+  advanceLabel: (): string => advanceLabel.value,
+})
 </script>
 
 <template>
@@ -288,6 +317,26 @@ const logTail = computed(() => gameSession.log.slice(-6).reverse())
     data-in-setup：初设进行中给安卓壳一个样式钩子 —— 此时「定位初设」只是聚焦眼前就挂着的
     初设浮窗（纯冗余），android.css 据此把它连 block 文案一起藏掉；桌面保留原行为。
   -->
+  <!-- v8 主视图底行（22px）：日期 · 回合 · 天气 ｜ 决策方 · 阶段 · 环节 ｜ 空档报错 ｜ 控制 -->
+  <div v-if="isFoot" class="foot" aria-label="对局状态">
+    <span class="foot__it num">{{ workbench.date }}</span>
+    <span class="foot__it"
+      >回合 <b class="num">{{ inSetup ? 1 : turnNow }}/{{ totalTurns }}</b></span
+    >
+    <span class="foot__it">{{ weatherLabel }}</span>
+    <i class="foot__sep" aria-hidden="true" />
+    <span class="foot__it"
+      >决策方 <b>{{ sideFoot }}</b></span
+    >
+    <span class="foot__it">{{ phaseFoot }}</span>
+    <span class="foot__it">{{ segmentFoot }}</span>
+    <i class="foot__gap" aria-hidden="true" />
+    <span v-if="notice !== null" class="foot__err" :title="notice.rule">{{ notice.text }}</span>
+    <span class="foot__it foot__vp num"
+      >控制 轴 {{ score.listedBySide.axis }} · 苏 {{ score.listedBySide.soviet }}</span
+    >
+  </div>
+
   <div v-if="isBar" class="bar" :data-in-setup="inSetup ? '1' : undefined" aria-label="对局流程">
     <!-- 一行顶栏（2026-11-26）：品牌 + 回合 + 决策方 + 阶段/流程 + 该做什么 + 分数 + 推进 + 主菜单 -->
     <div v-if="boardHead" class="bar__brand">
@@ -362,7 +411,7 @@ const logTail = computed(() => gameSession.log.slice(-6).reverse())
     >
   </div>
 
-  <BasePanel v-else title="流程条（2.2 流程表）">
+  <BasePanel v-else-if="!isFoot" title="流程条（2.2 流程表）">
     <div class="row">
       <BaseTag :kind="gameSession.terminated ? 'danger' : 'info'">{{ flow.formLabel }}</BaseTag>
       <BaseTag kind="neutral">{{ flow.actingSideLabel }}</BaseTag>
@@ -800,6 +849,71 @@ const logTail = computed(() => gameSession.log.slice(-6).reverse())
 @media (max-width: 660px) {
   .bar__brand-route {
     display: none;
+  }
+}
+
+/* v8 底行：22px 高，一条不折行；空档只放报错，控制钉右 */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--color-cold-dim);
+  background: var(--color-cold-bar);
+  border-top: 1px solid var(--color-cold-line-dim);
+  font-size: 11.5px;
+  line-height: 22px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.foot__it {
+  padding: 0 7px;
+}
+
+.foot__it b {
+  color: var(--color-cold-ink);
+  font-weight: 600;
+}
+
+.foot__sep {
+  flex: none;
+  width: 1px;
+  height: 12px;
+  margin: 0 3px;
+  background: var(--color-cold-line);
+}
+
+.foot__gap {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.foot__err {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  padding: 0 7px;
+  color: #e0897c;
+  text-overflow: ellipsis;
+}
+
+.foot__vp {
+  flex: none;
+  color: var(--color-cold-dim);
+}
+
+@media (max-width: 720px) {
+  .foot__it {
+    padding: 0 4px;
+  }
+
+  .foot__sep {
+    margin: 0 1px;
   }
 }
 

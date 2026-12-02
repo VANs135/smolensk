@@ -30,22 +30,22 @@ describe('P6：折叠右栏回收列宽（源码守卫）', () => {
     expect(canvas).toContain('min-height: 360px')
   })
 
-  it('盒入口：左栏盒组是唯一入口，底部不再有托盘（也不再占地图高度）', () => {
+  it('盒入口：顶栏图标带是唯一入口，底部不再有托盘（也不再占地图高度）', () => {
     const game = readFileSync('src/views/GameTableView.vue', 'utf8')
     // 2026-11-26（用户 v5）：托盘整条删除 ⇒ 组件不再挂、样式不再留
     expect(game).not.toContain('BottomTray')
     expect(game).not.toContain('.gt__tray-dock')
-    // 盒入口＝左栏一盒一枚，点开走 BoxCard 浮窗
-    expect(game).toContain('gt__rail-box')
+    // 2026-12-02（用户 v8 完整重排）：盒入口改顶栏图标带，一盒一枚，点开走 BoxCard 浮窗
+    expect(game).toContain('gt__band-box')
     expect(game).toContain('containers.setPopupCard(card.id)')
     // 地图不再让位给托盘：`.gt__main` 里只有地图这一件事
     expect(game).not.toContain('gt__tray-dock')
   })
 
-  it('P2：左栏不越过模态层闸门（≤ --z-panel: 200）', () => {
+  it('P2：顶栏工具带不越过模态层闸门（≤ --z-panel: 200）', () => {
     const game = readFileSync('src/views/GameTableView.vue', 'utf8')
-    expect(game).not.toMatch(/\.gt__rail\s*\{[^}]*z-index:\s*calc\(var\(--z-panel\)\s*\+\s*10\)/s)
-    expect(game).toMatch(/\.gt__rail\s*\{[^}]*z-index:\s*var\(--layer-shell\)/s)
+    expect(game).not.toMatch(/\.gt__band\s*\{[^}]*z-index:\s*calc\(var\(--z-panel\)\s*\+\s*10\)/s)
+    expect(game).toMatch(/\.gt__band\s*\{[^}]*z-index:\s*var\(--layer-shell\)/s)
   })
 
   it('P2：会话框默认位给右上角缩放簇让开 40px', () => {

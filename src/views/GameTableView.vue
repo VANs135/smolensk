@@ -40,6 +40,8 @@ import { useBoxRail } from '@/components/game/box-rail'
 import { useOnlineTableIsolation } from '@/components/game/online-isolation'
 import { VictoryDialog, VictoryPanel } from '@/components/victory'
 import type { HexRef } from '@/data'
+import HexInfoBox from '@/components/game/HexInfoBox.vue'
+import StackTray from '@/components/game/StackTray.vue'
 import type { EdgeBoxId } from '@/engine/rules'
 import type { CounterBoxTarget } from '@/stores/map-view'
 import { DEFAULT_MAP_LAYERS, type EdgeBandPiece } from '@/render/map-render'
@@ -68,35 +70,13 @@ import { isAndroidPlatform } from '@/shared/platform'
 const androidUi = isAndroidPlatform()
 
 /**
- * 2026-11-19（用户口径）：安卓顶栏右侧不再用一排抽象图标 ——
- * 三个文字标记（死人堆 / 空军盒 / 苏军盒）一步直达对应盒卡弹窗；⚙ 点开全部抽屉菜单。
- * 苏军图外盒只有苏联视角才有（苏军援军从图外进场）。
+ * v8 顶栏（2026-12-02）：盒入口、抽屉入口与栏底三枚全部搬进 44px 图标带 ⇒
+ * 旧的「三枚文字盒标记」不再保留；gear 只留三行菜单（表 / 存读档 / 退出对局）。
  */
 const quickMenu = ref(false)
 
-type QuickBoxKind = 'dead_pile' | 'air_box' | 'offboard'
-
-const quickBoxes = computed<{ label: string; kind: QuickBoxKind }[]>(() => {
-  const list: { label: string; kind: QuickBoxKind }[] = [
-    { label: '死人堆', kind: 'dead_pile' },
-    { label: '空军盒', kind: 'air_box' },
-  ]
-  if (hotseat.viewerSide === 'soviet') list.push({ label: '苏军盒', kind: 'offboard' })
-  return list
-})
-
-/** 一步直达：不开盒表抽屉，直接弹独立的盒面浮窗（用户 2026-11-19「不要出现盒列表」） */
+/** 盒面浮窗（点盒图标 ⇒ setPopupCard；BoxCard 只在安卓壳内作隐藏挂载） */
 const quickBoxCard = ref<AuxCardView | null>(null)
-
-function focusBox(kind: QuickBoxKind): void {
-  const side = hotseat.viewerSide
-  const card =
-    containers.cardViewsOf(side).find((item) => item.boxKind === kind) ??
-    containers.sharedCardViews.find((item) => item.boxKind === kind)
-  if (card === undefined) return
-  quickBoxCard.value = card
-  containers.setPopupCard(card.id)
-}
 
 function closeQuickBox(): void {
   containers.setPopupCard(null)
@@ -200,6 +180,8 @@ const layers = [
 ] as const
 
 const mapRef = ref<MapBridge | null>(null)
+/** v8 底行流程条：顶栏推进图标复用它的同一套「能不能推 / 推到哪」判定 */
+const flowStrip = ref<InstanceType<typeof FlowStrip> | null>(null)
 
 /** 教学模式指格子时用的地图桥（窗口坐标；没挂地图就退回不画环） */
 function tutorialHexToWindow(hex: HexRef): { x: number; y: number } | null {
@@ -488,103 +470,30 @@ onBeforeUnmount(() => {
 <template>
   <div class="gt">
     <!--
-      2026-11-19（用户「不要分层」）：安卓壳顶栏 = 一条真实容器（主页徽章 + 流程条 + 快捷标记 + ⚙）。
-      2026-11-26（用户「顶栏收成一行」）：桌面同样是**一条** —— 游戏页应用头整条隐藏，品牌与「☰ 主菜单」
-      并进这条 44px 流程条（`board-head`），地图因此多出约 90px。
+      v8 主视图顶栏（44px，2026-12-02）：一枚推进钉左，盒组按方着色，分隔线分段，
+      战况/表/战报/撤回随后，设置钉最右（点开三行菜单）。左栏 46px 与顶部文本流程条一并删除。
     -->
-    <header v-if="androidUi" class="gt__topbar">
-      <BaseButton variant="ghost" size="sm" class="gt__home" @click="ui.navigate('home')">
-        主页
-      </BaseButton>
-      <FlowStrip variant="bar">
-        <template #trail>
-          <!-- 教学卡内联进流程条（桌面是独立悬浮卡，见模板尾部 v-if="!androidUi" 实例） -->
-          <TutorialGuide :hex-to-window="tutorialHexToWindow" />
-          <BaseButton
-            v-if="
-              workbench.segmentStep?.id === 'movement.breakout' &&
-              !workbench.segmentLocked &&
-              session === null &&
-              !onlineSpectating
-            "
-            variant="secondary"
-            size="sm"
-            @click="mapView.openBreakoutNow()"
-          >
-            突围
-          </BaseButton>
-        </template>
-        <template v-if="aiWaiting" #status>{{ aiWaiting }}</template>
-      </FlowStrip>
-      <div class="gt__quick">
-        <button
-          v-for="chip in quickBoxes"
-          :key="chip.kind"
-          type="button"
-          class="gt__quick-chip"
-          @click="focusBox(chip.kind)"
-        >
-          {{ chip.label }}
-        </button>
-        <button
-          type="button"
-          class="gt__quick-chip gt__gear"
-          aria-label="设置与抽屉菜单"
-          :aria-expanded="quickMenu"
-          @click="quickMenu = !quickMenu"
-        >
-          ⚙
-        </button>
-      </div>
-      <!--
-        盒面直弹窗（安卓）：点盒标记 → 只弹 setPopupCard 的盒内浮层（Teleport 到 body，
-        贴图自带标题，含 × 关闭与「整备」等贴面按钮），不出盒表抽屉；
-        BoxCard 仅作隐藏挂载（android.css 折叠其头行与卡面），点空白处关闭。
-      -->
-      <div
-        v-if="androidUi && quickBoxCard !== null"
-        class="gt__boxface"
-        @click.self="closeQuickBox()"
+    <header class="gt__band" aria-label="棋桌工具带">
+      <button
+        type="button"
+        class="gt__band-adv"
+        title="推进到下一环节"
+        aria-label="推进到下一环节"
+        @click="flowStrip?.advanceNow()"
       >
-        <BoxCard :card="quickBoxCard" :read-only="onlineSpectating" />
-      </div>
-      <div v-if="quickMenu" class="gt__quick-menu">
-        <button type="button" @click="openQuickDrawer('status')">战况</button>
-        <button type="button" @click="openQuickDrawer('charts')">表</button>
-        <button type="button" @click="openQuickDrawer('log')">战报</button>
-        <button type="button" @click="openQuickDrawer('settings')">设置</button>
-        <button v-if="!online.active" type="button" @click="openSaveFromMenu()">存读档</button>
-        <button type="button" @click="ui.navigate('home')">退出对局</button>
-      </div>
-    </header>
-    <FlowStrip v-else variant="bar" board-head @menu="ui.navigate('home')">
-      <template #trail>
-        <BaseButton
-          v-if="
-            workbench.segmentStep?.id === 'movement.breakout' &&
-            !workbench.segmentLocked &&
-            session === null
-          "
-          variant="secondary"
-          size="sm"
-          @click="mapView.openBreakoutNow()"
-        >
-          突围
-        </BaseButton>
-      </template>
-      <template v-if="aiWaiting" #status>{{ aiWaiting }}</template>
-    </FlowStrip>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 3h10v3l-3 4v3l3 4v3H7v-3l3-4v-3l-3-4z" />
+        </svg>
+      </button>
 
-    <div class="gt__workspace">
-      <nav class="gt__rail" aria-label="棋桌面板">
-        <!-- 盒组（2026-11-26 用户）：一盒一枚压在左栏最上，点开就是该盒的贴图窗；分组字单字（轴/苏/共），不再挂「盒」标题 -->
-        <template v-for="group in boxRailGroups" :key="group.key">
-          <p class="gt__rail-group">{{ group.label }}</p>
+      <template v-for="(group, gi) in boxRailGroups" :key="group.key">
+        <i v-if="gi > 0" class="gt__band-sep" aria-hidden="true" />
+        <div class="gt__band-boxes" :data-side="group.key">
           <button
             v-for="card in group.cards"
             :key="card.id"
             type="button"
-            class="gt__rail-button gt__rail-box"
+            class="gt__band-box"
             :title="card.name"
             :aria-label="card.name"
             @click="containers.setPopupCard(card.id)"
@@ -593,80 +502,94 @@ onBeforeUnmount(() => {
               <path :d="boxIconPath(card.boxKind)" />
             </svg>
           </button>
-        </template>
-
-        <!-- 抽屉入口：战况 / 表 / 战报，纯图标（2026-11-26 起不再写字） -->
-        <div class="gt__rail-main">
-          <button
-            v-for="item in railDrawers"
-            :key="item.id"
-            type="button"
-            class="gt__rail-button"
-            :aria-label="item.label"
-            :aria-expanded="!hotkeys.panelCollapsed && drawer === item.id"
-            :aria-controls="'table-drawer-' + item.id"
-            @click="toggleDrawer(item.id)"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path :d="item.icon" />
-            </svg>
-          </button>
         </div>
+      </template>
 
-        <!-- 栏底三枚（2026-11-26 用户）：存档（磁盘）/ 设置（齿轮）/ 撤销（回转），一律纯图标；撤销常显，无可撤时压暗待命（批 3 纪律：不摆 disabled 灰按钮） -->
-        <div class="gt__rail-end">
-          <button
-            v-if="!online.active"
-            type="button"
-            class="gt__rail-button"
-            aria-label="存档 / 读档"
-            title="存档 / 读档"
-            @click="ui.openSaveDialog()"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 4h13l3 3v13H4z M8 4v6h8V4 M8 20v-6h8v6" />
-            </svg>
-          </button>
+      <i class="gt__band-sep" aria-hidden="true" />
 
-          <button
-            type="button"
-            class="gt__rail-button"
-            aria-label="设置"
-            title="设置"
-            :aria-expanded="!hotkeys.panelCollapsed && drawer === 'settings'"
-            aria-controls="table-drawer-settings"
-            @click="toggleDrawer('settings')"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="6.2" />
-              <circle cx="12" cy="12" r="2.6" />
-              <path
-                d="M9.6 2.6h4.8v3.2h-4.8z M9.6 18.2h4.8v3.2h-4.8z M2.6 9.6h3.2v4.8h-3.2z M18.2 9.6h3.2v4.8h-3.2z"
-              />
-            </svg>
-          </button>
+      <button
+        v-for="item in railDrawers"
+        :key="item.id"
+        type="button"
+        class="gt__band-btn"
+        :title="item.label"
+        :aria-label="item.label"
+        :aria-expanded="!hotkeys.panelCollapsed && drawer === item.id"
+        :aria-controls="'table-drawer-' + item.id"
+        @click="toggleDrawer(item.id)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path :d="item.icon" />
+        </svg>
+      </button>
 
-          <button
-            v-if="!onlineSpectating"
-            type="button"
-            class="gt__rail-button gt__rail-undo"
-            :class="{ 'gt__rail-undo--idle': !workbench.canUndoOperation }"
-            :aria-disabled="!workbench.canUndoOperation"
-            :title="
-              workbench.canUndoOperation
-                ? `撤回上一步：${workbench.undoOperationLabel ?? ''}`
-                : (workbench.undoSealedReason ?? '没有可撤销的操作')
-            "
-            aria-label="撤回上一步"
-            @click="workbench.undoLastOperationNow()"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" />
-            </svg>
-          </button>
-        </div>
-      </nav>
+      <i class="gt__band-sep" aria-hidden="true" />
 
+      <button
+        v-if="!onlineSpectating"
+        type="button"
+        class="gt__band-btn gt__band-undo"
+        :class="{ 'is-idle': !workbench.canUndoOperation }"
+        :aria-disabled="!workbench.canUndoOperation"
+        :title="
+          workbench.canUndoOperation
+            ? `撤回上一步：${workbench.undoOperationLabel ?? ''}`
+            : (workbench.undoSealedReason ?? '没有可撤销的操作')
+        "
+        aria-label="撤回上一步"
+        @click="workbench.canUndoOperation && workbench.undoLastOperationNow()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" />
+        </svg>
+      </button>
+
+      <button
+        v-if="
+          workbench.segmentStep?.id === 'movement.breakout' &&
+          !workbench.segmentLocked &&
+          session === null &&
+          !onlineSpectating
+        "
+        type="button"
+        class="gt__band-action"
+        @click="mapView.openBreakoutNow()"
+      >
+        突围
+      </button>
+
+      <button
+        type="button"
+        class="gt__band-btn gt__band-gear"
+        aria-label="设置与菜单"
+        :aria-expanded="quickMenu"
+        @click="quickMenu = !quickMenu"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="6.2" />
+          <circle cx="12" cy="12" r="2.6" />
+          <path
+            d="M9.6 2.6h4.8v3.2h-4.8z M9.6 18.2h4.8v3.2h-4.8z M2.6 9.6h3.2v4.8h-3.2z M18.2 9.6h3.2v4.8h-3.2z"
+          />
+        </svg>
+      </button>
+
+      <div v-if="quickMenu" class="gt__band-menu">
+        <button type="button" @click="openQuickDrawer('charts')">表</button>
+        <button v-if="!online.active" type="button" @click="openSaveFromMenu()">存读档</button>
+        <button type="button" @click="ui.navigate('home')">退出对局</button>
+      </div>
+    </header>
+
+    <div
+      v-if="androidUi && quickBoxCard !== null"
+      class="gt__boxface"
+      @click.self="closeQuickBox()"
+    >
+      <BoxCard :card="quickBoxCard" :read-only="onlineSpectating" />
+    </div>
+
+    <div class="gt__workspace">
       <!--
         盒卡挂载点（2026-11-26：托盘删掉后改挂这里）。BoxCard 自己 Teleport 出浮窗，
         所以这里整块隐藏：左栏点盒图标 ⇒ setPopupCard ⇒ 对应那张卡的浮窗出来。
@@ -676,6 +599,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="gt__main" role="region" aria-label="对局地图">
+        <HexInfoBox :hex="workbench.hoverHex" />
         <MapCanvas
           ref="mapRef"
           fill
@@ -822,6 +746,7 @@ onBeforeUnmount(() => {
           </template>
         </MapCanvas>
         <MapActionPopover :read-only="onlineSpectating" />
+        <StackTray />
         <!-- 2026-11-26：底部托盘整条删除（盒入口改到左栏盒组，卡挂载在 .gt__box-anchors） -->
       </div>
 
@@ -1001,6 +926,8 @@ onBeforeUnmount(() => {
       </aside>
     </div>
 
+    <FlowStrip ref="flowStrip" variant="foot" />
+
     <TerminationNotice v-if="gameSession.terminated" class="gt__termination" />
     <!-- 用户 2026-11-15：对局终止即弹「判定胜利」窗（胜负 + 判定依据；条款号进 `?`） -->
     <VictoryDialog />
@@ -1157,12 +1084,169 @@ onBeforeUnmount(() => {
   --color-warning-bg: var(--color-command-warning-bg);
   --color-danger-bg: var(--color-command-danger-bg);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
   min-width: 0;
   color: var(--color-ink);
   background: var(--color-bg);
+}
+
+/* v8 顶栏：44px 一条，图标带不折行；盒按方着色，功能图标米白 */
+.gt__band {
+  position: relative;
+  z-index: var(--layer-shell);
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 44px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--color-cold-line);
+  background: var(--color-cold-bar);
+}
+
+.gt__band-adv,
+.gt__band-btn,
+.gt__band-action,
+.gt__band-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--color-cold-line-dim);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-cold-ink);
+  cursor: pointer;
+}
+
+.gt__band-adv {
+  position: relative;
+  width: 46px;
+  border-color: #3a1d16;
+  background: #7a1f12;
+  color: var(--color-cold-lock);
+}
+
+.gt__band-adv:hover {
+  background: #8b2415;
+}
+
+.gt__band-adv svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--color-cold-lock);
+  stroke-width: 1.5;
+}
+
+.gt__band-boxes {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.gt__band-box {
+  width: 40px;
+}
+
+.gt__band-box[data-side='axis'] {
+  color: var(--color-cold-axis);
+}
+
+.gt__band-box[data-side='soviet'] {
+  color: var(--color-cold-soviet);
+}
+
+.gt__band-box[data-side='shared'] {
+  color: var(--color-cold-lock);
+}
+
+.gt__band-box svg,
+.gt__band-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.gt__band-box:hover,
+.gt__band-btn:hover,
+.gt__band-btn[aria-expanded='true'] {
+  border-color: var(--color-cold-brass);
+  background: #211d0f;
+  color: var(--color-cold-brass-2);
+}
+
+.gt__band-sep {
+  flex: none;
+  width: 1px;
+  height: 26px;
+  margin: auto 2px;
+  background: var(--color-cold-line);
+}
+
+.gt__band-btn {
+  width: 40px;
+}
+
+.gt__band-btn.is-idle {
+  opacity: 0.38;
+}
+
+/* 只在本环节允许突围时出现：v8 图标带不放常驻“突围”，但不丢功能 */
+.gt__band-action {
+  padding: 0 12px;
+  color: var(--color-cold-brass-2);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.gt__band-action:hover {
+  border-color: var(--color-cold-brass);
+  background: #211d0f;
+}
+
+.gt__band-gear {
+  margin-left: auto;
+}
+
+.gt__band-menu {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  z-index: var(--layer-popup);
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  border: 1px solid var(--color-cold-edge);
+  background: var(--color-frame-glass);
+  backdrop-filter: blur(14px);
+}
+
+.gt__band-menu button {
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--color-cold-hair);
+  background: transparent;
+  color: var(--color-cold-ink);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gt__band-menu button:last-child {
+  border-bottom: 0;
+}
+
+.gt__band-menu button:hover {
+  background: #211d0f;
+  color: var(--color-cold-brass-2);
 }
 
 .gt__workspace {
@@ -1172,115 +1256,14 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.gt__rail {
-  /* 2026-11-26：左栏是页面布局的一部分，不得越过模态层闸门（--z-panel: 200）。
-     它只需压住地图内浮窗（--layer-map-popup: 20），故回到 --layer-shell: 30；
-     待答遮罩 / BaseDialog 打开时会正常盖住左栏。 */
-  position: relative;
-  z-index: var(--layer-shell);
-  display: flex;
-  flex-direction: column;
-  /* 2026-11-26（用户「各宽度减小」）：栏宽 62 → 46、按钮 44 → 34（回到 v5 小样 46/34/图标 22），
-     13 枚因此 767 与 768 高都一屏放下，不用再靠行距压缩 */
-  gap: var(--space-1);
-  flex: 0 0 var(--command-rail);
-  padding: 6px var(--space-1);
-  border-right: 1px solid var(--color-rule);
-  background: var(--color-panel);
-  overflow: auto;
-}
-
-/* 栏底三枚贴底：1366×768 等窄屏整条仍略溢出，三枚必须常驻可见、不跟滚动跑掉 */
-.gt__rail-end {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: auto;
-  padding-top: var(--space-1);
-  background: var(--color-panel);
-}
-
-/* 盒组的分组字（轴 / 苏 / 共）：单字小标 10px（v5 小样同口径），不占按钮位 */
-.gt__rail-group {
-  margin: 2px 0 0;
-  color: var(--color-muted);
-  font-size: 10px;
-  line-height: 1.2;
-  text-align: center;
-}
-
-/* 抽屉入口一段（战况 / 表 / 战报），与盒组之间用一条细规隔开 */
-.gt__rail-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-rule);
-}
-
 /* 盒卡挂载点：整块隐藏，BoxCard 自己 Teleport 出浮窗 */
 .gt__box-anchors {
   display: none;
 }
 
-.gt__rail-button {
-  display: flex;
-  width: 100%;
-  /* 2026-11-26（用户「各宽度减小」）：44 → 34，与 v5 小样一致；桌面鼠标点，34 仍够 */
-  min-height: 34px;
-  /* 2026-11-26（用户）：左栏一律纯图标 ⇒ 居中，不再带字 */
-  align-items: center;
-  justify-content: center;
-  flex-direction: row;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-muted);
-  font: inherit;
-  font-size: var(--text-xs);
-  line-height: 1;
-  cursor: pointer;
-}
-
-.gt__rail-button svg {
-  flex: none;
-  /* 图标 22px（v5 小样）；34 的按钮里上下各留 6px，点起来仍不挤 */
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.gt__rail-button:hover,
-.gt__rail-button[aria-expanded='true'] {
-  background: var(--color-bg-2);
-  color: var(--color-accent);
-  border-color: var(--color-rule);
-}
-
-/* 撤回图标：无文字，尺寸与其它栏钮一致；无可撤操作时压暗待命（整枚常显，位置不跳） */
-.gt__rail-undo--idle {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.gt__rail-undo--idle:hover {
-  background: transparent;
-  color: var(--color-muted);
-  border-color: transparent;
-}
-
 .gt__main {
   /* 2026-11-26：底部托盘删除后，这里只剩地图（地图自己 flex 撑满，不再让位给托盘） */
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -1293,19 +1276,26 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+/* v8 side sheet（2026-12-02）：抽屉不再挤压地图，改为贴右的安全浮层，半透明黑 */
 .gt__drawer {
-  z-index: var(--layer-shell);
-  flex: 0 0 var(--command-drawer);
+  position: absolute;
+  z-index: 130;
+  top: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
+  width: var(--command-drawer);
   min-height: 0;
   min-width: 0;
-  border-left: 1px solid var(--color-rule);
-  background: var(--color-panel);
+  border-left: 1px solid var(--color-cold-brass);
+  background: var(--color-frame-glass);
+  box-shadow: -12px 0 28px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(14px);
 }
 
 .gt__drawer--wide {
-  flex-basis: var(--command-drawer-wide);
+  width: var(--command-drawer-wide);
 }
 
 .gt__drawer-head {
@@ -1516,14 +1506,11 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1080px) {
   .gt__drawer {
-    position: absolute;
-    inset: 0 auto 0 var(--command-rail);
-    width: min(var(--command-drawer), calc(100% - var(--command-rail)));
-    box-shadow: var(--shadow-lg);
+    width: min(var(--command-drawer), calc(100% - 2 * var(--space-2)));
   }
 
   .gt__drawer--wide {
-    width: min(var(--command-drawer-wide), calc(100% - var(--command-rail)));
+    width: min(var(--command-drawer-wide), calc(100% - 2 * var(--space-2)));
   }
 }
 
@@ -1538,68 +1525,13 @@ onBeforeUnmount(() => {
  * 宽屏（平板横屏 ≥900px）保持原构图，只是命中尺寸由令牌放大。
  * ═══════════════════════════════════════════════════════════ */
 @media (max-width: 900px) {
-  .gt__workspace {
-    flex-direction: column;
+  /* 左栏已删除（v8），这里只保留抽屉的窄屏尺寸：仍是右侧 side sheet，不压成底部浮层 */
+  .gt__drawer {
+    width: min(var(--command-drawer), calc(100% - 2 * var(--space-2)));
   }
 
-  .gt__main {
-    order: 1;
-  }
-
-  .gt__rail {
-    order: 2;
-    flex: 0 0 auto;
-    flex-direction: row;
-    align-items: stretch;
-    gap: var(--space-1);
-    /* 横握时手势条 / 刘海在左右两侧：内边距要跟着安全区走，否则最右那颗按钮压在手势条底下 */
-    padding: var(--space-1) calc(var(--space-2) + var(--safe-right))
-      calc(var(--space-1) + var(--safe-bottom)) calc(var(--space-2) + var(--safe-left));
-    border-right: none;
-    border-top: 1px solid var(--color-rule);
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-
-  .gt__rail-button {
-    width: auto;
-    min-width: 68px;
-    flex: 0 0 auto;
-  }
-
-  .gt__rail-end {
-    position: static;
-    display: flex;
-    flex-direction: row;
-    margin-top: 0;
-    margin-left: auto;
-    padding-top: 0;
-    background: transparent;
-  }
-
-  /* 底部浮层：从下往上盖住地图一部分，地图仍然完整可平移/缩放 */
-  .gt__drawer,
   .gt__drawer--wide {
-    position: absolute;
-    top: auto;
-    right: var(--space-2);
-    /* 让开底部那条横排栏（2026-11-26 起按钮 34：34 + 上下 4×2 + 1px 边 ≈ 43） */
-    bottom: calc(34px + 2 * var(--space-1) + var(--safe-bottom));
-    left: var(--space-2);
-    width: auto;
-    max-height: 56%;
-    border-left: 1px solid var(--color-rule);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    overflow: hidden;
-  }
-}
-
-/* 横屏手机：竖向空间比宽度还紧，进一步压薄顶栏与流程条占位 */
-@media (max-width: 900px) and (max-height: 480px) {
-  .gt__rail-button {
-    min-width: 56px;
-    min-height: 40px;
+    width: min(var(--command-drawer-wide), calc(100% - 2 * var(--space-2)));
   }
 }
 </style>

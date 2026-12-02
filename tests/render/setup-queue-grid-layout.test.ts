@@ -102,19 +102,17 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
   it('★ 撤回图标常显：无可撤操作只压暗待命（aria-disabled），整枚不消失', () => {
     // 初设框动作列不再放撤回
     expect(queue).not.toContain('撤回上一步')
-    // 2026-11-26（用户）：设置从主列移出，栏底三枚相邻 —— 存档 → 设置 → 撤销
-    const save = table.indexOf('aria-label="存档 / 读档"')
-    const settings = table.indexOf('table-drawer-settings')
-    const undo = table.indexOf('gt__rail-undo')
-    expect(save).toBeGreaterThanOrEqual(0)
-    expect(settings).toBeGreaterThan(save)
-    expect(undo).toBeGreaterThan(settings)
+    // 2026-12-02（v8 重排）：撤回进顶栏图标带、常显；存读档收进设置菜单（退出必须最后）
+    const band = table.slice(table.indexOf('<header class="gt__band"'))
+    expect(band).toContain('gt__band-undo')
+    expect(band.indexOf('gt__band-undo')).toBeLessThan(band.indexOf('gt__band-gear'))
+    expect(band.indexOf('存读档')).toBeLessThan(band.indexOf('退出对局'))
     // 主列不再混入设置（主列＝战况 / 表 / 战报）
     expect(table).toContain("drawers.filter((item) => item.id !== 'settings')")
     expect(table).toContain('workbench.undoLastOperationNow()')
     // 常显 + 压暗待命：用共用入口自己的 canUndoOperation，不按条件整枚隐藏，也不摆 disabled
     expect(table).toContain(':aria-disabled="!workbench.canUndoOperation"')
-    expect(table).toContain('gt__rail-undo--idle')
+    expect(table).toContain("'is-idle': !workbench.canUndoOperation")
     expect(table).not.toContain('setup.undoLastPlacementNow()')
     expect(table).not.toContain(':disabled=')
   })
