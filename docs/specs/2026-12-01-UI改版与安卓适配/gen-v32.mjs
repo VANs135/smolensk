@@ -3,6 +3,26 @@ import fs from 'node:fs'
 const DIR = 'D:/OCS/smolensk/docs/specs/2026-12-01-UI改版与安卓适配'
 let src = fs.readFileSync(DIR + '/mockup-v31.html', 'utf8')
 
+// v32 口径：增援窗一律取 v25 那一版（头「增援阶段｜当日援军」整片阵列），
+// 初设窗一律取 v31 那一版（p110–p116）。中间几代只在旧文件里留档，master 里删掉。
+const DROP = []
+for (let n = 86; n <= 109; n++) DROP.push('p' + n)
+DROP.push('p125', 'p126')
+for (let n = 118; n <= 124; n++) DROP.push('p' + n)
+function dropFrame(s, id) {
+  const at = s.indexOf('id="' + id + '"')
+  if (at < 0) return s
+  const st = s.lastIndexOf('<div class="wrap">', at)
+  if (st < 0) return s
+  const nx = s.indexOf('<div class="wrap">', at)
+  const limit = s.indexOf('</body>', at)
+  const end = nx < 0 ? (limit < 0 ? s.length : limit) : nx
+  // 各代把新样式写在帧块里，删帧时必须把 <style> 留下
+  const kept = (s.slice(st, end).match(/<style>[\s\S]*?<\/style>/g) || []).join('\n')
+  return s.slice(0, st) + kept + s.slice(end)
+}
+for (const id of DROP) src = dropFrame(src, id)
+
 const baseAt = src.indexOf('<div class="phone" id="p56">')
 const barAt = src.indexOf('<div class="bar">', baseAt)
 const mapAt = src.indexOf('<div class="map"', barAt)
@@ -369,7 +389,7 @@ ${p134}
 ` +
   `    <div class="wrap">
       <p class="cap"><b>p135 · 拦截（14.5）：防守方那一扇</b>
-        这是被拦截方（轴心）的窗：看资格（14.4c 巡逻区）、点一架拦截机（一次一架、不强制），结算走 14.3e-B 的点名空战；放弃就是「不拦截」。</p>
+        这一扇归防守方：看资格（14.4c 巡逻区）、点一架拦截机（一次一架、不强制），结算走 14.3e-B 的点名空战；放弃就是「不拦截」。</p>
 ${p135}
     </div>
 `
