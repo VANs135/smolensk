@@ -17,6 +17,7 @@ import type { BoxView } from '@/engine/rules'
 import type { AuxCardView } from '@/stores/containers'
 import { useContainersStore } from '@/stores/containers'
 import { useHotseatStore } from '@/stores/hotseat'
+import { useOnlineStore } from '@/stores/online'
 
 /** 一组盒（分组字单字：轴 / 苏 / 共） */
 export interface BoxRailGroup {
@@ -79,12 +80,16 @@ export function useBoxRail(): {
 }
 
 /**
- * p49/p50：顶栏只列**当前决策方**的盒按钮。
+ * p49/p50：顶栏只列**当前可见方**的盒按钮。
  *
  * 旧顶栏按 `useBoxRail` 分组，PVE 无雾时轴/苏两组同时铺；p49/p50 要求一屏只见当前方：
  *   轴方：死亡堆、损毁池、特殊补员盒、空军盒、剧本抽取盒；
  *   苏方：死亡堆、损毁池、特殊补员盒、空军盒、图边盒东北、图边盒东南。
  * 容量轨是共用轨，单独排在本组之后（设计留 22px 空档），不混进方别组。
+ *
+ * 本地热座 / 单人：跟决策方（设计口径）。
+ * 联机：跟固定观察方（`viewerSide`）。联机等待席若跟决策方，会把对手盒钮摆到自己顶栏，
+ * 既违背 `online-isolation` 的"信息按阵营"边界，也没有对应的 `BoxCard` 挂载点。
  *
  * 这里只出“按钮 → 盒”的映射；开哪张卡 / 哪个抽屉由棋桌页决定。
  */
@@ -106,7 +111,10 @@ export function useTopBoxRail(): {
 } {
   const containers = useContainersStore()
   const hotseat = useHotseatStore()
-  const side = computed<Side>(() => hotseat.decisionSide)
+  const online = useOnlineStore()
+  const side = computed<Side>(() =>
+    online.active ? hotseat.viewerSide : hotseat.decisionSide,
+  )
 
   const labels = computed<Record<string, string>>(() => {
     const sideLabel = side.value === 'axis' ? '轴' : '苏'

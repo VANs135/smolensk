@@ -183,7 +183,7 @@ const boxRail = useBoxRail()
 const { onlineSpectating, onlineWaiting, boxRailGroups } = useOnlineTableIsolation(boxRail.groups)
 const boxAnchorCards = computed(() => boxRailGroups.value.flatMap((group) => group.cards))
 
-/** p49/p50：顶栏盒组只列当前决策方；容量轨另起一段，设置菜单收「表」 */
+/** p49/p50：顶栏盒组只列当前可见方（本地跟决策方，联机跟固定观察方）；容量轨另起一段 */
 const topBoxRail = useTopBoxRail()
 const { buttons: topBoxButtons, capacityCard, iconPath: topBoxIconPath } = topBoxRail
 const boxSheetId = ref<string | null>(null)
@@ -588,8 +588,8 @@ onBeforeUnmount(() => {
       </button>
 
       <!--
-        p49/p50：顶栏只摆当前决策方的盒组（轴 5 枚 / 苏 6 枚），容量轨单独隔 22px；
-        不再把轴/苏两组同时铺，也不再把「表」放在主列（表并入设置菜单）。
+        p49/p50：顶栏只摆当前可见方的盒组（轴 5 枚 / 苏 6 枚），容量轨单独隔 22px；
+        本地跟决策方，联机跟固定观察方；不再把轴/苏两组同时铺，也不再把「表」放在主列（表并入设置菜单）。
       -->
       <div class="gt__band-boxes" :data-side="topBoxRail.side.value">
         <button

@@ -167,9 +167,13 @@ const boxes = computed<readonly BoxView[]>(() => {
       (box) => box.kind === 'formationBox' && formationIdOf(box) === formationId.value,
     )
   }
-  // 单盒抽屉由顶栏按钮按 id 点名：该盒可能属于行动方而视角方尚未切过去
-  // （如反应阶段顶栏已切苏方、viewerSide 仍是轴方），点名即授权，不再按视角方过滤。
-  if (props.boxId != null) return containers.boxes.filter((box) => box.id === props.boxId)
+  // 单盒抽屉由顶栏按钮按 id 点名：本地热座里该盒可能属于决策方而观察方尚未切过去
+  // （如反应阶段顶栏已切苏方、viewerSide 仍是轴方），点名即授权，不再按观察方过滤。
+  // 联机观察方是锁定的：仍走 `visible`，不能借点名越过阵营隔离。
+  if (props.boxId != null) {
+    const named = containers.boxes.filter((box) => box.id === props.boxId)
+    return hotseat.viewerLockedTo === null ? named : visible.filter((box) => box.id === props.boxId)
+  }
   const kinds = containers.openCardBoxKinds
   if (props.only !== 'actions' || kinds === null) return visible
   return visible.filter(

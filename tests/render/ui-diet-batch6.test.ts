@@ -163,6 +163,7 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     const rail = read('src/components/game/box-rail.ts')
     expect(rail).toContain('export function useTopBoxRail')
     expect(rail).toContain('hotseat.decisionSide')
+    expect(rail).toContain('online.active ? hotseat.viewerSide : hotseat.decisionSide')
     expect(rail).toContain("side.value === 'axis'")
     expect(rail).toContain('scenarioDrawBox')
     expect(rail).toContain('edge-northeast')
@@ -176,6 +177,7 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
 
     const panel = read('src/components/containers/ContainersPanel.vue')
     expect(panel).toContain('containers.boxes.filter((box) => box.id === props.boxId)')
+    expect(panel).toContain('hotseat.viewerLockedTo === null')
 
     const menu = read('src/components/game/GearMenu.vue')
     expect(menu).toContain("emit('charts')")
