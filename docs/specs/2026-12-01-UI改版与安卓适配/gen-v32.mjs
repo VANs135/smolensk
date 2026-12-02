@@ -612,7 +612,7 @@ const p159 = win('p159', {
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
     spm(222, 152, '+2', false, '轴-106步兵师.png') +
-    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(274, 90, '', false, '苏-109步兵师.png') +
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
@@ -638,7 +638,7 @@ const p160 = win('p160', {
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
     spm(222, 152, '+2', false, '轴-106步兵师.png') +
-    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(274, 90, '', false, '苏-109步兵师.png') +
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
@@ -663,7 +663,7 @@ const p161 = win('p161', {
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
     spm(222, 152, '+2', false, '轴-106步兵师.png') +
-    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(274, 90, '', false, '苏-109步兵师.png') +
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
@@ -690,7 +690,7 @@ const p162 = win('p162', {
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
     spm(222, 152, '+2', false, '轴-106步兵师.png') +
-    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(274, 90, '', false, '苏-109步兵师.png') +
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
@@ -705,18 +705,18 @@ const p163 = win('p163', {
     `            <div class="kv"><b>剩余</b>2 点<span class="r">守方 o2</span></div>\n` +
     acg('<b>先选承受方式</b> 军力记在单位上，撤退记整方各 1 格（9.10a）') +
     `            <div class="dest dest--row">\n              <div class="dest__b">军力损失</div>\n              <div class="dest__b on">撤退格数</div>\n            </div>\n` +
-    `            <div class="kv"><b>撤退</b>2 格<span class="r">无消灭</span></div>\n`,
+    `            <div class="kv"><b>撤退</b>2 格 · 自 27.14<span class="r">无消灭</span></div>\n`,
   acts: `            <div class="axt"><span>守方 选承受</span><span class="ct">记撤退</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">提交可选战果</div>`,
   extra:
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
     spm(222, 152, '+2', false, '轴-106步兵师.png') +
-    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(274, 90, '', false, '苏-109步兵师.png') +
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
-/* ---------- p164 战斗结算 · 撤退（9.12）：窗内选单位，地图点亮可退格，点格落位 ---------- */
+/* ---------- p164 战斗结算 · 撤退（9.12）：窗内多选单位成组，地图点亮共同合法格，点格同落 ---------- */
 const p164 = win('p164', {
   head: '战斗结算',
   tag: '9.12 · 3/3',
@@ -724,21 +724,23 @@ const p164 = win('p164', {
   steplabels: COMBAT_STEPS,
   body:
     sseg([{ t: '强制战果', st: 'dn' }, { t: '可选战果', st: 'dn' }, { t: '撤退', st: 'on' }, { t: '推进', st: '' }]) +
-    `            <div class="kv"><b>撤退</b>2 格<span class="r">守方</span></div>` +
-    acg('<b>先点单位再点格</b> 窗内选中一枚，地图点亮它可退的格，点格即落于该格') +
+    `            <div class="kv"><b>撤退</b>2 格 · 自 27.14<span class="r">守方 3 单位</span></div>` +
+    acg('<b>勾几枚成一组</b> 同组须都满足撤退条件，点亮它们的共同格，点一格整组同落；剩下可另选一格') +
+    `            <div class="kv"><b>已选</b>2 枚<span class="r">同落 28.15</span></div>` +
     ug([
       { img: '苏-109步兵师.png', st: 'on', b: '2 格' },
-      { img: '苏-20军HQ.png', b: '2 格' },
+      { img: '苏-145步兵师.png', st: 'on', b: '2 格' },
+      { img: '苏-26坦克步兵师.png', b: '待选' },
     ]),
-  acts: `            <div class="axt"><span>已选 苏-109</span><span class="ct">点高亮格落位</span></div>` ,
+  acts: `            <div class="axt"><span>已选 2 枚 · 同落</span><span class="ct">剩 1 枚 待选格</span></div>` ,
   foot: `<div class="bbtn bbtn--p">确认撤退</div>`,
   extra:
-    hxg(348, 60) +
     hxg(348, 140) +
     hxg(372, 96) +
-    `<svg class="hxg on" style="left:372px;top:96px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
-    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
-    spm(318, 108, '+1', false, '苏-20军HQ.png')
+    `<svg class="hxg on" style="left:348px;top:60px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>` +
+    spm(274, 90, '', false, '苏-109步兵师.png') +
+    spm(292, 106, '＋2', false, '苏-145步兵师.png') +
+    spm(236, 126, '＋1', false, '苏-26坦克步兵师.png')
 })
 
 /* ---------- p165 战斗结算 · 推进（9.13）：窗内勾单位，点空出的防守格推进 ---------- */
@@ -782,7 +784,7 @@ const p166 = win('p166', {
     hxg(273, 90) +
     spm(186, 140, '26.13', true, '轴-15步兵师.png') +
     spm(222, 152, '+2', false, '轴-106步兵师.png') +
-    spm(282, 96, '27.14', false, '苏-109步兵师.png') +
+    spm(274, 90, '', false, '苏-109步兵师.png') +
     spm(318, 108, '+1', false, '苏-20军HQ.png')
 })
 
@@ -1319,8 +1321,8 @@ ${p163}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p164 · 结算（9.12）· 撤退：窗内选单位，地图点亮可退格，点格落位</b>
-        谁被判撤退谁才出现这一页，另一方看到的是「对方正在撤退」。窗里只列撤退方的单位，选中一枚，地图把它 2 格距、大致背离敌军的合法落点全点亮（虚线）；点其中一格即落于该格，选中格加实线环。无合法落点写明「确认后该单位被消灭」（9.12b）。</p>
+      <p class="cap"><b>p164 · 结算（9.12）· 撤退：窗内多选成组，点亮共同格，点格同落</b>
+        同格的撤退单位都必须满足撤退条件，但可以拆组：窗里勾两枚＝一组，地图只点亮这两枚共同合法的落点（虚线），点其中一格这组一起落进去（实线环）；剩下一枚再勾一次、换另一个格落。格数＝该方剩余选项数，落点须背离参战敌军（9.12c），无合法落点写明「确认后该单位被消灭」（9.12b）。</p>
 ${p164}
     </div>
 ` +
