@@ -70,11 +70,11 @@ describe('B17a：增援动作进会话框（由环节触发）', () => {
     expect(mapView.session?.kind).toBe('reinforce')
   })
 
-  it('会话标题只留「增援」，条款说明收进 `?`（不在窗头摆长文案）', () => {
+  it('会话标题只留「增援」，条款说明收进 `?`（窗头不摆规则号）', () => {
     const { workbench, mapView } = newStores()
     goToReinforcementStep(workbench)
     expect(mapView.session?.title).toBe('增援')
-    expect(mapView.session?.rule).toBe('?')
+    expect(mapView.session?.rule).toBeUndefined()
   })
 })
 
@@ -104,13 +104,13 @@ describe('B34：增援段的两个窗口（按子环节分派）', () => {
     expect(mapView.session).toMatchObject({ kind: 'reinforce' })
     // 2026-11-09：到达子环节只留「增援」标题，条款收进 `?`
     expect(mapView.session?.title).toBe('增援')
-    expect(mapView.session?.rule).toBe('?')
+    expect(mapView.session?.rule).toBeUndefined()
 
     goToStep(workbench, 'reinforcement.rebuild')
     // R1（条 5）：仍是同一个会话框（kind 不变），只是标题/内容渐变到「重建与整编」
     expect(mapView.session).toMatchObject({ kind: 'reinforce' })
     expect(mapView.session?.title).toContain('重建与整编')
-    expect(mapView.session?.rule).toBe(workbench.segmentStep?.rule ?? '')
+    expect(mapView.session?.rule).toBeUndefined()
   })
 
   it('★ 同一会话框可收起（记在**环节键**上，换环节自然重现）', () => {
@@ -195,7 +195,9 @@ describe('B17a：分段渲染与两处入口（源码守卫）', () => {
     // 右栏只读信息
     expect(game).toContain('<ReinforcementPanel only="info" />')
     // 会话框：增援段全程同一个 `reinforce` 框（不按子环节拆成 arrival/rebuild 两框）
-    expect(game).toContain('<ReinforcementPanel v-else-if="session.kind === \'reinforce\'" />')
+    expect(game).toContain(
+      '<ReinforcementPanel v-else-if="session.kind === \'reinforce\'" embedded />',
+    )
     // 验证页那一份不带 only（两段都画）
     expect(verify).toMatch(/<ReinforcementPanel\s*\/>/)
   })

@@ -22,6 +22,8 @@ const props = defineProps<{
   ackable?: boolean
   ackDisabled?: boolean
   ackLabel?: string
+  /** 宿主窗头已给环节名：不再重复画步骤头与一句决定 */
+  bare?: boolean
 }>()
 
 const emit = defineEmits<{ (event: 'ack'): void }>()
@@ -39,7 +41,13 @@ const active = computed(() => sessionStepVisible(hosted, step.value?.id ?? null,
 </script>
 
 <template>
-  <section v-if="active" class="step" data-session-item :data-session-item-id="props.item">
+  <section
+    v-if="active"
+    class="step"
+    :class="{ 'step--bare': props.bare }"
+    data-session-item
+    :data-session-item-id="props.item"
+  >
     <header v-if="step !== null" class="step__head">
       <p class="step__title" :title="step.why">
         <b>{{ step.title }}</b>
@@ -106,5 +114,30 @@ const active = computed(() => sessionStepVisible(hosted, step.value?.id ?? null,
   color: var(--color-ink);
   font-size: 0.85em;
   cursor: pointer;
+}
+
+/* v32：宿主窗头已有「环节名」，内层步骤头/一句决定不再画第二遍 */
+.step--bare .step__head,
+.step--bare .step__decision {
+  display: none;
+}
+
+/* 单步收束按钮：窗脚整宽方键（只在 bare 里用，其他窗仍走原样） */
+.step--bare .step__ack {
+  align-self: stretch;
+  width: calc(100% + 20px);
+  height: var(--window-control);
+  margin: 8px -10px -8px;
+  padding: 0 10px;
+  border: 0;
+  border-top: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
+  color: var(--color-cold-ink);
+  font-family: var(--font-head);
+  font-size: var(--window-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(14px);
 }
 </style>

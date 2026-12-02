@@ -736,7 +736,7 @@ onBeforeUnmount(() => {
                 @open-online="openDrawer('settings')"
               />
               <SupplyPanel v-else-if="session.kind === 'supply'" only="check" />
-              <ReinforcementPanel v-else-if="session.kind === 'reinforce'" />
+              <ReinforcementPanel v-else-if="session.kind === 'reinforce'" embedded />
               <BreakoutPanel v-else-if="session.kind === 'breakout'" />
               <ContainersPanel v-else-if="session.kind === 'containers'" only="actions" />
               <ExclusiveRulesPanel

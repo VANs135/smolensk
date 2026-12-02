@@ -1,0 +1,332 @@
+/* 批 B：面板标题 + 条款 `?`（条款号不再铺在可见标题里） */
+.head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+/* v32 窗内：环节名只占一行，不再铺「本环节该做什么」的说明段 */
+.repl-driver {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-head);
+  font-size: var(--window-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* 本次检定的点数：一行大数字，细则仍列在下方 */
+.repl-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+}
+
+.repl-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 44px;
+  padding: 2px 6px 3px;
+  border: 1px solid var(--color-cold-line);
+  background: rgb(255 255 255 / 0.03);
+}
+
+.repl-stat i {
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-xs);
+  font-style: normal;
+  letter-spacing: 0.08em;
+}
+
+.repl-stat b {
+  color: var(--color-cold-ink);
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.repl-result {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 6px;
+  padding: 0;
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-xs);
+  line-height: 1.45;
+  list-style: none;
+}
+
+/* 动作钉底：滚长内容时压在窗脚，不随内容漂走 */
+.repl-foot {
+  position: sticky;
+  bottom: -8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px -10px -8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--color-cold-line);
+  background: var(--color-frame-glass);
+  backdrop-filter: blur(14px);
+}
+
+.repl-foot__meta {
+  flex: 1 1 100%;
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-xs);
+  line-height: 1.4;
+}
+
+.repl-foot :deep(.btn--primary) {
+  flex: 1 1 100%;
+}
+
+.repl-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-head);
+  font-size: var(--window-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* 会话框外层已给标题/换环节；内层步骤头在窗里是第二遍标题 */
+.panel--embedded :deep(.step__head),
+.panel--embedded :deep(.step__decision) {
+  display: none;
+}
+
+.panel--embedded :deep(.step__ack) {
+  position: sticky;
+  bottom: -8px;
+  z-index: 2;
+  align-self: stretch;
+  width: calc(100% + 20px);
+  height: var(--window-control);
+  margin: 8px -10px -8px;
+  padding: 0 10px;
+  border: 0;
+  border-top: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
+  color: var(--color-cold-ink);
+  font-family: var(--font-head);
+  font-size: var(--window-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(14px);
+}
+
+/* B34②：到达卡（OOA）卡面 —— 窗口窄，故限高并允许在新标签看原尺寸 */
+.ooa {
+  margin: 0 0 var(--space-2);
+}
+
+.ooa__img {
+  display: block;
+  max-width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+}
+
+.ooa__img--pending {
+  display: grid;
+  place-items: center;
+  min-height: 96px;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.input {
+  width: 88px;
+}
+
+.select {
+  max-width: 220px;
+}
+
+.muted {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  margin: var(--space-1) 0;
+}
+
+.ok {
+  color: var(--color-accent-2);
+  font-size: var(--text-sm);
+  margin: var(--space-1) 0;
+}
+
+.warn {
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  margin: var(--space-1) 0;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid var(--color-rule);
+  margin: var(--space-3) 0;
+}
+
+/* 13.6 / §5-A：到货行出图（自动匹配成功才有） */
+.arrival-thumb {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+/* 2026-11-09：手牌式到达投放（只放算子图标，说明收进 ?）
+ * 2026-12-02 v32：不再给每枚算子套一张 64×80 卡片，直接按算子图排；
+ *   选中才上 1px 铜框，已放降透明度，数量角标改成方角冷线。 */
+.arrival-hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+}
+
+.arrival-hand__card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 50px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.arrival-hand__card:hover:not(.arrival-hand__card--blocked) {
+  border-color: var(--color-cold-brass-2);
+}
+
+.arrival-hand__card--active {
+  border-color: var(--color-cold-brass-2);
+  background: rgb(201 166 92 / 0.12);
+  box-shadow: 0 0 0 1px var(--color-cold-brass-2) inset;
+}
+
+.arrival-hand__card--placed {
+  opacity: 0.58;
+  border-color: var(--color-cold-line);
+}
+
+.arrival-hand__card--blocked {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.arrival-hand__img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.arrival-hand__fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--color-cold-line);
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-sm);
+}
+
+.arrival-hand__badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 14px;
+  padding: 0 2px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-frame-glass);
+  color: var(--color-cold-ink);
+  font-size: var(--window-text-xs);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.arrival-hand__badge--air {
+  top: 0;
+  bottom: auto;
+}
+
+.arrival-hand__undo {
+  position: absolute;
+  left: 1px;
+  top: 0;
+  color: var(--color-cold-brass-2);
+  font-size: var(--window-text-sm);
+  line-height: 1.2;
+}
+
+.arrival-hand__meta {
+  margin: 2px 0 6px;
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-xs);
+}
+
+.arrival-hand__more {
+  margin-top: var(--space-1);
+}
+
+.arrival-hand__more > summary {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border: 1px solid var(--color-cold-line);
+  color: var(--color-cold-brass-2);
+  font-size: var(--window-text-xs);
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+}
+
+.arrival-hand__more > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* 卡面原图：v32 方角冷线 */
+.ooa__img {
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+}

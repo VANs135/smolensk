@@ -836,8 +836,33 @@ const rollResultLines = computed<readonly string[]>(() => {
  *     重建、创建/吸收拆分单位、合并、缓慢动员锁定、领取方面军预备队、补员账本订正 ——
  *     这些是"一次行动的收束"，按方案 §4.3 进**会话框**（由"当前环节是增援段某一步"触发）。
  */
-const props = withDefaults(defineProps<{ only?: 'info' | 'actions' | 'rebuild' | null }>(), {
-  only: null,
+const props = withDefaults(
+  defineProps<{
+    only?: 'info' | 'actions' | 'rebuild' | null
+    /** 挂在 MapDock 会话框里：不画内层标题，窗头已给「增援阶段 · 子环节」 */
+    embedded?: boolean
+  }>(),
+  {
+    only: null,
+    embedded: false,
+  },
+)
+
+/**
+ * 本次检定拿到的点数（只给窗内一行大数字；细则仍在下方结果行）
+ *
+ * 与 `rollResultLines` 同源，不另算一遍：0 点不占位。
+ */
+const rollTotals = computed<readonly { label: string; value: number }[]>(() => {
+  const plan = workbench.lastVariableRepl
+  if (plan === null) return []
+  return [
+    { label: 'SP', value: plan.sp },
+    { label: 'PAX', value: plan.repl.pax },
+    { label: 'EQ', value: plan.repl.eq },
+    { label: 'FTR', value: plan.repl.ftr },
+    { label: 'TAC', value: plan.repl.tac },
+  ].filter((item) => item.value > 0)
 })
 
 /**
@@ -853,8 +878,8 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
 </script>
 
 <template>
-  <BasePanel>
-    <template #header>
+  <BasePanel :class="{ 'panel--embedded': embedded }">
+    <template v-if="!embedded" #header>
       <h3 class="head-title">
         增援与编制
         <RuleTip rule="13.5">到达投放</RuleTip>
@@ -865,20 +890,18 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
     </template>
 
     <!--
-      用户 2026-10-25：「每个阶段/环节只能出现该环节可用的 UI，不要什么都糅杂在一起」
-      ⇒ 面板顶部先说清**现在这个环节该做什么**（人工/自动），下面只铺该环节的区块。
+      窗内只留状态签与当前子环节；「只铺本环节要做的区块」这句说明不再上屏
+      （用户口径：窗内不留说明段落）。
     -->
-    <p v-if="workbench.phase === 'reinforcement'" class="num">
+    <p
+      v-if="!embedded && workbench.phase === 'reinforcement'"
+      class="repl-driver num"
+      data-testid="repl-driver"
+    >
       <BaseTag :kind="workbench.segmentDriver === 'automatic' ? 'neutral' : 'info'">
         {{ workbench.segmentDriver === 'automatic' ? '自动结算' : '人工操作' }}
       </BaseTag>
-      本环节：{{ workbench.segmentStep?.label ?? '—' }}（{{ workbench.segmentStep?.rule ?? '—' }}）
-      <template v-if="workbench.segmentDriver === 'automatic'">
-        —— 本环节由系统自动结算，结果见下方回执与日志；这里不铺动作按钮。
-      </template>
-      <template v-else>
-        —— 只铺本环节要做的区块；其余子环节的区块已隐去（切到对应环节再出现）。
-      </template>
+      {{ workbench.segmentStep?.label ?? '—' }}
     </p>
 
     <!--
@@ -889,11 +912,17 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       修前随机事件 / 补员表 / 手牌 / 结束本段各占一个窗，玩家点了检定还要再点两次
       「本步完成 / 跳过」才看得到可放的算子。
     -->
-    <SessionStep v-if="showsActions" item="reinforce:roll" data-testid="roll-step">
-      <div v-if="replCheckVisible" class="row" data-testid="roll-check-row">
+    <SessionStep v-if="showsActions" item="reinforce:roll" :bare="embedded" data-testid="roll-step">
+      <div v-if="replCheckVisible" class="repl-foot" data-testid="roll-check-row">
         <BaseButton variant="primary" size="sm" @click="runReplCheck">掷骰检定</BaseButton>
       </div>
       <template v-if="workbench.variableReplRolled">
+        <div v-if="rollTotals.length > 0" class="repl-stats" data-testid="roll-totals">
+          <span v-for="stat in rollTotals" :key="stat.label" class="repl-stat">
+            <i>{{ stat.label }}</i>
+            <b>{{ stat.value }}</b>
+          </span>
+        </div>
         <!-- 只列「拿到什么、去了哪」：骰面 / 表名 / 条款号不上屏（收进 ?） -->
         <ul v-if="rollResultLines.length > 0" class="num repl-result" data-testid="roll-results">
           <li v-for="line in rollResultLines" :key="line">{{ line }}</li>
@@ -1079,14 +1108,16 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
             </BaseButton>
           </div>
           <!-- 本段唯一出口：所有骰子判完、手牌清空（或确认放弃） -->
-          <div class="row" data-testid="roll-end-step">
+          <div v-if="!rollFinishConfirm" class="repl-foot" data-testid="roll-end-step">
+            <span class="repl-foot__meta num">手牌 {{ workbench.rollHandPoints }} 点待放</span>
             <BaseButton variant="primary" size="sm" @click="finishRollSegment()">
               结束本段
             </BaseButton>
-            <span class="muted num">手牌 {{ workbench.rollHandPoints }} 点待放</span>
           </div>
-          <div v-if="rollFinishConfirm" class="row" data-testid="roll-end-abandon">
-            <span class="num">手牌还没放完：结束本段将把未落位的增援作废（不结转）。</span>
+          <div v-if="rollFinishConfirm" class="repl-foot" data-testid="roll-end-abandon">
+            <span class="repl-foot__meta num">
+              手牌还没放完：结束本段将把未落位的增援作废（不结转）。
+            </span>
             <BaseButton variant="primary" size="sm" @click="confirmAbandonRoll()"
               >放弃上场</BaseButton
             >
@@ -1101,7 +1132,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
         </p>
       </template>
       <!-- 说明与条款收进 ?：窗内只留当前决定 -->
-      <RuleNote title="可变增援各表与落点" rule="13.6b">
+      <RuleNote v-if="!embedded" title="可变增援各表与落点" rule="13.6b">
         <p class="muted">
           可变增援（13.6b）：每个己方增援阶段掷补给表（得 SP）与补员表（得 Ftr/Tac/Pax/Eq）； 19 Aug
           起补员表 −1 且取 Late 档；1.6c 特殊补员 19 Aug 前每回合掷；轴方另掷 3.3c 可变撤离（19 Aug
@@ -1113,7 +1144,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       </RuleNote>
     </SessionStep>
 
-    <SessionStep v-if="showsActions" item="reinforce:arrival">
+    <SessionStep v-if="showsActions" item="reinforce:arrival" :bare="embedded">
       <!-- ── 1.6a：强制移除先于放置（原文次序）────────────────────────── -->
       <div v-if="(plan?.removals.length ?? 0) > 0" class="row" data-testid="arrival-removals">
         <span class="num">强制移除（1.6a，先执行）</span>
@@ -1240,7 +1271,11 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       </p>
 
       <!-- ── 第一段唯一出口：结束本段（收束整段，不再自动关窗）────────── -->
-      <div class="row" data-testid="arrival-finish-row">
+      <div
+        v-if="!workbench.arrivalRemovalsPending || arrivalFinishConfirm"
+        class="repl-foot"
+        data-testid="arrival-finish-row"
+      >
         <BaseButton
           v-if="!arrivalFinishConfirm && !workbench.arrivalRemovalsPending"
           variant="primary"
@@ -1344,12 +1379,15 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       重建＝死亡堆右键 / 盘面打残右键；整编＝盘面多选右键；本段只问「是否结束本段」。
       补员点是盘面资源：Pax / Eq 两栏各带一个「免费重建 N」**提示**（1.6c / 2.3c，不参与扣点）。
     -->
-    <SessionStep v-if="showsRebuild" item="reinforce:endRebuild" data-testid="rebuild-end-step">
-      <hr />
+    <SessionStep
+      v-if="showsRebuild"
+      item="reinforce:endRebuild"
+      :bare="embedded"
+      data-testid="rebuild-end-step"
+    >
       <p class="muted">
-        第三段（重建 · 合并 · 整编）：本段没有待放项。死亡堆重建＝右键合法落点格/基地，再点「重建
-        …」； 盘面打残重建＝右键该单位；整编＝同格多选右键；永久移除在托盘「死亡堆」卡。
-        补员用不完留在图上，跨段跨回合继续可用。
+        死亡堆 / 打残单位右键重建；同格多选右键整编。
+        <RuleTip rule="13.5">重建</RuleTip>
       </p>
       <div class="row">
         <span class="field">
@@ -1370,7 +1408,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
           （本回合没有可重建的单位，直接结束本段）
         </span>
       </p>
-      <div class="row">
+      <div class="repl-foot">
         <BaseButton
           variant="primary"
           size="sm"
@@ -1399,13 +1437,13 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       item="reinforce:slow"
       ackable
       ack-label="结束本段"
+      :bare="embedded"
       @ack="finishSlowSegment()"
     >
-      <hr />
-      <div class="muted">
-        慢动员：
+      <div class="repl-sub">
+        慢动员
         <RuleTip rule="专规 2.4">
-          被锁的师**不能移动、不能拆 breakdown**；按表 2-2 逐日解锁（玩家在锁定师中自选）。
+          被锁的师不能移动、不能拆 breakdown；按表 2-2 逐日解锁（玩家在锁定师中自选）。
         </RuleTip>
       </div>
       <!--
@@ -1457,18 +1495,18 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
     <SessionStep
       v-if="showsActions && workbench.activeSide === 'soviet'"
       item="reinforce:frontalReserves"
+      :bare="embedded"
     >
       <!-- ── ⑥b 方面军预备队（专规 2.3c） ── -->
-      <hr />
       <RuleNote
+        v-if="!embedded"
         title="方面军预备队：三个时点各一批（2 SP + 编制转化 + 两次免费重建），必须当即领取"
         rule="专规 2.3c"
       >
         <p class="muted">
-          方面军预备队（专规 2.3c）：**三个时点**（22 Jul / 1 Aug / 1 Sep ——
-          **印刷日程**）各到一批，每批 **2 SP、一次编制转化**（旧单位按 1.6a
-          **移出游戏**、新单位随当日到达摆放）与**两次免费重建** （一支 IL.2 或一支 HQ
-          或火炮单位，玩家择一，从**死亡堆**里挑）；**必须当即领取、不能保存**。
+          方面军预备队（专规 2.3c）：三个时点（22 Jul / 1 Aug / 1 Sep —— 印刷日程）各到一批，每批 2
+          SP、一次编制转化（旧单位按 1.6a 移出游戏、新单位随当日到达摆放）与两次免费重建 （一支 IL.2
+          或一支 HQ 或火炮单位，玩家择一，从死亡堆里挑）；必须当即领取、不能保存。
           归位口径＝「轨上第一个 ≥ 卡面日期的回合」（轨上第 8 回合＝1941-08-01、第 17
           回合＝1941-09-01，与卡面一致）。
         </p>
@@ -1479,7 +1517,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       <template v-else>
         <p class="warn">
           <BaseTag kind="danger">专规 2.3c</BaseTag>
-          本回合到货：**{{ workbench.frontalReservesToday.date }}** 批次 ——
+          本回合到货：{{ workbench.frontalReservesToday.date }} 批次 ——
           {{ workbench.frontalReservesToday.sp }} SP 与编制转化（{{
             workbench.frontalReservesToday.convertFrom
           }}
@@ -1488,7 +1526,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
           <template
             v-if="workbench.frontalReservesClaimed.includes(workbench.frontalReservesToday.date)"
           >
-            ✓ **已领取**
+            ✓ 已领取
           </template>
         </p>
         <div
@@ -1496,14 +1534,11 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
             showsActions &&
             !workbench.frontalReservesClaimed.includes(workbench.frontalReservesToday.date)
           "
-          class="row"
+          class="repl-foot"
         >
           <BaseButton variant="primary" size="sm" @click="workbench.claimFrontalReservesNow()">
             领取方面军预备队（2.3c）
           </BaseButton>
-          <span class="muted">
-            领取只登记：2 SP 并入到货 SP、新单位进「待放上手牌」；落点在放置阶段按 2.1 点格给出
-          </span>
         </div>
         <p v-if="workbench.lastFrontalReserves !== null" class="ok">
           <BaseTag kind="success">2.3c</BaseTag>
@@ -1538,8 +1573,8 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       <BaseTag kind="danger">专规 2.3b</BaseTag>
       守方堆叠内有 NKVD 边防团（{{
         workbench.combatNkvdDefenders.map((u) => u.name).join('、')
-      }}）： 该堆叠的**行动值单位必须**由 NKVD
-      担任，且守方**全部选项都须吃成军力损失**（含本可因攻方撤退而抵消的选项）； 9.10c
+      }}）： 该堆叠的行动值单位必须由 NKVD
+      担任，且守方全部选项都须吃成军力损失（含本可因攻方撤退而抵消的选项）； 9.10c
       的「忽略选项」权利不适用。
     </p>
 
@@ -1550,189 +1585,4 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
   </BasePanel>
 </template>
 
-<style scoped>
-/* 批 B：面板标题 + 条款 `?`（条款号不再铺在可见标题里） */
-.head-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  font-size: var(--text-lg);
-}
-
-/* B34②：到达卡（OOA）卡面 —— 窗口窄，故限高并允许在新标签看原尺寸 */
-.ooa {
-  margin: 0 0 var(--space-2);
-}
-
-.ooa__img {
-  display: block;
-  max-width: 100%;
-  max-height: 46vh;
-  object-fit: contain;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-}
-
-.ooa__img--pending {
-  display: grid;
-  place-items: center;
-  min-height: 96px;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.field {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-}
-
-.input {
-  width: 88px;
-}
-
-.select {
-  max-width: 220px;
-}
-
-.muted {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  margin: var(--space-1) 0;
-}
-
-.ok {
-  color: var(--color-accent-2);
-  font-size: var(--text-sm);
-  margin: var(--space-1) 0;
-}
-
-.warn {
-  color: var(--color-accent);
-  font-size: var(--text-sm);
-  margin: var(--space-1) 0;
-}
-
-hr {
-  border: none;
-  border-top: 1px solid var(--color-rule);
-  margin: var(--space-3) 0;
-}
-
-/* 13.6 / §5-A：到货行出图（自动匹配成功才有） */
-.arrival-thumb {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-  vertical-align: middle;
-  margin-right: 4px;
-}
-
-/* 2026-11-09：手牌式到达投放（只放算子图标，说明收进 ?） */
-.arrival-hand {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1) 0;
-}
-
-.arrival-hand__card {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 80px;
-  padding: 2px;
-  background: var(--color-panel);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.arrival-hand__card:hover:not(.arrival-hand__card--blocked) {
-  border-color: var(--color-accent);
-}
-
-.arrival-hand__card--active {
-  border-color: var(--color-accent);
-  background: var(--color-accent-2);
-  box-shadow: 0 0 0 1px var(--color-accent) inset;
-}
-
-.arrival-hand__card--placed {
-  opacity: 0.72;
-}
-
-.arrival-hand__card--blocked {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.arrival-hand__img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-
-.arrival-hand__fallback {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  color: var(--color-muted);
-  font-size: var(--text-lg);
-}
-
-.arrival-hand__badge {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  padding: 0 3px;
-  background: var(--color-panel);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-  line-height: 1.2;
-}
-
-.arrival-hand__badge--air {
-  top: 2px;
-  bottom: auto;
-}
-
-.arrival-hand__undo {
-  position: absolute;
-  left: 2px;
-  top: 2px;
-  color: var(--color-accent);
-  font-size: var(--text-sm);
-}
-
-.arrival-hand__meta {
-  margin: var(--space-1) 0;
-  color: var(--color-muted);
-}
-
-.arrival-hand__more {
-  margin-top: var(--space-1);
-}
-
-.arrival-hand__more > summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--color-muted);
-}
-</style>
+<style scoped src="./ReinforcementPanel.css"></style>

@@ -34,7 +34,7 @@ describe('U0：同一信息全界面只出现一次', () => {
   })
 
   it('专规 2.4 的「被锁的师不能移动」只出现一处', () => {
-    expect(occurrences(reinforcementPanel(), '被锁的师**不能移动')).toBe(1)
+    expect(occurrences(reinforcementPanel(), '被锁的师不能移动')).toBe(1)
   })
 
   it('12.5a 的「轮式/履带战斗单位」原文只出现一处', () => {

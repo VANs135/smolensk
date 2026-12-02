@@ -4506,18 +4506,12 @@ export const useMapViewStore = defineStore('mapView', () => {
        *   其标题随 `segmentStep` 的子环节变化，面板（ReinforcementPanel）自身按环节渐变内容。
        */
       const label = workbench.segmentStep?.label ?? 'B 段'
-      const title =
-        stepId === 'reinforcement.arrival'
-          ? '增援'
-          : stepId === 'reinforcement.rebuild'
-            ? `增援与编制 · 重建与整编（${label}）`
-            : `增援与编制（${label}）`
+      const title = stepId === 'reinforcement.arrival' ? '增援' : `增援 · ${label}`
       return {
         kind: 'reinforce',
         title,
-        rule:
-          stepId === 'reinforcement.arrival' ? '?' : (workbench.segmentStep?.rule ?? '13.5 / 13.6'),
-        width: 'min(430px, 94%)',
+        // 条款号收进窗内 `?`：320 宽的窗头放不下多段规则号，也不该摆规则查询入口
+        width: 'min(320px, 94%)',
       }
     }
     /*
