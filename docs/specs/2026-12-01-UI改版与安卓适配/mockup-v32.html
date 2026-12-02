@@ -2568,137 +2568,6 @@
   .pk__either img { width: 40px; height: 36px; }
 </style>
     <div class="wrap">
-      <p class="cap"><b>p · 增援阶段 · 当日援军（320，直接铺算子）</b>
-        标题只写「增援阶段」，小标题「当日援军」挂右侧；窗里就是当日到货的算子阵列（40dp、六列），点「完成」后剩余随机判定自动跑完，判定出的算子直接落进这张阵列里等玩家放；3.3c 要撤走的单位不另开窗，只在消息栏加一行</p>
-      <div class="phone" id="p30">
-        <div class="bar">
-          <div class="adv" title="推进（沙漏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M7 3h10 M7 21h10 M8.6 3v3.2l3.4 4.4 3.4-4.4V3 M8.6 21v-3.2l3.4-4.4 3.4 4.4V21" />
-            </svg>
-          </div>
-          <div class="ico ax" title="死人堆">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
-            </svg>
-          </div>
-          <div class="ico ax" title="空军盒">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
-            </svg>
-          </div>
-          <div class="ico ax" title="地图外盒">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico sv" title="死人堆（苏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
-            </svg>
-          </div>
-          <div class="ico sv" title="空军盒（苏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
-            </svg>
-          </div>
-          <div class="ico sv" title="地图外盒（苏）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico" title="容量轨（共用）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M4 8.4h16v7.2H4z M8 8.4v2.4 M12 8.4v3.6 M16 8.4v2.4" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico on" title="战况">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M3 12h4l3-7 4 14 3-7h4" />
-            </svg>
-          </div>
-          <div class="ico" title="战报">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 17h4" />
-            </svg>
-          </div>
-          <div class="sep"></div>
-          <div class="ico dim" title="撤回上一步（无可撤）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" />
-            </svg>
-          </div>
-          <div class="ico" title="设置（表 / 存档 / 主菜单 已并入本菜单）">
-            <svg class="i" viewBox="0 0 24 24">
-              <path d="M4 7h16 M4 17h16 M9 4v6 M15 14v6" />
-            </svg>
-          </div>
-        </div>
-
-        <div class="map" data-sel="273,67.5">
-          <div class="grid"></div>
-          <!-- 六边形网格：52×45，水平步距 39、垂直 29 -->
-
-          <!-- 选中格上的堆叠：顶部算子 + 枚数角标 -->
-          <div class="stk sel" style="left: 282px; top: 73px">
-            <div class="c2"></div>
-            <img class="c" src="样稿素材/轴-106步兵师.png" alt="" />
-            <div class="badge">4</div>
-          </div>
-
-          <div class="hexbox">
-            <div class="hexbox__head"><b class="num">36.13</b><span>城镇</span></div>
-            <div class="kv"><span>控制</span><b>轴心</b></div>
-            <div class="kv"><span>堆叠</span><b class="num">4 / 4</b></div>
-            <div class="kv"><span>工事</span><b class="num">2</b></div>
-          </div>
-
-          <div class="tray">
-
-            <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
-            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
-            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
-            <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
-          </div>
-
-
-          <div class="sheet sheet--full">
-            <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
-            <div class="pk">
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
-            </div>
-            <div class="st-ack">完成</div>
-          </div>
-        </div>
-
-        <div class="foot">
-          <span class="num">1941.7.12</span>
-          <span>回合 <b class="num">3/8</b></span>
-          <span>受限飞行</span>
-          <i class="fd"></i>
-          <span>决策方 <b>轴心</b></span>
-          <span>增援阶段</span>
-          <span>当日援军</span>
-          <i class="fd"></i>
-          <span class="vp num">控制 轴 2 · 苏 9</span>
-        </div>
-      </div>
-    </div>
-    <div class="wrap">
       <p class="cap"><b>q · 增援阶段 · 重建与整编（320）</b>
         同一张窗的下一段：只有 可重建 一个键值 ＋ 死亡堆算子阵列；点阵中算子即从死亡堆重建，点「完成」结束本段。1.6c 给的免费重建（含轴方选出的那枚营）已在当日援军那一步进场，这里不再重复列</p>
       <div class="phone" id="p31">
@@ -8618,7 +8487,7 @@
     </div>
 <div class="wrap">
       <p class="cap"><b>p136 · 当日援军：落下即原地压暗</b>
-        地图上落两枚，窗里那两张<b>不抽走、不重排</b>，原地压暗；版式一格未动。</p>
+        窗里这些是判定出来等玩家放的：放两枚到地图，那两张<b>不抽走、不重排</b>，原地压暗。</p>
       <div class="phone" id="p136">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -8716,27 +8585,27 @@
 
           <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
+            <div class="msg">
+              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 5</span><span class="mv"><em>补员表</em>Pax 2 · Eq 1</span><span class="mv"><em>特殊补员</em>选 1 营</span><span class="mv"><em>随机事件</em>补给列车 SP +2</span></div>
+            </div>
             <div class="pk">
-              <div class="pk__c off"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
+              <div class="pk__c on pk__pick"><img src="样稿素材/轴-29摩步侦察营.png" alt="" /></div>
               <div class="pk__c off"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
+              <div class="pk__c off"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
             </div>
             <div class="st-ack">完成</div>
           </div>
         </div>
 
         <div class="foot">
-          <span class="num">1941.7.12</span>
-          <span>回合 <b class="num">3/8</b></span>
+          <span class="num">1941.7.19</span>
+          <span>回合 <b class="num">4/16</b></span>
           <span>受限飞行</span>
           <i class="fd"></i>
           <span>决策方 <b>轴心</b></span>
@@ -8839,35 +8708,35 @@
           <div class="tray">
 
             <div class="unit sel"><span class="dot"></span><img class="uimg" src="样稿素材/轴-106步兵师.png" alt="" /></div>
+            <div class="unit"><span class="dot"></span><img class="uimg" src="样稿素材/轴-129步兵师.png" alt="" /></div>
             
-            <div class="unit gray"><span class="dot"></span><img class="uimg" src="样稿素材/轴-15步兵师.png" alt="" /></div>
             <div class="unit red"><span class="dot"></span><img class="uimg" src="样稿素材/轴-184装甲营.png" alt="" /></div>
           </div>
 
 
           <div class="sheet sheet--full">
             <div class="sheet__head"><b>增援阶段</b><span class="sub">当日援军</span><span class="x">×</span></div>
+            <div class="msg">
+              <div class="msg__l"><span class="msg__h">随机判定</span><span class="mv"><em>补给表</em>SP 5</span><span class="mv"><em>补员表</em>Pax 2 · Eq 1</span><span class="mv"><em>特殊补员</em>选 1 营</span><span class="mv"><em>随机事件</em>补给列车 SP +2</span></div>
+            </div>
             <div class="pk">
-              <div class="pk__c off"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>5</b></div>
+              <div class="pk__c pk__sp"><span>SP</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>PAX</span><b>2</b></div>
+              <div class="pk__c pk__sp"><span>EQ</span><b>1</b></div>
+              <div class="pk__c on pk__pick"><img src="样稿素材/轴-29摩步侦察营.png" alt="" /></div>
+              <div class="pk__c off"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
               <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-15步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-184装甲营.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-12军HQ.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-106步兵师.png" alt="" /></div>
-              <div class="pk__c"><img src="样稿素材/轴-129步兵师.png" alt="" /></div>
             </div>
             <div class="st-ack">完成</div>
           </div>
         </div>
 
         <div class="foot">
-          <span class="num">1941.7.12</span>
-          <span>回合 <b class="num">3/8</b></span>
+          <span class="num">1941.7.19</span>
+          <span>回合 <b class="num">4/16</b></span>
           <span>受限飞行</span>
           <i class="fd"></i>
           <span>决策方 <b>轴心</b></span>

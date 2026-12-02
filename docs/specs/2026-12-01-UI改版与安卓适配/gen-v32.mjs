@@ -7,7 +7,7 @@ let src = fs.readFileSync(DIR + '/mockup-v31.html', 'utf8')
 // 初设窗一律取 v31 那一版（p110–p116）。中间几代只在旧文件里留档，master 里删掉。
 const DROP = []
 for (let n = 86; n <= 109; n++) DROP.push('p' + n)
-DROP.push('p125', 'p126')
+DROP.push('p30', 'p125', 'p126')
 for (let n = 118; n <= 124; n++) DROP.push('p' + n)
 function dropFrame(s, id) {
   const at = s.indexOf('id="' + id + '"')
@@ -332,18 +332,22 @@ const p135 = win('p135', {
   extra: hxg(273, 90),
 })
 
-/* ---------- p136 / p137 当日援军两态：直接克隆 v25 的 p30 帧，只改压暗与地图堆叠 ---------- */
+/* ---------- p136 / p137 当日援军两态：克隆 v25 的 p37（含随机判定行那版定稿），只改压暗与地图堆叠 ---------- */
 const v25 = fs.readFileSync(DIR + '/mockup-v25.html', 'utf8')
-const p30wrap = (() => {
-  const at = v25.indexOf('id="p30"')
+const p37wrap = (() => {
+  const at = v25.indexOf('id="p37"')
   const st = v25.lastIndexOf('<div class="wrap">', at)
   return v25.slice(st, v25.indexOf('<div class="wrap">', at))
 })()
-function replFrame(id, cap, capText, offCount, dropUnit, stack) {
-  let b = p30wrap.replace('id="p30"', 'id="' + id + '"')
+function replFrame(id, cap, capText, dimCards, dropUnit, stack) {
+  let b = p37wrap.replace('id="p37"', 'id="' + id + '"')
   b = b.replace(/<p class="cap"><b>[\s\S]*?<\/p>/, '<p class="cap"><b>' + cap + '</b>\n        ' + capText + '</p>')
-  let n = 0
-  b = b.replace(/<div class="pk__c">/g, (m) => (++n <= offCount ? '<div class="pk__c off">' : m))
+  for (const name of dimCards) {
+    b = b.replace(
+      '<div class="pk__c"><img src="样稿素材/' + name + '.png" alt="" /></div>',
+      '<div class="pk__c off"><img src="样稿素材/' + name + '.png" alt="" /></div>',
+    )
+  }
   if (dropUnit) {
     const pat = new RegExp('<div class="unit[^"]*"><span class="dot"></span><img class="uimg" src="样稿素材/' + dropUnit + '\\.png" alt="" /></div>')
     b = b.replace(pat, '')
@@ -357,15 +361,15 @@ function replFrame(id, cap, capText, offCount, dropUnit, stack) {
 const p136 = replFrame(
   'p136',
   'p136 · 当日援军：落下即原地压暗',
-  '地图上落两枚，窗里那两张<b>不抽走、不重排</b>，原地压暗；版式一格未动。',
-  2,
+  '窗里这些是判定出来等玩家放的：放两枚到地图，那两张<b>不抽走、不重排</b>，原地压暗。',
+  ['轴-129步兵师', '轴-15步兵师'],
 )
 const p137 = replFrame(
   'p137',
   'p137 · 点压暗那张＝该枚回窗',
   '点窗里压暗的那张，该枚<b>收回窗口</b>、亮度复原，地图上对应算子同时撤走（堆叠 4/4 → 3/4）。',
-  1,
-  '轴-129步兵师',
+  ['轴-129步兵师'],
+  '轴-15步兵师',
   '3 / 4',
 )
 
