@@ -38,7 +38,11 @@ onBeforeUnmount(() => window.removeEventListener('contextmenu', blockNativeConte
 </script>
 
 <template>
-  <div class="shell" :class="{ 'shell--board': currentView === 'game' }" :data-view="currentView">
+  <div
+    class="shell"
+    :class="{ 'shell--board': currentView === 'game', 'shell--home': currentView === 'home' }"
+    :data-view="currentView"
+  >
     <header class="shell__bar">
       <div class="shell__identity">
         <span class="shell__mark" aria-hidden="true">17</span>
@@ -109,6 +113,20 @@ onBeforeUnmount(() => window.removeEventListener('contextmenu', blockNativeConte
  */
 .shell--board .shell__bar {
   display: none;
+}
+
+/*
+ * 2026-12-02（首页按 v32 样稿 p64–p67 落地）：首页是启动页，样稿没有顶栏 ——
+ * 应用头整条不出现，首页自己的三枚动作就是入口（读取存档已进首页）。
+ */
+.shell--home .shell__bar {
+  display: none;
+}
+
+.shell--home {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .shell__bar {

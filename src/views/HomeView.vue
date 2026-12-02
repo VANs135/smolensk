@@ -1,18 +1,42 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
-import { BaseButton, BaseDialog, BaseIcon } from '@/components/base'
+import { BaseButton, BaseDialog } from '@/components/base'
 import { useGameSessionStore, useOnlineStore, useSetupStore, useUiStore } from '@/stores'
 
+/**
+ * 首页（v32 样稿 p64–p67 落地）
+ *
+ * ## 三枚固定动作（用户 2026-12-02 裁定）
+ *   `新建对局` · `联机游戏` · `读取存档`。次序 / 位置 / 宽度都不随状态变，
+ *   只换主 CTA 落点：联机中 → 中间那枚；有存档 → `读取存档`；无存档 → `新建对局`。
+ *   无档时 `读取存档` 置暗但**保位**（唯一允许的置暗项），底下补一行小字。
+ *
+ * ## 读取存档
+ *   接全局的 `ui.openSaveDialog()`（`SaveLoadDialog` 由 `App.vue` 挂载，保存 / 读取同一个窗）。
+ *   置暗判据是**槽里有没有档**（`game.slot`），不是内存里有没有会话 —— 没档就确实读不出来。
+ */
 const game = useGameSessionStore()
 const setup = useSetupStore()
 const online = useOnlineStore()
 const ui = useUiStore()
 const confirmNew = ref(false)
 
+/** 内存里有进度（对局或未完成的初设）：决定「新建」要不要先确认 */
 const hasCurrent = computed(() => game.session !== null || (setup.applied && !setup.finished))
 
-const resumeLabel = computed<string>(() => {
+/** 槽里有档（`SaveLoadDialog` 读得出摘要即为有档） */
+const hasSave = computed<boolean>(() => game.slot !== null)
+
+/** 主 CTA 落点：联机优先，其次有档读档，最后新建 */
+const primary = computed<'new' | 'online' | 'load'>(() => {
+  if (online.active) return 'online'
+  return hasSave.value ? 'load' : 'new'
+})
+
+/** 中间那枚的文案：联机中逐态换，未联机恒为「联机游戏」 */
+const onlineLabel = computed<string>(() => {
+  if (!online.active) return '联机游戏'
   if (online.stage === 'game') return '继续联机对局'
   if (online.stage === 'setup') return '继续联机初设'
   if (online.host) return '继续联机准备'
@@ -37,6 +61,9 @@ watch(
   },
 )
 
+/** 进首页先看一眼槽（别处存了档、这里要立刻反映出来） */
+onMounted(() => game.refreshSlotNow())
+
 function onNewGame(): void {
   if (hasCurrent.value) {
     confirmNew.value = true
@@ -51,49 +78,52 @@ function onRestart(): void {
     ui.navigate('scenario')
   }
 }
+
+function onOnline(): void {
+  if (online.active) {
+    onResumeOnline()
+    return
+  }
+  ui.navigate('lobby')
+}
+
+function onLoad(): void {
+  if (!hasSave.value) return
+  ui.openSaveDialog()
+}
 </script>
 
 <template>
   <div class="home">
-    <section class="home__hero" aria-labelledby="campaign-title">
-      <div class="home__art" aria-hidden="true" />
+    <div class="home__art" aria-hidden="true" />
 
-      <div class="home__content">
-        <span class="home__kicker num">OCS / 17</span>
-        <h2 id="campaign-title" class="home__title">斯摩棱斯克</h2>
-        <p class="home__subtitle">Smolensk: Barbarossa Derailed</p>
+    <section class="home__c" aria-labelledby="campaign-title">
+      <span class="home__kick num">OCS / 17</span>
+      <h2 id="campaign-title" class="home__t">斯摩棱斯克</h2>
+      <p class="home__sub">Smolensk: Barbarossa Derailed</p>
 
-        <div class="actions">
-          <button
-            v-if="online.active"
-            class="home__action home__action--primary"
-            type="button"
-            @click="onResumeOnline"
-          >
-            {{ resumeLabel }} <span aria-hidden="true">→</span>
-          </button>
-          <template v-else>
-            <button
-              v-if="hasCurrent"
-              class="home__action home__action--primary"
-              type="button"
-              @click="ui.navigate('game')"
-            >
-              继续当前对局 <span aria-hidden="true">→</span>
-            </button>
-            <button
-              class="home__action"
-              :class="{ 'home__action--primary': !hasCurrent }"
-              type="button"
-              @click="onNewGame"
-            >
-              新建对局 <BaseIcon name="chevron-right" />
-            </button>
-            <button class="home__action" type="button" @click="ui.navigate('lobby')">
-              联机大厅 <BaseIcon name="chevron-right" />
-            </button>
-          </template>
-        </div>
+      <div class="home__acts">
+        <button class="ha" :class="{ 'ha--p': primary === 'new' }" type="button" @click="onNewGame">
+          新建对局 <span class="ha__arr" aria-hidden="true">›</span>
+        </button>
+        <button
+          class="ha"
+          :class="{ 'ha--p': primary === 'online' }"
+          type="button"
+          @click="onOnline"
+        >
+          {{ onlineLabel }} <span class="ha__arr" aria-hidden="true">›</span>
+        </button>
+        <button
+          class="ha"
+          :class="{ 'ha--p': primary === 'load', 'ha--off': !hasSave }"
+          type="button"
+          :disabled="!hasSave"
+          @click="onLoad"
+        >
+          读取存档 <span class="ha__arr" aria-hidden="true">›</span>
+        </button>
+        <p v-if="!hasSave" class="ha__note">尚无存档 · 读取存档不可用</p>
       </div>
     </section>
 
@@ -109,127 +139,186 @@ function onRestart(): void {
 </template>
 
 <style scoped>
+/* 满屏、无顶栏：底色就是画面本身（样稿 p64） */
 .home {
-  display: grid;
-  flex: 1;
-  align-content: stretch;
-  background: var(--color-command-bg);
-  color: var(--color-command-ink);
-}
-
-.home__hero {
   position: relative;
   isolation: isolate;
-  display: grid;
+  flex: 1;
+  display: flex;
   align-items: center;
-  min-height: min(680px, 83svh);
+  min-height: 0;
   overflow: hidden;
+  background: var(--color-cold-bg);
+  color: var(--color-cold-ink);
 }
 
+/*
+ * 军图：右起压暗两层 + 地图本体；`::after` 再叠一层噪点（soft-light），
+ * 让大块黑面不至于是死黑。地图与噪点都在 `aria-hidden` 的装饰层里。
+ */
 .home__art {
   position: absolute;
   z-index: -1;
-  inset: 0 0 0 32%;
+  inset: 0 0 0 34%;
   background:
     linear-gradient(
       90deg,
-      var(--color-command-bg),
-      color-mix(in srgb, var(--color-command-bg) 42%, transparent) 30%,
-      transparent 76%
+      var(--color-cold-bg) 0%,
+      color-mix(in srgb, var(--color-cold-bg) 58%, transparent) 30%,
+      transparent 74%
     ),
-    linear-gradient(0deg, var(--color-command-bg), transparent 27%),
-    url('../map/Smolensk-map-011717.png') center 46% / cover;
+    linear-gradient(0deg, var(--color-cold-bg) 0%, transparent 32%),
+    url('../map/Smolensk-map-011717.png') 74% 58% / 140% auto no-repeat;
 }
 
-.home__content {
-  width: min(100%, 1440px);
-  margin-inline: auto;
-  padding: var(--space-16) clamp(var(--space-6), 7vw, 112px);
+.home__art::after {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.9'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+  opacity: 0.4;
+  content: '';
 }
 
-.home__kicker {
+/* 430 宽的竖栏：左起，垂直居中（桌面与手机同一套量） */
+.home__c {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 430px);
+  padding: 0 32px calc(0px + var(--safe-bottom)) calc(32px + var(--safe-left));
+}
+
+.home__kick {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-  color: var(--color-command-teal);
-  font-size: var(--text-sm);
+  gap: 10px;
+  color: var(--color-cold-mute);
+  font-family: var(--font-mono);
+  font-size: 11px;
   letter-spacing: 0.18em;
 }
 
-.home__kicker::before {
-  width: var(--space-6);
+.home__kick::before {
+  width: 24px;
   height: 2px;
   background: currentColor;
   content: '';
 }
 
-.home__title {
-  margin: var(--space-3) 0 0;
-  font-size: clamp(2.5rem, 6.1vw, 6.2rem);
+.home__t {
+  margin: 10px 0 0;
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-head);
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1.05;
   letter-spacing: 0;
 }
 
-.home__subtitle {
-  margin: var(--space-1) 0 var(--space-8);
-  color: var(--color-command-muted);
-  font-size: clamp(var(--text-sm), 2.2vw, var(--text-xl));
+.home__sub {
+  margin: 8px 0 22px;
+  color: var(--color-cold-mute);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
 }
 
-.actions {
+.home__acts {
   display: grid;
-  gap: var(--space-2);
-  width: min(100%, 288px);
+  gap: 6px;
+  width: 268px;
+  max-width: 100%;
 }
 
-.home__action {
+/*
+ * 三枚动作：40 高、无圆角、1px 线；主 CTA 换成铜白实底，
+ * 置暗项只改边与字（`ha--off`，唯一允许置暗的地方）。
+ */
+.ha {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--space-12);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-command-line);
-  border-radius: var(--radius-md);
-  background: var(--color-command-panel);
-  color: var(--color-command-ink);
+  gap: 12px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--color-cold-panel) 92%, transparent);
+  color: var(--color-cold-ink);
   font: inherit;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
 }
 
-.home__action:hover {
-  background: var(--color-command-raised);
-  border-color: var(--color-command-muted);
+.ha:hover {
+  border-color: var(--color-cold-edge);
+  background: var(--color-cold-raised);
 }
 
-.home__action--primary,
-.home__action--primary:hover {
-  border-color: var(--color-command-teal);
-  background: var(--color-command-teal);
-  color: var(--color-command-bg);
+.ha__arr {
+  color: var(--color-cold-mute);
+  font-family: var(--font-mono);
 }
 
-.home__action--primary:hover {
-  background: color-mix(in srgb, var(--color-command-teal) 85%, var(--color-command-ink));
+.ha--p,
+.ha--p:hover {
+  border-color: var(--color-cold-brass);
+  background: var(--color-cold-brass);
+  color: var(--color-cold-on-brass);
 }
 
-.home__action:focus-visible {
-  outline-color: var(--color-command-amber);
+.ha--p .ha__arr {
+  color: var(--color-cold-on-brass);
 }
 
+.ha--off,
+.ha--off:hover {
+  border-color: var(--color-cold-line-dim);
+  background: transparent;
+  color: var(--color-cold-ghost);
+  cursor: default;
+}
+
+.ha--off .ha__arr {
+  color: var(--color-cold-ghost);
+}
+
+.ha:focus-visible {
+  outline: 2px solid var(--color-cold-edge);
+  outline-offset: 2px;
+}
+
+.ha__note {
+  margin: 2px 0 0;
+  color: var(--color-cold-mute);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+/* 窄屏：军图铺满，左起再压一道更重的暗，保证字读得出来 */
 @media (max-width: 720px) {
   .home__art {
-    inset-inline-start: 0;
+    inset: 0;
     background:
       linear-gradient(
         90deg,
-        var(--color-command-bg) 4%,
-        color-mix(in srgb, var(--color-command-bg) 75%, transparent) 66%,
-        color-mix(in srgb, var(--color-command-bg) 47%, transparent)
+        var(--color-cold-bg) 4%,
+        color-mix(in srgb, var(--color-cold-bg) 72%, transparent) 62%,
+        color-mix(in srgb, var(--color-cold-bg) 40%, transparent)
       ),
-      linear-gradient(0deg, var(--color-command-bg), transparent 45%),
-      url('../map/Smolensk-map-011717.png') center / cover;
+      linear-gradient(0deg, var(--color-cold-bg) 0%, transparent 42%),
+      url('../map/Smolensk-map-011717.png') 62% 50% / cover no-repeat;
+  }
+
+  .home__c {
+    width: 100%;
+    padding: var(--safe-top) 24px calc(24px + var(--safe-bottom)) calc(24px + var(--safe-left));
   }
 }
 </style>
