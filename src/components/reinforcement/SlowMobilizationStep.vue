@@ -36,21 +36,13 @@ const slowMobilizationRequired = computed(() =>
   workbench.slowMobilizationRequiredOf(slowMobilizationArmy.value),
 )
 
-const slowMobilizationLimitReached = computed(
-  () => slowMobilizationPick.value.length >= slowMobilizationQuota.value,
-)
-
-/** 勾选已达配额 ⇒ 未勾的师不再出现（不摆灰掉不可用项） */
-const slowMobilizationSelectable = computed(() =>
-  slowMobilizationCandidates.value.filter(
-    (unit) =>
-      slowMobilizationPick.value.includes(unit.instanceId) || !slowMobilizationLimitReached.value,
-  ),
-)
-
-/** 2.4 阵列投影（纯数据；名字只进 title / aria-label） */
+/** 2.4 阵列投影（纯数据；名字只进 title / aria-label）
+ *
+ * p33 定稿：候选**全部保留**，已选只以白框标记；选满后其余师仍在阵列里，
+ * 不再因为到达配额而把候选从窗口里抽走。
+ */
 const slowMobilizationItems = computed<CounterPickerItem[]>(() =>
-  slowMobilizationSelectable.value.map((unit) => ({
+  slowMobilizationCandidates.value.map((unit) => ({
     id: unit.instanceId,
     imageUrl: counterImageUrlOf(unit),
     name: `${unit.name}（${slowMobilizationArmy.value} 集团军，仍锁定）`,

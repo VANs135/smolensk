@@ -144,12 +144,12 @@
 
 /* 慢动员：选中即白/铜框，点第二下取消 */
 .repl-pk__c--on {
-  border-color: var(--color-cold-brass-2);
-  box-shadow: inset 0 0 0 1px var(--color-cold-brass-2);
+  border-color: var(--color-cold-ink);
+  box-shadow: inset 0 0 0 1px var(--color-cold-ink);
 }
 
 .repl-pk__c--on:hover {
-  border-color: var(--color-cold-brass-2);
+  border-color: var(--color-cold-ink);
 }
 
 /* 慢动员无图 / 方面军预备队免费重建标签：40×40 内只放短字 */
