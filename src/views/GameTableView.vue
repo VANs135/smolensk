@@ -858,7 +858,11 @@ onBeforeUnmount(() => {
         :aria-label="drawer === 'status' ? statusHeadTitle : drawers.find((item) => item.id === drawer)?.label"
       >
         <header class="gt__drawer-head">
-          <strong>{{
+          <strong v-if="drawer === 'status' && statusView === 'record'" class="gt__drawer-title">
+            <span>战况</span>
+            <span class="gt__drawer-title-sub">记录轨与盒</span>
+          </strong>
+          <strong v-else>{{
             drawer === 'status'
               ? statusHeadTitle
               : drawers.find((item) => item.id === drawer)?.label
@@ -888,14 +892,14 @@ onBeforeUnmount(() => {
         </div>
 
         <!--
-          2026-11-25：表从托盘搬到左栏「表」抽屉（chip 选表 → 只画印卡）。
-          抽屉本身无默认选中，空态只有头 + chip 一行。
+          2026-12-03：表抽屉只是壳；p21 的 CRT 默认屏由 ChartTableDrawer 自己定。
         -->
         <div
           v-if="openedDrawers.has('charts')"
           v-show="drawer === 'charts'"
           id="table-drawer-charts"
           class="gt__drawer-body"
+          :class="{ 'gt__drawer-body--charts': drawer === 'charts' }"
         >
           <ChartTableDrawer />
         </div>
@@ -905,6 +909,7 @@ onBeforeUnmount(() => {
           v-show="drawer === 'log'"
           id="table-drawer-log"
           class="gt__drawer-body"
+          :class="{ 'gt__drawer-body--log': drawer === 'log' }"
         >
           <SettlementLogPanel />
         </div>
@@ -1388,8 +1393,16 @@ onBeforeUnmount(() => {
   width: 168px;
 }
 
+/* p42 / p46：高度随行数收（轴方 11 行 ≈245、苏方 12 行 =263）；不再写死 263，免得轴方留 18px 空尾 */
 .gt__drawer--record {
   width: 240px;
+  height: auto;
+  bottom: auto;
+}
+
+/* 245 + 1 行 18 = 263；底距 11 让两态与 p42 / p46 设计同高 */
+.gt__drawer--record .gt__drawer-body {
+  padding-bottom: 11px;
 }
 
 .gt__drawer-head {
@@ -1413,6 +1426,20 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+/* p42 / p46：窗头两段式（战况 12.5 / 记录轨与盒 11） */
+.gt__drawer-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.gt__drawer-title-sub {
+  color: var(--color-muted);
+  font-size: var(--window-text-xs);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
 .gt__drawer-body {
   display: flex;
   flex-direction: column;
@@ -1433,6 +1460,27 @@ onBeforeUnmount(() => {
  */
 .gt__drawer-body > * {
   flex-shrink: 0;
+}
+
+/* p21：卡面 302 要落在 320 内 ⇒ body 不再出侧边距，滚动条也不占宽 */
+.gt__drawer-body--charts {
+  padding: 0;
+  scrollbar-width: none;
+}
+
+.gt__drawer-body--charts::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* p22：统计行固定，只有行表滚 */
+.gt__drawer-body--log {
+  overflow: hidden;
+}
+
+.gt__drawer-body--log > * {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .gt__settings {
@@ -1650,6 +1698,13 @@ onBeforeUnmount(() => {
     width: min(var(--command-drawer), calc(100% - 2 * var(--space-2)));
   }
 
+  /* p21 / p22 / p45：320 全高不能被上面的通用 316 盖掉 */
+  .gt__drawer--log,
+  .gt__drawer--charts,
+  .gt__drawer--settings {
+    width: min(320px, 94%);
+  }
+
   .gt__drawer--wide {
     width: min(var(--command-drawer-wide), calc(100% - 2 * var(--space-2)));
   }
@@ -1677,6 +1732,12 @@ onBeforeUnmount(() => {
   /* 左栏已删除（v8），这里只保留抽屉的窄屏尺寸：仍是右侧 side sheet，不压成底部浮层 */
   .gt__drawer {
     width: min(var(--command-drawer), calc(100% - 2 * var(--space-2)));
+  }
+
+  .gt__drawer--log,
+  .gt__drawer--charts,
+  .gt__drawer--settings {
+    width: min(320px, 94%);
   }
 
   .gt__drawer--wide {

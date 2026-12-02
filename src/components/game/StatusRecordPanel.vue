@@ -8,8 +8,8 @@ import type { BoxKind } from '@/engine/rules'
  * p42 记录轨与盒（240 窄表）
  *
  * 只铺“一眼读数”：回合 / 轨位 / 天气 / 铁路容量 / 缓存 / 盒名录与六类盒存量。
- * 设计里“损毁池”“编队抽牌”在现有 store 没有直接计数源，先照实显示 `—`，
- * 不用近似数冒充规则账。
+ * “损毁池”按拆分单位盒账本（专规 1.8a 分档存量）求和；“编队抽牌”的抽取结果
+ * 现有 store 没有逐条计数口径，先照实显示 `—`，不用近似数冒充规则账。
  */
 const containers = useContainersStore()
 const workbench = useWorkbenchStore()
@@ -47,6 +47,15 @@ function holdingsOf(kind: BoxKind): number {
     .reduce((sum, box) => sum + box.holdings.length, 0)
 }
 
+/** 损毁池＝拆分单位盒的分档存量合计（`breakdownPool` 的账本） */
+const breakdownPoolText = computed(() => {
+  const total = containers.breakdownLedger[workbench.activeSide].reduce(
+    (sum, entry) => sum + entry.count,
+    0,
+  )
+  return `${total} 枚`
+})
+
 const rows = computed<readonly { label: string; value: string }[]>(() => {
   const side = cacheSide.value
   const base = [
@@ -60,7 +69,7 @@ const rows = computed<readonly { label: string; value: string }[]>(() => {
     { label: `缓存 · ${side}`, value: cacheText.value },
     { label: `盒 · 名册 · ${side}`, value: boxText.value },
     { label: '死亡堆', value: `${holdingsOf('deadPile')} 枚` },
-    { label: '损毁池', value: '—' },
+    { label: '损毁池', value: breakdownPoolText.value },
     { label: '编队抽牌', value: '—' },
     { label: '特殊补员', value: `${holdingsOf('specialReplBox')} 枚` },
     { label: `空军盒 · ${side}`, value: `${holdingsOf('airBox')} 枚` },
@@ -92,7 +101,7 @@ const rows = computed<readonly { label: string; value: string }[]>(() => {
 
 .record-table th,
 .record-table td {
-  height: 26px;
+  height: 18px;
   padding: 0 4px;
   border-bottom: 1px solid var(--color-cold-hair);
   font-size: var(--window-text-xs);

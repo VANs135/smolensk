@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { BaseIcon } from '@/components/base'
+import { settlementActionShortOf } from '@/render/settlement-log-columns'
 import { useGameSessionStore } from '@/stores'
 
 import DerivationSteps from './DerivationSteps.vue'
@@ -23,19 +24,6 @@ onMounted(() => {
 /** 已展开的日志下标（界面局部状态；不落盘） */
 const expanded = ref<number[]>([])
 
-const PHASE_SHORT: Record<string, string> = {
-  preTurn: '准备',
-  aircraftRefit: '整备',
-  reinforcement: '增援',
-  movement: '移动',
-  supply: '补给',
-  reaction: '反应',
-  combat: '战斗',
-  exploitation: '进击',
-  cleanUp: '清理',
-  turnEnd: '收束',
-}
-
 const SIDE_SHORT: Record<string, string> = { axis: '轴', soviet: '苏' }
 
 function toggleExpanded(index: number): void {
@@ -55,7 +43,7 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
 <template>
   <div class="log" aria-label="战报">
     <p class="log__stats num">
-      <span>共 <b>{{ gameSession.logBook.stats.total }}</b></span>
+      <span>共 <b>{{ gameSession.logBook.stats.total }}</b> 条</span>
       <span>成功 <b>{{ gameSession.logBook.stats.ok }}</b></span>
       <span>被拒 <b>{{ gameSession.logBook.stats.failed }}</b></span>
     </p>
@@ -66,7 +54,7 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
         <button class="log__row" type="button" @click="toggleExpanded(entry.index)">
           <span class="log__idx num">#{{ entry.index + 1 }}</span>
           <span class="num">T{{ entry.turn }}</span>
-          <span>{{ PHASE_SHORT[entry.phase] ?? entry.phase }}</span>
+          <span>{{ settlementActionShortOf(entry.action, entry.phase) }}</span>
           <span>{{ SIDE_SHORT[entry.side] ?? entry.side }}</span>
           <span class="num">{{ entry.rule }}</span>
           <span :class="entry.ok ? 'log__ok' : 'log__fail'">{{ entry.ok ? '已结算' : '被拒' }}</span>
@@ -96,6 +84,7 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
 <style scoped>
 .log {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
   font-size: var(--window-text-xs);
@@ -103,6 +92,7 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
 
 .log__stats {
   display: flex;
+  flex: none;
   gap: 10px;
   margin: 0;
   padding: 7px 9px 6px;
@@ -116,6 +106,7 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
 }
 
 .log__rows {
+  flex: 1 1 auto;
   min-height: 0;
   margin: 0;
   padding: 0;

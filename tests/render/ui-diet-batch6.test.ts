@@ -115,13 +115,17 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
   it('p21 表：CRT 默认屏、302 宽原卡与 19 高图注', () => {
     const charts = read('src/components/game/ChartTableDrawer.vue')
     expect(charts).toContain("ref<ScreenKey | null>('crt')")
-    expect(charts).toContain('官方图表 v4.3')
+    expect(charts).toContain('captionOf(scan, i)')
+    expect(charts).toContain('panelScanCaptionOf')
+    expect(charts).not.toContain('第 {{ i + 1 }} 页')
     expect(charts).toContain('charts__cap')
     expect(charts).toContain('width: 302px')
 
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('gt__drawer--charts')
     expect(view).toContain('.gt__drawer--charts')
+    expect(view).toContain('gt__drawer-body--charts')
+    expect(view).toContain('min(320px, 94%)')
   })
 
   it('p22 战报：只留三数与一行一条，检索 / 重放 / 规则索引不再进面板', () => {
@@ -131,10 +135,14 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(log).toContain('成功 <b>')
     expect(log).toContain('被拒 <b>')
     expect(log).toContain('rowsNewest')
+    expect(log).toContain('settlementActionShortOf(entry.action, entry.phase)')
+    expect(log).not.toContain('PHASE_SHORT')
     expect(log).not.toContain('重放复算')
     expect(log).not.toContain('按规则号筛选')
     expect(log).not.toContain('只看被拒')
+    expect(log).toContain('log__rows')
     expect(read('src/views/GameTableView.vue')).toContain('gt__drawer--log')
+    expect(read('src/views/GameTableView.vue')).toContain('gt__drawer-body--log')
   })
 
   it('p46 记录轨与盒按当前方过滤，苏方多一栏图边盒', () => {
@@ -144,5 +152,9 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(panel).toContain('空军盒 · ${side}')
     expect(panel).toContain('图边盒 · ${side}')
     expect(panel).toContain("workbench.activeSide === 'soviet'")
+    expect(panel).toContain('containers.breakdownLedger[workbench.activeSide]')
+    const view = read('src/views/GameTableView.vue')
+    expect(view).toContain('height: auto;')
+    expect(view).toContain('padding-bottom: 11px;')
   })
 })

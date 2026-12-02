@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { panelScanCaptionOf } from '@/render/chart-caption'
 import { panelScansOf } from '@/render/charts-view'
 import { counterImages } from '@/render/token-images'
 
 import { panelScanImageUrl } from './aux-card-image'
 
 /**
- * **表抽屉内容**（2026-11-25：表格从底部托盘搬进左栏）
+ * **表抽屉内容**（p21，320 全高）
  *
  * ## 口径
- *   · 入口：左栏一枚「表」图标 → 本抽屉（316，宽表才 498）；
+ *   · 入口：图标带「表」→ 本抽屉（320 全高）；
  *   · 窗内**先选看哪张表**：顶排四枚 chip（CRT / 补给与补员 / TEC / 变量与事件）；
+ *   · **CRT 默认选中**，点开即出原卡；换 chip 只换一屏；
  *   · chip 下面**只画印卡扫描图**（官方卡面整张，不造 HTML 表、不带行列工具条）；
- *   · **无默认选中**：点开时四枚 chip 全描边、不预选任何一张，体只有 chip 一行；
  *   · chip 只写表名，不写「点击查看」这类句子。
  *
  * ## 与托盘的分工（2026-11-25 拍板）
@@ -21,7 +22,7 @@ import { panelScanImageUrl } from './aux-card-image'
  *   投影表（`charts-view.ts` 的行 × 列）仍在引擎验证页保留核对，本抽屉不画那一面。
  */
 
-/** 屏标识（同时只显示一屏；不预选 ⇒ 初值 null） */
+/** 屏标识（同时只显示一屏；CRT 为默认屏） */
 type ScreenKey = 'crt' | 'supply' | 'tec' | 'vars'
 
 /** 四屏的清单（顺序即 chip 的次序） */
@@ -43,6 +44,11 @@ function scanUrl(image: string): string {
   return panelScanImageUrl(image)
 }
 
+/** 图注：CRT 写官方页号，其余照卡面标题（不冒充官方图表） */
+function captionOf(scan: (typeof scans.value)[number], index: number): string {
+  return panelScanCaptionOf(scan, screen.value ?? '', index)
+}
+
 /**
  * 已读进来的图（URL 列表）
  *
@@ -60,11 +66,15 @@ function markReady(url: string): void {
   if (!readyUrls.value.includes(url)) readyUrls.value = [...readyUrls.value, url]
 }
 
-/** 选中某张表时把图读进来（懒加载：没选不拉图） */
-watch(screen, () => {
-  if (screen.value === null) return
-  void counterImages.preload(scans.value.map((scan) => scanUrl(scan.image)))
-})
+/** 切屏时预取当前屏原卡；CRT 是初值，`immediate` 保证首屏也走预取 */
+watch(
+  screen,
+  () => {
+    if (screen.value === null) return
+    void counterImages.preload(scans.value.map((scan) => scanUrl(scan.image)))
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -97,7 +107,7 @@ watch(screen, () => {
           :alt="scan.title"
           @load="markReady(scanUrl(scan.image))"
         />
-        <span class="charts__cap num">官方图表 v4.3 · 第 {{ i + 1 }} 页</span>
+        <span class="charts__cap num">{{ captionOf(scan, i) }}</span>
       </a>
     </div>
   </div>
@@ -108,7 +118,7 @@ watch(screen, () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 9px;
+  padding: 8px 8.5px;
 }
 
 .charts__tabs {
