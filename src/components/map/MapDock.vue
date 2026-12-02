@@ -32,6 +32,8 @@ import { clampDockOffset, createDockMemory } from './dock-position'
 const props = defineProps<{
   /** 面板标题（如「战斗结算（9.2）」） */
   title: string
+  /** 标题后的次级环节名（v32 sheet：主标题 + 灰色副题） */
+  subtitle?: string
   /** 规则出处（可选；只作标签显示） */
   rule?: string
   /** 宽度（CSS 值；缺省 380px 上限） */
@@ -50,6 +52,12 @@ const props = defineProps<{
   closePolicy?: MapSessionClosePolicy
   /** `refused` 时的原因（与领域拒绝文案同源） */
   closeBlockedReason?: string
+  /**
+   * v32 增援窗：整高右侧 sheet（贴住地图右缘、上下到底，不拖动、不缩放）
+   *
+   * 其他会话仍用审定的浮动窗；只对增援窗启用，避免把战斗结算等窗一起改掉。
+   */
+  sheet?: boolean
 }>()
 
 /**
@@ -160,6 +168,7 @@ function baseRectOf(element: HTMLElement): {
 }
 
 function onPointerDown(event: PointerEvent): void {
+  if (props.sheet === true) return
   const target = event.target as HTMLElement
   target.setPointerCapture(event.pointerId)
   drag.value = {
@@ -221,9 +230,10 @@ function resetPosition(): void {
   <div
     ref="root"
     class="dock"
+    :class="{ 'dock--sheet': props.sheet === true }"
     :style="{
       width: props.width ?? 'min(430px, 92%)',
-      transform: `translate(${offset.dx}px, ${offset.dy}px)`,
+      transform: props.sheet === true ? 'none' : `translate(${offset.dx}px, ${offset.dy}px)`,
     }"
     @wheel.stop
     @pointerdown.stop
@@ -243,10 +253,14 @@ function resetPosition(): void {
       @pointercancel="onPointerUp"
       @dblclick="resetPosition"
     >
-      <span class="dock__title">{{ title }}</span>
+      <span class="dock__title-group">
+        <span class="dock__title">{{ title }}</span>
+        <span v-if="props.subtitle !== undefined" class="dock__sub">{{ props.subtitle }}</span>
+      </span>
       <BaseTag v-if="props.rule !== undefined" kind="neutral">{{ props.rule }}</BaseTag>
-      <!-- 收起（状态保留）：只折体，不碰会话 -->
+      <!-- 收起（状态保留）：只折体，不碰会话；v32 sheet 只有 × -->
       <button
+        v-if="props.sheet !== true"
         class="dock__ico"
         type="button"
         :title="bodyCollapsed ? '展开' : '收起（状态保留）'"
@@ -332,8 +346,16 @@ function resetPosition(): void {
   cursor: grabbing;
 }
 
-.dock__title {
+.dock__title-group {
+  display: flex;
   flex: 1;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.dock__title {
+  flex: none;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   line-height: 1.35;
@@ -343,6 +365,99 @@ function resetPosition(): void {
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* v32 sheet 副题：主标题后 8px，小号常规灰字，与「增援阶段 · 当日援军」同款 */
+.dock__sub {
+  flex: none;
+  margin-left: 8px;
+  color: var(--color-cold-mute);
+  font-size: var(--window-text-sm);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* ── v32 整高 sheet（增援会话） ──────────────────────────────────────────
+ * 参考 shots/v32-援军定稿.png：贴地图右缘、从顶到底、只留左侧铜线；
+ * 头 30、无收起、无拖动/缩放把手，整窗不吃外边距。
+ */
+.dock--sheet {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  max-height: none;
+  max-width: none;
+  height: 100%;
+  border: 0;
+  border-left: 1px solid var(--color-cold-brass);
+  box-shadow: -12px 0 28px rgb(0 0 0 / 0.5);
+  resize: none;
+}
+
+.dock--sheet .dock__head {
+  cursor: default;
+  touch-action: auto;
+}
+
+.dock--sheet .dock__close {
+  margin-left: auto;
+}
+
+/* 整高 sheet 的正文自己撑满；按钮/footer 由子面板 `margin-top:auto` 钉底 */
+.dock--sheet .dock__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.dock--sheet :deep(.panel) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dock--sheet :deep(.panel__body),
+.dock--sheet :deep(.step--bare) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* v32 窗脚：一条 24px 铜线方键，8px 边距；不是整宽玻璃条 */
+.dock--sheet :deep(.repl-foot) {
+  flex: 0 0 auto;
+  margin: auto 0 0;
+  padding: 8px;
+  border-top: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.dock--sheet :deep(.repl-foot .btn) {
+  width: 100%;
+  height: 24px;
+  border: 1px solid var(--color-cold-brass);
+  background: transparent;
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-head);
+  font-size: var(--window-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  box-shadow: none;
+}
+
+.dock--sheet :deep(.repl-foot .btn:hover) {
+  background: #211d0f;
+  color: var(--color-cold-brass-2);
+}
+
+.dock--sheet :deep(.repl-pk) {
+  max-height: none;
 }
 
 .dock__close,

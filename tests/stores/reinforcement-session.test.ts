@@ -49,7 +49,8 @@ describe('B17a：增援动作进会话框（由环节触发）', () => {
      * ★ 2026-11-09 用户口径：增援手牌窗只留「增援」标题 + 计数，说明/条款/步骤文案收进 `?`。
      *   （B34 的「可下增援单位：<环节名>」标题已作废——标题不再带环节长名。）
      */
-    expect(mapView.session?.title).toBe('增援')
+    expect(mapView.session?.title).toBe('增援阶段')
+    expect(mapView.session?.subtitle).toBe('当日援军')
 
     // 换到别的段（如 C 移动段）⇒ 不再是增援会话
     workbench.setPhase('movement')
@@ -70,10 +71,11 @@ describe('B17a：增援动作进会话框（由环节触发）', () => {
     expect(mapView.session?.kind).toBe('reinforce')
   })
 
-  it('会话标题只留「增援」，条款说明收进 `?`（窗头不摆规则号）', () => {
+  it('会话标题为「增援阶段 / 当日援军」，条款说明收进 `?`（窗头不摆规则号）', () => {
     const { workbench, mapView } = newStores()
     goToReinforcementStep(workbench)
-    expect(mapView.session?.title).toBe('增援')
+    expect(mapView.session?.title).toBe('增援阶段')
+    expect(mapView.session?.subtitle).toBe('当日援军')
     expect(mapView.session?.rule).toBeUndefined()
   })
 })
@@ -102,14 +104,16 @@ describe('B34：增援段的两个窗口（按子环节分派）', () => {
 
     goToStep(workbench, 'reinforcement.arrival')
     expect(mapView.session).toMatchObject({ kind: 'reinforce' })
-    // 2026-11-09：到达子环节只留「增援」标题，条款收进 `?`
-    expect(mapView.session?.title).toBe('增援')
+    // 2026-12-02 v32 定稿：主标题「增援阶段」，副题「当日援军」
+    expect(mapView.session?.title).toBe('增援阶段')
+    expect(mapView.session?.subtitle).toBe('当日援军')
     expect(mapView.session?.rule).toBeUndefined()
 
     goToStep(workbench, 'reinforcement.rebuild')
     // R1（条 5）：仍是同一个会话框（kind 不变），只是标题/内容渐变到「重建与整编」
     expect(mapView.session).toMatchObject({ kind: 'reinforce' })
-    expect(mapView.session?.title).toContain('重建与整编')
+    expect(mapView.session?.title).toBe('增援阶段')
+    expect(mapView.session?.subtitle).toContain('重建与整编')
     expect(mapView.session?.rule).toBeUndefined()
   })
 

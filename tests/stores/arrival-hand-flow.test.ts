@@ -183,7 +183,8 @@ describe('13.6：手牌式到达投放', () => {
     const index = seekSinglePlaceableTurn(workbench)
     goToArrival(workbench, 'rein.arrival')
     expect(mapView.session?.kind).toBe('reinforce')
-    expect(mapView.session?.title).toBe('增援')
+    expect(mapView.session?.title).toBe('增援阶段')
+    expect(mapView.session?.subtitle).toBe('当日援军')
 
     expect(workbench.arrivalUnitsDone).toBe(false)
     expect(workbench.beginArrivalPlacePickNow(index)).toBe(true)

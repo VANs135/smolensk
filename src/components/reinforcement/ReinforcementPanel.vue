@@ -13,6 +13,7 @@ import { counterImageUrlOf, hexLabel, recordNameOf } from '@/stores'
 import { tutorialFixedReinforcement } from '@/stores/tutorial-settings'
 import { useContainersStore, useWorkbenchStore, type UnitRecordView } from '@/stores'
 import SupplyEdgeSplitPanel from './SupplyEdgeSplitPanel.vue'
+import RebuildPileGrid from './RebuildPileGrid.vue'
 
 /**
  * 增援面板（W6 B18：OCS 13.5 / 13.6 / 13.9 / 20.0 + Smolensk 专规 1.6 / 2.1 / 2.3b / 2.4）：
@@ -849,20 +850,100 @@ const props = withDefaults(
 )
 
 /**
- * 本次检定拿到的点数（只给窗内一行大数字；细则仍在下方结果行）
+ * 本次检定可点的点数（v32 定稿：SP / PAX / EQ 各占一个 40×40 方盒）
  *
- * 与 `rollResultLines` 同源，不另算一遍：0 点不占位。
+ * 与 `rollResultLines` 同源，不另算一遍：0 点不占位；每格带上对应手牌 id，
+ * 点格子即等同点同名手牌条目（SP 额外一格来自 3.6 补给列车）。
  */
-const rollTotals = computed<readonly { label: string; value: number }[]>(() => {
+const rollTotals = computed<readonly { label: string; value: number; handId: string | null }[]>(
+  () => {
+    const plan = workbench.lastVariableRepl
+    if (plan === null) return []
+    const eventSp = plan.randomEvent?.kind === 'supplyTrain' ? (plan.randomEvent.sp ?? 0) : 0
+    return [
+      { label: 'SP', value: plan.sp, handId: 'sp:arrival' },
+      ...(eventSp > 0 ? [{ label: 'SP', value: eventSp, handId: 'sp:train' }] : []),
+      { label: 'PAX', value: plan.repl.pax, handId: 'repl:pax' },
+      { label: 'EQ', value: plan.repl.eq, handId: 'repl:eq' },
+      { label: 'FTR', value: plan.repl.ftr, handId: null },
+      { label: 'TAC', value: plan.repl.tac, handId: null },
+    ].filter((item) => item.value > 0)
+  },
+)
+
+/** v32 手牌阵列：SP 已由状态格承担，不再重复画一张 SP 卡 */
+const rollGridCards = computed(() =>
+  placeableRollHandEntries.value.filter((entry) => !entry.id.startsWith('sp:')),
+)
+
+/** v32 状态格：只留 SP / PAX / EQ；Ftr / Tac 只以算子卡出现（定稿不摆点数格） */
+const rollGridTotals = computed(() =>
+  rollTotals.value.filter((stat) => stat.label !== 'FTR' && stat.label !== 'TAC'),
+)
+
+/**
+ * v32 随机判定行：一条消息一行，只排「表名 + 结果」，不铺去向与条款号。
+ *
+ * 与 `rollResultLines` 同源（同一份 `lastVariableRepl` / `specialReplLast`），只是把
+ * 长句压成 `补给表 SP 5`、`补员表 Pax 2 · Eq 1` 这类词条，供窗内单行换行排列。
+ */
+const rollHeadline = computed<readonly { label: string; value: string }[]>(() => {
   const plan = workbench.lastVariableRepl
   if (plan === null) return []
-  return [
-    { label: 'SP', value: plan.sp },
-    { label: 'PAX', value: plan.repl.pax },
-    { label: 'EQ', value: plan.repl.eq },
-    { label: 'FTR', value: plan.repl.ftr },
-    { label: 'TAC', value: plan.repl.tac },
-  ].filter((item) => item.value > 0)
+  const result: { label: string; value: string }[] = [
+    { label: '补给表', value: `SP ${String(plan.sp)}` },
+  ]
+  const ground = [
+    plan.repl.pax > 0 ? `Pax ${String(plan.repl.pax)}` : '',
+    plan.repl.eq > 0 ? `Eq ${String(plan.repl.eq)}` : '',
+  ].filter((item) => item !== '')
+  const air = [
+    plan.repl.ftr > 0 ? `Ftr ${String(plan.repl.ftr)}` : '',
+    plan.repl.tac > 0 ? `Tac ${String(plan.repl.tac)}` : '',
+  ].filter((item) => item !== '')
+  const repl = [...ground, ...air]
+  result.push({ label: '补员表', value: repl.length === 0 ? '无' : repl.join(' · ') })
+
+  if (workbench.hasSpecialReplDraw(workbench.activeSide, workbench.turn)) {
+    const draw = containers.specialReplLast
+    const axis = workbench.activeSide === 'axis'
+    let value = '未掷'
+    if (draw !== null) {
+      if (axis) {
+        value =
+          draw.grant === 'supplyCache'
+            ? 'Supply Cache ×1'
+            : draw.grant === 'unit'
+              ? '选 1 营'
+              : '作废'
+      } else {
+        value =
+          draw.grant === 'supplyCache'
+            ? '师 −1 · 缓存'
+            : draw.grant === 'unit'
+              ? '师 −1 · Alarm'
+              : '师 −1 · 作废'
+      }
+    } else if (tutorialFixedReinforcement.value) {
+      value = '教学不掷'
+    }
+    result.push({ label: '特殊补员', value })
+  }
+
+  const event = plan.randomEvent
+  if (event !== null) {
+    result.push({
+      label: '随机事件',
+      value:
+        event.kind === 'supplyTrain'
+          ? `补给列车 SP +${String(event.sp ?? 0)}`
+          : `${event.aircraftType ?? '飞机'} 非激活`,
+    })
+  }
+  if (plan.variableExit !== null && plan.variableExit !== undefined) {
+    result.push({ label: '可变撤离', value: plan.variableExit.description })
+  }
+  return result
 })
 
 /**
@@ -875,6 +956,13 @@ const rollTotals = computed<readonly { label: string; value: number }[]>(() => {
 const showsActions = computed(() => props.only === null || props.only === 'actions')
 /** 本实例是否要画"重建与整编"那一段（B34：增援段的第二个窗口） */
 const showsRebuild = computed(() => props.only === null || props.only === 'rebuild')
+/** v32 sheet 的唯一出口统一是「完成」，抽屉/工坊的完整页仍用「结束本段」 */
+const finishLabel = computed<string>(() => (props.embedded ? '完成' : '结束本段'))
+/** 点状态格＝点同名手牌条目（SP 5 / SP 2 分别对应到货与补给列车） */
+function beginTotalPlacement(handId: string | null): void {
+  if (handId === null) return
+  workbench.beginRollHandEntryNow(handId)
+}
 </script>
 
 <template>
@@ -917,16 +1005,92 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
         <BaseButton variant="primary" size="sm" @click="runReplCheck">掷骰检定</BaseButton>
       </div>
       <template v-if="workbench.variableReplRolled">
-        <div v-if="rollTotals.length > 0" class="repl-stats" data-testid="roll-totals">
-          <span v-for="stat in rollTotals" :key="stat.label" class="repl-stat">
-            <i>{{ stat.label }}</i>
-            <b>{{ stat.value }}</b>
-          </span>
-        </div>
-        <!-- 只列「拿到什么、去了哪」：骰面 / 表名 / 条款号不上屏（收进 ?） -->
-        <ul v-if="rollResultLines.length > 0" class="num repl-result" data-testid="roll-results">
-          <li v-for="line in rollResultLines" :key="line">{{ line }}</li>
-        </ul>
+        <template v-if="!embedded">
+          <div v-if="rollTotals.length > 0" class="repl-stats" data-testid="roll-totals">
+            <span v-for="stat in rollTotals" :key="stat.label" class="repl-stat">
+              <i>{{ stat.label }}</i>
+              <b>{{ stat.value }}</b>
+            </span>
+          </div>
+          <!-- 只列「拿到什么、去了哪」：骰面 / 表名 / 条款号不上屏（收进 ?） -->
+          <ul v-if="rollResultLines.length > 0" class="num repl-result" data-testid="roll-results">
+            <li v-for="line in rollResultLines" :key="line">{{ line }}</li>
+          </ul>
+        </template>
+        <template v-else>
+          <!-- v32 定稿：顶上一条「随机判定」消息行（表名 + 结果），不铺去向与说明 -->
+          <div v-if="rollHeadline.length > 0" class="repl-msg" data-testid="roll-results">
+            <span class="repl-msg__h">随机判定</span>
+            <span v-for="token in rollHeadline" :key="token.label" class="mv">
+              <em>{{ token.label }}</em
+              >{{ token.value }}
+            </span>
+          </div>
+          <!-- 40×40 方盒阵列：状态格（SP/PAX/EQ）在前，算子图接后；点状态格＝点同名手牌 -->
+          <template v-if="workbench.rollPlacementOpen">
+            <div
+              v-if="rollGridTotals.length > 0 || rollGridCards.length > 0"
+              class="repl-pk"
+              data-testid="roll-hand-cards"
+            >
+              <button
+                v-for="(stat, at) in rollGridTotals"
+                :key="`${stat.label}-${at}`"
+                type="button"
+                class="repl-pk__c repl-pk__sp"
+                :class="{ 'repl-pk__c--read': stat.handId === null }"
+                :title="`${stat.label} ${stat.value}`"
+                @click="beginTotalPlacement(stat.handId)"
+              >
+                <span>{{ stat.label }}</span>
+                <b>{{ stat.value }}</b>
+              </button>
+              <button
+                v-for="entry in rollGridCards"
+                :key="entry.id"
+                type="button"
+                class="repl-pk__c"
+                :title="`${entry.label}：${entry.detail}`"
+                data-testid="roll-hand-card"
+                @click="workbench.beginRollHandEntryNow(entry.id)"
+              >
+                <img
+                  v-if="rollHandImage(entry) !== null"
+                  :src="rollHandImage(entry) ?? undefined"
+                  alt=""
+                  class="arrival-hand__img"
+                />
+                <span v-else class="arrival-hand__fallback" :title="entry.label">{{
+                  entry.short
+                }}</span>
+                <span
+                  v-if="entry.count > 1"
+                  class="arrival-hand__badge num"
+                  data-testid="roll-hand-badge"
+                >
+                  {{ entry.count }}
+                </span>
+              </button>
+              <button
+                v-for="card in placedRollCards"
+                :key="card.key"
+                type="button"
+                class="repl-pk__c repl-pk__c--placed"
+                :title="card.withdraw === undefined ? card.raw : `${card.raw}：点一下收回`"
+                data-testid="roll-hand-placed"
+                @click="card.withdraw?.()"
+              >
+                <img
+                  v-if="card.image !== null"
+                  :src="card.image"
+                  alt=""
+                  class="arrival-hand__img"
+                />
+                <span v-else class="arrival-hand__fallback">{{ card.short }}</span>
+              </button>
+            </div>
+          </template>
+        </template>
         <!-- 3.3c：目标编队盘面与死亡堆都无算子 ⇒ 玩家挑一枚同印值算子移出游戏（1.6a） -->
         <div v-if="workbench.variableExitSelectionOpen" class="row">
           <CounterPicker
@@ -968,8 +1132,8 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
               Hoth
             </BaseButton>
           </div>
-          <!-- 统一手牌：点一条 → 地图只剩该来源的合法格 → 点格落一枚 -->
-          <div class="arrival-hand" data-testid="roll-hand-cards">
+          <!-- 统一手牌（非 sheet 态）：点一条 → 地图只剩该来源的合法格 → 点格落一枚 -->
+          <div v-if="!embedded" class="arrival-hand" data-testid="roll-hand-cards">
             <button
               v-for="entry in placeableRollHandEntries"
               :key="entry.id"
@@ -1043,7 +1207,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
             </label>
           </div>
           <!-- 已落位的算子：右键收回（只在本段有效）；SP 落点是账本，仍在下一行点收回 -->
-          <div v-if="placedRollCards.length > 0" class="row">
+          <div v-if="!embedded && placedRollCards.length > 0" class="row">
             <span class="muted num">{{
               workbench.undoSealedReason === null ? '本段已落位（右键收回）' : '本段已落位'
             }}</span>
@@ -1072,7 +1236,10 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
             </div>
           </div>
           <div
-            v-if="workbench.freeRailPicked.length > 0 || workbench.freeRailEdgeHex !== null"
+            v-if="
+              !embedded &&
+              (workbench.freeRailPicked.length > 0 || workbench.freeRailEdgeHex !== null)
+            "
             class="row"
             data-testid="roll-hand-sp-placed"
           >
@@ -1096,10 +1263,10 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
             </BaseButton>
           </div>
           <!-- 专规 2.1/3.1：余额允许拆成多处落到图边源格（单机/联机同一条路径） -->
-          <SupplyEdgeSplitPanel />
+          <SupplyEdgeSplitPanel v-if="!embedded" />
           <!-- 13.5：Ftr / Tac 不可保存 ⇒ 只有确实还有存量时才给这一处清零点 -->
           <div
-            v-if="workbench.replHoldings.ftr + workbench.replHoldings.tac > 0"
+            v-if="!embedded && workbench.replHoldings.ftr + workbench.replHoldings.tac > 0"
             class="row"
             data-testid="roll-clear-ftrtac"
           >
@@ -1109,9 +1276,11 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
           </div>
           <!-- 本段唯一出口：所有骰子判完、手牌清空（或确认放弃） -->
           <div v-if="!rollFinishConfirm" class="repl-foot" data-testid="roll-end-step">
-            <span class="repl-foot__meta num">手牌 {{ workbench.rollHandPoints }} 点待放</span>
+            <span v-if="!embedded" class="repl-foot__meta num"
+              >手牌 {{ workbench.rollHandPoints }} 点待放</span
+            >
             <BaseButton variant="primary" size="sm" @click="finishRollSegment()">
-              结束本段
+              {{ finishLabel }}
             </BaseButton>
           </div>
           <div v-if="rollFinishConfirm" class="repl-foot" data-testid="roll-end-abandon">
@@ -1283,7 +1452,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
           data-testid="arrival-finish"
           @click="finishArrivalSegment()"
         >
-          结束本段
+          {{ finishLabel }}
         </BaseButton>
         <template v-else-if="arrivalFinishConfirm">
           <span class="warn" data-testid="arrival-finish-abandon-hint">
@@ -1316,7 +1485,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
         当日生效的补给源关闭：{{ plan.shutdowns.join('、') }}
       </p>
       <!-- 说明、条款、原卡面、库中型号、卡面记账：一律收进 ? -->
-      <details class="arrival-hand__more" data-testid="arrival-hand-more">
+      <details v-if="!embedded" class="arrival-hand__more" data-testid="arrival-hand-more">
         <summary title="到达卡原图、库中型号、卡面记账" aria-label="到达卡原图、库中型号、卡面记账">
           ?
         </summary>
@@ -1385,11 +1554,11 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       :bare="embedded"
       data-testid="rebuild-end-step"
     >
-      <p class="muted">
+      <p v-if="!embedded" class="muted">
         死亡堆 / 打残单位右键重建；同格多选右键整编。
         <RuleTip rule="13.5">重建</RuleTip>
       </p>
-      <div class="row">
+      <div v-if="!embedded" class="row">
         <span class="field">
           Pax <span class="num">{{ workbench.boardReplTotals.pax }}</span>
         </span>
@@ -1401,8 +1570,12 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
           免费重建 {{ workbench.rebuildFreeHint }}
         </BaseTag>
       </div>
-      <!-- 用户 2026-11-30：先告诉玩家"这一枚都没有就不必去做重建"，免得白跑死亡堆 -->
-      <p class="num" data-testid="rebuild-candidates">
+      <!-- v32 定稿：只留一个键值 + 阵列；说明与条款不上屏 -->
+      <p v-if="embedded" class="repl-kv num" data-testid="rebuild-candidates">
+        可重建 <b>{{ workbench.rebuildCandidates.length }}</b>
+      </p>
+      <RebuildPileGrid v-if="embedded" />
+      <p v-else class="num" data-testid="rebuild-candidates">
         可重建 / 可整编 {{ workbench.rebuildCandidates.length }} 个
         <span v-if="workbench.rebuildCandidates.length === 0" class="muted">
           （本回合没有可重建的单位，直接结束本段）
@@ -1415,18 +1588,18 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
           data-testid="rebuild-end"
           @click="workbench.endRebuildSegmentNow()"
         >
-          结束本段
+          {{ finishLabel }}
         </BaseButton>
       </div>
-      <p v-if="workbench.lastRebuild !== null" class="ok">
+      <p v-if="!embedded && workbench.lastRebuild !== null" class="ok">
         <BaseTag kind="success">{{ workbench.lastRebuild.rule }}</BaseTag>
         {{ workbench.lastRebuild.detail }}
       </p>
-      <p v-if="workbench.lastConsolidation !== null" class="ok">
+      <p v-if="!embedded && workbench.lastConsolidation !== null" class="ok">
         <BaseTag kind="success">{{ workbench.lastConsolidation.rule }}</BaseTag>
         {{ workbench.lastConsolidation.detail }}
       </p>
-      <p class="num">
+      <p v-if="!embedded" class="num">
         死亡堆 {{ workbench.deadPile.length }} 个｜永久移除 {{ workbench.removedForever.length }} 个
       </p>
     </SessionStep>
@@ -1436,7 +1609,7 @@ const showsRebuild = computed(() => props.only === null || props.only === 'rebui
       v-if="showsActions && workbench.slowMobilizationVisible"
       item="reinforce:slow"
       ackable
-      ack-label="结束本段"
+      :ack-label="finishLabel"
       :bare="embedded"
       @ack="finishSlowSegment()"
     >

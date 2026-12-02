@@ -448,7 +448,8 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     )
     expect(w.setSegmentStepIndex(rebuildStep)).toBe(true)
     await nextTick()
-    expect(mapView.session?.title).toContain('重建与整编')
+    expect(mapView.session?.title).toBe('增援阶段')
+    expect(mapView.session?.subtitle).toContain('重建与整编')
     expect(mapView.sessionStep?.id).toBe('reinforce:endRebuild')
 
     const deadId = w.deadPile

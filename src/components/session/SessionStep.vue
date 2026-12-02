@@ -122,22 +122,21 @@ const active = computed(() => sessionStepVisible(hosted, step.value?.id ?? null,
   display: none;
 }
 
-/* 单步收束按钮：窗脚整宽方键（只在 bare 里用，其他窗仍走原样） */
+/* 单步收束按钮：v32 窗脚 24px 铜线方键（只在 bare 里用，其他窗仍走原样） */
 .step--bare .step__ack {
+  flex: 0 0 auto;
   align-self: stretch;
-  width: calc(100% + 20px);
-  height: var(--window-control);
-  margin: 8px -10px -8px;
+  width: auto;
+  height: 24px;
+  margin: auto 8px 8px;
   padding: 0 10px;
-  border: 0;
-  border-top: 1px solid var(--color-cold-line);
+  border: 1px solid var(--color-cold-brass);
   border-radius: 0;
-  background: var(--color-frame-glass);
-  color: var(--color-cold-ink);
+  background: transparent;
+  color: var(--color-cold-brass-2);
   font-family: var(--font-head);
   font-size: var(--window-text-sm);
   font-weight: 600;
   letter-spacing: 0.06em;
-  backdrop-filter: blur(14px);
 }
 </style>

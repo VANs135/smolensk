@@ -602,7 +602,12 @@ onBeforeUnmount(() => {
         <BoxCard v-for="card in boxAnchorCards" :key="card.id" :card="card" />
       </div>
 
-      <div class="gt__main" role="region" aria-label="对局地图">
+      <div
+        class="gt__main"
+        :class="{ 'gt__main--sheet': session !== null && session.kind === 'reinforce' }"
+        role="region"
+        aria-label="对局地图"
+      >
         <HexInfoBox :hex="workbench.hoverHex" />
         <MapCanvas
           ref="mapRef"
@@ -721,6 +726,8 @@ onBeforeUnmount(() => {
               :key="session.sessionId"
               :session-key="session.kind"
               :title="sessionTitle"
+              :subtitle="session.subtitle"
+              :sheet="session.kind === 'reinforce'"
               :rule="session.rule"
               :width="session.width"
               :close-policy="session.closePolicy"
@@ -1279,6 +1286,11 @@ onBeforeUnmount(() => {
 .gt__main > .mapcanvas {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* v32 整高 sheet 压住地图右缘时，缩放簇让位（它贴右上角，会压到 sheet 的正文） */
+.gt__main--sheet :deep(.mapcanvas__zoomer) {
+  display: none;
 }
 
 /* v8 side sheet（2026-12-02）：抽屉不再挤压地图，改为贴右的安全浮层，半透明黑 */

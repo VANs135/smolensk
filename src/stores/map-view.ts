@@ -235,6 +235,8 @@ export interface MapSessionBase {
   kind: MapSessionKind
   /** 标题（含格号，便于玩家确认打的是哪一格） */
   title: string
+  /** 标题后的次级环节名（v32 sheet：主标题「增援阶段」+ 灰字「当日援军」） */
+  subtitle?: string
   /** 规则出处（标题栏上的标签；不给则不显示——按「条款号进 ?」纪律，盒内动作窗不放规则号） */
   rule?: string
   /** 面板宽度（CSS 值；不给就用组件默认） */
@@ -4506,10 +4508,15 @@ export const useMapViewStore = defineStore('mapView', () => {
        *   其标题随 `segmentStep` 的子环节变化，面板（ReinforcementPanel）自身按环节渐变内容。
        */
       const label = workbench.segmentStep?.label ?? 'B 段'
-      const title = stepId === 'reinforcement.arrival' ? '增援' : `增援 · ${label}`
+      // v32 定稿：窗头主题「增援阶段」+ 灰字副题；到货/掷骰都归入「当日援军」
+      const subtitle =
+        stepId === 'reinforcement.arrival' || stepId === 'reinforcement.replRoll'
+          ? '当日援军'
+          : label
       return {
         kind: 'reinforce',
-        title,
+        title: '增援阶段',
+        subtitle,
         // 条款号收进窗内 `?`：320 宽的窗头放不下多段规则号，也不该摆规则查询入口
         width: 'min(320px, 94%)',
       }
