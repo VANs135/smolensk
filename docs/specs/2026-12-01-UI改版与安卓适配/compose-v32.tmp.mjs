@@ -28,6 +28,8 @@ const items = [
   ['v32-炮击付补给-编内卡车.png', 'p148 炮击：改点编内卡车上的 SP，13.2g-B 本编队独用、不卸载'],
   ['v32-修建付补给.png', 'p149 修建 15.2：每级 1 SP，同一套点站与三行数'],
   ['v32-整备付补给.png', 'p150 整备 15.1：每基地 1 T，盒内 0 T 不进此步'],
+  ['v32-炮击发起.png', 'p151 炮击 10.1a：只定目标格与参炸单位，取消只在这一窗'],
+  ['v32-炮击战果.png', 'p153 炮击 10.0a：横移与骰面已自动，目标格单位更多的玩家点选承受'],
 ]
 const body = items.map(([f, c]) => `<figure><div class="win"><img src="${d(f)}"></div><figcaption>${c}</figcaption></figure>`).join('')
 const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
