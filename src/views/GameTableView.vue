@@ -215,6 +215,20 @@ const sessionTitle = computed(() => {
   return current.kind === 'air' ? `${current.title} · ${airStageTitle.value}` : current.title
 })
 const panelCollapsedOnEnter = hotkeys.panelCollapsed
+/** v32：增援 sheet 的副题按**当前会话块**走（慢动员 / 当日援军 / 重建与整编） */
+const REINFORCE_SUBTITLE: Readonly<Record<string, string>> = {
+  'reinforce:arrival': '当日援军',
+  'reinforce:roll': '当日援军',
+  'reinforce:frontalReserves': '当日援军',
+  'reinforce:slow': '慢动员',
+  'reinforce:endRebuild': '重建与整编',
+}
+const sessionSubtitle = computed(() => {
+  const current = session.value
+  if (current === null) return ''
+  if (current.kind !== 'reinforce') return current.subtitle
+  return REINFORCE_SUBTITLE[mapView.sessionStep?.id ?? ''] ?? current.subtitle
+})
 function openDrawer(next: TableDrawer): void {
   drawer.value = next
   openedDrawers.add(next)
@@ -726,7 +740,7 @@ onBeforeUnmount(() => {
               :key="session.sessionId"
               :session-key="session.kind"
               :title="sessionTitle"
-              :subtitle="session.subtitle"
+              :subtitle="sessionSubtitle"
               :sheet="session.kind === 'reinforce'"
               :rule="session.rule"
               :width="session.width"

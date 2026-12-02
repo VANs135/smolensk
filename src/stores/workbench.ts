@@ -17998,14 +17998,18 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   /**
    * 专规 2.3c：本回合到期的方面军预备队批次（无 ⇒ null）
-   *
    * 归位口径是引擎的 `frontalReservesBatch`（**轨上第一个 ≥ 卡面日期的回合**）——
    * 三批的卡面日期（22 Jul / 1 Aug / 1 Sep）在修正后的轨上都是真实回合（t5 / t8 / t17）。
    */
   const frontalReservesToday = computed<FrontalReservesBatch | null>(() =>
     frontalReservesBatch(date.value),
   )
-
+  /** 2.3c：本批次编制转化的新单位记录（只读投影；领取仍走 claimFrontalReservesNow） */
+  const frontalReserveConversionUnit = computed<UnitRecordView | null>(() =>
+    frontalReservesToday.value === null
+      ? null
+      : conversionRecordFor(frontalReservesToday.value.convertTo),
+  )
   /** 2.3c：已领取的批次（键＝批次的**卡面日期**；「必须当即领取、不能保存」⇒ 每批一次） */
   const frontalReservesClaimed = ref<string[]>([])
 
@@ -21784,6 +21788,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     frontalUnitPlacedThisSegment,
     beginFrontalUnitPlaceHexPickNow,
     withdrawFrontalUnitNow,
+    frontalReserveConversionUnit,
     frontalReservesSpPending,
     supplyTableUnplaced,
     beginSupplyArrivalSpHexPickNow,

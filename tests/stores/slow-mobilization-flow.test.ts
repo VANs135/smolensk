@@ -240,7 +240,9 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(german.locked).toBe(true)
 
     // ③ 面板源码守卫：整段 2.4 UI 由可见性门包住；候选只取"苏方 + 30/28/24"（由 store 筛）
-    const panel = fs.readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
+    const panel =
+      fs.readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8') +
+      fs.readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
     expect(panel).toContain('v-if="showsActions && workbench.slowMobilizationVisible"')
     expect(panel).toContain('item="reinforce:slow"')
     expect(panel).toContain('slowMobilizationLockedOf(slowMobilizationArmy.value)')

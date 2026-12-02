@@ -479,6 +479,7 @@
   "freeRailError",
   "freeRailPicked",
   "freeRailPlan",
+  "frontalReserveConversionUnit",
   "frontalReservesClaimed",
   "frontalReservesError",
   "frontalReservesSpPending",

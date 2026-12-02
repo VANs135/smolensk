@@ -4510,7 +4510,9 @@ export const useMapViewStore = defineStore('mapView', () => {
       const label = workbench.segmentStep?.label ?? 'B 段'
       // v32 定稿：窗头主题「增援阶段」+ 灰字副题；到货/掷骰都归入「当日援军」
       const subtitle =
-        stepId === 'reinforcement.arrival' || stepId === 'reinforcement.replRoll'
+        stepId === 'reinforcement.arrival' ||
+        stepId === 'reinforcement.replRoll' ||
+        stepId === 'reinforcement.frontalReserves'
           ? '当日援军'
           : label
       return {

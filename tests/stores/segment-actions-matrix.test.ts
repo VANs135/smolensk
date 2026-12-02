@@ -172,7 +172,9 @@ describe('阶段/环节 × 操作矩阵（规则书口径）', () => {
   })
 
   it('★ 界面按环节收敛（样板：增援面板的区块全由 `SessionStep` 的 item 控显隐）', () => {
-    const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
+    const panel =
+      readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8') +
+      readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
     // 每个 B 段子环节都要有对应区块（人工环节出动作区、自动环节只留回执）
     for (const itemId of [
       'reinforce:arrival',

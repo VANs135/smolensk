@@ -14,6 +14,7 @@ import { tutorialFixedReinforcement } from '@/stores/tutorial-settings'
 import { useContainersStore, useWorkbenchStore, type UnitRecordView } from '@/stores'
 import SupplyEdgeSplitPanel from './SupplyEdgeSplitPanel.vue'
 import RebuildPileGrid from './RebuildPileGrid.vue'
+import SlowMobilizationStep from './SlowMobilizationStep.vue'
 
 /**
  * 增援面板（W6 B18：OCS 13.5 / 13.6 / 13.9 / 20.0 + Smolensk 专规 1.6 / 2.1 / 2.3b / 2.4）：
@@ -26,125 +27,34 @@ const workbench = useWorkbenchStore()
 const containers = useContainersStore()
 const specialReplRefusal = computed(() => containers.specialReplRefusal(workbench.activeSide))
 
-/**
- * 专规 2.4：慢动员选择面板的**界面暂存**
- *
- * v7.1（2026-11-11）现行口径：累计解锁（`locked` 旗标跨回合保留）；玩家在"仍锁定"的
- * 师中自选，当日应解锁数 = min(当日剩余配额, 仍锁定数)，**未用满不得提交**。
- * 勾选/取消只在本地，点"提交"才写入账本（提交后清空，可再开下一批）。
- *
- * ★ 2026-11-05 旧裁定①⑨「不要管配额、按回合能动就行」已作废
- *   （作废原因与依据见 `engine/rules/arrival.ts → slowMobilizationQuotaRemaining`）。
- */
-const slowMobilizationArmy = ref<'30th' | '28th' | '24th'>('30th')
-const slowMobilizationPick = ref<string[]>([])
-
-/** 该集团军仍锁定、且按"与指挥部同一到达卡分组"纳入本专规的师 */
-const slowMobilizationCandidates = computed(() =>
-  workbench.slowMobilizationLockedOf(slowMobilizationArmy.value),
-)
-
-/**
- * 专规 2.4 的唯一交互：**点窗口里的算子图来选中本回合要解锁的师**（用户 2026-11-30 定稿）
- *
- * 修前这里同时摆了两套：一个列"苏方 30/28/24 全部算子"的 `CounterPicker`（不过滤已解锁、
- * 不过滤当前集团军）+ 一个"仍锁定"复选框列 ⇒ 同一批师出现两三遍（用户指出的重复）。
- * 现在只留**算子图阵列**（口径⑪：选算子一律用算子图），复选框那套删掉；
- * 阵列只列 `slowMobilizationSelectable`（本集团军仍锁定 / 已勾且未超配额），点一下选中、
- * 再点取消，凑满「今日应解锁」后提交。
- * 「锁定 / 解除锁定」那对按钮是第二套选择通道（且能绕过表 2-2 的配额），一并去掉。
- */
-
-/** 当日可挑选数（引擎按表 2-2 算；界面只显示与置灰） */
-const slowMobilizationQuota = computed(() =>
-  workbench.slowMobilizationQuotaOf(slowMobilizationArmy.value),
-)
-
-/** 今日应解锁数 = min(当日剩余配额, 仍锁定师数)；配额大于剩余即"剩余全部解锁" */
-const slowMobilizationRequired = computed(() =>
-  workbench.slowMobilizationRequiredOf(slowMobilizationArmy.value),
-)
-
-/** 本段收束被拒时的一句话（2.4 未用满） */
-const slowFinishError = ref('')
-
-const slowMobilizationLimitReached = computed(
-  () => slowMobilizationPick.value.length >= slowMobilizationQuota.value,
-)
-
-/** 勾选已达配额 ⇒ 未勾的师不可再选（不可用项不出现，而不是摆灰勾选框） */
-const slowMobilizationSelectable = computed(() =>
-  slowMobilizationCandidates.value.filter(
-    (unit) =>
-      slowMobilizationPick.value.includes(unit.instanceId) || !slowMobilizationLimitReached.value,
-  ),
-)
-
-/**
- * 2.4 阵列的投影（纯数据；组件不判规则）
- *
- * `selected` 就是本回合已点中的那几枚；`hex` 供悬停同步地图高亮。
- * 名字只进 `title`，不画到图上（口径⑪①）。
- */
-const slowMobilizationItems = computed<CounterPickerItem[]>(() =>
-  slowMobilizationSelectable.value.map((unit) => ({
-    id: unit.instanceId,
-    imageUrl: counterImageUrlOf(unit),
-    name: `${unit.name}（${slowMobilizationArmy.value} 集团军，仍锁定）`,
-    selected: slowMobilizationPick.value.includes(unit.instanceId),
-    hex: unit.hex,
-  })),
-)
-
-/** 悬停阵列里的一枚 ⇒ 同步地图高亮它所在的格（与其余面板同一手感） */
-function hoverUnit(id: string | null): void {
-  const unit = id === null ? null : (workbench.units.find((item) => item.instanceId === id) ?? null)
-  workbench.setHoverHex(unit?.hex ?? null)
-}
-
-function toggleSlowMobilizationPick(instanceId: string): void {
-  const index = slowMobilizationPick.value.indexOf(instanceId)
-  if (index >= 0) {
-    slowMobilizationPick.value.splice(index, 1)
-    return
-  }
-  if (slowMobilizationPick.value.length >= slowMobilizationQuota.value) return
-  slowMobilizationPick.value.push(instanceId)
-}
-
-function submitSlowMobilizationPick(): void {
-  slowFinishError.value = ''
-  // 2.4：未用满不得提交（当日应解锁数由引擎给出）
-  if (slowMobilizationPick.value.length !== slowMobilizationRequired.value) return
-  if (!workbench.unlockSlowMobilizationBatch(slowMobilizationPick.value)) return
-  slowMobilizationPick.value = []
-  // 2.3 口径：当日已无未用满配额 ⇒ 提交即收束第一段
-  if (!workbench.slowMobilizationOutstanding()) workbench.endSlowMobilizationSegmentNow()
-}
-
-/** 第一段·慢动员结束（当日仍有未用满配额时拒绝） */
-function finishSlowSegment(): void {
-  slowFinishError.value = ''
-  if (!workbench.endSlowMobilizationSegmentNow()) {
-    slowFinishError.value = '按表 2-2 还有未用满的当日配额：请先提交本回合解锁'
-  }
-}
-
-/** 换集团军即清空未提交的勾选（避免把 A 军的勾选提交到 B 军） */
-watch(slowMobilizationArmy, () => {
-  slowMobilizationPick.value = []
+/** 2.3c 编制转化的新单位图（v32 阵列用；领取前也显示，动作仍由领取键落盘） */
+const frontalConversionImage = computed<string | null>(() => {
+  const record = workbench.frontalReserveConversionUnit
+  return record === null
+    ? null
+    : tokenImageUrl({ side: 'soviet', face: 'combat', images: record.images ?? null })
 })
 
-/** 该集团军已解锁的师＋解锁履历（履历来自已存档会话日志；未开局演练为空） */
-const slowMobilizationUnlocked = computed(() =>
-  workbench.units
-    .filter((unit) => unit.slowMobilizationArmy === slowMobilizationArmy.value && !unit.locked)
-    .map((unit) => ({
-      instanceId: unit.instanceId,
-      name: unit.name,
-      at: workbench.slowMobilizationUnlockedAt(unit.instanceId),
-    })),
-)
+/** 卡面 `12-1-4 Mtr Div (69)` → `69 Mtr`（v32 消息行只留番号与兵种） */
+function conversionShort(cardText: string): string {
+  const designation = /\(([^)]*)\)/.exec(cardText)?.[1]?.trim() ?? cardText.trim()
+  const kind = /\b(Mtr|Mot)\b/.test(cardText)
+    ? 'Mtr'
+    : /\bTk\b/.test(cardText)
+      ? 'Tk'
+      : /\b(Inf|Rifle)\b/.test(cardText)
+        ? 'Inf'
+        : ''
+  return `${designation}${kind === '' ? '' : ` ${kind}`}`
+}
+
+/** `69 Mtr → 107 Mtr` */
+const frontalConvertPair = computed<string>(() => {
+  const batch = workbench.frontalReservesToday
+  return batch === null
+    ? ''
+    : `${conversionShort(batch.convertFrom)} → ${conversionShort(batch.convertTo)}`
+})
 
 /**
  * B34 余项②：**本方的到达卡（OOA）**
@@ -1603,142 +1513,131 @@ function beginTotalPlacement(handId: string | null): void {
         死亡堆 {{ workbench.deadPile.length }} 个｜永久移除 {{ workbench.removedForever.length }} 个
       </p>
     </SessionStep>
-    <!-- ── · 慢动员（专规 2.4） ── -->
-    <!-- 2.4 是苏联专规：仅**苏方增援阶段**渲染（轴方增援阶段不出现该 UI，用户 2026-11-07 ②） -->
-    <SessionStep
+    <SlowMobilizationStep
       v-if="showsActions && workbench.slowMobilizationVisible"
-      item="reinforce:slow"
-      ackable
-      :ack-label="finishLabel"
-      :bare="embedded"
-      @ack="finishSlowSegment()"
-    >
-      <div class="repl-sub">
-        慢动员
-        <RuleTip rule="专规 2.4">
-          被锁的师不能移动、不能拆 breakdown；按表 2-2 逐日解锁（玩家在锁定师中自选）。
-        </RuleTip>
-      </div>
-      <!--
-        用户 2026-11-30（定稿）：2.4 的解锁＝**点这一排算子图**选中本回合要解锁的师（点第二下取消），
-        凑满「今日应解锁」后提交；原来并排的「仍锁定」复选框列是同一批师的第二遍，已删。
-      -->
-      <div class="row">
-        <label class="muted">
-          集团军
-          <select v-model="slowMobilizationArmy">
-            <option value="30th">30th</option>
-            <option value="28th">28th</option>
-            <option value="24th">24th</option>
-          </select>
-        </label>
-        <BaseTag>当日配额 {{ slowMobilizationQuota }}</BaseTag>
-        <BaseTag>今日应解锁 {{ slowMobilizationRequired }}</BaseTag>
-        <BaseTag>已选 {{ slowMobilizationPick.length }}</BaseTag>
-      </div>
-      <CounterPicker
-        title="仍锁定的师（点算子上选中／再点取消）"
-        :items="slowMobilizationItems"
-        :size="34"
-        @pick="toggleSlowMobilizationPick"
-        @hover="hoverUnit"
-      />
-      <div
-        v-if="
-          slowMobilizationRequired > 0 && slowMobilizationPick.length === slowMobilizationRequired
-        "
-        class="row"
-      >
-        <BaseButton variant="secondary" size="sm" @click="submitSlowMobilizationPick">
-          提交本回合解锁（2.4）
-        </BaseButton>
-      </div>
-      <p v-if="slowFinishError !== ''" class="warn" data-testid="slow-finish-error">
-        {{ slowFinishError }}
-      </p>
-      <p v-if="slowMobilizationUnlocked.length > 0" class="muted">
-        已解锁：<span v-for="item in slowMobilizationUnlocked" :key="item.instanceId">
-          {{ item.name }}（{{
-            item.at === null ? '履历未开局' : `${item.at.date} / 第 ${item.at.turn} 回合`
-          }}）
-        </span>
-      </p>
-    </SessionStep>
+      :embedded="embedded"
+    />
 
     <SessionStep
       v-if="showsActions && workbench.activeSide === 'soviet'"
       item="reinforce:frontalReserves"
       :bare="embedded"
     >
-      <!-- ── ⑥b 方面军预备队（专规 2.3c） ── -->
-      <RuleNote
-        v-if="!embedded"
-        title="方面军预备队：三个时点各一批（2 SP + 编制转化 + 两次免费重建），必须当即领取"
-        rule="专规 2.3c"
-      >
-        <p class="muted">
-          方面军预备队（专规 2.3c）：三个时点（22 Jul / 1 Aug / 1 Sep —— 印刷日程）各到一批，每批 2
-          SP、一次编制转化（旧单位按 1.6a 移出游戏、新单位随当日到达摆放）与两次免费重建 （一支 IL.2
-          或一支 HQ 或火炮单位，玩家择一，从死亡堆里挑）；必须当即领取、不能保存。
-          归位口径＝「轨上第一个 ≥ 卡面日期的回合」（轨上第 8 回合＝1941-08-01、第 17
-          回合＝1941-09-01，与卡面一致）。
+      <!-- v32 定稿：方面军预备队归入「当日援军」：一条消息行 + 同一套 40×40 阵列 + 单一窗脚 -->
+      <template v-if="embedded">
+        <p v-if="workbench.frontalReservesToday === null" class="muted repl-warn">
+          本回合（{{ workbench.date }}）没有方面军预备队到货。
         </p>
-      </RuleNote>
-      <p v-if="workbench.frontalReservesToday === null" class="muted">
-        本回合（{{ workbench.date }}）没有方面军预备队到货。
-      </p>
+        <template v-else>
+          <div class="repl-msg" data-testid="frontal-msg">
+            <span class="repl-msg__h">方面军预备队到达</span>
+            <span class="mv"><em>SP</em>{{ workbench.frontalReservesToday.sp }}</span>
+            <span class="mv"><em>编制</em>{{ frontalConvertPair }}</span>
+          </div>
+          <div class="repl-pk" data-testid="frontal-pk">
+            <div class="repl-pk__c repl-pk__sp">
+              <span>SP</span><b>{{ workbench.frontalReservesToday.sp }}</b>
+            </div>
+            <div
+              v-if="frontalConversionImage !== null"
+              class="repl-pk__c"
+              :title="`编制转化：${workbench.frontalReservesToday.convertTo}`"
+            >
+              <img :src="frontalConversionImage" :alt="workbench.frontalReservesToday.convertTo" />
+            </div>
+            <div
+              v-for="(label, at) in workbench.frontalReservesToday.freeRebuilds"
+              :key="`${label}-${at}`"
+              class="repl-pk__c repl-pk__c--read repl-pk__free"
+              :title="`免费重建：${label}`"
+            >
+              <span>{{ label === 'HQ or artillery' ? 'HQ/炮' : label }}</span>
+            </div>
+          </div>
+          <p v-if="workbench.frontalReservesError !== null" class="warn repl-warn">
+            <BaseTag kind="danger">{{ workbench.frontalReservesError.rule }}</BaseTag>
+            {{ workbench.frontalReservesError.reason }}
+          </p>
+          <div
+            v-if="!workbench.frontalReservesClaimed.includes(workbench.frontalReservesToday.date)"
+            class="repl-foot"
+          >
+            <BaseButton variant="primary" size="sm" @click="workbench.claimFrontalReservesNow()">
+              领取并完成（2.3c）
+            </BaseButton>
+          </div>
+        </template>
+      </template>
       <template v-else>
-        <p class="warn">
-          <BaseTag kind="danger">专规 2.3c</BaseTag>
-          本回合到货：{{ workbench.frontalReservesToday.date }} 批次 ——
-          {{ workbench.frontalReservesToday.sp }} SP 与编制转化（{{
-            workbench.frontalReservesToday.convertFrom
-          }}
-          → {{ workbench.frontalReservesToday.convertTo }}）＋ 免费重建
-          {{ workbench.frontalReservesToday.freeRebuilds.join('、') }}
-          <template
-            v-if="workbench.frontalReservesClaimed.includes(workbench.frontalReservesToday.date)"
-          >
-            ✓ 已领取
-          </template>
-        </p>
-        <div
-          v-if="
-            showsActions &&
-            !workbench.frontalReservesClaimed.includes(workbench.frontalReservesToday.date)
-          "
-          class="repl-foot"
+        <!-- ── ⑥b 方面军预备队（专规 2.3c） ── -->
+        <RuleNote
+          title="方面军预备队：三个时点各一批（2 SP + 编制转化 + 两次免费重建），必须当即领取"
+          rule="专规 2.3c"
         >
-          <BaseButton variant="primary" size="sm" @click="workbench.claimFrontalReservesNow()">
-            领取方面军预备队（2.3c）
-          </BaseButton>
-        </div>
-        <p v-if="workbench.lastFrontalReserves !== null" class="ok">
-          <BaseTag kind="success">2.3c</BaseTag>
-          {{ workbench.lastFrontalReserves.detail }}
+          <p class="muted">
+            方面军预备队（专规 2.3c）：三个时点（22 Jul / 1 Aug / 1 Sep —— 印刷日程）各到一批，每批
+            2 SP、一次编制转化（旧单位按 1.6a 移出游戏、新单位随当日到达摆放）与两次免费重建 （一支
+            IL.2 或一支 HQ 或火炮单位，玩家择一，从死亡堆里挑）；必须当即领取、不能保存。
+            归位口径＝「轨上第一个 ≥ 卡面日期的回合」（轨上第 8 回合＝1941-08-01、第 17
+            回合＝1941-09-01，与卡面一致）。
+          </p>
+        </RuleNote>
+        <p v-if="workbench.frontalReservesToday === null" class="muted">
+          本回合（{{ workbench.date }}）没有方面军预备队到货。
         </p>
-        <template v-if="workbench.lastFrontalReserves !== null">
-          <p class="muted num">
-            已落盘：{{ workbench.lastFrontalReserves.applied.join('、') || '（无）' }}
-          </p>
-          <p v-if="workbench.lastFrontalReserves.obligations.length > 0" class="warn">
-            须手工处理（产物单位库缺相应算子，卡面原文如上）：
-            {{ workbench.lastFrontalReserves.obligations.join('、') }}
-          </p>
-          <p
-            v-for="item in workbench.lastFrontalReserves.freeRebuildCandidates"
-            :key="item.label"
-            class="num"
-          >
-            免费重建「{{ item.label }}」的死亡堆候选：{{
-              item.candidates.join('、') || '（死亡堆内暂无）'
+        <template v-else>
+          <p class="warn">
+            <BaseTag kind="danger">专规 2.3c</BaseTag>
+            本回合到货：{{ workbench.frontalReservesToday.date }} 批次 ——
+            {{ workbench.frontalReservesToday.sp }} SP 与编制转化（{{
+              workbench.frontalReservesToday.convertFrom
             }}
+            → {{ workbench.frontalReservesToday.convertTo }}）＋ 免费重建
+            {{ workbench.frontalReservesToday.freeRebuilds.join('、') }}
+            <template
+              v-if="workbench.frontalReservesClaimed.includes(workbench.frontalReservesToday.date)"
+            >
+              ✓ 已领取
+            </template>
+          </p>
+          <div
+            v-if="
+              showsActions &&
+              !workbench.frontalReservesClaimed.includes(workbench.frontalReservesToday.date)
+            "
+            class="repl-foot"
+          >
+            <BaseButton variant="primary" size="sm" @click="workbench.claimFrontalReservesNow()">
+              领取方面军预备队（2.3c）
+            </BaseButton>
+          </div>
+          <p v-if="workbench.lastFrontalReserves !== null" class="ok">
+            <BaseTag kind="success">2.3c</BaseTag>
+            {{ workbench.lastFrontalReserves.detail }}
+          </p>
+          <template v-if="workbench.lastFrontalReserves !== null">
+            <p class="muted num">
+              已落盘：{{ workbench.lastFrontalReserves.applied.join('、') || '（无）' }}
+            </p>
+            <p v-if="workbench.lastFrontalReserves.obligations.length > 0" class="warn">
+              须手工处理（产物单位库缺相应算子，卡面原文如上）：
+              {{ workbench.lastFrontalReserves.obligations.join('、') }}
+            </p>
+            <p
+              v-for="item in workbench.lastFrontalReserves.freeRebuildCandidates"
+              :key="item.label"
+              class="num"
+            >
+              免费重建「{{ item.label }}」的死亡堆候选：{{
+                item.candidates.join('、') || '（死亡堆内暂无）'
+              }}
+            </p>
+          </template>
+          <p v-if="workbench.frontalReservesError !== null" class="warn">
+            <BaseTag kind="danger">{{ workbench.frontalReservesError.rule }}</BaseTag>
+            {{ workbench.frontalReservesError.reason }}
           </p>
         </template>
-        <p v-if="workbench.frontalReservesError !== null" class="warn">
-          <BaseTag kind="danger">{{ workbench.frontalReservesError.rule }}</BaseTag>
-          {{ workbench.frontalReservesError.reason }}
-        </p>
       </template>
     </SessionStep>
     <!-- ── · NKVD 提示（专规 2.3b） ── -->

@@ -423,7 +423,9 @@ describe('U1-b 源码守卫：只在门里出一件，旧判定不留两份', ()
     // 4.5a-A 的停车是规则既定后果 ⇒ 「进入并突袭 / 进入停下」面板已删，会话步 `move:zoc` 一并移除
     expect(move).not.toContain('item="move:zoc"')
 
-    const reinforce = read('components/reinforcement/ReinforcementPanel.vue')
+    const reinforce =
+      read('components/reinforcement/ReinforcementPanel.vue') +
+      read('components/reinforcement/SlowMobilizationStep.vue')
     for (const id of [
       'reinforce:roll',
       'reinforce:arrival',

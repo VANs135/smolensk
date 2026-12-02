@@ -310,7 +310,9 @@ describe('B34：拆并四处"指认单位"改成点算子图', () => {
   })
 
   it('★ 面板不再摆合并大窗；慢动员仍是算子图阵列（`u1 / k1 / r1` 手打 id 已删）', () => {
-    const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
+    const panel =
+      readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8') +
+      readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
     for (const dead of ['placeholder="u1"', 'placeholder="k1"', 'placeholder="r1"']) {
       expect(panel).not.toContain(dead)
     }

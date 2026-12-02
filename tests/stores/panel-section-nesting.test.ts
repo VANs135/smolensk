@@ -310,7 +310,9 @@ describe('分段块的**结构**不变量（空块 / 段错位都会红）', () 
   })
 
   it('★ ReinforcementPanel：每个 `SessionStep` 分段块都**有正文**', () => {
-    const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
+    const panel =
+      readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8') +
+      readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
     const blocks = [
       ...panel.matchAll(
         /<SessionStep[^>]*item="(reinforce:[^"]+)"[^>]*>([\s\S]*?)<\/SessionStep>/g,

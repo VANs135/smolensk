@@ -9,7 +9,10 @@ const combatPanel = () => read('src/components/combat/CombatPanel.vue')
 const supplyPanel = () => read('src/components/supply/SupplyPanel.vue')
 const movePanel = () => read('src/components/move/MovePanel.vue')
 const fuelPanel = () => read('src/components/fuel/FuelPanel.vue')
-const reinforcementPanel = () => read('src/components/reinforcement/ReinforcementPanel.vue')
+const reinforcementPanel = () =>
+  `${read('src/components/reinforcement/ReinforcementPanel.vue')}\n${read(
+    'src/components/reinforcement/SlowMobilizationStep.vue',
+  )}`
 const barragePanel = () => read('src/components/barrage/BarragePanel.vue')
 
 const occurrences = (text: string, needle: string): number => text.split(needle).length - 1

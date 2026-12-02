@@ -140,6 +140,9 @@ describe('B13：面板选图（counterImageUrlOf）与地图同源', () => {
 
 describe('B13：增援面板的替换（源码守卫）', () => {
   const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
+  // 慢动员已拆成子组件；悬停与 CounterPicker 都在子组件里，守卫要拼起来看
+  const panelAndSlow =
+    panel + readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
 
   it('第三段不再有待重建单位阵列（改死亡堆 / 盘面右键）；慢动员仍走 `CounterPicker`', () => {
     expect(panel).toContain('<CounterPicker')
@@ -151,8 +154,8 @@ describe('B13：增援面板的替换（源码守卫）', () => {
   })
 
   it('悬停同步地图高亮：走既有的 `setHoverHex`（不另立通道）', () => {
-    expect(panel).toContain('workbench.setHoverHex')
-    expect(panel).toContain('@hover=')
+    expect(panelAndSlow).toContain('workbench.setHoverHex')
+    expect(panelAndSlow).toContain('@hover=')
   })
 
   it('算子图上不叠文字：`CounterPicker` 里没有把名字画进模板的标（名字只进 title/aria-label）', () => {
