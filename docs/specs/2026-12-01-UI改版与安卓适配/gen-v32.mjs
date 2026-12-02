@@ -51,6 +51,8 @@ const css = `<style>
     letter-spacing: .02em; }
   /* 返航：三个指定目的地，竖排三枚整宽 */
   .dest { display: flex; flex-direction: column; gap: 4px; }
+  .dest--row { flex-direction: row; }
+  .dest--row .dest__b { flex: 1 1 0; justify-content: center; padding: 0 4px; }
   .dest__b { height: 26px; display: flex; align-items: center; padding: 0 8px; gap: 6px;
     border: 1px solid #3a413a; background: #12140f; font-size: 10.5px; color: #e7ece7; }
   .dest__b em { margin-left: auto; font: 400 8.5px/1 var(--mono); color: #7f8880; }
@@ -199,8 +201,8 @@ ${menu}
 /* ---------- 空军任务统一三步：选择编队 / 任务结算 / 返航 ---------- */
 const STEPS = ['选择编队', '任务结算', '返航']
 
-const dest = (items) =>
-  `            <div class="dest">\n` +
+const dest = (items, row) =>
+  `            <div class="dest${row ? ' dest--row' : ''}">\n` +
   items
     .map((d) => `              <div class="dest__b${d.on ? ' on' : ''}">${d.t}${d.s ? '<em>' + d.s + '</em>' : ''}</div>\n`)
     .join('') +
@@ -355,18 +357,33 @@ const p134 = win('p134', {
   step: 2,
   steplabels: STEPS,
   body:
-    acg('<b>当次任务</b> 2 架 · 点机选中，再点下面改落点') +
+    acg('<b>当次任务</b> 2 架 · 点机选中，再点落点') +
+    row([
+      { img: '轴-Ju88-F.png', off: true, d: '12/106' },
+      { img: '轴-Ju88-F.png', on: true, d: '12/106' },
+    ]) +
+    dest([{ t: '返回基地' }, { t: '地图外盒' }, { t: '转场' }], true) +
+    `            <div class="kv"><b>落点</b>31.11 × 1 · 待定 1 架</div>\n`,
+  acts: `            <div class="axt"><span>已定 1 架</span><span class="ct">待定 1 架</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">确认目的地</div>`,
+  extra: hxg(273, 90) + apt(96, 78, true, '27.14') + apt(300, 150, false, '31.11'),
+})
+
+/* ---------- p144 返航 · 点压暗的飞机＝重选落点 ---------- */
+const p144 = win('p144', {
+  head: '空军轰炸',
+  tag: '14.7b · 3/3',
+  step: 2,
+  steplabels: STEPS,
+  body:
+    acg('<b>当次任务</b> 2 架 · 点灰机可重选') +
     row([
       { img: '轴-Ju88-F.png', on: true, d: '12/106' },
-      { img: '轴-Ju88-F.png', d: '12/106' },
+      { img: '轴-Ju88-F.png', off: true, d: '12/106' },
     ]) +
-    dest([
-      { t: '返回基地', s: '默认 · 27.14 出发地' },
-      { t: '地图外盒' },
-      { t: '转场' },
-    ]) +
-    `            <div class="kv"><b>落点</b>31.11 × 1 · 27.14 × 1</div>\n`,
-  acts: `            <div class="axt"><span>剩余航程 62</span><span class="ct">默认回 27.14</span></div>\n`,
+    dest([{ t: '返回基地' }, { t: '地图外盒' }, { t: '转场' }], true) +
+    `            <div class="kv"><b>落点</b>31.11 待重选 · 27.14 × 1</div>\n`,
+  acts: `            <div class="axt"><span>重选 1 架</span><span class="ct">已定 1 架</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">确认目的地</div>`,
   extra: hxg(273, 90) + apt(96, 78, true, '27.14') + apt(300, 150, false, '31.11'),
 })
@@ -595,9 +612,15 @@ ${p133}
     </div>
 ` +
   `    <div class="wrap">
-      <p class="cap"><b>p134 · 返航（3/3）：三个目的地，转场要看地图</b>
-        第三步只做一件事——<b>指定目的地</b>，竖排三枚整宽按钮：「返回基地」回出发地、「地图外盒」航程够就能入盒、「转场」降落别的机场。选「转场」后地图上按航程高亮可降落的机场（实线那格＝已选，虚线＝候选）；这是<b>普通降落</b>，只算航程本身，不翻倍。</p>
+      <p class="cap"><b>p134 · 返航（3/3）：三个目的地横排，点完即压暗</b>
+        第三步只做一件事——<b>指定落点</b>，三枚按钮<b>左右并排</b>：「返回基地」回出发地、「地图外盒」航程够就能入盒、「转场」降落别的机场。点哪一枚，当前选中那架就<b>压暗＝落点已定</b>（卡的左上角标出落点格号），还没定的仍亮着；全部定完才点确认。</p>
 ${p134}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p144 · 返航：点压暗的飞机＝重选落点</b>
+        压暗不是锁死——<b>再点一下压暗的飞机，它就恢复白框＝重新待选</b>，三枚落点按钮回到无高亮，换一枚重新指定；另一架已定的仍压暗。<b>只有点「确认目的地」之后，飞机才真正进入目的地，窗口同时结束</b>；在此之前落点变动都只停在窗口里。</p>
+${p144}
     </div>
 ` +
   `    <div class="wrap">

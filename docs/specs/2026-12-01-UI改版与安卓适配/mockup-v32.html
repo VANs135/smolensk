@@ -7525,6 +7525,8 @@
     letter-spacing: .02em; }
   /* 返航：三个指定目的地，竖排三枚整宽 */
   .dest { display: flex; flex-direction: column; gap: 4px; }
+  .dest--row { flex-direction: row; }
+  .dest--row .dest__b { flex: 1 1 0; justify-content: center; padding: 0 4px; }
   .dest__b { height: 26px; display: flex; align-items: center; padding: 0 8px; gap: 6px;
     border: 1px solid #3a413a; background: #12140f; font-size: 10.5px; color: #e7ece7; }
   .dest__b em { margin-left: auto; font: 400 8.5px/1 var(--mono); color: #7f8880; }
@@ -8290,8 +8292,8 @@
       </div>
     </div>
     <div class="wrap">
-      <p class="cap"><b>p134 · 返航（3/3）：三个目的地，转场要看地图</b>
-        第三步只做一件事——<b>指定目的地</b>，竖排三枚整宽按钮：「返回基地」回出发地、「地图外盒」航程够就能入盒、「转场」降落别的机场。选「转场」后地图上按航程高亮可降落的机场（实线那格＝已选，虚线＝候选）；这是<b>普通降落</b>，只算航程本身，不翻倍。</p>
+      <p class="cap"><b>p134 · 返航（3/3）：三个目的地横排，点完即压暗</b>
+        第三步只做一件事——<b>指定落点</b>，三枚按钮<b>左右并排</b>：「返回基地」回出发地、「地图外盒」航程够就能入盒、「转场」降落别的机场。点哪一枚，当前选中那架就<b>压暗＝落点已定</b>（卡的左上角标出落点格号），还没定的仍亮着；全部定完才点确认。</p>
       <div class="phone" id="p134">
         <div class="bar">
           <div class="adv" title="推进（沙漏）">
@@ -8370,20 +8372,130 @@
           <div class="setbox__hd"><span>空军轰炸</span><i>14.7b · 3/3</i></div>
           <div class="astep"><span class="">选择编队</span><span class="">任务结算</span><span class="on">返航</span></div>
           <div class="win__b">
-            <div class="acg"><b>当次任务</b> 2 架 · 点机选中，再点下面改落点</div>
+            <div class="acg"><b>当次任务</b> 2 架 · 点机选中，再点落点</div>
               <div class="rowac">
+                              <div class="ac  off"><img src="样稿素材/轴-Ju88-F.png" alt="" /><span class="ac__d">12/106</span></div>
                               <div class="ac on "><img src="样稿素材/轴-Ju88-F.png" alt="" /><span class="ac__d">12/106</span></div>
-                              <div class="ac  "><img src="样稿素材/轴-Ju88-F.png" alt="" /><span class="ac__d">12/106</span></div>
               </div>
-            <div class="dest">
-              <div class="dest__b">返回基地<em>默认 · 27.14 出发地</em></div>
+            <div class="dest dest--row">
+              <div class="dest__b">返回基地</div>
               <div class="dest__b">地图外盒</div>
               <div class="dest__b">转场</div>
             </div>
-            <div class="kv"><b>落点</b>31.11 × 1 · 27.14 × 1</div>
+            <div class="kv"><b>落点</b>31.11 × 1 · 待定 1 架</div>
           </div>
           <div class="setb__acts">
-            <div class="axt"><span>剩余航程 62</span><span class="ct">默认回 27.14</span></div>
+            <div class="axt"><span>已定 1 架</span><span class="ct">待定 1 架</span></div>
+          </div>
+          <div class="setb__foot"><div class="bbtn bbtn--p">确认目的地</div></div>
+        </div>
+        <div class="foot">
+          <span class="num">1941.7.19</span>
+          <span>回合 <b class="num">4/19</b></span>
+          <span>正常飞行</span>
+          <i class="fd"></i>
+          <span>决策方 <b>轴心</b></span>
+          <span>空中阶段</span>
+          <i class="fd"></i>
+          <span class="vp num">控制 轴 9 · 苏 2</span>
+        </div>
+      </div>
+    </div>
+    <div class="wrap">
+      <p class="cap"><b>p144 · 返航：点压暗的飞机＝重选落点</b>
+        压暗不是锁死——<b>再点一下压暗的飞机，它就恢复白框＝重新待选</b>，三枚落点按钮回到无高亮，换一枚重新指定；另一架已定的仍压暗。<b>只有点「确认目的地」之后，飞机才真正进入目的地，窗口同时结束</b>；在此之前落点变动都只停在窗口里。</p>
+      <div class="phone" id="p144">
+        <div class="bar">
+          <div class="adv" title="推进（沙漏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 3h10 M7 21h10 M8.6 3v3.2l3.4 4.4 3.4-4.4V3 M8.6 21v-3.2l3.4-4.4 3.4 4.4V21" />
+            </svg>
+          </div>
+          <div class="ico ax" title="死人堆">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
+            </svg>
+          </div>
+          <div class="ico ax" title="空军盒">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
+            </svg>
+          </div>
+          <div class="ico ax" title="地图外盒">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico sv" title="死人堆（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M7 21V10a5 5 0 0 1 10 0v11 M5 21h14 M12 7.4v6.4 M9.4 10.2h5.2" />
+            </svg>
+          </div>
+          <div class="ico sv" title="空军盒（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M12 3.4 14 10.8 21 13.2v2.2l-7 .5 1 4.6-2 .9-2-5.2-2 5.2-2-.9 1-4.6-7-.5v-2.2l7-2.4z" />
+            </svg>
+          </div>
+          <div class="ico sv" title="地图外盒（苏）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M13.6 4H6.4v16h11.2v-6.4 M20.4 3.6l-8 8 M14.4 3.6h6v6" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico" title="容量轨（共用）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M4 8.4h16v7.2H4z M8 8.4v2.4 M12 8.4v3.6 M16 8.4v2.4" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico on" title="战况">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M3 12h4l3-7 4 14 3-7h4" />
+            </svg>
+          </div>
+          <div class="ico" title="战报">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 17h4" />
+            </svg>
+          </div>
+          <div class="sep"></div>
+          <div class="ico dim" title="撤回上一步（无可撤）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M9 14 4 9l5-5 M4 9h9a6 6 0 0 1 0 12h-3" />
+            </svg>
+          </div>
+          <div class="ico" title="设置（表 / 存档 / 主菜单 已并入本菜单）">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M4 7h16 M4 17h16 M9 4v6 M15 14v6" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="map">
+          <div class="grid"></div>
+<svg class="hxg" style="left:273px;top:90px" viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg>          <div class="apt on" style="left:96px;top:78px"><svg viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg><span>27.14</span></div>          <div class="apt" style="left:300px;top:150px"><svg viewBox="0 0 52 45"><polygon points="13,1 39,1 51,22.5 39,44 13,44 1,22.5"/></svg><span>31.11</span></div>
+
+        </div>
+
+        <div class="setbox">
+          <div class="setbox__hd"><span>空军轰炸</span><i>14.7b · 3/3</i></div>
+          <div class="astep"><span class="">选择编队</span><span class="">任务结算</span><span class="on">返航</span></div>
+          <div class="win__b">
+            <div class="acg"><b>当次任务</b> 2 架 · 点灰机可重选</div>
+              <div class="rowac">
+                              <div class="ac on "><img src="样稿素材/轴-Ju88-F.png" alt="" /><span class="ac__d">12/106</span></div>
+                              <div class="ac  off"><img src="样稿素材/轴-Ju88-F.png" alt="" /><span class="ac__d">12/106</span></div>
+              </div>
+            <div class="dest dest--row">
+              <div class="dest__b">返回基地</div>
+              <div class="dest__b">地图外盒</div>
+              <div class="dest__b">转场</div>
+            </div>
+            <div class="kv"><b>落点</b>31.11 待重选 · 27.14 × 1</div>
+          </div>
+          <div class="setb__acts">
+            <div class="axt"><span>重选 1 架</span><span class="ct">已定 1 架</span></div>
           </div>
           <div class="setb__foot"><div class="bbtn bbtn--p">确认目的地</div></div>
         </div>
