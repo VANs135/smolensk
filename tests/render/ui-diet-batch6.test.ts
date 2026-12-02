@@ -183,4 +183,11 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(menu).toContain("emit('charts')")
     expect(menu).toContain('>表</button>')
   })
+
+  it('p26 堆叠窗阵列固定六列 × 四行', () => {
+    const popover = read('src/components/game/MapActionPopover.vue')
+    expect(popover).toContain('class="chips chips--stack"')
+    expect(popover).toContain('grid-template-columns: repeat(6, 40px)')
+    expect(popover).toContain('max-height: 172px')
+  })
 })

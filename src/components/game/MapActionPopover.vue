@@ -538,7 +538,7 @@ const ruleTags = computed<string>(() => {
         选中集只有一份＝`workbench.movePick`，可点者仅限 6.1 可开拔池里的本方算子。
       -->
       <section v-if="groundChips.length > 0 || stackAircraft.length > 0" class="block">
-        <div class="chips">
+        <div class="chips chips--stack">
           <div
             v-for="unit in groundChips"
             :key="unit.id"
@@ -875,6 +875,16 @@ const ruleTags = computed<string>(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* p26：堆叠阵列固定六列 × 四行（36.13 窗），多枚往下排，超过 24 枚窗内滚动 */
+.chips--stack {
+  display: grid;
+  grid-template-columns: repeat(6, 40px);
+  align-content: start;
+  max-height: 172px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .chip {
