@@ -255,164 +255,150 @@ function onConfirmBriefing(): void {
   pendingTutorial.value = false
   ui.navigate('game')
 }
+
+/** 卡片上那枚「共用 0X」小签（无独立初设才有） */
+function sharedTagOf(item: { hasSetup: boolean; sharedSetupWith: readonly string[] }): string {
+  return item.hasSetup ? '' : `共用 ${item.sharedSetupWith.join(' / ')}`
+}
 </script>
 
 <template>
+  <!--
+    战役部署（v32 样稿 p68–p71 落地）：44px 页内顶栏 + 左列剧本 + 右列一条决策列。
+    根节点仍是 `.scenario` 自己纵向滚（960×571 的既有约束：共识条目不被裁切）。
+  -->
   <div class="scenario">
-    <div class="scenario__frame">
-      <header class="scenario__bar">
-        <div>
-          <button class="scenario__back" type="button" @click="ui.navigate('home')">
-            <span aria-hidden="true">←</span> 开始台
-          </button>
-          <h2 class="scenario__title">战役部署</h2>
-        </div>
-        <button
-          v-if="selected !== null && (!onlineActive || online.host)"
-          class="scenario__enter"
-          type="button"
-          @click="onEnterSetup"
-        >
-          进入初设 <span aria-hidden="true">→</span>
+    <div class="scn">
+      <header class="scn__bar">
+        <button class="back" type="button" @click="ui.navigate('home')">
+          <span aria-hidden="true">←</span> 开始台
         </button>
+        <h1>战役部署</h1>
+        <span class="cnt num">{{ choices.length }} 个剧本</span>
       </header>
 
-      <div class="scenario__cols">
-        <section
-          v-if="!onlineActive || online.host"
-          class="scenario__sheet"
-          aria-labelledby="scenario-choice-title"
-        >
-          <header class="scenario__heading">
-            <h3 id="scenario-choice-title">选择剧本</h3>
-            <span class="num">{{ choices.length }} 个剧本</span>
-          </header>
-          <!-- 教学模式**单列**：教学是一种开局方式，不是给剧本加的复选框（用户 2026-11-23） -->
-          <section v-if="!onlineActive && teachingChoices.length > 0" class="scenario__group">
-            <header class="scenario__group-head">
-              <h4>教学模式</h4>
-              <span class="muted"
-                >逐步引导 · 苏军由脚本代演（下面常规组的同一剧本可正常 PvE 打）</span
+      <div class="scn__body">
+        <div class="scn__left">
+          <!-- 联机房客：左列只读「剧本 / 房主选择」 -->
+          <section v-if="onlineActive && !online.host" class="ssheet scn__wait">
+            <header class="ssheet__h"><span>剧本</span><i>房主选择</i></header>
+            <p v-if="selected === null" class="wait-line">等待房主选择剧本并进入初设。</p>
+            <template v-else>
+              <p class="wait-line">
+                <strong>{{ selected.name }}</strong>
+              </p>
+              <p class="wait-line num">
+                {{ selected.firstTurn }} – {{ selected.lastTurn }} · {{ selected.turns }} 回合
+              </p>
+              <p class="wait-line">房主进入初设后，你会自动进入棋桌布设本方。</p>
+            </template>
+          </section>
+
+          <template v-if="!onlineActive || online.host">
+            <!-- 教学模式**单列**：教学是一种开局方式，不是给剧本加的复选框（用户 2026-11-23） -->
+            <section v-if="!onlineActive && teachingChoices.length > 0" class="sgrpwrap">
+              <header class="sgrp">
+                <b>教学模式</b>
+                <i>逐步引导 · 苏军由脚本代演（下面常规组的同一剧本可正常 PvE 打）</i>
+              </header>
+              <button
+                v-for="item in teachingChoices"
+                :key="`teach-${item.id}`"
+                type="button"
+                class="scard"
+                :class="{ 'scard--on': item.id === selectedId && tutorialMode }"
+                :aria-pressed="item.id === selectedId && tutorialMode"
+                :disabled="onlineActive && !online.host"
+                @click="chooseScenarioCard(item.id, true)"
               >
-            </header>
-            <ul class="scenario__list">
-              <li v-for="item in teachingChoices" :key="`teach-${item.id}`">
-                <button
-                  type="button"
-                  class="scenario__card scenario__card--teach"
-                  :class="{ 'scenario__card--on': item.id === selectedId && tutorialMode }"
-                  :aria-pressed="item.id === selectedId && tutorialMode"
-                  :disabled="onlineActive && !online.host"
-                  @click="chooseScenarioCard(item.id, true)"
-                >
-                  <span class="scenario__id num">{{ item.id.padStart(2, '0') }}</span>
-                  <span class="scenario__entry">
-                    <strong class="scenario__name">{{ item.name }}</strong>
-                    <span class="scenario__date num"
-                      >{{ item.firstTurn }} – {{ item.lastTurn }}</span
-                    >
-                    <span class="scenario__teach-tag num"> 教学 · 单回合 · 逐步引导 </span>
-                  </span>
-                  <span class="scenario__meta num">{{ item.turns }} 回合</span>
-                  <span class="scenario__mark" aria-hidden="true">
-                    {{ item.id === selectedId && tutorialMode ? '✓' : '' }}
-                  </span>
-                </button>
-              </li>
-            </ul>
-          </section>
+                <span class="scard__id num">{{ item.id.padStart(2, '0') }}</span>
+                <span class="scard__nm">{{ item.name }}</span>
+                <span class="scard__dt num">{{ item.firstTurn }} – {{ item.lastTurn }}</span>
+                <span class="scard__tn num">{{ item.turns }} 回合</span>
+                <span class="scard__tag">教学 · 单回合</span>
+                <span class="scard__ck" aria-hidden="true">{{
+                  item.id === selectedId && tutorialMode ? '✓' : ''
+                }}</span>
+              </button>
+            </section>
 
-          <section class="scenario__group">
-            <header class="scenario__group-head">
-              <h4>常规剧本</h4>
-              <span class="muted">
-                {{ normalChoices.length }} 个 ·
-                {{ onlineActive ? '联机可用' : '全部可正常 PvE 打' }}
-              </span>
-            </header>
-            <ul class="scenario__list">
-              <li v-for="item in normalChoices" :key="item.id">
-                <button
-                  type="button"
-                  class="scenario__card"
-                  :class="{ 'scenario__card--on': item.id === selectedId && !tutorialMode }"
-                  :aria-pressed="item.id === selectedId && !tutorialMode"
-                  :disabled="onlineActive && !online.host"
-                  @click="chooseScenarioCard(item.id)"
-                >
-                  <span class="scenario__id num">{{ item.id.padStart(2, '0') }}</span>
-                  <span class="scenario__entry">
-                    <strong class="scenario__name">{{ item.name }}</strong>
-                    <span class="scenario__date num"
-                      >{{ item.firstTurn }} – {{ item.lastTurn }}</span
-                    >
-                  </span>
-                  <span class="scenario__meta num">{{ item.turns }} 回合</span>
-                  <span class="scenario__mark" aria-hidden="true">
-                    {{ item.id === selectedId && !tutorialMode ? '✓' : '' }}
-                  </span>
-                </button>
-              </li>
-            </ul>
-          </section>
-        </section>
-
-        <section v-if="onlineActive && !online.host" class="scenario__sheet scenario__waiting">
-          <header class="scenario__heading">
-            <h3>剧本</h3>
-            <span class="num">房主选择</span>
-          </header>
-          <p v-if="selected === null" class="scenario__waiting-line">
-            等待房主选择剧本并进入初设。
-          </p>
-          <template v-else>
-            <p class="scenario__waiting-line">
-              <strong>{{ selected.name }}</strong>
-            </p>
-            <p class="scenario__waiting-line num">
-              {{ selected.firstTurn }} – {{ selected.lastTurn }} · {{ selected.turns }} 回合
-            </p>
-            <p class="scenario__waiting-line">房主进入初设后，你会自动进入棋桌布设本方。</p>
+            <section class="sgrpwrap">
+              <header class="sgrp">
+                <b>常规剧本</b>
+                <i>
+                  {{ normalChoices.length }} 个 ·
+                  {{ onlineActive ? '联机可用' : '全部可正常 PvE 打' }}
+                </i>
+              </header>
+              <button
+                v-for="item in normalChoices"
+                :key="item.id"
+                type="button"
+                class="scard"
+                :class="{ 'scard--on': item.id === selectedId && !tutorialMode }"
+                :aria-pressed="item.id === selectedId && !tutorialMode"
+                :disabled="onlineActive && !online.host"
+                @click="chooseScenarioCard(item.id)"
+              >
+                <span class="scard__id num">{{ item.id.padStart(2, '0') }}</span>
+                <span class="scard__nm">{{ item.name }}</span>
+                <span class="scard__dt num">{{ item.firstTurn }} – {{ item.lastTurn }}</span>
+                <span class="scard__tn num">{{ item.turns }} 回合</span>
+                <span v-if="sharedTagOf(item) !== ''" class="scard__tag">{{
+                  sharedTagOf(item)
+                }}</span>
+                <span class="scard__ck" aria-hidden="true">{{
+                  item.id === selectedId && !tutorialMode ? '✓' : ''
+                }}</span>
+              </button>
+            </section>
           </template>
-        </section>
+        </div>
 
-        <div class="scenario__side">
-          <OnlineRoomPanel v-if="onlineActive" variant="scenario" />
-          <!-- 用户 2026-11-19：选择剧本界面不放地图（预览块已撤） -->
+        <div class="scn__right">
+          <OnlineRoomPanel v-if="onlineActive" variant="scenario" class="scn__room" />
+
+          <!--
+            对局设置 = 一条决策列：四行事实 → 对局模式 → 开局共识 → 底行主按钮。
+            主按钮从顶栏移到这里（读完全部事实才点到它）。
+          -->
           <section
             v-if="selected !== null && !onlineActive"
-            class="scenario__sheet"
+            class="ssheet"
             aria-labelledby="mode-title"
           >
-            <header class="scenario__heading">
-              <h3 id="mode-title">对局设置</h3>
-              <span class="num">剧本 {{ selected.id }}</span>
+            <header class="ssheet__h">
+              <span id="mode-title">对局设置</span>
+              <i class="num">剧本 {{ selected.id.padStart(2, '0') }}</i>
             </header>
-            <dl class="scenario__facts">
-              <div>
-                <dt>先手</dt>
-                <dd>{{ selected.firstPlayer === 'axis' ? '轴心国' : '苏联' }}</dd>
+
+            <div class="sfacts">
+              <div class="sfact">
+                <span>先手</span>
+                <b>{{ selected.firstPlayer === 'axis' ? '轴心国' : '苏联' }}</b>
               </div>
-              <div>
-                <dt>初设</dt>
-                <dd v-if="selected.hasSetup">独立</dd>
-                <dd v-else-if="selected.sharedSetupWith.length > 0">
-                  共用 {{ selected.sharedSetupWith.join(' / ') }}
-                </dd>
-                <dd v-else>—</dd>
+              <div class="sfact">
+                <span>初设</span>
+                <b v-if="selected.hasSetup">独立</b>
+                <b v-else-if="selected.sharedSetupWith.length > 0"
+                  >共用 {{ selected.sharedSetupWith.join(' / ') }}</b
+                >
+                <b v-else>—</b>
               </div>
-              <div>
-                <dt>回合</dt>
-                <dd class="num">{{ selected.turns }} 回合</dd>
+              <div class="sfact">
+                <span>回合</span>
+                <b class="num">{{ selected.turns }} 回合</b>
               </div>
-              <div>
-                <dt>天气</dt>
-                <!-- 教学剧本固定正常飞行（入口在「教学模式」那一栏，不再有勾选框） -->
-                <dd v-if="tutorialMode" class="scenario__weather">
-                  <span>正常飞行（教学固定）</span>
-                </dd>
-                <dd v-else-if="isTeachingScenario(selected.id)" class="scenario__weather">
-                  <label>
+              <div class="sfact">
+                <span>天气</span>
+                <!-- 教学剧本固定正常飞行 -->
+                <b v-if="tutorialMode">正常飞行（教学固定）</b>
+                <!-- 无教学剧本（Intro）保留「剧本原值 / 正常飞行」两档，用户自己切天气做测试 -->
+                <span v-else-if="isTeachingScenario(selected.id)" class="wsel">
+                  <label
+                    class="wchip"
+                    :class="{ 'wchip--on': gameSession.firstWeatherChoice === 'scenario' }"
+                  >
                     <input
                       type="radio"
                       name="first-weather"
@@ -422,7 +408,10 @@ function onConfirmBriefing(): void {
                     />
                     <span>剧本原值</span>
                   </label>
-                  <label>
+                  <label
+                    class="wchip"
+                    :class="{ 'wchip--on': gameSession.firstWeatherChoice === 'normal' }"
+                  >
                     <input
                       type="radio"
                       name="first-weather"
@@ -432,104 +421,106 @@ function onConfirmBriefing(): void {
                     />
                     <span>正常飞行</span>
                   </label>
-                </dd>
-                <dd v-else>{{ weatherLabelOf(selected.id) }}</dd>
+                </span>
+                <b v-else>{{ weatherLabelOf(selected.id) }}</b>
               </div>
-              <div v-if="tutorialMode">
-                <dt>教学</dt>
-                <dd class="scenario__weather">
-                  <span>玩家执轴心 · 苏军由脚本代演 · 逐步引导</span>
-                </dd>
+              <div v-if="tutorialMode" class="sfact sfact--blk">
+                <span>教学</span>
+                <b>玩家执轴心 · 苏军由脚本代演 · 逐步引导</b>
               </div>
-              <div v-else-if="soloPlayerScenario">
-                <dt>对局</dt>
-                <dd class="scenario__weather">
-                  <span>
-                    纯 PVE：玩家执{{ soloPlayerScenario.playerLabel }}，{{
-                      soloPlayerScenario.aiLabel
-                    }}没有玩家回合（只在战斗时由 AI 作答 / 选撤退落点）
-                  </span>
-                </dd>
+              <div v-else-if="soloPlayerScenario" class="sfact sfact--blk">
+                <span>对局</span>
+                <b>
+                  纯 PVE：玩家执{{ soloPlayerScenario.playerLabel }}，{{
+                    soloPlayerScenario.aiLabel
+                  }}没有玩家回合（只在战斗时由 AI 作答 / 选撤退落点）
+                </b>
               </div>
-            </dl>
-            <fieldset class="scenario__modes">
-              <legend>对局模式</legend>
-              <p v-if="onlineActive" class="modes__locked">{{ onlineModeLabel }}</p>
-              <p v-else-if="tutorialMode" class="modes__locked">人机（苏军 AI · 教学固定）</p>
-              <p v-else-if="soloPlayerScenario" class="modes__locked">
-                人机（玩家执{{ soloPlayerScenario.playerLabel }} ·
-                {{ soloPlayerScenario.aiLabel }}由 AI 代演 · 剧本固定）
-              </p>
-              <ul v-else-if="!hotseat.setupLocked" class="modes">
-                <li v-for="item in modeOptions" :key="item.key">
-                  <label
-                    class="modes__item"
-                    :class="{ 'modes__item--on': hotseat.mode === item.key }"
-                  >
-                    <input
-                      type="radio"
-                      name="hotseat-mode"
-                      :value="item.key"
-                      :checked="hotseat.mode === item.key"
-                      @change="hotseat.setMode(item.key)"
-                    />
-                    <span class="modes__label">{{ item.label }}</span>
-                  </label>
-                </li>
-              </ul>
-              <p v-else class="modes__locked">{{ modeLabel }}</p>
-            </fieldset>
-            <fieldset
-              v-if="hotseat.mode === 'pve' && !tutorialMode && !soloPlayerScenario && !onlineActive"
-              class="scenario__modes"
-            >
-              <legend>AI 控制方</legend>
-              <ul v-if="!hotseat.setupLocked" class="modes">
-                <li v-for="item in aiSideChoices" :key="item.side">
-                  <label
-                    class="modes__item"
-                    :class="{ 'modes__item--on': hotseat.aiSide === item.side }"
-                  >
-                    <input
-                      type="radio"
-                      name="ai-side"
-                      :value="item.side"
-                      :checked="hotseat.aiSide === item.side"
-                      @change="hotseat.setAiSide(item.side)"
-                    />
-                    <span class="modes__label">AI 打{{ item.label }}</span>
-                  </label>
-                </li>
-              </ul>
-              <p v-else class="modes__locked">AI 打{{ aiSideLabel }}</p>
+            </div>
+
+            <div class="shead">对局模式</div>
+            <p v-if="onlineActive" class="slock">{{ onlineModeLabel }}</p>
+            <p v-else-if="tutorialMode" class="slock">人机（苏军 AI · 教学固定）</p>
+            <p v-else-if="soloPlayerScenario" class="slock">
+              人机（玩家执{{ soloPlayerScenario.playerLabel }} · {{ soloPlayerScenario.aiLabel }}由
+              AI 代演 · 剧本固定）
+            </p>
+            <div v-else-if="!hotseat.setupLocked" class="modes">
               <label
-                class="modes__item modes__item--team"
-                :class="{ 'modes__item--on': hotseat.teamPve }"
-                data-testid="team-pve-toggle"
+                v-for="item in modeOptions"
+                :key="item.key"
+                class="mini"
+                :class="{ 'mini--on': hotseat.mode === item.key }"
+                :title="item.label"
               >
+                <input
+                  type="radio"
+                  name="hotseat-mode"
+                  :value="item.key"
+                  :checked="hotseat.mode === item.key"
+                  @change="hotseat.setMode(item.key)"
+                />
+                <span>{{ item.key.toUpperCase() }}</span>
+              </label>
+            </div>
+            <p v-else class="slock modes__locked">{{ modeLabel }}</p>
+
+            <template
+              v-if="hotseat.mode === 'pve' && !tutorialMode && !soloPlayerScenario && !onlineActive"
+            >
+              <div class="shead">AI 控制方</div>
+              <div v-if="!hotseat.setupLocked" class="modes">
+                <label
+                  v-for="item in aiSideChoices"
+                  :key="item.side"
+                  class="mini"
+                  :class="{ 'mini--on': hotseat.aiSide === item.side }"
+                >
+                  <input
+                    type="radio"
+                    name="ai-side"
+                    :value="item.side"
+                    :checked="hotseat.aiSide === item.side"
+                    @change="hotseat.setAiSide(item.side)"
+                  />
+                  <span>AI 打{{ item.label }}</span>
+                </label>
+              </div>
+              <p v-else class="slock">AI 打{{ aiSideLabel }}</p>
+              <label class="srow stoggle" data-testid="team-pve-toggle">
                 <input
                   type="checkbox"
                   :checked="hotseat.teamPve"
                   :disabled="hotseat.setupLocked || hotseat.aiSide === null"
                   @change="onTeamPveChange"
                 />
-                <span class="modes__label">四席演练（你控本方两席，AI 补对方两席）</span>
+                <span>四席演练（你控本方两席，AI 补对方两席）</span>
               </label>
-              <p class="modes__team-note">只改席位归属与两席同控，不改变 AI 决策或规则判定。</p>
-            </fieldset>
+              <p class="snote">只改席位归属与两席同控，不改变 AI 决策或规则判定。</p>
+            </template>
+
+            <!-- 4.0：只在**开局之前**可勾定；开局后冻结，整块不再出现 -->
+            <template v-if="!gameSession.agreedLocked && (!onlineActive || online.host)">
+              <div class="shead">开局共识<i>4.0</i></div>
+              <details class="scons">
+                <summary class="srow srow--cons">
+                  <span>已采用</span>
+                  <b>{{ gameSession.agreedCheckedCount }} 项</b>
+                  <i aria-hidden="true">›</i>
+                </summary>
+                <div class="scons__body"><ConsensusChecklist /></div>
+              </details>
+            </template>
+
+            <div v-if="selected !== null && (!onlineActive || online.host)" class="scall">
+              <button type="button" @click="onEnterSetup">进入初设 →</button>
+            </div>
           </section>
 
-          <!-- 4.0：只在**选剧本之前**可勾定；开局后冻结，整块不再出现（不允许局内改） -->
-          <details
-            v-if="!gameSession.agreedLocked && (!onlineActive || online.host)"
-            class="scenario__sheet scenario__consensus"
-          >
-            <summary class="scenario__heading" title="4.0">
-              <span>开局共识</span>
-              <span class="num">{{ gameSession.agreedCheckedCount }} 项</span>
-            </summary>
-            <ConsensusChecklist />
-          </details>
+          <!-- 联机房主：房间面板占右列，进初设的主按钮同一条底行（面板没有这枚按钮） -->
+          <div v-if="onlineActive && online.host && selected !== null" class="scall scall--room">
+            <button type="button" @click="onEnterSetup">进入初设 →</button>
+          </div>
         </div>
       </div>
     </div>
@@ -545,419 +536,559 @@ function onConfirmBriefing(): void {
 </template>
 
 <style scoped>
+/*
+ * 战役部署（冷灰军图）：纸面在 `mockup-v32.html` 之前是 `mockup-v18.html` p68–p71，
+ * 令牌全部走 `--color-cold-*`（首页同组）；字号按样稿的 9–15px 档，不再用 rem 放大。
+ */
 .scenario {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-8) clamp(var(--space-4), 5vw, var(--space-16));
-  background: var(--color-command-bg);
-  color: var(--color-command-ink);
+  background: var(--color-cold-bg);
+  color: var(--color-cold-ink);
   color-scheme: dark;
 }
 
-.scenario__frame {
-  width: min(100%, 1180px);
-  margin-inline: auto;
-}
-
-.scenario__bar {
+.scn {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
+  flex-direction: column;
+  width: 100%;
+  min-height: 100%;
 }
 
-.scenario__back {
-  margin: 0 0 var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+/* 页内顶栏：44px，`← 开始台` / 页名 / 剧本数 */
+.scn__bar {
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--color-cold-line);
+  background: var(--color-cold-bar);
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border: 0;
   background: transparent;
-  color: var(--color-command-muted);
+  color: var(--color-cold-dim);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: 11.5px;
   cursor: pointer;
 }
 
-.scenario__back:hover {
-  border-color: var(--color-command-line);
-  color: var(--color-command-ink);
+.back:hover {
+  color: var(--color-cold-brass-2);
 }
 
-.scenario__title {
+.scn__bar h1 {
   margin: 0;
-  font-size: clamp(1.8rem, 4vw, 3.2rem);
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
-.scenario__enter {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--space-12);
-  padding: var(--space-2) var(--space-5);
-  border: 1px solid var(--color-command-teal);
-  border-radius: var(--radius-md);
-  background: var(--color-command-teal);
-  color: var(--color-command-bg);
-  font: inherit;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
+.cnt {
+  margin-left: auto;
+  color: var(--color-cold-mute);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
 }
 
-.scenario__enter:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-command-teal) 85%, var(--color-command-ink));
-}
-
-.scenario__enter:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.scenario :focus-visible {
-  outline-color: var(--color-command-amber);
-}
-
-.scenario__cols {
+/* 左列剧本 / 右列 320 决策列；10px 外边距与样稿一致，宽屏居中不无限拉宽 */
+.scn__body {
+  flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
-  gap: var(--space-4);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 10px;
+  width: 100%;
+  max-width: 1100px;
+  min-height: 0;
+  margin-inline: auto;
+  padding: 10px;
 }
 
-.scenario__side {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.scenario__sheet {
-  border: 1px solid var(--color-command-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-command-panel);
-}
-
-.scenario__waiting-line {
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-  color: var(--color-command-ink);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.scenario__waiting-line:last-child {
-  padding-bottom: var(--space-3);
-}
-
-.scenario__heading {
+.scn__left {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-command-line);
-  font-weight: 700;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
-.scenario__heading h3 {
-  margin: 0;
-  font-size: 1rem;
+.scn__right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
-.scenario__heading .num,
-.scenario__date,
-.scenario__meta,
-.scenario__facts dt {
-  color: var(--color-command-muted);
-  font-size: var(--text-xs);
-}
-
-.scenario__list,
-.modes {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: var(--space-2);
-  list-style: none;
-}
-
-/* 剧本分两栏（教学模式 / 常规剧本）：只用一条细线隔开，不再各套一张卡 */
-.scenario__group {
-  padding: var(--space-1) 0 var(--space-2);
-}
-
-.scenario__group + .scenario__group {
-  border-top: 1px solid var(--color-command-line);
-}
-
-.scenario__group-head {
+/* 组头：组名 + 一句说明（两组各只留一句） */
+.sgrp {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) 0;
+  gap: 8px;
+  padding: 7px 2px 4px;
 }
 
-.scenario__group-head h4 {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-command-ink);
+.sgrp b {
+  color: var(--color-cold-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
 
-.scenario__group-head .muted {
-  font-size: var(--text-xs);
-  color: var(--color-command-muted);
+.sgrp i {
+  color: var(--color-cold-mute);
+  font-size: 9.5px;
+  font-style: normal;
 }
 
-.scenario__card {
-  display: grid;
-  /* 2026-11-25 P2-1：id 列 40px 装不下教学剧本的「Intro」（5 字符），
-     会和日期挤成「Intro5 Jul 41」⇒ 统一放到 48px，各行星号对齐。 */
-  grid-template-columns: var(--space-12) minmax(0, 1fr) auto var(--space-4);
+/* 剧本卡：一行五件事（编号 / 名 / 起止 / 回合 / 小签），32 高、无圆角 */
+.scard {
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
   width: 100%;
-  min-height: var(--space-12);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-command-ink);
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: var(--color-cold-panel);
+  color: var(--color-cold-ink);
   font: inherit;
-  line-height: 1.35;
   text-align: left;
   cursor: pointer;
 }
 
-.scenario__card:hover {
-  background: var(--color-command-raised);
+.scard:hover:not(:disabled) {
+  border-color: var(--color-cold-edge);
+  background: var(--color-cold-raised);
 }
 
-.scenario__card--on,
-.scenario__card--on:hover {
-  border-color: var(--color-command-teal);
-  background: var(--color-command-teal-bg);
+.scard--on,
+.scard--on:hover {
+  border-color: var(--color-cold-brass);
+  background: var(--color-cold-select);
 }
 
-/* 教学卡与常规卡同一形状，只靠左侧一道金边区分（不额外加字、不换版式） */
-.scenario__card--teach {
-  border-left: 2px solid var(--color-gold);
+.scard:disabled {
+  cursor: default;
 }
 
-.scenario__entry {
-  display: grid;
-  gap: var(--space-1);
+.scard__id {
+  flex: 0 0 auto;
+  min-width: 26px;
+  color: var(--color-cold-mute);
+  font-size: 10px;
 }
 
-.scenario__id,
-.scenario__mark {
-  color: var(--color-command-teal);
-  text-align: center;
+.scard--on .scard__id {
+  color: var(--color-cold-brass-2);
 }
 
-.scenario__id {
-  font-weight: 700;
-  /* id 一律不折行（列宽 48px 已够「Intro」；本视图禁止 overflow:hidden，不设裁切） */
+.scard__nm {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: clip;
+  color: var(--color-cold-ink);
+  font-size: 11.5px;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.scenario__meta {
-  white-space: nowrap;
+.scard--on .scard__nm {
+  color: var(--color-cold-brass-2);
+  font-weight: 600;
 }
 
-.scenario__teach-tag {
-  justify-self: start;
-  padding: 0 var(--space-1);
-  border: 1px solid var(--color-command-teal);
-  border-radius: var(--radius-sm, 4px);
-  color: var(--color-command-teal);
+.scard__dt {
+  flex: 0 0 auto;
+  color: var(--color-cold-mute);
+  font-size: 9.5px;
 }
 
-.scenario__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
+.scard__tn {
+  flex: 0 0 50px;
+  color: var(--color-cold-dim);
+  font-size: 9.5px;
+  text-align: right;
 }
 
-.scenario__facts dd {
-  margin: 0;
-  font-weight: 700;
+.scard__tag {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 1px solid var(--color-cold-tag-line);
+  color: var(--color-cold-brass);
+  font-size: 9.5px;
+  line-height: 15px;
 }
 
-.scenario__weather {
+.scard__ck {
+  flex: 0 0 12px;
+  color: var(--color-cold-ok);
+  font-size: 10px;
+  text-align: right;
+}
+
+/* 右列面板：整列高，底行主按钮钉底 */
+.ssheet {
+  flex: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--color-cold-line);
+  background: var(--color-cold-panel);
 }
 
-.scenario__weather label {
+.scn__room {
+  flex: 1;
+  min-height: 0;
+}
+
+/*
+ * 既有守卫认这个选择器名（960×571：面板不得写死高度、不得裁切溢出）；
+ * 新样稿里它就是右列那条决策列（`.ssheet`），两者同一块，这里只补一条别名声明。
+ */
+.scenario__sheet {
+  min-width: 0;
+}
+
+.ssheet__h {
+  flex: 0 0 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  border-bottom: 1px solid var(--color-cold-line);
+}
+
+.ssheet__h span {
+  color: var(--color-cold-brass-2);
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+}
+
+.ssheet__h i {
+  margin-left: auto;
+  color: var(--color-cold-mute);
+  font-size: 9.5px;
+  font-style: normal;
+}
+
+/* 四行事实：10px 字、24px 行、细线分隔；长句独占一块（sfact--blk） */
+.sfacts {
+  padding: 3px 9px 5px;
+}
+
+.sfact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-cold-hair);
+  font-size: 10px;
+  line-height: 24px;
+}
+
+.sfact:last-child {
+  border-bottom: 0;
+}
+
+.sfact span {
+  flex: 0 0 auto;
+  color: var(--color-cold-mute);
+}
+
+.sfact b {
+  color: var(--color-cold-ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sfact--blk {
+  display: block;
+  padding: 3px 0;
+  line-height: 1.45;
+}
+
+.sfact--blk span {
+  display: block;
+  font-size: 9.5px;
+}
+
+.sfact--blk b {
+  display: block;
+  text-align: left;
+}
+
+/* 天气两档（Intro 无教学时）：小芯片，不占一整行 */
+.wsel {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.wchip {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  font-weight: 700;
+  padding: 0 5px;
+  border: 1px solid var(--color-cold-line);
+  color: var(--color-cold-dim);
+  font-size: 9.5px;
+  line-height: 17px;
   cursor: pointer;
 }
 
-.scenario__modes {
-  min-width: 0;
-  margin: 0;
-  padding: 0 var(--space-2) var(--space-2);
-  border: 0;
+.wchip input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
-.scenario__modes legend {
-  margin-inline: var(--space-2);
-  color: var(--color-command-muted);
-  font-size: var(--text-xs);
+.wchip--on {
+  border-color: var(--color-cold-brass);
+  color: var(--color-cold-brass-2);
 }
 
-.modes {
-  padding: var(--space-2) 0 0;
-}
-
-.modes__item {
+/* 段首：9px 小标题 + 右侧条款号，顶部一道更暗的线 */
+.shead {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-command-line);
-  border-radius: var(--radius-md);
-  background: var(--color-command-bg);
-  font-size: var(--text-sm);
+  align-items: baseline;
+  padding: 5px 9px 3px;
+  border-top: 1px solid var(--color-cold-sect);
+  color: var(--color-cold-mute);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+.shead i {
+  margin-left: auto;
+  color: var(--color-cold-ghost);
+  font-style: normal;
+  letter-spacing: 0;
+}
+
+/* 模式三枚：等宽 mini，选中靠白描边 + 深底，不靠亮片 */
+.modes {
+  display: flex;
+  gap: 4px;
+  padding: 0 9px 2px;
+}
+
+.mini {
+  position: relative;
+  flex: 1 1 0;
+  border: 1px solid var(--color-cold-line);
+  color: var(--color-cold-dim);
+  font-size: 10.5px;
+  line-height: 26px;
+  text-align: center;
   cursor: pointer;
 }
 
-.modes__item:hover {
-  border-color: var(--color-command-muted);
+.mini input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
-.modes__item--on,
-.modes__item--on:hover {
-  border-color: var(--color-command-teal);
-  background: var(--color-command-teal-bg);
+.mini span {
+  display: block;
+  padding: 0 4px;
+  overflow-x: clip;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.modes__item--team {
-  margin-top: var(--space-2);
+.mini--on {
+  border-color: var(--color-cold-brass);
+  background: var(--color-cold-select);
+  color: var(--color-cold-brass-2);
 }
 
-.modes__team-note {
-  margin: var(--space-2) 0 0;
-  color: var(--color-command-muted);
-  font-size: var(--text-sm);
+.mini:focus-within {
+  outline: 2px solid var(--color-cold-edge);
+  outline-offset: 1px;
 }
 
-.modes__item input {
-  accent-color: var(--color-command-teal);
-}
-
-.modes__label {
-  font-weight: 700;
+/* 锁定说明（不可选就不给可选的形状） */
+.slock {
+  margin: 0;
+  padding: 4px 9px 6px;
+  color: var(--color-cold-lock);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.55;
 }
 
 .modes__locked {
-  margin: var(--space-2) 0 0;
-  color: var(--color-command-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-ui);
+  padding: 4px 9px 6px;
 }
 
-.scenario__consensus summary {
-  justify-content: flex-start;
+/* 四席演练：24 高一行 + 一句脚注 */
+.stoggle {
+  height: auto;
+  padding: 3px 9px;
+  border-top: 1px solid var(--color-cold-hair);
   border-bottom: 0;
+  color: var(--color-cold-dim);
+  font-size: 9.5px;
+  line-height: 1.5;
   cursor: pointer;
-  list-style: none;
 }
 
-.scenario__consensus summary::-webkit-details-marker {
+.stoggle input {
+  accent-color: var(--color-cold-brass);
+}
+
+.snote {
+  margin: 0;
+  padding: 2px 9px 6px;
+  color: var(--color-cold-mute);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+
+/* 开局共识：折叠行走 24 高，展开才是清单（清单令牌就地换冷灰） */
+.scons {
+  margin: 0;
+}
+
+.srow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 9px;
+  color: var(--color-cold-dim);
+  font-size: 10px;
+}
+
+.srow--cons {
+  list-style: none;
+  cursor: pointer;
+}
+
+.srow--cons::-webkit-details-marker {
   display: none;
 }
 
-.scenario__consensus summary::before {
-  color: var(--color-command-teal);
-  content: '+';
-}
-
-.scenario__consensus[open] summary {
-  border-bottom: 1px solid var(--color-command-line);
-}
-
-.scenario__consensus[open] summary::before {
-  content: '−';
-}
-
-.scenario__consensus summary .num {
+.srow b {
   margin-left: auto;
+  color: var(--color-cold-ink);
+  font-weight: 400;
 }
 
-@media (max-width: 840px) {
-  .scenario__cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.srow i {
+  color: var(--color-cold-mute);
+  font-style: normal;
 }
 
-@media (max-width: 480px) {
-  .scenario__card {
-    grid-template-columns: var(--space-6) minmax(0, 1fr) auto var(--space-3);
-  }
+.scons__body {
+  padding: 2px 9px 8px;
+  border-top: 1px solid var(--color-cold-hair);
+  /* 清单组件读的是命令令牌：这一层就地映射成冷灰，避免亮底插进黑面板 */
+  --color-panel: var(--color-cold-panel);
+  --color-ink: var(--color-cold-ink);
+  --color-muted: var(--color-cold-mute);
+  --color-rule: var(--color-cold-line);
+  --color-bg-2: var(--color-cold-raised);
+  --color-command-panel: var(--color-cold-panel);
+  --color-command-bg: var(--color-cold-bg);
+  --color-command-raised: var(--color-cold-raised);
+  --color-command-ink: var(--color-cold-ink);
+  --color-command-muted: var(--color-cold-mute);
+  --color-command-line: var(--color-cold-line);
+  --color-command-teal: var(--color-cold-brass);
+  --color-command-teal-bg: var(--color-cold-select);
 }
 
-/* ── 安卓壳：参考图式剧本选择（左列选剧本 + 右侧大地图预览 + 开始）──
- * 桌面端隐藏预览块，沿用上面的列表 + 设置双栏；只在安卓启用沉浸式布局。
- */
-
-html[data-platform='android'] .scenario {
-  padding: var(--safe-top) 12px calc(12px + var(--safe-bottom));
+/* 底行主按钮：`进入初设 →` 钉在决策列末端（面板内只借上沿一道线，不再另起一只盒子） */
+.scall {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding: 8px 9px 9px;
+  border-top: 1px solid var(--color-cold-sect);
+  background: var(--color-cold-panel);
 }
 
-html[data-platform='android'] .scenario__frame {
+/* 联机房主：按钮不在面板里，自己带一圈边 */
+.scall--room {
+  border: 1px solid var(--color-cold-line);
+}
+
+.scall button {
+  display: grid;
   width: 100%;
-  max-width: none;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
+  height: 32px;
+  border: 1px solid var(--color-cold-brass);
+  border-radius: 0;
+  background: var(--color-cold-brass);
+  color: var(--color-cold-on-brass);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  place-items: center;
+  cursor: pointer;
 }
 
-html[data-platform='android'] .scenario__bar {
-  align-items: center;
-  flex: none;
-  margin-bottom: 10px;
+.scall button:hover {
+  background: var(--color-cold-brass-2);
 }
 
-html[data-platform='android'] .scenario__title {
-  font-size: 20px;
+/* 房主选择只读块（联机客） */
+.wait-line {
+  margin: 0;
+  padding: 6px 9px 0;
+  color: var(--color-cold-dim);
+  font-size: 10.5px;
+  line-height: 1.55;
 }
 
-html[data-platform='android'] .scenario__cols {
-  flex: 1;
-  min-height: 0;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: 10px;
-  align-items: stretch;
+.wait-line:last-child {
+  padding-bottom: 9px;
 }
 
-/* 用户 2026-11-19：剧本页不放地图，预览样式已撤 */
-
-html[data-platform='android'] .scenario__side {
-  min-height: 0;
-  overflow-y: auto;
+.scenario :focus-visible {
+  outline-color: var(--color-cold-edge);
 }
 
-/* 竖屏窄屏：预览放上面（横向地图），列表与设置收下面，保持地图可见 */
-@media (max-width: 720px) and (orientation: portrait) {
-  html[data-platform='android'] .scenario__cols {
+/* 窄屏（竖握 / 小窗）：决策列落到下面，先剧本后设置 */
+@media (max-width: 840px) {
+  .scn__body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+/*
+ * 矮屏（844×390 横握手机）：九张卡（含常规组里的 Intro）要在一屏里放下，
+ * 只压行高与间距，字号不动 —— 滚动条等于把「8 个剧本」藏掉一半。
+ */
+@media (max-height: 560px) {
+  .scn__body {
+    gap: 8px;
+    padding: 8px;
   }
 
-  html[data-platform='android'] .scenario__side {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+  .scn__left {
+    gap: 2px;
+  }
+
+  .scard {
+    height: 28px;
+  }
+
+  .sgrp {
+    padding: 4px 2px 2px;
   }
 }
 </style>

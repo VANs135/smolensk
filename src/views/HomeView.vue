@@ -195,7 +195,7 @@ function onLoad(): void {
   gap: 10px;
   color: var(--color-cold-mute);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0.18em;
 }
 

@@ -188,10 +188,14 @@
    * 首页（p64–p67）为本组第一个落地窗。组件与视图只引令牌，不写十六进制。
    */
   --color-cold-bg: #0b0c0b; /* 满屏底 */
+  --color-cold-bar: #12150f; /* 顶栏 / 深一档的条 */
   --color-cold-panel: #151815; /* 按钮 / 块底 */
   --color-cold-raised: #1b1f1b; /* 悬停抬升 */
+  --color-cold-select: #23281f; /* 选中底 */
   --color-cold-line: #2a2f2a; /* 常线 */
   --color-cold-line-dim: #1d221d; /* 不可用边 */
+  --color-cold-hair: #1c2019; /* 行分隔细线 */
+  --color-cold-sect: #22261f; /* 段首横线 */
   --color-cold-edge: #6f776f; /* 次级描边 */
   --color-cold-brass: #c6d0cb; /* 主 CTA 底（铜白） */
   --color-cold-brass-2: #f2f6f3; /* 标题 / 主字 */
@@ -200,6 +204,9 @@
   --color-cold-dim: #b3bab4; /* 次要 */
   --color-cold-mute: #7f8880; /* 弱化 / 箭头 / 小字 */
   --color-cold-ghost: #5f675f; /* 置暗项的字 */
+  --color-cold-tag-line: #4a5240; /* 小签边 */
+  --color-cold-ok: #a8d1a4; /* 勾 */
+  --color-cold-lock: #e8dfc4; /* 锁定说明字 */
   --color-cold-danger: #c1483b;
   --color-cold-axis: #9dc0e2; /* 轴心 */
   --color-cold-soviet: #e0a79d; /* 苏军 */

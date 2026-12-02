@@ -40,7 +40,11 @@ onBeforeUnmount(() => window.removeEventListener('contextmenu', blockNativeConte
 <template>
   <div
     class="shell"
-    :class="{ 'shell--board': currentView === 'game', 'shell--home': currentView === 'home' }"
+    :class="{
+      'shell--board': currentView === 'game',
+      'shell--home': currentView === 'home',
+      'shell--scenario': currentView === 'scenario',
+    }"
     :data-view="currentView"
   >
     <header class="shell__bar">
@@ -124,6 +128,20 @@ onBeforeUnmount(() => window.removeEventListener('contextmenu', blockNativeConte
 }
 
 .shell--home {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/*
+ * 2026-12-02（战役部署页按 v32 样稿 p68–p71 落地）：页内自带 44px 顶栏
+ * （`← 开始台` / 页名 / `8 个剧本`），应用头不再叠一层。
+ */
+.shell--scenario .shell__bar {
+  display: none;
+}
+
+.shell--scenario {
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
