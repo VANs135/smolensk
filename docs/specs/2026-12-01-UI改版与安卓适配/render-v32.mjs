@@ -40,6 +40,7 @@ const OUT = [
   ['p163', 'v32-可选战果守方.png'],
   ['p164', 'v32-战斗结算撤退.png'],
   ['p165', 'v32-战斗结算推进.png'],
+  ['p166', 'v32-结算跳过战果段.png'],
 ]
 const browser = await chromium.launch({ channel: 'msedge' })
 const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 2 })

@@ -757,6 +757,26 @@ const p165 = win('p165', {
     spm(222, 152, '+2', false, '轴-106步兵师.png')
 })
 
+/* ---------- p166 战斗结算 · 本场无战果段（掷骰 0 点，段条只留推进） ---------- */
+const p166 = win('p166', {
+  head: '战斗结算',
+  tag: '9.11 · 3/3',
+  step: 2,
+  steplabels: COMBAT_STEPS,
+  body:
+    sseg([{ t: '推进', st: 'on' }]) +
+    `            <div class="kv"><b>掷骰</b>0 点<span class="r">攻方</span></div>\n` +
+    acg('<b>没有战果段</b> 强制战果与可选战果都没打出来，段条直接跳到这里') +
+    `            <div class="kv"><b>推进至</b>27.14</div>\n` +
+    `            <div class="kv"><b>推进</b>1 枚<span class="r">可选</span></div>\n`,
+  acts: `            <div class="axt"><span>守方 已结 0 点</span><span class="ct">无撤退</span></div>\n`,
+  foot: `<div class="bbtn bbtn--p">推进并结束</div>`,
+  extra:
+    hxg(273, 90) +
+    spm(186, 140, '26.13', true, '轴-15步兵师.png') +
+    spm(222, 152, '+2', false, '轴-106步兵师.png')
+})
+
 /* ---------- p145 炮击 · 付补给（吃图上补给的第一处） ---------- */
 const p145 = win('p145', {
   head: '炮击',
@@ -1279,6 +1299,12 @@ ${p164}
       <p class="cap"><b>p165 · 战斗结算（9.13）· 推进：只有攻方有这页</b>
         推进只属于攻方（9.12g-A）：防御格已空、且付过战斗补给的单位才能进。突袭（9.13）是强制推进，按钮写「推进并结束」、窗里没有跳过键；守方在这一步是只读的「对方正在处理战后推进」。</p>
 ${p165}
+    </div>
+` +
+  `    <div class="wrap">
+      <p class="cap"><b>p166 · 战斗结算 · 掷骰 0 点：战果段整段不出</b>
+        强制战果与可选战果都来自这一场的骰点，没打出来就<b>整段不出现</b>——段条只剩 <b>推进</b> 一格，不摆灰、不留空位、编号也不预占。守方侧同一场看到的是「已结 0 点」只读。</p>
+${p166}
     </div>
 `
 fs.writeFileSync(DIR + '/mockup-v32.html', src.replace('</body>', css + frames + '</body>'), 'utf8')
