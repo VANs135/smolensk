@@ -202,7 +202,7 @@ const STEPS = ['选择编队', '任务结算', '返航']
 const dest = (items) =>
   `            <div class="dest">\n` +
   items
-    .map((d) => `              <div class="dest__b${d.on ? ' on' : ''}">${d.t}<em>${d.s}</em></div>\n`)
+    .map((d) => `              <div class="dest__b${d.on ? ' on' : ''}">${d.t}${d.s ? '<em>' + d.s + '</em>' : ''}</div>\n`)
     .join('') +
   `            </div>\n`
 
@@ -228,7 +228,7 @@ const p128 = win('p128', {
   step: 0,
   steplabels: STEPS,
   body:
-    `            <div class="kv"><b>编队</b>按所在格分栏<span class="r">点选的贴白框</span></div>\n` +
+    `            <div class="kv"><b>编队</b>按所在格分栏</div>\n` +
     grp('27.14', '3 级') +
     row([
       { img: '轴-Ju88-F.png', on: true, d: '12/106' },
@@ -240,13 +240,13 @@ const p128 = win('p128', {
       { img: '轴-Do17z-F.png', d: '8/72' },
       { img: '轴-Bf110-F.png', off: true, d: '5/68' },
     ]) +
-    `            <div class="kv"><b>目标格</b>27.14<span class="r">同格防空 2</span></div>\n`,
-  acts: `            <div class="axt"><span>已选 2 架</span><span class="ct">航程内 3 架可点</span></div>\n`,
+    `            <div class="kv"><b>目标格</b>27.14<span class="r">敌 2 单位</span></div>\n`,
+  acts: `            <div class="axt"><span>已选 2 架</span><span class="ct">可点 3 架</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">编队完成</div>`,
   extra: hxg(273, 90),
 })
 
-/* ---------- p129 轰炸 · 任务结算 ①拦截应答（等对手；无应答即越过） ---------- */
+/* ---------- p129 轰炸 · 任务结算 ①拦截应答（只有这一种交互态） ---------- */
 const p129 = win('p129', {
   head: '空军轰炸',
   tag: '14.7b · 2/3',
@@ -256,9 +256,8 @@ const p129 = win('p129', {
     sseg([{ t: '拦截', st: 'on' }, { t: '防空', st: '' }, { t: '战果', st: '' }]) +
     `            <div class="kv"><b>目标格</b>27.14 城镇<span class="r">敌 2 单位</span></div>\n` +
     `            <div class="kv"><b>任务机</b>Ju.88 × 2<span class="r">12/106</span></div>\n` +
-    `            <div class="kv"><b>拦截资格</b>巡逻区内 IL.2 × 1<span class="r">14.4c</span></div>\n` +
-    `            <div class="kv"><b>拦截应答</b>等待 苏军<span class="r">14.5 不强制</span></div>\n` +
-    `            <div class="kv"><b>无应答</b>直接进防空<span class="r">不额外占一步</span></div>\n`,
+    `            <div class="kv"><b>拦截资格</b>巡逻区内 IL.2 × 1</div>\n` +
+    `            <div class="kv"><b>拦截应答</b>等待 苏军</div>\n`,
   acts: `            <div class="axt"><span>等待应答</span><span class="ct">拦截方 苏军</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">按未拦截继续</div>`,
   extra: hxg(273, 90),
@@ -272,7 +271,7 @@ const p130 = win('p130', {
   steplabels: STEPS,
   body:
     sseg([{ t: '拦截', st: 'on' }, { t: '防空', st: '' }, { t: '战果', st: '' }]) +
-    `            <div class="kv"><b>拦截</b>已宣布 · IL.2 × 1<span class="r">14.5 一次一架</span></div>\n` +
+    `            <div class="kv"><b>拦截</b>已宣布 IL.2 × 1</div>\n` +
     acg('<b>我方</b> Bf.110 × 2 · ACV 3 · 3　<b>拦截机</b> IL.2 × 1 · ACV 2') +
     row([
       { img: '轴-Bf110-F.png', on: true, d: '5/68' },
@@ -280,12 +279,14 @@ const p130 = win('p130', {
       { sep: true },
       { img: '苏-IL2-F.png', d: '24/0' },
     ]) +
-    `            <div class="kv"><b>迎战</b>Bf.110 点名<span class="r">14.3e-B 任务方点一架</span></div>\n` +
+    `            <div class="kv"><b>迎战</b>Bf.110 点名</div>\n` +
     `            <div class="kv"><b>交手</b>修 2 ＋ 3 − 2 ＝ 9<span class="r">击落 · 我损 0</span></div>\n`,
   acts: `            <div class="axt"><span>结果 击落</span><span class="ct">拦截机离场</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">结算空战 → 防空</div>`,
   extra: hxg(273, 90),
 })
+
+/* ---------- p131 轰炸 · 任务结算 ③防空（只在出损失时出现） ---------- */
 const p131 = win('p131', {
   head: '空军轰炸',
   tag: '14.7b · 2/3',
@@ -297,11 +298,9 @@ const p131 = win('p131', {
       { t: '防空', st: 'on' },
       { t: '战果', st: '' },
     ]) +
-    `            <div class="kv"><b>拦截</b>无应答 · 已越过<span class="r">14.5 不强制</span></div>\n` +
-    `            <div class="kv"><b>防空</b>2 骰 4 ＋ 修 2 ＝ 6<span class="r">14.4 命中</span></div>\n` +
-    `            <div class="kv"><b>防空战果</b>损失 1 步<span class="r">守方选 · 已应用</span></div>\n` +
-    `            <div class="kv"><b>下一段</b>对地战果<span class="r">10.0a 自动</span></div>\n` +
-    `            <div class="kv"><b>目标格</b>27.14 城镇<span class="r">敌 2 单位</span></div>\n`,
+    `            <div class="kv"><b>目标格</b>27.14 城镇<span class="r">敌 2 单位</span></div>\n` +
+    `            <div class="kv"><b>防空</b>2 骰 4 ＋ 修 2 ＝ 6<span class="r">命中</span></div>\n` +
+    `            <div class="kv"><b>防空战果</b>损失 1 步<span class="r">已应用</span></div>\n`,
   acts: `            <div class="axt"><span>防空 已结算</span><span class="ct">守方 苏军</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">放弃本次任务</div><div class="bbtn bbtn--p">进入战果</div>`,
   extra: hxg(273, 90),
@@ -316,20 +315,18 @@ const p132 = win('p132', {
   body:
     sseg([
       { t: '拦截', st: 'sk' },
-      { t: '防空', st: 'dn' },
+      { t: '防空', st: 'sk' },
       { t: '战果', st: 'on' },
     ]) +
-    `            <div class="kv"><b>防空</b>2 骰 3 ＋ 修 2 ＝ 5<span class="r">14.4 未命中</span></div>\n` +
-    `            <div class="kv"><b>对地</b>列 3 · 掷 5<span class="r">10.0a</span></div>\n` +
+    `            <div class="kv"><b>对地</b>列 3 · 掷 5</div>\n` +
     `            <div class="kv"><b>结果</b>DG<span class="r">目标 2 单位全部 DG</span></div>\n` +
-    `            <div class="kv"><b>兵力</b>0 步<span class="r">没有要分的损失</span></div>\n` +
-    `            <div class="kv"><b>交互</b>无<span class="r">只点确认</span></div>\n`,
-  acts: `            <div class="axt"><span>结果 DG</span><span class="ct">10.2 无需分配</span></div>\n`,
+    `            <div class="kv"><b>兵力</b>0 步</div>\n`,
+  acts: `            <div class="axt"><span>结果 DG</span><span class="ct">无需分配</span></div>\n`,
   foot: `<div class="bbtn bbtn--p">确认任务结算</div>`,
   extra: hxg(273, 90),
 })
 
-/* ---------- p133 轰炸 · 任务结算 ⑤战果带兵力损失：扣兵力就在这扇窗里点 ---------- */
+/* ---------- p133 轰炸 · 任务结算 ⑤战果带步数：点单位图扣兵力 ---------- */
 const p133 = win('p133', {
   head: '空军轰炸',
   tag: '14.7b · 2/3',
@@ -338,11 +335,11 @@ const p133 = win('p133', {
   body:
     sseg([
       { t: '拦截', st: 'sk' },
-      { t: '防空', st: 'dn' },
+      { t: '防空', st: 'sk' },
       { t: '战果', st: 'on' },
     ]) +
-    `            <div class="kv"><b>对地</b>列 3 · 掷 6<span class="r">10.0a</span></div>\n` +
-    `            <div class="kv"><b>结果</b>损失 2 步 并 DG<span class="r">此格多为 1 点</span></div>\n` +
+    `            <div class="kv"><b>对地</b>列 3 · 掷 6</div>\n` +
+    `            <div class="kv"><b>结果</b>损失 2 步 并 DG</div>\n` +
     acg('<b>点单位图</b> 点一下扣 1 点，点够为止') +
     pick('苏-109步兵师', '已扣 1 · 4 → 3', true, '苏-109步兵师') +
     pick('苏-103摩托化师', '再点 1 点', false, '苏-103摩托化师'),
@@ -351,7 +348,7 @@ const p133 = win('p133', {
   extra: hxg(273, 90),
 })
 
-/* ---------- p134 空军轰炸 · 返航（三个目的地） ---------- */
+/* ---------- p134 空军轰炸 · 返航（先列当次任务飞机，默认回出发地） ---------- */
 const p134 = win('p134', {
   head: '空军轰炸',
   tag: '14.7b · 3/3',
@@ -360,21 +357,21 @@ const p134 = win('p134', {
   body:
     acg('<b>当次任务</b> 2 架 · 点机选中，再点下面改落点') +
     row([
-      { img: '轴-Ju88-F.png', on: true, s: '→ 31.11', d: '12/106' },
+      { img: '轴-Ju88-F.png', on: true, d: '12/106' },
       { img: '轴-Ju88-F.png', d: '12/106' },
     ]) +
     dest([
       { t: '返回基地', s: '默认 · 27.14 出发地' },
-      { t: '地图外盒', s: '只改选中的那架' },
-      { t: '转场', s: '只改选中的那架' },
+      { t: '地图外盒' },
+      { t: '转场' },
     ]) +
-    `            <div class="kv"><b>落点</b>31.11 × 1 · 27.14 × 1<span class="r">白框＝选中</span></div>\n`,
+    `            <div class="kv"><b>落点</b>31.11 × 1 · 27.14 × 1</div>\n`,
   acts: `            <div class="axt"><span>剩余航程 62</span><span class="ct">默认回 27.14</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消返航</div><div class="bbtn bbtn--p">确认目的地</div>`,
   extra: hxg(273, 90) + apt(96, 78, true, '27.14') + apt(300, 150, false, '31.11'),
 })
 
-/* ---------- p135 低空扫射 · 任务结算（跳过拦截 → 防空 → 战果） ---------- */
+/* ---------- p135 低空扫射 · 任务结算 ---------- */
 const p135 = win('p135', {
   head: '低空扫射',
   tag: '14.7d · 2/3',
@@ -383,21 +380,20 @@ const p135 = win('p135', {
   body:
     sseg([
       { t: '拦截', st: 'sk' },
-      { t: '防空', st: 'dn' },
+      { t: '防空', st: 'sk' },
       { t: '战果', st: 'on' },
     ]) +
     `            <div class="kv"><b>目标格</b>27.14<span class="r">敌 1 单位</span></div>\n` +
-    `            <div class="kv"><b>编成</b>Ju.87b × 1<span class="r">14.7d-B 单机</span></div>\n` +
-    `            <div class="kv"><b>观察员</b>在位<span class="r">10.0b</span></div>\n` +
-    `            <div class="kv"><b>防空</b>2 骰 3 ＝ 3<span class="r">14.4 未命中</span></div>\n` +
+    `            <div class="kv"><b>编成</b>Ju.87b × 1<span class="r">单机</span></div>\n` +
+    `            <div class="kv"><b>观察员</b>在位</div>\n` +
     `            <div class="kv"><b>掷骰</b>5<span class="r">命中 1 步</span></div>\n` +
-    `            <div class="kv"><b>不兼破交</b>本次未兼<span class="r">14.7d-D</span></div>\n`,
-  acts: `            <div class="axt"><span>结果 命中 1 步</span><span class="ct">14.7d-B</span></div>\n`,
+    `            <div class="kv"><b>不兼破交</b>本次未兼</div>\n`,
+  acts: `            <div class="axt"><span>结果 命中 1 步</span><span class="ct">敌 1 单位</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">放弃本次任务</div><div class="bbtn bbtn--p">确认结算</div>`,
   extra: hxg(273, 90),
 })
 
-/* ---------- p136 破交 · 任务结算（战果是运输破坏标记） ---------- */
+/* ---------- p136 破交 · 任务结算 ---------- */
 const p136 = win('p136', {
   head: '破交',
   tag: '14.8 · 2/3',
@@ -411,73 +407,64 @@ const p136 = win('p136', {
     ]) +
     `            <div class="kv"><b>目标格</b>44.17<span class="r">铁路</span></div>\n` +
     `            <div class="kv"><b>编成</b>He.111 × 1<span class="r">12/183</span></div>\n` +
-    `            <div class="kv"><b>同格防空</b>0<span class="r">14.4 不掷</span></div>\n` +
+    `            <div class="kv"><b>同格防空</b>0</div>\n` +
     `            <div class="kv"><b>掷骰</b>4<span class="r">成 1</span></div>\n` +
-    `            <div class="kv"><b>战果</b>运输破坏标记<span class="r">14.8c</span></div>\n`,
+    `            <div class="kv"><b>战果</b>运输破坏标记</div>\n`,
   acts: `            <div class="axt"><span>结果 落标记 1</span><span class="ct">44.17</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">放弃本次任务</div><div class="bbtn bbtn--p">确认结算</div>`,
   extra: hxg(273, 90),
 })
 
-/* ---------- p137 空运 · 任务结算（卸货、超限例外） ---------- */
+/* ---------- p137 空运 · 任务结算 ---------- */
 const p137 = win('p137', {
   head: '空运',
   tag: '14.9 · 2/3',
   step: 1,
   steplabels: STEPS,
   body:
-    sseg([
-      { t: '拦截', st: 'sk' },
-      { t: '卸货', st: 'on' },
-    ]) +
+    sseg([{ t: '拦截', st: 'sk' }, { t: '卸货', st: 'on' }]) +
     `            <div class="kv"><b>卸载格</b>36.13<span class="r">简易机场</span></div>\n` +
     `            <div class="kv"><b>货物</b>1 T SP ＋ 1 单位<span class="r">货舱 1 T</span></div>\n` +
-    stepRow('装载 SP（T）', 1, '14.9a') +
-    `            <div class="kv"><b>超限</b>未超<span class="r">14.9f</span></div>\n` +
-    chk(true, '超限时本次运输机全部留在目的地并转非激活（14.9f）'),
+    stepRow('装载 SP（T）', 1, '') +
+    `            <div class="kv"><b>超限</b>未超</div>\n` +
+    chk(false, '超限时运输机全部留在目的地并转非激活'),
   acts: `            <div class="axt"><span>卸 36.13</span><span class="ct">载 1 T ＋ 1 单位</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消本次任务</div><div class="bbtn bbtn--p">确认卸载</div>`,
 })
 
-/* ---------- p138 空投 · 任务结算（逐件 2 骰） ---------- */
+/* ---------- p138 空投 · 任务结算 ---------- */
 const p138 = win('p138', {
   head: '空投',
   tag: '14.10 · 2/3',
   step: 1,
   steplabels: STEPS,
   body:
-    sseg([
-      { t: '拦截', st: 'sk' },
-      { t: '投放', st: 'on' },
-    ]) +
+    sseg([{ t: '拦截', st: 'sk' }, { t: '投放', st: 'on' }]) +
     `            <div class="kv"><b>投放格</b>44.17<span class="r">无敌方地面单位</span></div>\n` +
-    `            <div class="kv"><b>计划 / 执行</b>5 → 7<span class="r">14.10b 早 ≥2</span></div>\n` +
+    `            <div class="kv"><b>计划 / 执行</b>5 → 7<span class="r">早 ≥2</span></div>\n` +
     `            <div class="kv"><b>逐件检定</b>2 骰<span class="r">已掷 2 件</span></div>\n` +
     `            <div class="kv"><b>落点</b>44.17<span class="r">散落 0</span></div>\n` +
-    `            <div class="kv"><b>损失</b>0 件<span class="r">14.10</span></div>\n`,
+    `            <div class="kv"><b>损失</b>0 件</div>\n`,
   acts: `            <div class="axt"><span>投成 2 件</span><span class="ct">散落 0</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">放弃本次任务</div><div class="bbtn bbtn--p">确认投放</div>`,
   extra: hxg(273, 90),
 })
 
-/* ---------- p139 战机扫荡 · 任务结算（主动上门空战：只有拦截与空战两段及其战果） ---------- */
+/* ---------- p139 战机扫荡 · 任务结算（主动上门空战：只有拦截与空战两段） ---------- */
 const p139 = win('p139', {
   head: '战机扫荡',
   tag: '14.6 · 2/3',
   step: 1,
   steplabels: STEPS,
   body:
-    sseg([
-      { t: '拦截', st: 'dn' },
-      { t: '空战', st: 'on' },
-    ]) +
-    `            <div class="kv"><b>拦截</b>无 · 敌机即迎战<span class="r">14.6</span></div>\n` +
-    `            <div class="kv"><b>目标格</b>19.28<span class="r">敌基地 · 2 架激活</span></div>\n` +
+    sseg([{ t: '拦截', st: 'dn' }, { t: '空战', st: 'on' }]) +
+    `            <div class="kv"><b>拦截</b>无 · 敌机即迎战</div>\n` +
+    `            <div class="kv"><b>目标格</b>19.28<span class="r">敌 2 架激活</span></div>\n` +
     `            <div class="kv"><b>我方</b>Bf.110 × 2<span class="r">ACV 3 · 3</span></div>\n` +
-    `            <div class="kv"><b>迎战</b>IL.2 × 1<span class="r">取 ACV 最高</span></div>\n` +
-    `            <div class="kv"><b>交手</b>修 2 ＋ 3 − 2 ＝ 7<span class="r">14.3</span></div>\n` +
+    `            <div class="kv"><b>迎战</b>IL.2 × 1</div>\n` +
+    `            <div class="kv"><b>交手</b>修 2 ＋ 3 − 2 ＝ 7</div>\n` +
     `            <div class="kv"><b>战果</b>击落 1 架<span class="r">我损 0</span></div>\n`,
-  acts: `            <div class="axt"><span>击落 1</span><span class="ct">我没有对地</span></div>\n`,
+  acts: `            <div class="axt"><span>击落 1</span><span class="ct">我损 0</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">放弃本次任务</div><div class="bbtn bbtn--p">确认空战</div>`,
   extra: hxg(273, 90),
 })
@@ -489,21 +476,20 @@ const p140 = win('p140', {
   step: 0,
   steplabels: STEPS,
   body:
-    `            <div class="kv"><b>航程上限</b>88<span class="r">44 × 2（14.11）</span></div>\n` +
+    `            <div class="kv"><b>航程上限</b>88<span class="r">44 × 2</span></div>\n` +
     grp('27.14', '3 级') +
     row([
       { img: '轴-Bf109f-F.png', on: true, d: '1/44' },
       { img: '轴-Bf109f-F.png', on: true, d: '1/44' },
     ]) +
     grp('31.11', '2 级') +
-    row([{ img: '轴-Ju88-F.png', d: '12/106' }]) +
-    `            <div class="kv"><b>与返航转场不同</b>这里才翻倍<span class="r">普通降落只到 44</span></div>\n`,
+    row([{ img: '轴-Ju88-F.png', d: '12/106' }]),
   acts: `            <div class="axt"><span>转移 2 架</span><span class="ct">上限 88</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消</div><div class="bbtn bbtn--p">选目标基地</div>`,
   extra: hxg(273, 90) + apt(300, 120, true, '31.11') + apt(96, 78, false, '27.14'),
 })
 
-/* ---------- p141 拦截 · 任务结算（防守方那一扇：应答已定，只结算空战） ---------- */
+/* ---------- p141 拦截 · 任务结算（防守方：应答之后只结算空战） ---------- */
 const p141 = win('p141', {
   head: '拦截',
   tag: '14.5 · 2/3',
@@ -511,17 +497,14 @@ const p141 = win('p141', {
   steplabels: STEPS,
   side: '苏',
   body:
-    sseg([
-      { t: '应答', st: 'dn' },
-      { t: '空战', st: 'on' },
-    ]) +
-    `            <div class="kv"><b>来袭</b>Ju.52 × 1<span class="r">任务格 36.13 空运</span></div>\n` +
-    `            <div class="kv"><b>拦截机</b>Yak 4 × 1<span class="r">14.5 一次一架</span></div>\n` +
+    sseg([{ t: '应答', st: 'dn' }, { t: '空战', st: 'on' }]) +
+    `            <div class="kv"><b>来袭</b>Ju.52 × 1<span class="r">任务格 36.13</span></div>\n` +
+    `            <div class="kv"><b>拦截机</b>Yak 4 × 1</div>\n` +
     row([
       { img: '苏-Yak4-F.png', on: true, d: '27/0' },
       { img: '轴-Ju52-F.png', off: true, d: '0/62' },
     ]) +
-    `            <div class="kv"><b>交手</b>修 2 ＋ 1 − 0 ＝ 8<span class="r">14.3e-B</span></div>\n` +
+    `            <div class="kv"><b>交手</b>修 2 ＋ 1 − 0 ＝ 8</div>\n` +
     `            <div class="kv"><b>结果</b>击落<span class="r">我损 0</span></div>\n`,
   acts: `            <div class="axt"><span>击落 1</span><span class="ct">来袭货未卸</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">不拦截</div><div class="bbtn bbtn--p">确认空战</div>`,
