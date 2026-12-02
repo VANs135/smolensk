@@ -2,12 +2,14 @@
 /**
  * 顶栏齿轮菜单（180 单列）
  *
- * 条目只有设置 / 存读档 / 退出对局；联机时没有本地存档入口。
+ * 条目：设置 / 表 / 存读档 / 退出对局；联机时没有本地存档入口。
+ * 2026-12-03（p49/p50）：顶栏不再放「表」，表入口收进本菜单。
  */
 defineProps<{ showSave: boolean }>()
 
 const emit = defineEmits<{
   settings: []
+  charts: []
   save: []
   exit: []
 }>()
@@ -16,6 +18,7 @@ const emit = defineEmits<{
 <template>
   <div class="gt__band-menu">
     <button type="button" @click="emit('settings')">设置</button>
+    <button type="button" @click="emit('charts')">表</button>
     <button v-if="showSave" type="button" @click="emit('save')">存读档</button>
     <button type="button" @click="emit('exit')">退出对局</button>
   </div>

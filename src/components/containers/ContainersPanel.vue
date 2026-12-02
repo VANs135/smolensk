@@ -167,6 +167,9 @@ const boxes = computed<readonly BoxView[]>(() => {
       (box) => box.kind === 'formationBox' && formationIdOf(box) === formationId.value,
     )
   }
+  // 单盒抽屉由顶栏按钮按 id 点名：该盒可能属于行动方而视角方尚未切过去
+  // （如反应阶段顶栏已切苏方、viewerSide 仍是轴方），点名即授权，不再按视角方过滤。
+  if (props.boxId != null) return containers.boxes.filter((box) => box.id === props.boxId)
   const kinds = containers.openCardBoxKinds
   if (props.only !== 'actions' || kinds === null) return visible
   return visible.filter(
@@ -409,8 +412,13 @@ function hideNowFromBox(): boolean {
  *     它们由"在托盘里展开一张盒卡"触发（`containers.cardOpenId`）。
  */
 const props = withDefaults(
-  defineProps<{ only?: 'info' | 'actions' | null; subjectId?: string | null }>(),
-  { only: null, subjectId: null },
+  defineProps<{
+    only?: 'info' | 'actions' | null
+    subjectId?: string | null
+    /** p49/p50：顶栏盒按钮只开这一只盒（`null` 照旧铺全部） */
+    boxId?: string | null
+  }>(),
+  { only: null, subjectId: null, boxId: null },
 )
 
 watch(
@@ -445,6 +453,8 @@ function showsBoxActions(kind: string): boolean {
 
 /** 本实例是否要画"只读信息"那一段 */
 const showsInfo = computed(() => props.only === null || props.only === 'info')
+/** 单盒抽屉只画这一只盒的只读名册；记录轨留在 p42 记录窗，不在这里重复 */
+const showsRecordTrack = computed(() => showsInfo.value && props.boxId === null)
 /** 本实例是否要画"动作"那一段 */
 const showsActions = computed(() => props.only === null || props.only === 'actions')
 
@@ -511,15 +521,15 @@ function boxAircraft(side: Side) {
 </script>
 
 <template>
-  <BasePanel :title="showsInfo ? '记录轨与容器' : ''">
-    <p v-if="showsInfo && showsReferee" class="muted">
+  <BasePanel :title="showsRecordTrack ? '记录轨与容器' : ''">
+    <p v-if="showsRecordTrack && showsReferee" class="muted">
       轨与盒的**名册与判定**全部来自引擎（`engine/rules/containers.ts`），本面板只画表与收点击。
       每个盒都带 **美工接口**（`artwork`）：有图即渲染图，无图渲染纯文字盒；数据缺口（如 2.3a 的
       Alarm 单位未在单位库标注、剧本原文未列出被抽中的编队）在盒上**如实标出**，不猜。
     </p>
 
     <!-- ── ① 记录轨 ── -->
-    <template v-if="showsInfo">
+    <template v-if="showsRecordTrack">
       <hr />
       <h4 class="block-title">记录轨</h4>
       <div class="row">
@@ -676,7 +686,11 @@ function boxAircraft(side: Side) {
         </template>
       </section>
 
-      <details v-else class="box" :open="props.only === 'actions' || showsReferee">
+      <details
+        v-else
+        class="box"
+        :open="props.only === 'actions' || showsReferee || props.boxId !== null"
+      >
         <summary class="box__head">
           <span class="box__name">{{ box.name }}</span>
           <BaseTag kind="neutral">{{ box.rule }}</BaseTag>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useContainersStore, useWorkbenchStore } from '@/stores'
+import { useContainersStore, useHotseatStore, useWorkbenchStore } from '@/stores'
 import type { BoxKind } from '@/engine/rules'
 
 /**
@@ -12,7 +12,11 @@ import type { BoxKind } from '@/engine/rules'
  * 现有 store 没有逐条计数口径，先照实显示 `—`，不用近似数冒充规则账。
  */
 const containers = useContainersStore()
+const hotseat = useHotseatStore()
 const workbench = useWorkbenchStore()
+
+/** 记录轨跟“决策方”走（顶栏与底行同一口径），不是 workbench 的推进侧游标 */
+const sideNow = computed(() => hotseat.decisionSide)
 
 const weatherText = computed(() =>
   containers.weather.air === 'normal' ? '正常飞行' : '受限飞行',
@@ -35,21 +39,21 @@ const railText = computed(() => {
 })
 
 const boxText = computed(
-  () => `${containers.boxes.filter((box) => box.side === workbench.activeSide).length} 盒`,
+  () => `${containers.boxes.filter((box) => box.side === sideNow.value).length} 盒`,
 )
 
-const cacheSide = computed(() => (workbench.activeSide === 'soviet' ? '苏' : '轴'))
-const cacheText = computed(() => String(workbench.supplyCacheHoldings[workbench.activeSide]))
+const cacheSide = computed(() => (sideNow.value === 'soviet' ? '苏' : '轴'))
+const cacheText = computed(() => String(workbench.supplyCacheHoldings[sideNow.value]))
 
 function holdingsOf(kind: BoxKind): number {
   return containers.boxes
-    .filter((box) => box.kind === kind && box.side === workbench.activeSide)
+    .filter((box) => box.kind === kind && box.side === sideNow.value)
     .reduce((sum, box) => sum + box.holdings.length, 0)
 }
 
 /** 损毁池＝拆分单位盒的分档存量合计（`breakdownPool` 的账本） */
 const breakdownPoolText = computed(() => {
-  const total = containers.breakdownLedger[workbench.activeSide].reduce(
+  const total = containers.breakdownLedger[sideNow.value].reduce(
     (sum, entry) => sum + entry.count,
     0,
   )
@@ -75,7 +79,7 @@ const rows = computed<readonly { label: string; value: string }[]>(() => {
     { label: `空军盒 · ${side}`, value: `${holdingsOf('airBox')} 枚` },
   ]
   // p46：苏方另有东北 / 东南两个边缘盒；轴方无此栏（p42 只到空军盒）
-  return workbench.activeSide === 'soviet'
+  return sideNow.value === 'soviet'
     ? [...base, { label: `图边盒 · ${side}`, value: `${holdingsOf('edgeBox')} 枚` }]
     : base
 })

@@ -44,7 +44,7 @@ import { SupplyPanel } from '@/components/supply'
 import SupplyPhasePanel from '@/components/supply/SupplyPhasePanel.vue'
 import { TutorialGuide } from '@/components/tutorial'
 import { provideUiMode } from '@/components/ui-mode'
-import { useBoxRail } from '@/components/game/box-rail'
+import { useBoxRail, useTopBoxRail } from '@/components/game/box-rail'
 import { useOnlineTableIsolation } from '@/components/game/online-isolation'
 import { VictoryDialog } from '@/components/victory'
 import type { HexRef } from '@/data'
@@ -163,7 +163,7 @@ interface MapBridge {
   hexToWindow: (hex: HexRef) => { x: number; y: number }
 }
 
-type TableDrawer = 'status' | 'charts' | 'log' | 'settings'
+type TableDrawer = 'status' | 'charts' | 'log' | 'settings' | 'box'
 
 const drawers = [
   { id: 'status', label: '战况', icon: 'M3 12h4l3-7 4 14 3-7h4' },
@@ -172,14 +172,22 @@ const drawers = [
   { id: 'settings', label: '设置', icon: 'M4 7h16 M4 17h16 M9 4v6 M15 14v6' },
 ] as const
 
-/** 左栏主列（抽屉开关）：2026-11-26（用户）「设置」不在此列，与存档、撤销一起收在栏底三枚相邻 */
-const railDrawers = drawers.filter((item) => item.id !== 'settings')
+/**
+ * 左栏主列（抽屉开关）：2026-12-03（p49/p50）「表」并入设置菜单，顶栏只留战况 / 战报；
+ * 「设置」仍与存档、撤销一起收在最右。
+ */
+const railDrawers = drawers.filter((item) => item.id !== 'settings' && item.id !== 'charts')
 
 /** 左栏盒组（2026-11-26）：分组逻辑与图标在 `components/game/box-rail.ts`（隔离口径单独守），这里只拿成品 */
 const boxRail = useBoxRail()
 const { onlineSpectating, onlineWaiting, boxRailGroups } = useOnlineTableIsolation(boxRail.groups)
-const { iconPath: boxIconPath } = boxRail
 const boxAnchorCards = computed(() => boxRailGroups.value.flatMap((group) => group.cards))
+
+/** p49/p50：顶栏盒组只列当前决策方；容量轨另起一段，设置菜单收「表」 */
+const topBoxRail = useTopBoxRail()
+const { buttons: topBoxButtons, capacityCard, iconPath: topBoxIconPath } = topBoxRail
+const boxSheetId = ref<string | null>(null)
+const boxSheetTitle = ref('盒')
 
 const layers = [
   { key: 'image', label: '扫描图' },
@@ -306,6 +314,29 @@ function toggleDrawer(next: TableDrawer): void {
   }
   openDrawer(next)
 }
+
+/** p49/p50：顶栏盒按钮 → 已有盒卡则开贴图窗；没有独立卡的盒（损毁池 / 特殊补员 / 剧本抽取 / 图边）开单盒抽屉 */
+function openTopBox(button: { key: string; label: string; box: { id: string } | null }): void {
+  const cardKind: Record<string, string> = { deadPile: 'dead_pile', airBox: 'air_box' }
+  const kind = cardKind[button.key]
+  if (kind !== undefined) {
+    const card = containers.cardViewsOf(topBoxRail.side.value).find((item) => item.boxKind === kind)
+    if (card !== undefined) {
+      containers.setPopupCard(card.id)
+      return
+    }
+  }
+  boxSheetId.value = button.box?.id ?? null
+  boxSheetTitle.value = button.label
+  openDrawer('box')
+}
+
+/** 抽屉标题：普通抽屉取 `drawers`，单盒抽屉取当次点的盒名 */
+const drawerTitle = computed<string>(() => {
+  if (drawer.value === 'status') return statusHeadTitle.value
+  if (drawer.value === 'box') return boxSheetTitle.value
+  return drawers.find((item) => item.id === drawer.value)?.label ?? ''
+})
 
 watch(
   () => hotkeys.panelCollapsed,
@@ -556,26 +587,42 @@ onBeforeUnmount(() => {
         </svg>
       </button>
 
-      <template v-for="(group, gi) in boxRailGroups" :key="group.key">
-        <i v-if="gi > 0" class="gt__band-sep" aria-hidden="true" />
-        <div class="gt__band-boxes" :data-side="group.key">
-          <button
-            v-for="card in group.cards"
-            :key="card.id"
-            type="button"
-            class="gt__band-box"
-            :title="card.name"
-            :aria-label="card.name"
-            @click="containers.setPopupCard(card.id)"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path :d="boxIconPath(card.boxKind)" />
-            </svg>
-          </button>
-        </div>
-      </template>
+      <!--
+        p49/p50：顶栏只摆当前决策方的盒组（轴 5 枚 / 苏 6 枚），容量轨单独隔 22px；
+        不再把轴/苏两组同时铺，也不再把「表」放在主列（表并入设置菜单）。
+      -->
+      <div class="gt__band-boxes" :data-side="topBoxRail.side.value">
+        <button
+          v-for="item in topBoxButtons"
+          :key="item.key"
+          type="button"
+          class="gt__band-box"
+          :title="item.label"
+          :aria-label="item.label"
+          @click="openTopBox(item)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path :d="topBoxIconPath(item.icon)" />
+          </svg>
+        </button>
+      </div>
 
-      <i class="gt__band-sep" aria-hidden="true" />
+      <i class="gt__band-sep gt__band-sep--gap" aria-hidden="true" />
+
+      <button
+        v-if="capacityCard !== null"
+        type="button"
+        class="gt__band-box"
+        :title="capacityCard.name"
+        :aria-label="capacityCard.name"
+        @click="containers.setPopupCard(capacityCard.id)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path :d="topBoxIconPath('capacity_track')" />
+        </svg>
+      </button>
+
+      <i class="gt__band-sep gt__band-sep--gap" aria-hidden="true" />
 
       <button
         v-for="item in railDrawers"
@@ -599,7 +646,7 @@ onBeforeUnmount(() => {
         </svg>
       </button>
 
-      <i class="gt__band-sep" aria-hidden="true" />
+      <i class="gt__band-sep gt__band-sep--gap" aria-hidden="true" />
 
       <button
         v-if="!onlineSpectating"
@@ -655,6 +702,7 @@ onBeforeUnmount(() => {
           v-if="quickMenu"
           :show-save="!online.active"
           @settings="openQuickDrawer('settings')"
+          @charts="openQuickDrawer('charts')"
           @save="openSaveFromMenu()"
           @exit="ui.navigate('home')"
         />
@@ -852,21 +900,18 @@ onBeforeUnmount(() => {
           'gt__drawer--log': drawer === 'log',
           'gt__drawer--charts': drawer === 'charts',
           'gt__drawer--settings': drawer === 'settings',
+          'gt__drawer--box': drawer === 'box',
           'gt__drawer--narrow': drawer === 'status' && statusView === 'feedback',
           'gt__drawer--record': drawer === 'status' && statusView === 'record',
         }"
-        :aria-label="drawer === 'status' ? statusHeadTitle : drawers.find((item) => item.id === drawer)?.label"
+        :aria-label="drawerTitle"
       >
         <header class="gt__drawer-head">
           <strong v-if="drawer === 'status' && statusView === 'record'" class="gt__drawer-title">
             <span>战况</span>
             <span class="gt__drawer-title-sub">记录轨与盒</span>
           </strong>
-          <strong v-else>{{
-            drawer === 'status'
-              ? statusHeadTitle
-              : drawers.find((item) => item.id === drawer)?.label
-          }}</strong>
+          <strong v-else>{{ drawerTitle }}</strong>
           <BaseButton
             size="sm"
             variant="ghost"
@@ -902,6 +947,15 @@ onBeforeUnmount(() => {
           :class="{ 'gt__drawer-body--charts': drawer === 'charts' }"
         >
           <ChartTableDrawer />
+        </div>
+
+        <div
+          v-if="openedDrawers.has('box')"
+          v-show="drawer === 'box'"
+          id="table-drawer-box"
+          class="gt__drawer-body gt__drawer-body--box"
+        >
+          <ContainersPanel only="info" :box-id="boxSheetId" />
         </div>
 
         <div
@@ -1204,7 +1258,7 @@ onBeforeUnmount(() => {
   align-items: stretch;
   gap: 4px;
   height: 44px;
-  padding: 0 2px;
+  padding: 0 3px;
   border-bottom: 1px solid var(--color-cold-line);
   background: var(--color-cold-bar);
 }
@@ -1223,11 +1277,12 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--color-cold-ink);
   cursor: pointer;
+  height: 40px;
 }
 
 .gt__band-adv {
   position: relative;
-  width: 46px;
+  width: 40px;
   border-color: #3a1d16;
   background: #7a1f12;
   color: var(--color-cold-lock);
@@ -1255,11 +1310,11 @@ onBeforeUnmount(() => {
   width: 40px;
 }
 
-.gt__band-box[data-side='axis'] {
+.gt__band-boxes[data-side='axis'] .gt__band-box {
   color: var(--color-cold-axis);
 }
 
-.gt__band-box[data-side='soviet'] {
+.gt__band-boxes[data-side='soviet'] .gt__band-box {
   color: var(--color-cold-soviet);
 }
 
@@ -1292,6 +1347,11 @@ onBeforeUnmount(() => {
   height: 26px;
   margin: auto 2px;
   background: var(--color-cold-line);
+}
+
+/* p49：盒组 / 容量轨 / 战况之间各留 22px 空档（含 header 自身的 4px gap） */
+.gt__band-sep--gap {
+  margin: auto 6.5px;
 }
 
 .gt__band-btn {
@@ -1385,6 +1445,11 @@ onBeforeUnmount(() => {
 
 /* p45：设置与胜利条件同为 320 全高 sheet */
 .gt__drawer--settings {
+  width: min(320px, 94%);
+}
+
+/* p49/p50：单盒抽屉沿用 320 全高（设计未给开窗态，按已收口的窄 sheet 口径） */
+.gt__drawer--box {
   width: min(320px, 94%);
 }
 
@@ -1701,7 +1766,8 @@ onBeforeUnmount(() => {
   /* p21 / p22 / p45：320 全高不能被上面的通用 316 盖掉 */
   .gt__drawer--log,
   .gt__drawer--charts,
-  .gt__drawer--settings {
+  .gt__drawer--settings,
+  .gt__drawer--box {
     width: min(320px, 94%);
   }
 
@@ -1736,7 +1802,8 @@ onBeforeUnmount(() => {
 
   .gt__drawer--log,
   .gt__drawer--charts,
-  .gt__drawer--settings {
+  .gt__drawer--settings,
+  .gt__drawer--box {
     width: min(320px, 94%);
   }
 

@@ -147,14 +147,38 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
 
   it('p46 记录轨与盒按当前方过滤，苏方多一栏图边盒', () => {
     const panel = read('src/components/game/StatusRecordPanel.vue')
-    expect(panel).toContain('box.side === workbench.activeSide')
+    expect(panel).toContain('hotseat.decisionSide')
+    expect(panel).toContain('box.side === sideNow.value')
     expect(panel).toContain('盒 · 名册 · ${side}')
     expect(panel).toContain('空军盒 · ${side}')
     expect(panel).toContain('图边盒 · ${side}')
-    expect(panel).toContain("workbench.activeSide === 'soviet'")
-    expect(panel).toContain('containers.breakdownLedger[workbench.activeSide]')
+    expect(panel).toContain("sideNow.value === 'soviet'")
+    expect(panel).toContain('containers.breakdownLedger[sideNow.value]')
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('height: auto;')
     expect(view).toContain('padding-bottom: 11px;')
+  })
+
+  it('p49 / p50 顶栏只列当前方盒组，表收进设置菜单', () => {
+    const rail = read('src/components/game/box-rail.ts')
+    expect(rail).toContain('export function useTopBoxRail')
+    expect(rail).toContain('hotseat.decisionSide')
+    expect(rail).toContain("side.value === 'axis'")
+    expect(rail).toContain('scenarioDrawBox')
+    expect(rail).toContain('edge-northeast')
+    expect(rail).toContain('edge-southeast')
+
+    const view = read('src/views/GameTableView.vue')
+    expect(view).toContain('v-for="item in topBoxButtons"')
+    expect(view).not.toContain('v-for="(group, gi) in boxRailGroups"')
+    expect(view).toContain("item.id !== 'charts'")
+    expect(view).toContain('gt__band-sep--gap')
+
+    const panel = read('src/components/containers/ContainersPanel.vue')
+    expect(panel).toContain('containers.boxes.filter((box) => box.id === props.boxId)')
+
+    const menu = read('src/components/game/GearMenu.vue')
+    expect(menu).toContain("emit('charts')")
+    expect(menu).toContain('>表</button>')
   })
 })
