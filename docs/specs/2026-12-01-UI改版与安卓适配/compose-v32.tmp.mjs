@@ -6,17 +6,21 @@ const d = (f) => 'data:image/png;base64,' + fs.readFileSync(SHOTS + '/' + f).toS
 const items = [
   ['v32-右键菜单定任务.png', 'p127 右键 19.28：射击三项 + 空军任务两项，不满足的整项不出现'],
   ['v32-选择编队分栏.png', 'p128 选择编队（1/3）：按飞机所在格分栏，栏头＝格号＋基地级别'],
-  ['v32-轰炸结算.png', 'p129 任务结算（2/3）：防空 14.4 / 拦截 14.3 / 掷骰命中 / 敌损失分配'],
-  ['v32-返航三目的地.png', 'p130 返航（3/3）：返回基地 / 地图外盒 / 转场，地图高亮可降机场'],
-  ['v32-低空结算.png', 'p131 低空扫射 14.7d：单机、观察员、防空、命中'],
-  ['v32-破交结算.png', 'p132 破交 14.8：战果是运输破坏标记 14.8c'],
-  ['v32-空运结算.png', 'p133 空运 14.9：卸货、装载 SP、超限例外 14.9f'],
-  ['v32-空投结算.png', 'p134 空投 14.10：早 ≥2、逐件 2 骰、投成／散落／损失'],
-  ['v32-扫荡结算.png', 'p135 战机扫荡 14.6：只空战，对地不掷'],
-  ['v32-基地转移选编队.png', 'p136 基地转移 14.11：转场任务双倍航程 88，普通降落只到 44'],
-  ['v32-拦截结算.png', 'p137 拦截 14.5：防守方，14.3e-B 点名空战'],
-  ['v32-援军落下压暗.png', 'p138 当日援军：落下两枚，窗里原地压暗，不抽走不重排'],
-  ['v32-援军点灰回手.png', 'p139 当日援军：点压暗那张即回窗，地图堆叠 4/4 → 3/4'],
+  ['v32-结算拦截应答.png', 'p129 任务结算 ①拦截应答：等对手开口，14.5 不强制，无应答即越过'],
+  ['v32-结算拦截空战.png', 'p130 任务结算 ②拦截空战：双方飞机都列出，14.3e-B 任务方点名迎战'],
+  ['v32-结算防空.png', 'p131 任务结算 ③防空：14.4 命中即应用损失，不另开窗'],
+  ['v32-结算战果DG.png', 'p132 任务结算 ④战果只 DG：全窗没有交互，只剩一枚确认'],
+  ['v32-结算战果扣兵力.png', 'p133 任务结算 ⑤战果带步数：扣兵力由守方点，仍在这扇窗里'],
+  ['v32-返航三目的地.png', 'p134 返航（3/3）：返回基地 / 地图外盒 / 转场，地图高亮可降机场'],
+  ['v32-低空结算.png', 'p135 低空扫射 14.7d：同一套分段，单机、观察员、命中'],
+  ['v32-破交结算.png', 'p136 破交 14.8：最后一段换成运输破坏标记 14.8c'],
+  ['v32-空运结算.png', 'p137 空运 14.9：只有拦截与卸货两段，装载 SP、超限 14.9f'],
+  ['v32-空投结算.png', 'p138 空投 14.10：早 ≥2、逐件 2 骰、投成／散落／损失'],
+  ['v32-扫荡结算.png', 'p139 战机扫荡 14.6：只有空战一段，对地不掷'],
+  ['v32-基地转移选编队.png', 'p140 基地转移 14.11：转场任务双倍航程 88，普通降落只到 44'],
+  ['v32-拦截结算.png', 'p141 拦截 14.5：应答已过，只结算 14.3e-B 点名空战'],
+  ['v32-援军落下压暗.png', 'p142 当日援军：落下两枚，窗里原地压暗，不抽走不重排'],
+  ['v32-援军点灰回手.png', 'p143 当日援军：点压暗那张即回窗，地图堆叠 4/4 → 3/4'],
 ]
 const body = items.map(([f, c]) => `<figure><div class="win"><img src="${d(f)}"></div><figcaption>${c}</figcaption></figure>`).join('')
 const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
@@ -27,9 +31,9 @@ figcaption{padding:5px 0 0;font-size:11px;color:#b3bab4}
 </style></head><body><div id="sheet">${body}</div></body></html>`
 fs.writeFileSync(DIR + '/gallery-v32.tmp.html', html)
 const b = await chromium.launch({ channel: 'msedge' })
-const p = await b.newPage({ viewport: { width: 2700, height: 2100 }, deviceScaleFactor: 1 })
+const p = await b.newPage({ viewport: { width: 2700, height: 2600 }, deviceScaleFactor: 1 })
 await p.goto('file:///' + encodeURI(DIR + '/gallery-v32.tmp.html'))
-await p.waitForTimeout(1200)
-await (await p.$('#sheet')).screenshot({ path: SHOTS + '/v32-空军任务十三态总览.png' })
+await p.waitForTimeout(1400)
+await (await p.$('#sheet')).screenshot({ path: SHOTS + '/v32-空军任务十七态总览.png' })
 await b.close()
 console.log('ok')
