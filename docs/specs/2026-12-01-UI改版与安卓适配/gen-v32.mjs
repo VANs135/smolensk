@@ -342,11 +342,11 @@ const p133 = win('p133', {
       { t: '战果', st: 'on' },
     ]) +
     `            <div class="kv"><b>对地</b>列 3 · 掷 6<span class="r">10.0a</span></div>\n` +
-    `            <div class="kv"><b>结果</b>损失 2 步 并 DG<span class="r">守方选承受单位</span></div>\n` +
-    pick('苏-109步兵师', '4 → 3', true, '苏-109步兵师') +
-    pick('苏-103摩托化师', '3 → 2', false, '苏-103摩托化师') +
-    stepRow('扣兵力', 2, '10.0a 守方点'),
-  acts: `            <div class="axt"><span>待扣 2 步</span><span class="ct">已分 2 步</span></div>\n`,
+    `            <div class="kv"><b>结果</b>损失 2 步 并 DG<span class="r">此格多为 1 点</span></div>\n` +
+    acg('<b>点单位图</b> 点一下扣 1 点，点够为止') +
+    pick('苏-109步兵师', '已扣 1 · 4 → 3', true, '苏-109步兵师') +
+    pick('苏-103摩托化师', '再点 1 点', false, '苏-103摩托化师'),
+  acts: `            <div class="axt"><span>待扣 1 步</span><span class="ct">已扣 1 步</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">由引擎代分</div><div class="bbtn bbtn--p">确认结算</div>`,
   extra: hxg(273, 90),
 })
@@ -358,14 +358,18 @@ const p134 = win('p134', {
   step: 2,
   steplabels: STEPS,
   body:
-    `            <div class="kv"><b>剩余航程</b>62<span class="r">14.11 按航程</span></div>\n` +
-    dest([
-      { t: '返回基地', s: '27.14 · 出发地', on: true },
-      { t: '地图外盒', s: '航程够即可入盒' },
-      { t: '转场', s: '降落别的机场' },
+    acg('<b>当次任务</b> 2 架 · 点机选中，再点下面改落点') +
+    row([
+      { img: '轴-Ju88-F.png', on: true, s: '→ 31.11', d: '12/106' },
+      { img: '轴-Ju88-F.png', d: '12/106' },
     ]) +
-    `            <div class="kv"><b>可降机场</b>31.11<span class="r">地图上高亮</span></div>\n`,
-  acts: `            <div class="axt"><span>返航 2 架</span><span class="ct">转场只到航程内</span></div>\n`,
+    dest([
+      { t: '返回基地', s: '默认 · 27.14 出发地' },
+      { t: '地图外盒', s: '只改选中的那架' },
+      { t: '转场', s: '只改选中的那架' },
+    ]) +
+    `            <div class="kv"><b>落点</b>31.11 × 1 · 27.14 × 1<span class="r">白框＝选中</span></div>\n`,
+  acts: `            <div class="axt"><span>剩余航程 62</span><span class="ct">默认回 27.14</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">取消返航</div><div class="bbtn bbtn--p">确认目的地</div>`,
   extra: hxg(273, 90) + apt(96, 78, true, '27.14') + apt(300, 150, false, '31.11'),
 })
@@ -456,7 +460,7 @@ const p138 = win('p138', {
   extra: hxg(273, 90),
 })
 
-/* ---------- p139 战机扫荡 · 任务结算（只有空战，不掷对地） ---------- */
+/* ---------- p139 战机扫荡 · 任务结算（主动上门空战：只有拦截与空战两段及其战果） ---------- */
 const p139 = win('p139', {
   head: '战机扫荡',
   tag: '14.6 · 2/3',
@@ -464,16 +468,16 @@ const p139 = win('p139', {
   steplabels: STEPS,
   body:
     sseg([
-      { t: '拦截', st: 'sk' },
+      { t: '拦截', st: 'dn' },
       { t: '空战', st: 'on' },
     ]) +
+    `            <div class="kv"><b>拦截</b>无 · 敌机即迎战<span class="r">14.6</span></div>\n` +
     `            <div class="kv"><b>目标格</b>19.28<span class="r">敌基地 · 2 架激活</span></div>\n` +
     `            <div class="kv"><b>我方</b>Bf.110 × 2<span class="r">ACV 3 · 3</span></div>\n` +
     `            <div class="kv"><b>迎战</b>IL.2 × 1<span class="r">取 ACV 最高</span></div>\n` +
     `            <div class="kv"><b>交手</b>修 2 ＋ 3 − 2 ＝ 7<span class="r">14.3</span></div>\n` +
-    `            <div class="kv"><b>战果</b>击落 1 架<span class="r">我损 0</span></div>\n` +
-    `            <div class="kv"><b>对地</b>不掷<span class="r">14.6</span></div>\n`,
-  acts: `            <div class="axt"><span>击落 1</span><span class="ct">我损 0</span></div>\n`,
+    `            <div class="kv"><b>战果</b>击落 1 架<span class="r">我损 0</span></div>\n`,
+  acts: `            <div class="axt"><span>击落 1</span><span class="ct">我没有对地</span></div>\n`,
   foot: `<div class="bbtn bbtn--g">放弃本次任务</div><div class="bbtn bbtn--p">确认空战</div>`,
   extra: hxg(273, 90),
 })
