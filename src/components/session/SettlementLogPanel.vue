@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { BaseIcon } from '@/components/base'
 import { useGameSessionStore } from '@/stores'
@@ -14,6 +14,11 @@ import DerivationSteps from './DerivationSteps.vue'
  * 点行仍在原位展开明细与推导步，保留可核验链路。
  */
 const gameSession = useGameSessionStore()
+
+/** p22 不再有筛选入口：打开时撤掉旧查询，保证顶行计数与行表同口径 */
+onMounted(() => {
+  if (gameSession.logFiltered) gameSession.clearLogQuery()
+})
 
 /** 已展开的日志下标（界面局部状态；不落盘） */
 const expanded = ref<number[]>([])
