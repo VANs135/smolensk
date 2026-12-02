@@ -45,7 +45,6 @@ const OUT = [
   ['p170', 'v32-结算攻方被判撤退.png'],
   ['p171', 'v32-结算撤退收尾.png'],
   ['p172', 'v32-推进防御格未空.png'],
-  ['p173', 'v32-推进无人能进.png'],
   ['p174', 'v32-推进一枚不进.png'],
 ]
 const browser = await chromium.launch({ channel: 'msedge' })
