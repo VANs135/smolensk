@@ -91,17 +91,18 @@ describe('B38：开局被拒后初设仍可改（`startGameNow` 先开局、再�
   })
 })
 
-describe('B38：初设框可拖 + 落满给「完成初设」（源码守卫）', () => {
+describe('B38 / v32：初设框钉右侧整高 sheet + 落满给「完成初设」（源码守卫）', () => {
   const queue = readFileSync('src/components/game/DecisionQueue.vue', 'utf8')
 
-  it('★ 标题栏拖动（复用 `clampDockOffset`，不另写一份回弹）', () => {
-    expect(queue).toContain("import { clampDockOffset } from '@/components/map/dock-position'")
-    expect(queue).toContain('@pointerdown="onPointerDown"')
-    expect(queue).toContain('@pointermove="onPointerMove"')
-    expect(queue).toContain('@pointerup="onPointerUp"')
-    expect(queue).toContain('setPointerCapture')
-    expect(queue).toContain('clampDockOffset({')
-    expect(queue).toContain('cursor: move')
+  it('★ v32 窗壳：贴右整高 320 sheet，不再拖动（拖动把手与 clampDockOffset 已删）', () => {
+    expect(queue).not.toContain("import { clampDockOffset } from '@/components/map/dock-position'")
+    expect(queue).not.toContain('@pointerdown="onPointerDown"')
+    expect(queue).not.toContain('setPointerCapture')
+    expect(queue).not.toContain('clampDockOffset({')
+    expect(queue).not.toContain('cursor: move')
+    expect(queue).toMatch(/\.queue\s*\{[^}]*right:\s*0/s)
+    expect(queue).toMatch(/\.queue\s*\{[^}]*width:\s*320px/s)
+    expect(queue).toMatch(/\.queue\s*\{[^}]*top:\s*0/s)
   })
 
   it('★ 落满（`allPlaced`）⇒ 收起列表、就地给「完成初设」按钮（调 `startGameNow`）', () => {

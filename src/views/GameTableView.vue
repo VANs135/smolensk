@@ -740,7 +740,11 @@ onBeforeUnmount(() => {
 
       <div
         class="gt__main"
-        :class="{ 'gt__main--sheet': session !== null && session.kind === 'reinforce' }"
+        :class="{
+          'gt__main--sheet':
+            (session !== null && session.kind === 'reinforce') ||
+            (setup.applied && (!setup.finished || setup.setupStartEntryVisible)),
+        }"
         role="region"
         aria-label="对局地图"
       >

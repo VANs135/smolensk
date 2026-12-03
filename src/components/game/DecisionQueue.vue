@@ -2,9 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { BaseButton, BaseIcon } from '@/components/base'
-import { clampDockOffset } from '@/components/map/dock-position'
 import { onlineTeamSeatOccupied } from '@/net/online-types'
-import { isAndroidPlatform } from '@/shared/platform'
 import {
   useHotseatStore,
   useOnlineStore,
@@ -399,88 +397,24 @@ function sideMark(side: 'axis' | 'soviet'): string {
   return side === 'axis' ? '轴' : '苏'
 }
 
-/* ── B38：拖动（与唯一会话框同一套几何；松手夹回容器内，至少留 8px 可见，拖不丢） ── */
-
-const rootRef = ref<HTMLElement | null>(null)
-const offset = ref<{ dx: number; dy: number }>({ dx: 0, dy: 0 })
-const drag = ref<{ startX: number; startY: number; dx: number; dy: number } | null>(null)
-
-function onPointerDown(event: PointerEvent): void {
-  if (event.button !== 0) return
-  // 2026-11-19：安卓壳里队列是底部 sheet（由 android.css 定位），不再允许拖动——
-  // 拖拽会把它从拇指区挪走，且与地图平移手势争夺 pointer capture。
-  if (isAndroidPlatform()) return
-  drag.value = {
-    startX: event.clientX,
-    startY: event.clientY,
-    dx: offset.value.dx,
-    dy: offset.value.dy,
-  }
-  ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
-}
-
-function onPointerMove(event: PointerEvent): void {
-  const current = drag.value
-  if (current === null) return
-  offset.value = {
-    dx: current.dx + (event.clientX - current.startX),
-    dy: current.dy + (event.clientY - current.startY),
-  }
-}
-
-/**
- * 松手：把框夹回**地图容器**内（复用唯一会话框那套 `clampDockOffset`，不另写一份回弹）
- *
- * 容器 = 最近的定位祖先（`offsetParent`，即地图窗口）；
- * 偏移为零时的矩形 ＝ 当前矩形减去当前偏移（不必另存一份测量）。
- */
-function onPointerUp(): void {
-  if (drag.value === null) return
-  drag.value = null
-  const element = rootRef.value
-  const container = (element?.offsetParent as HTMLElement | null) ?? null
-  if (element === null || container === null) return
-  const rect = element.getBoundingClientRect()
-  const base = container.getBoundingClientRect()
-  const current = offset.value
-  offset.value = clampDockOffset({
-    container: { left: base.left, top: base.top, right: base.right, bottom: base.bottom },
-    base: {
-      left: rect.left - current.dx,
-      top: rect.top - current.dy,
-      right: rect.right - current.dx,
-      bottom: rect.bottom - current.dy,
-    },
-    offset: current,
-    headerHeight: 28,
-  })
-}
+/* v32：窗壳钉在右侧整高 sheet，不再拖动（拖动把手与夹回容器逻辑已删） */
 </script>
 
 <template>
   <section
-    ref="rootRef"
     class="queue"
-    :style="{ transform: 'translate(' + offset.dx + 'px, ' + offset.dy + 'px)' }"
     aria-label="初设"
     :inert="online.isObserver"
-    @pointerdown.stop
     @click.stop
     @wheel.stop
   >
-    <!-- 头：初设 · 侧 · 当前段 + 进度 chip（段名跟段条同步，不另写"初设阶段三"） -->
-    <header
-      class="queue__head"
-      @pointerdown="onPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
-    >
-      <span class="queue__title">初设</span>
+    <!-- v32 窗头：主标题 + 规则号（两段式），当前方与进度压在右侧 -->
+    <header class="queue__head">
+      <span class="queue__title">初设与开局</span>
+      <i class="queue__rule">IV / 2.2</i>
       <span v-if="cursorSide !== null" class="queue__current" :data-side="cursorSide">
         {{ sideName(cursorSide) }}
       </span>
-      <span class="queue__seg-name">{{ activeRow.name }}</span>
       <span class="queue__progress num">{{ progressDone }} / {{ progressTotal }}</span>
     </header>
 
@@ -515,6 +449,7 @@ function onPointerUp(): void {
       </button>
     </nav>
 
+    <div class="queue__body">
     <p v-if="!cursorWindowForViewer" class="queue__wait" role="status">
       {{ waitingSideName }}正在初设，等当前方完成后自动轮到你。
     </p>
@@ -525,44 +460,12 @@ function onPointerUp(): void {
       双方初设已确认，等待房主完成初设并开局。
     </p>
     <template v-else>
-      <!-- 动作行：主入口（开始游戏 / 完成初设）· 分方确认 · 自动放置 -->
-      <div class="queue__actions">
-        <BaseButton
-          v-if="setupPrimary !== null"
-          variant="primary"
-          size="sm"
-          @click="setupPrimary.run()"
-        >
-          {{ setupPrimary.label }}
-        </BaseButton>
-        <template v-if="cursorWindowForViewer">
-          <!--
-            第六批条 1（S1）：分方游标 —— 先布设方布设完按一下即换手；
-            本方还有必做项（SP 归属 / 卡车满载 / 编队西移）未落实时不出现。
-          -->
-          <BaseButton
-            v-if="cursorSide !== null && setup.currentSideSetupBlocker === null"
-            variant="primary"
-            size="sm"
-            @click="setup.confirmSideSetup()"
-          >
-            确认
-          </BaseButton>
-        </template>
-        <span class="queue__pending num">{{ pendingTotal }} 待处理</span>
-        <BaseButton
-          v-if="hotseat.canPreset && !setup.finished && !tutorial.active"
-          variant="secondary"
-          size="sm"
-          @click="runPresetSetup()"
-        >
-          自动放置
-        </BaseButton>
-        <span v-if="presetResult !== null" class="queue__hint num">
-          已落 {{ presetResult.placed }} · 剩 {{ presetResult.remaining }} · 失败
-          {{ presetResult.failures.length }}
-        </span>
-      </div>
+      <!-- 分段状态（v32：正文只留当前决定；动作统一在底栏） -->
+      <p v-if="presetResult !== null" class="queue__hint num">
+        已落 {{ presetResult.placed }} · 剩 {{ presetResult.remaining }} · 失败
+        {{ presetResult.failures.length }}
+      </p>
+      <p v-else-if="pendingTotal > 0" class="queue__hint num">{{ pendingTotal }} 待处理</p>
 
       <!-- 选中行（非飞机放置）：机型 · 剩 N · 取消选格（飞机的这排在飞机阵列上方） -->
       <div v-if="placing !== null && placing.kind !== 'air'" class="queue__active">
@@ -863,9 +766,11 @@ function onPointerUp(): void {
       </div>
     </template>
 
+    </div>
+
     <!--
-      底栏（2026-11-26 用户第 1 条「把 gt__box-targets 收成底栏 40 槽 + 名册内联」）：
-      名册在同一行左侧展开，槽在右；槽上方不再挂浮层，地图右下那条不再存在。
+      底栏（v32 定稿）：名册内联 + 空军槽在左，自动放置（定宽）与唯一主键钉底。
+      主键按当前状态取「完成初设 / 确认 / 开始游戏」，同屏不出现第二个同名出口。
     -->
     <footer class="queue__foot">
       <ul v-if="rosterOpen" class="queue__roster" aria-label="地图外空军盒名册">
@@ -875,7 +780,6 @@ function onPointerUp(): void {
           <span class="num">{{ air.airStatus === 'active' ? '激活' : '非激活' }}</span>
         </li>
       </ul>
-      <div class="queue__foot-spacer" />
       <button
         type="button"
         class="queue__slot"
@@ -885,43 +789,69 @@ function onPointerUp(): void {
         title="地图外空军盒（专规 1.4a）：点已选中的飞机＝直接入盒；否则展开名册"
         @click="onSlotClick()"
       >
-        <BaseIcon name="plane" size="24px" />
+        <BaseIcon name="plane" size="20px" />
         <span class="queue__slot-count num">{{ setupBoxAircraft.length }}</span>
       </button>
+      <button
+        v-if="hotseat.canPreset && !setup.finished && !tutorial.active"
+        type="button"
+        class="queue__foot-btn queue__foot-btn--auto"
+        @click="runPresetSetup()"
+      >
+        自动放置
+      </button>
+      <button
+        v-if="cursorWindowForViewer && setupPrimary !== null"
+        type="button"
+        class="queue__foot-btn queue__foot-btn--main"
+        @click="setupPrimary.run()"
+      >
+        {{ setupPrimary.label }}
+      </button>
+      <button
+        v-else-if="cursorWindowForViewer && cursorSide !== null && setup.currentSideSetupBlocker === null"
+        type="button"
+        class="queue__foot-btn queue__foot-btn--main"
+        @click="setup.confirmSideSetup()"
+      >
+        确认
+      </button>
+      <span v-else class="queue__foot-note num">{{ pendingTotal }} 待处理</span>
     </footer>
   </section>
 </template>
 
 <style scoped>
-/* ── 面板本体（460；2026-11-26 用户第 1 条） ── */
+/* ── v32 初设窗：整高右侧 320 sheet（Pixso p56 / p110–p116） ── */
 .queue {
-  /* 算子尺寸（v5 定稿：初设队列卡 32px；飞机同为 32px） */
-  --queue-counter: 32px;
-  --queue-air-counter: 32px;
-  --queue-cell: 38px;
+  /* 阵列 40dp（v32 定稿）：算子图 40、卡槽 40，左到右换行 */
+  --queue-counter: 40px;
+  --queue-air-counter: 40px;
+  --queue-cell: 40px;
   --control-height: var(--window-control);
   --control-height-sm: var(--window-control-sm);
   --text-sm: var(--window-text-sm);
   --text-xs: var(--window-text-xs);
   --text-lg: var(--window-text-lg);
   position: absolute;
-  left: var(--space-3);
-  top: var(--space-3);
+  right: 0;
+  top: 0;
+  bottom: 0;
   z-index: var(--layer-map-popup);
-  width: min(440px, calc(100% - 2 * var(--space-3)));
-  max-height: calc(100% - 2 * var(--space-3));
+  width: 320px;
+  max-height: none;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
-  padding: 0 10px 8px;
-  border: 1px solid var(--color-cold-line);
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--color-window-edge, var(--color-cold-line));
   border-radius: 0;
-  background: var(--color-frame-glass);
-  color: var(--color-ink);
-  /* 框壳半透明黑：底图会透上来，加一层模糊保住正文可读（用户 2026-12-02） */
+  background: var(--color-window-glass, var(--color-frame-glass));
+  color: var(--color-cold-ink, var(--color-ink));
   backdrop-filter: blur(14px);
-  box-shadow: -10px 12px 30px rgb(0 0 0 / 0.5);
+  box-shadow: -12px 0 28px rgb(0 0 0 / 0.5);
   font-size: var(--window-text-sm);
   line-height: 1.4;
 }
@@ -930,18 +860,32 @@ function onPointerUp(): void {
   outline-color: var(--color-command-amber);
 }
 
-/* 标题栏是拖动抓手 */
+/* v32 窗头：28px，一行主标题 + 规则号；不可拖动 */
 .queue__head {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  min-height: var(--window-head-height);
-  margin: 0 -10px;
+  gap: 8px;
+  flex: none;
+  min-height: 28px;
+  margin: 0;
   padding: 0 10px;
   border-bottom: 1px solid var(--color-cold-line);
-  cursor: move;
-  touch-action: none;
+  cursor: default;
   user-select: none;
+}
+
+.queue__rule {
+  color: var(--color-cold-mute);
+  font-style: normal;
+  font-size: 10px;
+}
+
+.queue__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 0 9px 6px;
 }
 
 .queue__team {
@@ -964,10 +908,12 @@ function onPointerUp(): void {
   font-weight: 600;
   font-size: var(--window-title-size);
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .queue__current {
   font-weight: 700;
+  font-size: var(--text-xs);
 }
 
 .queue__current[data-side='axis'] {
@@ -978,33 +924,24 @@ function onPointerUp(): void {
   color: var(--color-command-soviet);
 }
 
-/* 头部第三段（当前段名＝段条的复述，不另起标题行） */
-.queue__seg-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .queue__progress {
   margin-left: auto;
   padding: 0 6px;
-  border-radius: 999px;
-  background: var(--color-bg-2);
-  color: var(--color-ink);
-  font-size: var(--text-xs);
+  border: 1px solid var(--color-cold-line);
+  background: transparent;
+  color: var(--color-cold-ink);
+  font-size: 9.5px;
   line-height: 18px;
   white-space: nowrap;
 }
 
-/* ── 段条：一行四枚 chip（当前段 teal 实底 + 粗体；已清段虚线） ── */
+/* ── 段条：一行四枚 chip（20px；当前段铜线实边 + 深底） ── */
 .queue__segs {
   display: flex;
   gap: 4px;
-  padding: 2px 0 var(--space-1);
-  border-bottom: 1px solid var(--color-rule);
+  flex: none;
+  padding: 6px 8px 0;
+  border-bottom: 0;
 }
 
 .queue__stack-btn {
@@ -1013,29 +950,28 @@ function onPointerUp(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 0 4px;
-  /* 可点高度 ≥32px（ui-hardening UI-1 的同一口径） */
+  gap: 3px;
+  padding: 0 3px;
   min-height: 32px;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
-  color: var(--color-ink);
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-cold-mute);
   font: inherit;
-  font-size: var(--text-xs);
+  font-size: 9.5px;
   cursor: pointer;
 }
 
 .queue__stack-btn--done {
   border-style: dashed;
-  color: var(--color-muted);
+  color: var(--color-cold-mute);
 }
 
 .queue__stack-btn--on {
-  border-color: var(--color-command-teal);
-  background: var(--color-command-teal);
-  color: var(--color-bg);
-  font-weight: 700;
+  border-color: var(--color-cold-brass);
+  background: rgb(198 208 203 / 0.1);
+  color: var(--color-cold-ink);
+  font-weight: 400;
 }
 
 .queue__stack-btn-label {
@@ -1171,15 +1107,15 @@ function onPointerUp(): void {
   white-space: nowrap;
 }
 
-/* 当前段手牌（只有这一段铺开） */
+/* 当前段手牌（v32：40dp 阵列，左到右、上到下） */
 .queue__hand {
   display: grid;
-  gap: 2px;
-  padding: var(--space-1) 0 var(--space-2);
+  gap: var(--space-1);
+  padding: 6px 0;
   min-height: 0;
 }
 
-/* 待落位算子：box 网格（32px 卡） */
+/* 待落位算子：40dp 方卡阵列 */
 .queue__grid {
   display: flex;
   flex-wrap: wrap;
@@ -1189,23 +1125,23 @@ function onPointerUp(): void {
 }
 
 .queue__cell {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  position: relative;
+  display: block;
   width: var(--queue-cell);
-  min-height: var(--queue-cell);
-  padding: 2px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
-  color: var(--color-ink);
+  height: var(--queue-cell);
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 0;
+  background: #12140f;
+  color: var(--color-cold-ink);
   font: inherit;
   cursor: pointer;
   text-align: left;
 }
 
 .queue__cell:hover:not(:disabled) {
-  border-color: var(--color-accent);
+  border-color: var(--color-cold-brass-2);
 }
 
 .queue__cell:disabled {
@@ -1213,9 +1149,10 @@ function onPointerUp(): void {
 }
 
 .queue__cell--on {
-  border-color: var(--color-command-teal);
-  background: var(--color-command-teal-bg);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--color-cold-ink);
+  background: #12140f;
+  box-shadow: none;
+  transform: translateY(-1px);
 }
 
 .queue__cell--blocked {
@@ -1233,11 +1170,11 @@ function onPointerUp(): void {
   position: relative;
   display: block;
   width: 100%;
-  height: var(--queue-counter);
+  height: 100%;
   overflow: hidden;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg);
+  border: 0;
+  border-radius: 0;
+  background: #12140f;
 }
 
 .queue__counter-img {
@@ -1269,11 +1206,11 @@ function onPointerUp(): void {
   left: 1px;
   top: 0;
   padding: 0 2px;
-  border-radius: var(--radius-sm);
-  background: rgb(32 30 26 / 0.72);
-  color: var(--color-bg);
-  font-size: 10px;
-  line-height: 12px;
+  border-radius: 0;
+  background: rgb(11 12 11 / 0.85);
+  color: var(--color-cold-ink);
+  font-size: 7.5px;
+  line-height: 10px;
 }
 
 .queue__counter .queue__badge {
@@ -1281,31 +1218,37 @@ function onPointerUp(): void {
   right: 1px;
   bottom: 1px;
   padding: 0 2px;
-  border-radius: var(--radius-sm);
-  background: rgb(32 30 26 / 0.72);
-  color: var(--color-bg);
-  font-size: 10px;
-  line-height: 12px;
+  border-radius: 0;
+  background: rgb(11 12 11 / 0.85);
+  color: var(--color-cold-ink);
+  font-size: 7.5px;
+  line-height: 10px;
 }
 
-/* 批 H：地面单位的番号（编队 / 师属标识），排在算子下方一行 */
+/* 地面单位的番号：压在图底一条，不另占一行 */
 .queue__formation {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: block;
   width: 100%;
   overflow: hidden;
+  background: rgb(11 12 11 / 0.85);
+  color: var(--color-cold-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
-  font-size: 10px;
+  font-size: 7.5px;
   line-height: 10px;
-  color: var(--color-muted);
+  pointer-events: none;
 }
 
-/* 飞机：四个「面」分区 */
+/* 飞机：四栏一律整宽（320 sheet 不再并两栏） */
 .queue__air {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
   padding-bottom: var(--space-1);
 }
 
@@ -1317,23 +1260,30 @@ function onPointerUp(): void {
 
 .queue__air-col {
   display: grid;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
 }
 
 .queue__air-col-head {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--color-muted);
+  gap: 6px;
+  height: 18px;
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--color-cold-mute);
+}
+
+.queue__air-col-head .num {
+  margin-left: auto;
 }
 
 .queue__air-array {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  padding-bottom: 5px;
 }
 
 /* 一枚算子的定位容器 */
@@ -1351,11 +1301,13 @@ function onPointerUp(): void {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: 4px 8px;
-  border: 1px solid var(--color-command-teal);
-  border-radius: 12px;
-  background: var(--color-command-teal-bg);
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 0 4px;
+  border: 0;
+  border-bottom: 1px solid #1c2019;
+  border-radius: 0;
+  background: transparent;
 }
 
 .queue__air-pickbar--idle {
@@ -1388,16 +1340,17 @@ function onPointerUp(): void {
   width: var(--queue-air-counter);
   height: var(--queue-air-counter);
   padding: 0;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg);
+  border: 2px solid transparent;
+  border-radius: 0;
+  background: #12140f;
   cursor: pointer;
 }
 
 .queue__air-chip--on {
-  border-color: var(--color-command-teal);
-  background: var(--color-command-teal-bg);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--color-cold-ink);
+  background: #12140f;
+  box-shadow: none;
+  transform: translateY(-1px);
 }
 
 /*
@@ -1498,26 +1451,30 @@ function onPointerUp(): void {
   font-weight: 600;
 }
 
-/* ── 底栏：名册内联 + 空军槽 40（§4.5） ── */
+/* ── 底栏：空军槽 + 自动放置 + 唯一主键（v32 钉底） ── */
 .queue__foot {
   display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-1) 0;
-  border-top: 1px solid var(--color-rule);
-}
-
-.queue__foot-spacer {
-  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-top: auto;
+  padding: 6px 8px 7px;
+  border-top: 1px solid var(--color-cold-line);
 }
 
 .queue__roster {
+  position: absolute;
+  left: 8px;
+  bottom: 52px;
+  z-index: 2;
+  width: 210px;
+  max-height: 160px;
   margin: 0;
-  padding: 0;
-  list-style: none;
-  width: 170px;
-  max-height: 132px;
+  padding: 6px 8px;
   overflow: auto;
+  border: 1px solid var(--color-cold-line);
+  background: var(--color-window-glass, var(--color-frame-glass));
+  list-style: none;
   font-size: var(--text-xs);
   line-height: 1.35;
 }
@@ -1526,8 +1483,7 @@ function onPointerUp(): void {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  /* 可点高度 ≥32px（ui-hardening UI-1 的同一口径） */
-  min-height: 32px;
+  min-height: 20px;
 }
 
 .queue__roster-name {
@@ -1538,38 +1494,74 @@ function onPointerUp(): void {
   white-space: nowrap;
 }
 
-/* 落点槽：40×40、虚线 1px、深底浅字；不是按钮形态（不写文字） */
+/* 落点槽：30×30、虚线 1px、深底浅字 */
 .queue__slot {
   position: relative;
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 30px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed var(--color-rule);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-2);
-  color: var(--color-ink);
+  border: 1px dashed var(--color-cold-line);
+  border-radius: 0;
+  background: #12140f;
+  color: var(--color-cold-ink);
   cursor: pointer;
 }
 
 .queue__slot:hover {
-  border-color: var(--color-accent);
+  border-color: var(--color-cold-brass);
 }
 
 .queue__slot-count {
   position: absolute;
   right: -5px;
   top: -5px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
   border-radius: 999px;
-  background: var(--color-ink);
-  color: var(--color-bg);
+  background: var(--color-cold-ink);
+  color: #12140f;
   font-size: 10px;
-  line-height: 16px;
+  line-height: 14px;
   text-align: center;
+}
+
+.queue__foot-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--color-cold-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-cold-mute);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.queue__foot-btn--auto {
+  flex: 0 0 auto;
+  width: 92px;
+}
+
+.queue__foot-btn--main {
+  flex: 1 1 auto;
+  border-color: var(--color-cold-brass);
+  background: rgb(198 208 203 / 0.1);
+  color: var(--color-cold-ink);
+  font-weight: 600;
+}
+
+.queue__foot-note {
+  margin-left: auto;
+  color: var(--color-cold-mute);
+  font-size: 9.5px;
+  white-space: nowrap;
 }
 </style>

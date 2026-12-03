@@ -24,13 +24,15 @@ describe('初设队列：box 网格布局', () => {
     expect(queue).not.toContain('<ul v-if="openKey === stack.key && stack.items.length > 0"')
   })
 
-  it('★ 算子 32px、面板 440（v32 窗内尺度；36/38、680 与旧 460 口径已作废）', () => {
-    expect(queue).toMatch(/--queue-counter:\s*32px/)
-    expect(queue).toMatch(/--queue-air-counter:\s*32px/)
+  it('★ 算子 40px、右侧 sheet 320（v32 定稿；36/38、680 与旧 460/440 口径已作废）', () => {
+    expect(queue).toMatch(/--queue-counter:\s*40px/)
+    expect(queue).toMatch(/--queue-air-counter:\s*40px/)
     expect(queue).toMatch(/\.queue__counter-img\s*\{[^}]*width:\s*100%/)
     expect(queue).toMatch(/\.queue__air-chip img\s*\{[^}]*width:\s*100%/)
-    // 面板宽 440（v32 窗壳），不再固定 300px、也不是旧的 680 / 460
-    expect(queue).toMatch(/width:\s*min\(440px/)
+    // v32：整高右侧 320 sheet，不再是浮动 440 卡
+    expect(queue).toMatch(/width:\s*320px/)
+    expect(queue).toMatch(/right:\s*0/)
+    expect(queue).not.toContain('width: min(440px')
     expect(queue).not.toContain('width: min(300px, 65%)')
     expect(queue).not.toContain('width: min(680px')
   })

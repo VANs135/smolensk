@@ -1662,3 +1662,80 @@ html[data-platform='android'] .gt__boxface .boxcard {
 html[data-platform='android'] .boxpopup {
   max-width: calc(100vw - 8px);
 }
+
+/* ═══════════════ v32 初设窗：安卓也走右侧整高 320 sheet（Pixso p56）═══════════════
+ * 早期 2026-11-19 的「底部浮动卡 / 横向单排带 / 隐藏头行」口径作废：
+ * 桌面与安卓同一份 320 窗壳、同一套段条与钉底 footer，下面只做覆盖收口。
+ */
+html[data-platform='android'] .queue {
+  left: auto;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  margin: 0;
+  width: min(320px, 88vw);
+  max-width: 88vw;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--glass-line);
+  border-radius: 0;
+  background: var(--color-window-glass, var(--glass-bg));
+}
+
+html[data-platform='android'] .queue__head {
+  display: flex;
+  min-height: 32px;
+  border-bottom: 1px solid var(--glass-line);
+}
+
+html[data-platform='android'] .queue::before {
+  display: none;
+}
+
+html[data-platform='android'] .queue__body {
+  padding: 0 9px 6px;
+}
+
+/* 段条四枚照常显示（早期「横屏隐藏段条」只适用于底部带） */
+html[data-platform='android'] .queue__stack-btn {
+  display: flex;
+  min-height: 34px;
+  padding: 0 3px;
+}
+
+html[data-platform='android'] .queue__grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: auto;
+}
+
+html[data-platform='android'] .queue__air {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  width: auto;
+  overflow: visible;
+}
+
+html[data-platform='android'] .queue__air-col {
+  display: grid;
+}
+
+html[data-platform='android'] .queue__air-array {
+  flex-wrap: wrap;
+  width: auto;
+  overflow: visible;
+}
+
+html[data-platform='android'] .queue__air-col-head {
+  display: flex;
+}
+
+html[data-platform='android'] .queue__foot {
+  padding: 6px 8px calc(7px + var(--safe-bottom));
+}

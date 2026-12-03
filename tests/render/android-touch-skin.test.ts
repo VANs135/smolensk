@@ -34,36 +34,29 @@ describe('安卓触摸皮肤', () => {
     expect(css).toContain('flex-direction: column')
   })
 
-  it('初设队列在安卓壳里不接拖动', () => {
-    expect(queue).toContain('isAndroidPlatform')
-    expect(queue).toContain('if (isAndroidPlatform()) return')
+  it('初设队列钉右侧整高 sheet，全平台都不接拖动', () => {
+    // v32：桌面与安卓同一份窗壳，拖动把手已删（不再按平台分支）
+    expect(queue).not.toContain('isAndroidPlatform')
+    expect(queue).not.toContain('onPointerDown')
+    expect(queue).toMatch(/\.queue\s*\{[^}]*right:\s*0/s)
   })
 
-  it('窗口紧凑（用户 2026-11-19 第 1 条）：初设浮窗贴合内容；抽屉改右侧 side sheet，不再压成底部', () => {
-    // 初设窗口：内容驱动宽高（max-content + margin 居中），只留防溢出上限；
-    // 居中不能用 transform（模板 inline transform:translate(dx,dy) 会覆盖它）
+  it('窗口紧凑（v32 定稿）：初设窗贴右整高 320 sheet，不再是底部浮动卡', () => {
     expect(css).toContain("html[data-platform='android'] .queue {")
-    expect(css).toContain('width: max-content')
-    expect(css).toContain('margin-inline: auto')
-    expect(css).toContain('max-height: 46%')
-    // 横屏再压一档（原 62% 已收紧）
-    expect(css).toContain('max-height: 52%')
-    // 其它窗口：抽屉在 v8 里改成右侧 side sheet，全高、不设 max-height
-    expect(css).toContain('width: min(var(--command-drawer), 82vw)')
+    expect(css).toContain('width: min(320px, 88vw)')
+    expect(css).toContain('margin: 0')
     expect(css).toContain('max-height: none')
-    expect(css).not.toContain('max-height: 72%')
-    expect(css).not.toContain('max-height: 58%')
     // 按钮缩小且同排
     expect(css).toContain('.queue__actions .btn,')
     expect(css).toContain('height: 34px')
   })
 
-  it('一键预设与确认同排常驻：动作列不再有「更多」折叠（用户 2026-11-19「不需要箭头呼出」）', () => {
-    const actions = queue.indexOf('class="queue__actions"')
+  it('一键预设与确认同排常驻：动作收进钉底 footer，不再有「更多」折叠', () => {
+    const foot = queue.indexOf('class="queue__foot"')
     const preset = queue.indexOf('@click="runPresetSetup()"')
-    expect(actions).toBeGreaterThanOrEqual(0)
-    // 预设按钮位于 actions 行内（常驻）
-    expect(preset).toBeGreaterThan(actions)
+    expect(foot).toBeGreaterThanOrEqual(0)
+    // 预设按钮位于钉底 footer 内（常驻）
+    expect(preset).toBeGreaterThan(foot)
     // 撤回 ↺ 改为图标、挪到棋桌左栏「设置」下方（2026-11-20 用户）
     expect(table).toContain('class="gt__band-btn gt__band-undo"')
     // 「更多」折叠整个移除
