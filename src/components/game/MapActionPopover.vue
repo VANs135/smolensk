@@ -170,6 +170,12 @@ function chipTitle(
 /** 同格本方飞机（只读；操作走空军面板） */
 const stackAircraft = computed(() => content.value?.airUnits ?? [])
 
+/** p26 页脚只留苏军炮兵合并齐射这一条（轴方堆叠显示“轴心单位”时不出无关提示） */
+const stackNote = computed<string>(() => {
+  const side = stackUnits.value[0]?.side ?? stackAircraft.value[0]?.side ?? null
+  return side === 'soviet' ? '苏军炮兵合并齐射须全部同堆叠' : ''
+})
+
 /**
  * 用户 2026-11-18：**飞机堆叠窗**
  *
@@ -349,6 +355,29 @@ const specialCounters = computed(() =>
 )
 
 /**
+ * p26：只有「纯堆叠」这一态才落成整高右侧 sheet。
+ *
+ * 一旦窗里还要摆战斗、突袭、整备、转场等操作块，就退回锚点小窗——这些块和设计里的
+ * 纯堆叠窗不是同一张，不能为了贴边把按钮挤出屏幕。
+ */
+const stackSheet = computed<boolean>(() => {
+  if (step.value !== null || special.value !== null) return false
+  if (activeMovingUnits.value.length > 0) return false
+  if (groundChips.value.length === 0 && stackAircraft.value.length === 0) return false
+  if (!readOnly.value) {
+    if (
+      baseAtHex.value !== null &&
+      refitBlockVisible.value &&
+      !refitDoneHere.value &&
+      refitAllowedHere.value
+    )
+      return false
+    if (transferHere.value && workbench.transferCandidates.length > 0) return false
+  }
+  return true
+})
+
+/**
  * `?` 的悬停补充（用户 2026-11-18 第 2 条）
  *
  * 9.14c 掷了多少、按表该夺几点 ⇒ 只放这里，窗内不出文字；即时结清结果走行动日志。
@@ -446,7 +475,8 @@ const ruleTags = computed<string>(() => {
     :rule="ruleTags"
     :rule-note="ruleDetail"
     :bounds="mapArea"
-    width="330px"
+    :sheet="stackSheet"
+    :width="stackSheet ? '320px' : '330px'"
     @close="mapView.closePopup()"
   >
     <!-- ⓪ 9.14 特殊战斗：进入敌方设施格后的夺取与**位移落点选择**（优先级最高——必须收束的待决） -->
@@ -743,6 +773,9 @@ const ruleTags = computed<string>(() => {
         </BaseButton>
       </section>
     </template>
+    <template v-if="stackSheet && stackNote !== ''" #footer>
+      <span class="stack-note">{{ stackNote }}</span>
+    </template>
   </MapPopover>
 </template>
 
@@ -910,6 +943,18 @@ const ruleTags = computed<string>(() => {
   max-height: 172px;
   overflow-y: auto;
   overflow-x: hidden;
+}
+
+/* p26 设计：选中算子只换**白框**，不是命令青 */
+.chips--stack .chip--on {
+  outline-color: var(--color-cold-ink);
+}
+
+/* p26 页脚：苏军炮兵合并齐射提示，11px 弱化，不占正文决策区 */
+.stack-note {
+  font-size: var(--window-text-xs);
+  line-height: 1.4;
+  color: var(--color-cold-mute);
 }
 
 .chip {

@@ -123,8 +123,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   max-width: 100%;
   max-height: 100%;
   overflow: auto;
-  background: var(--color-frame-glass);
-  border: 1px solid var(--color-cold-line);
+  background: var(--color-window-glass);
+  border: 1px solid var(--color-window-edge);
   border-radius: 0;
   box-shadow: var(--shadow-lg);
   backdrop-filter: blur(14px);

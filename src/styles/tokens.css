@@ -211,6 +211,9 @@
   --color-cold-axis: #9dc0e2; /* 轴心 */
   --color-cold-soviet: #e0a79d; /* 苏军 */
   --color-frame-glass: rgb(16 19 16 / 0.86); /* 框壳：半透明黑（叠在军图上；安卓沙盘另覆写） */
+  /* v32 窗壳：Pixso「OCS斯摩棱斯克网页版」p26/p27 共用的 320 sheet 实测值 */
+  --color-window-glass: rgb(13 15 13 / 0.95);
+  --color-window-edge: #6f7770;
 
   /*
    * 安全区（刘海 / 圆角屏 / 手势条）

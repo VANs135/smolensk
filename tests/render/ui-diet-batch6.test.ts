@@ -184,12 +184,21 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(menu).toContain('>表</button>')
   })
 
-  it('p26 堆叠窗阵列固定六列 × 四行', () => {
+  it('p26 堆叠窗阵列固定六列 × 四行，纯堆叠态落成 320 整高 sheet', () => {
     const popover = read('src/components/game/MapActionPopover.vue')
     expect(popover).toContain('class="chips chips--stack"')
     expect(popover).toContain('grid-template-columns: repeat(6, 40px)')
     expect(popover).toContain('max-height: 172px')
     expect(popover).toContain("'攻方单位'")
     expect(popover).toContain("'飞机堆叠'")
+    expect(popover).toContain(':sheet="stackSheet"')
+    expect(popover).toContain("stackSheet ? '320px' : '330px'")
+    expect(popover).toContain('outline-color: var(--color-cold-ink)')
+    expect(popover).toContain('苏军炮兵合并齐射须全部同堆叠')
+
+    const shell = read('src/components/map/MapPopover.vue')
+    expect(shell).toContain('sheet?: boolean')
+    expect(shell).toContain("'popover--sheet': props.sheet")
+    expect(shell).toContain('height: `${area.bottom - area.top}px`')
   })
 })

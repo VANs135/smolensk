@@ -38,6 +38,12 @@ const props = withDefaults(
     /** 小窗宽度 */
     width?: string
     /**
+     * v32 p26：纯堆叠窗按**整高右侧 side sheet**落位（贴地图右边、上下贴地图可视区）。
+     *
+     * 与普通锚点小窗的区别只在定位：不跟随点击格、不居中、不拖动；内容与页脚照旧。
+     */
+    sheet?: boolean
+    /**
      * 可用区域（视口 CSS 像素）。默认＝整个窗口。
      *
      * 用户 2026-11-18：地图小窗层级低于左侧指令栏/底部托盘（`--layer-shell`），
@@ -46,7 +52,7 @@ const props = withDefaults(
      */
     bounds?: { left: number; right: number; top: number; bottom: number } | null
   }>(),
-  { x: 0, y: 0, title: '', rule: '', ruleNote: '', width: '300px', bounds: null },
+  { x: 0, y: 0, title: '', rule: '', ruleNote: '', width: '300px', bounds: null, sheet: false },
 )
 
 const emit = defineEmits<{ close: [] }>()
@@ -89,7 +95,7 @@ const offset = ref({ dx: 0, dy: 0 })
 const drag = ref<{ x: number; y: number; dx: number; dy: number } | null>(null)
 
 function onHeaderPointerDown(event: PointerEvent): void {
-  if (event.button !== 0) return
+  if (props.sheet || event.button !== 0) return
   const handle = event.currentTarget as HTMLElement
   handle.setPointerCapture(event.pointerId)
   drag.value = { x: event.clientX, y: event.clientY, dx: offset.value.dx, dy: offset.value.dy }
@@ -122,12 +128,23 @@ watch(
 const position = computed(() => {
   const clampX = (value: number, min: number, max: number): number =>
     Math.min(Math.max(value, min), Math.max(max, min))
+  const area = props.bounds
+  /*
+   * p26：整高右侧 sheet——贴地图可视区右边，上沿贴顶、下沿贴底；
+   * 不再使用格子锚点，也不吃标题栏拖动位移。
+   */
+  if (props.sheet && area !== null) {
+    return {
+      left: `${area.right - size.value.width}px`,
+      top: `${area.top}px`,
+      height: `${area.bottom - area.top}px`,
+    }
+  }
   const half = size.value.width / 2
   if (typeof window === 'undefined') {
     return { left: `${props.x + offset.value.dx}px`, top: `${props.y + offset.value.dy}px` }
   }
   // 用户 2026-11-18：有可用区（地图可视区）就夹在里面，避免落到指令栏/托盘下面被吞事件
-  const area = props.bounds
   const minX = (area === null ? 8 : area.left) + half
   const maxX = (area === null ? viewport.value.width - 8 : area.right) - half
   const minY = area === null ? 8 : area.top
@@ -143,11 +160,17 @@ const dragging = computed(() => drag.value !== null)
 </script>
 
 <template>
-  <div v-if="props.open" ref="root" class="popover" :style="{ ...position, width: props.width }">
+  <div
+    v-if="props.open"
+    ref="root"
+    class="popover"
+    :class="{ 'popover--sheet': props.sheet }"
+    :style="{ ...position, width: props.width }"
+  >
     <header
       class="popover__header"
       :class="{ 'popover__header--dragging': dragging }"
-      title="按住拖动小窗"
+      :title="props.sheet ? undefined : '按住拖动小窗'"
       @pointerdown="onHeaderPointerDown"
       @pointermove="onHeaderPointerMove"
       @pointerup="onHeaderPointerUp"
@@ -202,8 +225,8 @@ const dragging = computed(() => drag.value !== null)
   /* 批 4：地图小窗属地图内层级，压不过右侧栏 / 流程条（shell）与模态 */
   z-index: var(--layer-map-popup);
   transform: translate(-50%, 0);
-  background: var(--color-frame-glass);
-  border: 1px solid var(--color-cold-line);
+  background: var(--color-window-glass);
+  border: 1px solid var(--color-window-edge);
   border-radius: 0;
   box-shadow: -10px 10px 28px rgb(0 0 0 / 0.45);
   font-size: var(--window-text-sm);
@@ -227,6 +250,30 @@ const dragging = computed(() => drag.value !== null)
 
 .popover__header--dragging {
   cursor: grabbing;
+}
+
+/*
+ * p26：纯堆叠窗＝整高右侧 side sheet。
+ * 上/下沿由地图可视区算出，高度整段；正文吃掉剩余高度，页脚钉底。
+ */
+.popover--sheet {
+  max-height: none;
+  transform: none;
+}
+
+.popover--sheet .popover__header {
+  cursor: default;
+}
+
+.popover--sheet .popover__body {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
+/* p26 页脚没有分隔线，只把提示钉在 sheet 底边 */
+.popover--sheet .popover__footer {
+  flex: 0 0 auto;
+  border-top: 0;
 }
 
 .popover__title {
