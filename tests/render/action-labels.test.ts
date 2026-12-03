@@ -22,12 +22,9 @@ describe('UI-4：战报动作走中文映射', () => {
     expect(actionLabel('not-a-real-key')).not.toContain('not-a-real-key')
   })
 
-  it('战报面板三处渲染都经 actionLabel，不再裸渲染键', () => {
+  it('战报行表经 settlementActionShortOf（阶段感知短名），不再裸渲染键', () => {
     const panel = readFileSync('src/components/session/SettlementLogPanel.vue', 'utf8')
-    expect(panel).toContain('{{ actionLabel(entry.action) }}')
-    expect(panel).toContain('{{ actionLabel(action) }}')
-    expect(panel).toContain('{{ actionLabel(replay.firstDivergence.action) }}')
+    expect(panel).toContain('{{ settlementActionShortOf(entry.action, entry.phase) }}')
     expect(panel).not.toContain('{{ entry.action }}')
-    expect(panel).not.toContain('{{ replay.firstDivergence.action }}')
   })
 })

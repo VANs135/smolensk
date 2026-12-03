@@ -13,13 +13,12 @@ const view = readFileSync(new URL('../../src/views/GameTableView.vue', import.me
 
 describe('R1：增援台账单入口', () => {
   it('增援会话开着时，抽屉里的 only="info" 实例让位（不是删除）', () => {
-    expect(view).toMatch(
-      /v-if="workbench\.phase === 'reinforcement'[\s\S]{0,80}session\?\.kind !== 'reinforce'/,
-    )
-    expect(view).toContain('<ReinforcementPanel only="info" />')
+    expect(view).toContain("statusView === 'reinforcement'")
+    expect(view).toContain('<ReinforcementPanel v-else-if="statusView === \'reinforcement\'" only="info" />')
   })
 
   it('补给台账不被删掉：抽屉仍有 only="ledger" 的实例', () => {
-    expect(view).toContain('<SupplyPanel only="ledger" />')
+    expect(view).toContain("statusView === 'supply'")
+    expect(view).toContain('<SupplyPanel v-else-if="statusView === \'supply\'" only="ledger" />')
   })
 })

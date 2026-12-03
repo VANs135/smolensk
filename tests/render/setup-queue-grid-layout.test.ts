@@ -106,9 +106,10 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     const band = table.slice(table.indexOf('<header class="gt__band"'))
     expect(band).toContain('gt__band-undo')
     expect(band.indexOf('gt__band-undo')).toBeLessThan(band.indexOf('gt__band-gear'))
-    expect(band.indexOf('存读档')).toBeLessThan(band.indexOf('退出对局'))
-    // 主列不再混入设置（主列＝战况 / 表 / 战报）
-    expect(table).toContain("drawers.filter((item) => item.id !== 'settings')")
+    const gear = readFileSync('src/components/game/GearMenu.vue', 'utf8')
+    expect(gear.indexOf('存读档')).toBeLessThan(gear.indexOf('退出对局'))
+    // 主列不再混入设置；设置只走齿轮菜单组件
+    expect(band).toContain('<GearMenu')
     expect(table).toContain('workbench.undoLastOperationNow()')
     // 常显 + 压暗待命：用共用入口自己的 canUndoOperation，不按条件整枚隐藏，也不摆 disabled
     expect(table).toContain(':aria-disabled="!workbench.canUndoOperation"')

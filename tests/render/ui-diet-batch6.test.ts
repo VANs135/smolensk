@@ -95,6 +95,16 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     }
   })
 
+  it('p142 / p143 已落位卡留在阵列压暗，点一下收回', () => {
+    const panel = read('src/components/reinforcement/ReinforcementPanel.vue')
+    const css = read('src/components/reinforcement/ReinforcementPanel.css')
+    expect(panel).toContain('class="repl-pk__c repl-pk__c--placed"')
+    expect(panel).toContain('@click="card.withdraw?.()"')
+    expect(panel).toContain('data-testid="roll-hand-placed"')
+    expect(css).toContain('.repl-pk__c--placed')
+    expect(css).toContain('opacity: 0.55')
+  })
+
   it('p47 / p48 保持 430 动作窗口径，并各自只有一个挂载分支', () => {
     const dead = read('src/components/containers/DeadPileActionDock.vue')
     expect(dead).toContain('盒内动作')
