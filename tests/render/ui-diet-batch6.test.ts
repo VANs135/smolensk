@@ -195,6 +195,8 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(popover).toContain("stackSheet ? '320px' : '330px'")
     expect(popover).toContain('outline-color: var(--color-cold-ink)')
     expect(popover).toContain('苏军炮兵合并齐射须全部同堆叠')
+    // 页脚只给「真有苏军炮兵」的堆叠：纯飞机 / 纯步兵 / 纯 HQ 不能挂炮兵提示
+    expect(popover).toContain('consoleUnitOf(unit.id)?.faces.combat.barrage !== undefined')
 
     const shell = read('src/components/map/MapPopover.vue')
     expect(shell).toContain('sheet?: boolean')

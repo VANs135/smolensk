@@ -99,6 +99,13 @@ html[data-platform='android']:root {
   --focus-ring: 0 0 0 3px rgb(201 162 39 / 0.32);
   /* 框壳：安卓沙盘也走半透明深底（与桌面同一口径，只是换回沙盘黑） */
   --color-frame-glass: rgb(20 23 18 / 0.9);
+  /*
+   * v32 窗壳令牌：安卓必须跟着沙盘黑走。
+   * 不覆写的话，`MapPopover` / `BaseDialog` 会去读 tokens.css 的桌面值
+   * `rgb(13 15 13 / 0.95)`，与同一页仍用 `--color-frame-glass` 的右侧抽屉不同色。
+   */
+  --color-window-glass: var(--color-frame-glass);
+  --color-window-edge: var(--color-cold-line);
 
   /* ── 对局 HUD 玻璃令牌（深帆布 + 卡其字，与入口页同源） ─────────── */
   --glass-bg: rgb(34 39 31 / 0.92);

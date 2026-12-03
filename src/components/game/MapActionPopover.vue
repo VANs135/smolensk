@@ -170,10 +170,18 @@ function chipTitle(
 /** 同格本方飞机（只读；操作走空军面板） */
 const stackAircraft = computed(() => content.value?.airUnits ?? [])
 
-/** p26 页脚只留苏军炮兵合并齐射这一条（轴方堆叠显示“轴心单位”时不出无关提示） */
+/**
+ * p26 页脚只留苏军炮兵合并齐射这一条。
+ *
+ * 判据必须是「堆叠里真的有苏军炮兵」，不能只看方：苏军纯飞机、纯步兵、纯 HQ 堆叠
+ * 都不该挂炮兵规则。`barrage` 是火炮单位的印刷轰炸值，地面算子只有炮兵带这个字段。
+ */
 const stackNote = computed<string>(() => {
-  const side = stackUnits.value[0]?.side ?? stackAircraft.value[0]?.side ?? null
-  return side === 'soviet' ? '苏军炮兵合并齐射须全部同堆叠' : ''
+  const hasSovietArtillery = stackUnits.value.some(
+    (unit) =>
+      unit.side === 'soviet' && consoleUnitOf(unit.id)?.faces.combat.barrage !== undefined,
+  )
+  return hasSovietArtillery ? '苏军炮兵合并齐射须全部同堆叠' : ''
 })
 
 /**
