@@ -206,8 +206,14 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(shell).toContain('height: `${area.bottom - area.top}px`')
   })
 
-  it('模板正文不再出现 Markdown 双星号', () => {
-    const offenders: string[] = []
+  it('p66 首页联机中：中间 CTA 换「继续联机对局」', () => {
+    const home = read('src/views/HomeView.vue')
+    expect(home).toContain("if (online.active) return 'online'")
+    expect(home).toContain("if (online.stage === 'game') return '继续联机对局'")
+    expect(home).toContain("if (online.stage === 'setup') return '继续联机初设'")
+  })
+
+  it('模板正文不再出现 Markdown 双星号', () => {    const offenders: string[] = []
     for (const file of walk(root).filter((path) => path.endsWith('.vue'))) {
       const lines = read(file).split('\n')
       let inComment = false
