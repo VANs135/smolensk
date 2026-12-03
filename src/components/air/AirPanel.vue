@@ -497,12 +497,10 @@ const displayedBases = computed(() => {
       </div>
 
       <p v-if="!workbench.airActive" class="muted">
-        开启后按 14.2f 的七步流程结算任务（宣布 → 空战 → 拦截 → 防空 → 结算 → 返航）， 并按 15.1
-        整备、14.11 转移、15.4 缩减基地。地图会画出双方巡逻区（14.4c）。
+        开启空军工具。
       </p>
       <p v-else class="muted">
-        地图图例：虚线 = 双方巡逻区（14.4c）；浅色粗环（内叠阵营色）=
-        巡逻区来源基地（基地格内有激活战斗机）。
+        虚线 = 巡逻区；粗环 = 来源基地。
       </p>
     </template>
 
@@ -1198,7 +1196,7 @@ const displayedBases = computed(() => {
           <!-- ── ⑥ 返航（14.2f-G / 14.1c） ── -->
           <SessionStep v-if="workbench.airState.step === 'returnToBase'" item="air:return">
             <p class="muted">
-              返航（14.1c）
+              返航
               <RuleTip rule="14.1c">
                 必须回距离内的本方空军基地；常规任务返航一律变为非激活。
               </RuleTip>
