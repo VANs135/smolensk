@@ -266,9 +266,9 @@ export interface SetupEntryView {
   locationKind: string | null
   /** IV-A 的 X（格）；无即 null */
   radius: number | null
-  /** 所列格（印刷格号解析结果；可 0/1/2 个） */
+  /** 目标格（印刷格号解析结果；可 0/1/2 个） */
   anchors: readonly HexRef[]
-  /** 所列格原文 */
+  /** 目标格原文 */
   hexTexts: readonly string[]
   unitId: string | null
   unitIdKind: string | null
@@ -471,7 +471,7 @@ function uniqueOrdered(hexes: readonly HexRef[], anchor: HexRef | null): HexRef[
 }
 
 /**
- * 条目的候选格（IV-A：`w/i X` 含所列格与其 X 格内；† 容差同理）
+ * 条目的候选格（IV-A：`w/i X` 含目标格与其 X 格内；† 容差同理）
  *
  * 候选一律经 **IV-I** 过滤（在图上 + 调用方给出的 `canEnter`），故界面直接拿它当选项即可。
  * 返回空数组表示**该条目的候选不可解**（缺事实或放置方式不认识），调用方据此报缺口。
@@ -834,7 +834,7 @@ export function setupAirbaseLevelOf(raw: string, fallback: number): number {
  *
  * 把剧本页逐格清单翻成「可直接落位的棋子 + 计数类账本 + 须玩家定夺的自由项」：
  *   · **可直接落位**：`固定格号` / `多点位（每处各一份）` / `死亡堆`，以及带 † 的容差条目
- *     （先按**所列格**落位，玩家仍可在容差内调整——见 `planSetupPlacement`）；
+ *     （先按**目标格**落位，玩家仍可在容差内调整——见 `planSetupPlacement`）；
  *   · **须玩家定夺**：`w/i X hexes`（IV-A）、`Stacked with any … HQs`、`At any air bases`（14.1a）；
  *   · **计数类**：SP / 运输点 / 空军基地按「类型 + 格号 + 数量」入账（12.1d 定归属）。
  *

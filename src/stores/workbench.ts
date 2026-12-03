@@ -19501,7 +19501,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     flush: 'sync',
   })
 
-  /** 专规 5.0c：本剧本胜利条件涉及的格（所列格按剧本号取 + 五城格 + 两城格；剧本 2/4 含 27.05、32.25） */
+  /** 专规 5.0c：本剧本胜利条件涉及的格（目标格按剧本号取 + 五城格 + 两城格；剧本 2/4 含 27.05、32.25） */
   const victoryHexes = computed<readonly HexRef[]>(() => allVictoryConditionHexes(scenarioId.value))
 
   /*
@@ -19527,7 +19527,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     })
   })
 
-  /** 专规 5.0c：控制汇总（所列格计数 + 五城/两城是否全部格控制） */
+  /** 专规 5.0c：控制汇总（目标格计数 + 五城/两城是否全部格控制） */
   const victorySummary = computed<VictoryControlSummary>(() =>
     summarizeVictoryControl({ scenarioId: scenarioId.value, controlOf: victoryControlOf.value }),
   )

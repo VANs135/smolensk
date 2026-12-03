@@ -236,6 +236,9 @@
  * 只覆盖界面外壳令牌：地图渲染层的 OVERLAY_PALETTE 不随主题走。
  * ═══════════════════════════════════════════════════════════ */
 :root[data-theme='dark'] {
+  /* v32 窗壳跟随主题：深色下再压暗一档，避免切主题后窗体仍是浅色玻璃 */
+  --color-window-glass: rgb(6 8 6 / 0.97);
+  --color-window-edge: #59635c;
   --color-command-bg: #101820;
   --color-command-panel: #16232d;
   --color-command-raised: #21323e;

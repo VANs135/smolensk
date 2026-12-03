@@ -218,7 +218,7 @@ function onAdvance(): void {
 }
 
 /**
- * L0 常驻条的两个事实（U1-a）：回合号与 专规 5.0a 所列格控制数
+ * L0 常驻条的两个事实（U1-a）：回合号与 专规 5.0a 目标格控制数
  * —— 数字全部取自既有只读派生（`workbench.turn` / `victorySummary`），本组件不计数。
  */
 const turnNow = computed<number>(() => gameSession.records?.turn ?? workbench.turn)
@@ -384,7 +384,7 @@ defineExpose({
       >
     </div>
 
-    <div v-if="!inSetup" class="bar__score num" title="所列格控制数 · 5.0a">
+    <div v-if="!inSetup" class="bar__score num" title="目标格控制数 · 5.0a">
       <span class="bar__axis">轴 {{ score.listedBySide.axis }}</span>
       <span class="bar__soviet">苏 {{ score.listedBySide.soviet }}</span>
     </div>

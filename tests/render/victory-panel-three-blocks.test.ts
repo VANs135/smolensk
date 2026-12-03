@@ -25,7 +25,7 @@ describe('战况面板：只留三块', () => {
     expect(panel).toContain('<RuleTip rule="5.0c">')
     // 旧主屏上的大字说明块已删
     expect(panel).not.toContain('控制账本在**每个玩家回合的 H 清理段收束时')
-    expect(panel).not.toContain('胜利格（5.0c）：所列格')
+    expect(panel).not.toContain('胜利格（5.0c）：目标格')
     expect(panel).not.toContain('<hr />\n    <p class="muted">')
   })
 

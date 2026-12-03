@@ -445,7 +445,7 @@ describe('W7 D3 逐规则：3.3b 治安需求（专规 3.3b）', () => {
 /* ────────────────────────────── 5.0a / 5.0b 胜利 ────────────────────────────── */
 
 describe('W7 D3 逐规则：5.0a / 5.0b 胜利判定（5.0 章）', () => {
-  it('5.0a：苏方控制全部所列格（含 Vyazma / Rzhev）⇒ 苏胜；全无控制 ⇒ Draw', () => {
+  it('5.0a：苏方控制全部目标格（含 Vyazma / Rzhev）⇒ 苏胜；全无控制 ⇒ Draw', () => {
     const soviet = evaluateFinalVictory({ scenarioId: '1', controlOf: () => 'soviet' })
     expect(soviet.level).toBe('final')
     expect(soviet.outcome).toBe('soviet')

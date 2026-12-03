@@ -1080,6 +1080,7 @@ const displayedBases = computed(() => {
               </div>
               <p v-else class="num">
                 拦截方是苏军（AI）：由苏军按 14.4c 资格自行决定是否拦截、派哪一架，你只等结果。
+                <template v-if="online.isTeamRoom">2v2 下由守方拥有该空袭的玩家应答；任务损失仍记在原任务方。</template>
               </p>
               <!-- B14：拦截机＝**算子图阵列**（候选由引擎的资格判定给）；PvE 下不给玩家代对手选 -->
               <CounterPicker

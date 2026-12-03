@@ -13,7 +13,7 @@ import { terminationAssessment, victoryDialogView } from '@/components/victory/v
  * 口径：一窗一事、窗内不放描述性文字、条款号收进 `?`。
  * 本组钉住两件可测的事：
  *   ① 终止原因 → 该拿哪一份判定结论（5.0a 终局 / 5.0b 提前决胜）；
- *   ② 判定结论 → 窗内的「胜负 + 判定依据」事实行（Intro 看两格/补给，其余看所列格与城市）。
+ *   ② 判定结论 → 窗内的「胜负 + 判定依据」事实行（Intro 看两格/补给，其余看目标格与城市）。
  */
 const ALL_AXIS = (): Side => 'axis'
 const ALL_SOVIET = (): Side => 'soviet'
@@ -108,12 +108,12 @@ describe('判定胜利窗：Intro: Vitebsk 的胜负与依据', () => {
   })
 })
 
-describe('判定胜利窗：其他剧本按 5.0a 的所列格与城市给依据', () => {
-  it('轴方全控 ⇒ 轴心国胜，所列格读数为 11 / 11 且阈值进依据', () => {
+describe('判定胜利窗：其他剧本按 5.0a 的目标格与城市给依据', () => {
+  it('轴方全控 ⇒ 轴心国胜，目标格读数为 11 / 11 且阈值进依据', () => {
     const assessment = evaluateFinalVictory({ scenarioId: '1', controlOf: ALL_AXIS })
     const view = victoryDialogView(assessment, '1')
     expect(view.verdict).toBe('轴心国胜')
-    const axis = view.rows.find((item) => item.label === '轴控所列格')
+    const axis = view.rows.find((item) => item.label === '轴控目标格')
     expect(axis?.value).toBe('11 / 11（需 ≥6）')
     const city = view.rows.find((item) => item.label === '轴方五城')
     expect(city?.value).toBe('已全控')

@@ -145,9 +145,9 @@ describe('W6 B20：5.0c 控制账本（B17-1：**进入即触发** + 初设按�
  *    `2.18, 23.20, and 34.18 (each): Level 1 Airbase` ⇒ Smolensk 两格均属轴方；
  *    15.10（Mogilev）仍在 Soviet 栏 `110 Inf Div`。
  *  - 剧本 5/6（8 Aug 41）：导言「the Soviets still in control of seven objective hexes」，
- *    Axis 栏占 36.13/37.24/38.05/43.14 四格 ⇒ 其余七个所列格属苏方；
+ *    Axis 栏占 36.13/37.24/38.05/43.14 四格 ⇒ 其余七个目标格属苏方；
  *    五城格见 Axis 栏 2.02/15.10/18.18/19.28/34.17/34.18 与 Vitebsk 19.27（同城 19.28 轴方）。
- *  - 剧本 7（26 Aug 41）：导言「recapture an objective hex」⇒ 苏方持六个所列格，已在剧本数据显式列出。
+ *  - 剧本 7（26 Aug 41）：导言「recapture an objective hex」⇒ 苏方持六个目标格，已在剧本数据显式列出。
  *  - 剧本 2/4/6 与 1/3/5 共用初设（`inherits`），故开局归属同母剧本。
  */
 describe('5.0c：各剧本胜利格的开局归属与剧本页初设栏一致', () => {
@@ -248,14 +248,14 @@ describe('5.0c：各剧本胜利格的开局归属与剧本页初设栏一致', 
 })
 
 /**
- * 5.0c / 剧本 2·4：Krichev 27.05、Demidov 32.25 属**该剧本的所列格**
+ * 5.0c / 剧本 2·4：Krichev 27.05、Demidov 32.25 属**该剧本的目标格**
  *
  * 两剧本的清单以这两格取代 Pusii 48.25、Spas Demyansk 52.09（剧本 2 页原文），
  * 故控制账本必须按剧本号取清单：只播种通用 11 格会让这两格永远无人控制、
- * 所列格计数也永远少两格（剧本 4 的轴方本应 5 格、苏方 6 格）。
+ * 目标格计数也永远少两格（剧本 4 的轴方本应 5 格、苏方 6 格）。
  */
-describe('5.0c：剧本 2/4 专属所列格进控制账本并按该剧本口径计数', () => {
-  it('剧本 4：27.05 Krichev、32.25 Demidov 开局属轴，所列格 轴 5 / 苏 6', () => {
+describe('5.0c：剧本 2/4 专属目标格进控制账本并按该剧本口径计数', () => {
+  it('剧本 4：27.05 Krichev、32.25 Demidov 开局属轴，目标格 轴 5 / 苏 6', () => {
     const store = newConsole()
     store.setScenarioId('4')
     // 账本键是「列.行」不补零 ⇒ Krichev 27.05 记作 27.5
@@ -265,7 +265,7 @@ describe('5.0c：剧本 2/4 专属所列格进控制账本并按该剧本口径�
     expect(store.victorySummary.listedBySide).toEqual({ axis: 5, soviet: 6 })
   })
 
-  it('剧本 2：两格开局属苏，所列格 轴 0 / 苏 11', () => {
+  it('剧本 2：两格开局属苏，目标格 轴 0 / 苏 11', () => {
     const store = newConsole()
     store.setScenarioId('2')
     expect(store.victoryLastControl['27.5']).toBe('soviet')
@@ -283,7 +283,7 @@ describe('W6 B20：5.0a 回合末检查（仅最终回合）', () => {
     expect(store.victoryError).toMatchObject({ rule: '5.0a' })
   })
 
-  it('5.0a：末回合 + 苏控两城与 ≥7 所列格 ⇒ 苏军胜', () => {
+  it('5.0a：末回合 + 苏控两城与 ≥7 目标格 ⇒ 苏军胜', () => {
     const store = newConsole()
     store.setTurn(19)
     assignControl(store, SOVIET_CITIES, 'soviet')
@@ -297,9 +297,9 @@ describe('W6 B20：5.0a 回合末检查（仅最终回合）', () => {
     store.setTurn(19)
     /*
      * ★ B17-1 之后构造 Draw 要**真的夺走**：控制账本开局按战线播种（剧本 1 全属苏军），
-     * 所以"什么都不指定"不再等于"没人控制"。这一步把苏方的两个城市与 4 个所列格判给轴方：
-     *   · 苏方：缺 Vyazma / Rzhev，且所列格 11−4 = 7 ⇒ 城市条件不成立 ⇒ 未达成；
-     *   · 轴方：五城未全控、所列格只有 4 ⇒ 未达成 ⇒ Draw。
+     * 所以"什么都不指定"不再等于"没人控制"。这一步把苏方的两个城市与 4 个目标格判给轴方：
+     *   · 苏方：缺 Vyazma / Rzhev，且目标格 11−4 = 7 ⇒ 城市条件不成立 ⇒ 未达成；
+     *   · 轴方：五城未全控、目标格只有 4 ⇒ 未达成 ⇒ Draw。
      */
     assignControl(store, SOVIET_CITIES, 'axis')
     assignControl(store, LISTED.slice(0, 4), 'axis')
@@ -318,7 +318,7 @@ describe('W6 B20：5.0a 回合末检查（仅最终回合）', () => {
     expect(store.finalVictory.outcome).toBe('draw')
   })
 
-  it('5.0a：五城全部格 + 6 所列格 ⇒ 轴心胜', () => {
+  it('5.0a：五城全部格 + 6 目标格 ⇒ 轴心胜', () => {
     const store = newConsole()
     store.setTurn(19)
     assignControl(store, AXIS_CITIES, 'axis')
@@ -337,7 +337,7 @@ describe('W6 B20：5.0b 提前决胜（任一回合开始、19 August 起）', (
     expect(store.checkVictoryNow('turnStart')).toBe(false)
   })
 
-  it('5.0b：19 August 起苏控两城 + ≥9 所列格 ⇒ 苏军达成 Decisive', () => {
+  it('5.0b：19 August 起苏控两城 + ≥9 目标格 ⇒ 苏军达成 Decisive', () => {
     const store = newConsole()
     store.setTurn(TURN_19_AUG)
     assignControl(store, SOVIET_CITIES, 'soviet')
@@ -346,7 +346,7 @@ describe('W6 B20：5.0b 提前决胜（任一回合开始、19 August 起）', (
     expect(store.checkVictoryNow('turnStart')).toBe(true)
   })
 
-  it('5.0b：19 August 起但苏只有 8 所列格 ⇒ 未达成（游戏继续）', () => {
+  it('5.0b：19 August 起但苏只有 8 目标格 ⇒ 未达成（游戏继续）', () => {
     const store = newConsole()
     store.setTurn(TURN_19_AUG)
     assignControl(store, SOVIET_CITIES, 'soviet')
@@ -375,7 +375,7 @@ describe('W6 B20：重置与剧本切换', () => {
     expect(store.victoryError).toBeNull()
   })
 
-  it('5.0c：胜利条件涉及格数（11 所列格 + 五城 7 格 + 两城 2 格，无重叠）', () => {
+  it('5.0c：胜利条件涉及格数（11 目标格 + 五城 7 格 + 两城 2 格，无重叠）', () => {
     const store = newConsole()
     expect(store.victoryHexes.length).toBe(20)
   })

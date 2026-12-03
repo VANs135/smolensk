@@ -86,13 +86,13 @@ function introRows(assessment: VictoryAssessment): VictoryDialogRow[] {
   return rows
 }
 
-/** 专规 5.0a / 专规 5.0b：所列格读数（带阈值）与两城/五城的全控状态 */
+/** 专规 5.0a / 专规 5.0b：目标格读数（带阈值）与两城/五城的全控状态 */
 function standardRows(assessment: VictoryAssessment): VictoryDialogRow[] {
   const total = assessment.summary.listedTotal
   const tier = assessment.thresholds
   const rows: VictoryDialogRow[] = [
     {
-      label: '轴控所列格',
+      label: '轴控目标格',
       value:
         tier === null
           ? `${assessment.summary.listedBySide.axis} / ${total}`
@@ -100,7 +100,7 @@ function standardRows(assessment: VictoryAssessment): VictoryDialogRow[] {
       ok: tier === null ? null : assessment.summary.listedBySide.axis >= tier.axisListedHexes,
     },
     {
-      label: '苏控所列格',
+      label: '苏控目标格',
       value:
         tier === null
           ? `${assessment.summary.listedBySide.soviet} / ${total}`

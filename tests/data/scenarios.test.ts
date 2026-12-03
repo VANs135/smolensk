@@ -221,7 +221,7 @@ describe('5.0c：胜利格开局归属（initialVictoryControl）与剧本初设
     return `${col}.${row}`
   }
 
-  /** 该剧本的胜利格全集（所列格按剧本号取，加五城/两城） */
+  /** 该剧本的胜利格全集（目标格按剧本号取，加五城/两城） */
   const scenarioVictoryHexes = (id: string): Set<string> =>
     new Set(
       [
@@ -234,7 +234,7 @@ describe('5.0c：胜利格开局归属（initialVictoryControl）与剧本初设
   /** 共用初设的剧本（2/4/6）在 scenario-setup.json 里没有自己的条目，取母剧本 */
   const setupSourceOf = (id: string): string => ({ '2': '1', '4': '3', '6': '5' })[id] ?? id
 
-  it('剧本 1–7 均给出开局归属；轴方格全部是该剧本的胜利格（所列格或五城/两城）', () => {
+  it('剧本 1–7 均给出开局归属；轴方格全部是该剧本的胜利格（目标格或五城/两城）', () => {
     for (const id of ['1', '2', '3', '4', '5', '6', '7']) {
       const scenario = scenarios.scenarios.find((x) => x.id === id)!
       const declared = scenario.setup.initialVictoryControl
@@ -436,7 +436,7 @@ describe('初设索引 scenario-setup.json', () => {
     expect(entry.stepPenaltyNote).toContain('减损')
   })
 
-  it('† 条目带放置容差（剧本 3：轴方师可在所列格 ±1 格内）', () => {
+  it('† 条目带放置容差（剧本 3：轴方师可在目标格 ±1 格内）', () => {
     const entry = scenarioSetup.entries.find(
       (e) => e.scenarioId === '3' && e.raw === '20-4-3 Inf Div (167; -1 step) †',
     )!

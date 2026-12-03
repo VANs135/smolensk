@@ -25,7 +25,7 @@ import {
  * 胜利判定（Smolensk 专规 5.0 / 5.0a / 5.0b / 5.0c）
  *
  * 条文要点（表 4-1 / 表 4-2b）：
- *   - 5.0a 最终：苏 = Vyazma、Rzhev + 所列格 ≥7；轴 = 五城**全部格** + 所列格 ≥6；否则 Draw；
+ *   - 5.0a 最终：苏 = Vyazma、Rzhev + 目标格 ≥7；轴 = 五城**全部格** + 目标格 ≥6；否则 Draw；
  *   - 5.0b 提前决胜（19 Aug 起任一回合**开始**）：苏 ≥9、轴五城 + ≥8；
  *   - 剧本 2/4 明文例外：苏 ≥6 / 轴 ≥7，且清单以 Krichev 27.05、Demidov 32.25
  *     取代 Pusii 48.25、Spas Demyansk 52.09；
@@ -83,7 +83,7 @@ describe('5.0c：控制判定', () => {
   })
 })
 
-describe('5.0c / 表 4-2：所列格清单（两套，按剧本号选用）', () => {
+describe('5.0c / 表 4-2：目标格清单（两套，按剧本号选用）', () => {
   it('5.0c：通用清单为 11 处，含 Pusii 48.25 与 Spas Demyansk 52.09', () => {
     expect(LISTED).toHaveLength(11)
     expect(hasHex(LISTED, 36, 13)).toBe(true) // Pochinok
@@ -224,7 +224,7 @@ describe('5.0a / 5.0b：回合时点', () => {
 })
 
 describe('5.0a：最终评估', () => {
-  it('5.0a：苏控 Vyazma + Rzhev 且 ≥7 所列格 ⇒ 苏军胜', () => {
+  it('5.0a：苏控 Vyazma + Rzhev 且 ≥7 目标格 ⇒ 苏军胜', () => {
     const map = { ...assign(SOVIET_CITY_HEXES, 'soviet'), ...assign(LISTED.slice(0, 7), 'soviet') }
     const result = evaluateFinalVictory({ scenarioId: '1', controlOf: control(map) })
     expect(result.outcome).toBe('soviet')
@@ -234,7 +234,7 @@ describe('5.0a：最终评估', () => {
     expect(result.summary.sovietCitiesAllHeld).toBe(true)
   })
 
-  it('5.0a：苏军只有 6 个所列格（标准剧本）⇒ 未达标 ⇒ Draw', () => {
+  it('5.0a：苏军只有 6 个目标格（标准剧本）⇒ 未达标 ⇒ Draw', () => {
     const map = { ...assign(SOVIET_CITY_HEXES, 'soviet'), ...assign(LISTED.slice(0, 6), 'soviet') }
     const result = evaluateFinalVictory({ scenarioId: '1', controlOf: control(map) })
     expect(result.outcome).toBe('draw')
@@ -252,7 +252,7 @@ describe('5.0a：最终评估', () => {
     )
   })
 
-  it('5.0a：轴控五城**全部格** + ≥6 所列格 ⇒ 轴心胜', () => {
+  it('5.0a：轴控五城**全部格** + ≥6 目标格 ⇒ 轴心胜', () => {
     const map = { ...assign(AXIS_CITY_HEXES, 'axis'), ...assign(LISTED.slice(0, 6), 'axis') }
     const result = evaluateFinalVictory({ scenarioId: '1', controlOf: control(map) })
     expect(result.outcome).toBe('axis')
@@ -269,7 +269,7 @@ describe('5.0a：最终评估', () => {
     expect(result.summary.axisCities.find((city) => city.name === 'Smolensk')?.held).toBe(false)
   })
 
-  it('5.0a：轴控五城但只有 5 个所列格（<6）⇒ Draw', () => {
+  it('5.0a：轴控五城但只有 5 个目标格（<6）⇒ Draw', () => {
     const map = { ...assign(AXIS_CITY_HEXES, 'axis'), ...assign(LISTED.slice(0, 5), 'axis') }
     expect(evaluateFinalVictory({ scenarioId: '1', controlOf: control(map) }).outcome).toBe('draw')
   })
@@ -408,7 +408,7 @@ describe('5.0b：提前决胜（任一回合开始，19 August 起）', () => {
     expect(result.detail).toContain('游戏立即结束')
   })
 
-  it('5.0b：苏只有 8 个所列格（<9）⇒ 未达成 ⇒ 游戏继续', () => {
+  it('5.0b：苏只有 8 个目标格（<9）⇒ 未达成 ⇒ 游戏继续', () => {
     const map = { ...assign(SOVIET_CITY_HEXES, 'soviet'), ...assign(LISTED.slice(0, 8), 'soviet') }
     const result = evaluateDecisiveVictory({
       scenarioId: '1',

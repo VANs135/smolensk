@@ -16,7 +16,7 @@ import {
  *   · 剧本 1 苏军：`w/i 3 hexes of 34.17 or 34.18:`（两个锚格各 3 格内，含边界）；
  *   · 剧本 3 德军：`w/i 1 hex of 31.17:`（1 格内）；
  *   · 剧本 3/5/7 德军：`Axis divisions marked with a cross (†) can setup within 1 hex of the
- *     listed location.`（每条所列格 ±1 格）；
+ *     listed location.`（每条目标格 ±1 格）；
  *   · 剧本 5.1/5.2 可选 4.3：`1.Mot Div can now setup within 1 hex of 18.17`（另有用例覆盖）；
  *   · Intro / Vitebsk 的 text notation 不含任何 `w/i` / `within X hexes`。
  *
@@ -97,7 +97,7 @@ describe('初设范围：† 所列位置 ±1 格（剧本 3/5/7 德军）', () 
   })
 
   it.each(['3', '5', '7'] as const)(
-    '剧本 %s：† 整堆落锚格，散开候选都在所列格 1 格内',
+    '剧本 %s：† 整堆落锚格，散开候选都在目标格 1 格内',
     (scenarioId) => {
       const plan = planAutoSetup({ scenarioId })
       if (!plan.ok) throw new Error(plan.reason)

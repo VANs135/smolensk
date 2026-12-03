@@ -120,7 +120,7 @@ describe('⑬ 接线：5.0c 控制事实与判定结论推给会话', () => {
     const locations = stores.session.records?.victoryLocations ?? []
     const hit = locations.find((item) => item.hex.col === hex.col && item.hex.row === hex.row)
     expect(hit).toMatchObject({ controlledBy: 'axis' })
-    // `listed` 标记该格是否属 5.0a 的「所列格」名单
+    // `listed` 标记该格是否属 5.0a 的「目标格」名单
     expect(typeof hit?.listed).toBe('boolean')
   })
 

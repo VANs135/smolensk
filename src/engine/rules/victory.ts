@@ -14,25 +14,25 @@ import { earlyDecisionCheckDue } from './exclusive-timing'
  * 胜利判定（Smolensk 专规 5.0 / 5.0a / 5.0b / 5.0c）
  *
  * ## 条文原文
- *   - **专规 5.0a Final Victory Assessment**（表 4-1）：「**最终回合结束时**，按特定城市与 5.0c 所列格的
- *     控制判定。**苏联胜** = 控制 **Vyazma、Rzhev** 且控制所列格中**至少 7 个**；
- *     **轴心胜** = 控制 **Smolensk、Vitebsk、Orsha、Mogilev、Bobruysk 的全部格** 且控制所列格中
+ *   - **专规 5.0a Final Victory Assessment**（表 4-1）：「**最终回合结束时**，按特定城市与 5.0c 目标格的
+ *     控制判定。**苏联胜** = 控制 **Vyazma、Rzhev** 且控制目标格中**至少 7 个**；
+ *     **轴心胜** = 控制 **Smolensk、Vitebsk、Orsha、Mogilev、Bobruysk 的全部格** 且控制目标格中
  *     **至少 6 个**；**否则 Draw**。」
  *   - **专规 5.0b Early Decision Check**：「**任何回合开始**（**19 August 或之后**），若有一方达成
- *     Decisive Win 条件则游戏结束。**苏 Decisive** = Vyazma、Rzhev + 至少 **9** 个所列格；
- *     **轴 Decisive** = 上述五城全部格 + 至少 **8** 个所列格。」
+ *     Decisive Win 条件则游戏结束。**苏 Decisive** = Vyazma、Rzhev + 至少 **9** 个目标格；
+ *     **轴 Decisive** = 上述五城全部格 + 至少 **8** 个目标格。」
  *   - **专规 5.0c Victory Locations and Control**：「**控制** = 该格有一个 **Attack-Capable** 单位；
- *     若该格为空，则由**最后一个**曾在该格的单位所属方控制。」所列格清单（表 4-2，11 处）见
+ *     若该格为空，则由**最后一个**曾在该格的单位所属方控制。」目标格清单（表 4-2，11 处）见
  *     `map-config.json → victoryLocations`。
  *   - **剧本 2 与 4 的明文例外**（表 4-2b / 技能 ch11 参考表）：改用
- *     「苏 ≥6 所列格 / 轴五城全部格 + ≥7 所列格」；且其 **listed hexes 清单不同** ——
+ *     「苏 ≥6 目标格 / 轴五城全部格 + ≥7 目标格」；且其 **listed hexes 清单不同** ——
  *     以 **Krichev 27.05、Demidov 32.25** 取代 专规 5.0c 的 **Pusii 48.25、Spas Demyansk 52.09**，
  *     其余 9 项相同（见 `scenarios.json → victory.scenario2HexList`）。
  *
  * ## 数据来源与口径
  *   - **阈值**（7/6/9/8/6/7）与**适用剧本号**取自 `rules-constants.json → smolensk.victory`（唯一来源）；
  *     `scenarios.json → victory` 的散文条目是规则出处留痕，引擎不从中解析数字。
- *   - **所列格清单**：通用清单用产品数据 `map-config.victoryLocations`（结构化坐标）；
+ *   - **目标格清单**：通用清单用产品数据 `map-config.victoryLocations`（结构化坐标）；
  *     剧本 2/4 清单用 `scenarios.victory.scenario2HexList`（原文含地名，故本模块解析其格号前缀）。
  *   - **五城 / 两城**：取自产品数据 `map-layers.json` 的 `city.role` ——
  *     `major_city_victory_condition`（= 2.2 Bobruysk / 15.10 Mogilev / 18.18 Orsha /
@@ -117,7 +117,7 @@ export function controlOfHex(facts: VictoryHexFacts): Side | null {
 /** 控制查询（由调用方实现；引擎不持地图与盘面） */
 export type VictoryControlLookup = (hex: HexRef) => Side | null
 
-/* ────────────────────────────── 所列格与城市格 ────────────────────────────── */
+/* ────────────────────────────── 目标格与城市格 ────────────────────────────── */
 
 /** 格键（`col.row`；与工程数据同规） */
 function hexKey(hex: HexRef): string {
@@ -155,7 +155,7 @@ function scenario2ListedHexes(): readonly HexRef[] {
 }
 
 /**
- * 专规 5.0c / 剧本 2·4：本剧本的**所列格清单**（11 处）
+ * 专规 5.0c / 剧本 2·4：本剧本的**目标格清单**（11 处）
  *
  * 剧本 2/4 使用专属清单（Krichev 27.05、Demidov 32.25 取代 Pusii、Spas Demyansk），
  * 其余剧本使用 专规 5.0c 通用清单；两套清单**各 11 格**，按剧本号选用。
@@ -204,10 +204,10 @@ export function sovietVictoryCities(): readonly VictoryCityGroup[] {
 }
 
 /**
- * 专规 5.0c / 5.0a：**该剧本**所有胜利条件涉及的格（所列格 + 五城格 + 两城格；去重）
+ * 专规 5.0c / 5.0a：**该剧本**所有胜利条件涉及的格（目标格 + 五城格 + 两城格；去重）
  *
- * 所列格按剧本号取（剧本 2/4 用其专属清单，其余用通用清单）——播种与盘面更新都走这一份，
- * 否则剧本 2/4 的 Krichev 27.05、Demidov 32.25 永远无人控制、所列格计数恒少两格。
+ * 目标格按剧本号取（剧本 2/4 用其专属清单，其余用通用清单）——播种与盘面更新都走这一份，
+ * 否则剧本 2/4 的 Krichev 27.05、Demidov 32.25 永远无人控制、目标格计数恒少两格。
  */
 export function allVictoryConditionHexes(scenarioId: string): readonly HexRef[] {
   const seen = new Set<string>()
@@ -228,9 +228,9 @@ export function allVictoryConditionHexes(scenarioId: string): readonly HexRef[] 
 
 /** 一档阈值（数值唯一来源 rules-constants.smolensk.victory） */
 export interface VictoryTier {
-  /** 苏方须控制的所列格数 */
+  /** 苏方须控制的目标格数 */
   sovietListedHexes: number
-  /** 轴方须控制的所列格数 */
+  /** 轴方须控制的目标格数 */
   axisListedHexes: number
   /** 该档适用的剧本号 */
   scenarios: readonly string[]
@@ -300,9 +300,9 @@ export interface CityControl {
 /** 专规 5.0c 的控制汇总（供判定与界面显示） */
 export interface VictoryControlSummary {
   scenarioId: string
-  /** 所列格总数（11） */
+  /** 目标格总数（11） */
   listedTotal: number
-  /** 各方控制的所列格数 */
+  /** 各方控制的目标格数 */
   listedBySide: Record<Side, number>
   /** 轴方五城的逐城控制状态 */
   axisCities: readonly CityControl[]
@@ -314,7 +314,7 @@ export interface VictoryControlSummary {
   sovietCitiesAllHeld: boolean
 }
 
-/** 专规 5.0c：汇总当前控制（所列格计数 + 两城/五城是否全格控制） */
+/** 专规 5.0c：汇总当前控制（目标格计数 + 两城/五城是否全格控制） */
 export function summarizeVictoryControl(input: {
   scenarioId: string
   controlOf: VictoryControlLookup
@@ -381,7 +381,7 @@ export interface VictoryAssessment {
   detail: string
 }
 
-/** 各方条件是否满足（苏：两城 + ≥N 所列格；轴：五城全部格 + ≥M 所列格） */
+/** 各方条件是否满足（苏：两城 + ≥N 目标格；轴：五城全部格 + ≥M 目标格） */
 function conditionsMet(
   summary: VictoryControlSummary,
   tier: VictoryTier,
@@ -395,7 +395,7 @@ function conditionsMet(
 /**
  * 满足条件时的胜方
  *
- * 「双方同时满足」**不可能出现**：所列格共 11 处、每格只归一方的控制，
+ * 「双方同时满足」**不可能出现**：目标格共 11 处、每格只归一方的控制，
  * 而两档阈值之和都大于 11（专规 5.0a 7+6=13、5.0b 9+8=17），故苏方达标即轴方必然不达标。
  *
  * - **双方都不满足**：专规 5.0a 明文「否则 Draw」⇒ `neitherIsDraw = true`；5.0b 是「达成即结束」的检查，
@@ -412,7 +412,7 @@ function outcomeOf(
 
 /** 一段可读的条件描述（供界面/日志） */
 function describeTier(tier: VictoryTier): string {
-  return `苏：Vyazma + Rzhev + 所列格 ≥${tier.sovietListedHexes}；轴：五城全部格 + 所列格 ≥${tier.axisListedHexes}`
+  return `苏：Vyazma + Rzhev + 目标格 ≥${tier.sovietListedHexes}；轴：五城全部格 + 目标格 ≥${tier.axisListedHexes}`
 }
 
 /**
@@ -468,7 +468,7 @@ function evaluateIntroVictory(input: {
 /**
  * 专规 5.0a：**最终评估**（最终回合结束时）
  *
- * 「苏胜 = Vyazma、Rzhev + ≥7 所列格；轴胜 = 五城全部格 + ≥6 所列格；否则 Draw。」
+ * 「苏胜 = Vyazma、Rzhev + ≥7 目标格；轴胜 = 五城全部格 + ≥6 目标格；否则 Draw。」
  * 双方同时满足（理论冲突）时按 Draw 处理并写进 detail —— 专规 5.0a 只给「否则 Draw」，
  * 未规定「两者皆满足」的取法，故不得替其臆造优先序。
  *
@@ -495,8 +495,8 @@ export function evaluateFinalVictory(input: {
     summary,
     detail:
       `最终评估（5.0a，剧本 ${input.scenarioId}，规则 ${describeTier(thresholds.final)}）：` +
-      `苏控所列格 ${summary.listedBySide.soviet}/${summary.listedTotal}＋两城${summary.sovietCitiesAllHeld ? '全控' : '未全控'}；` +
-      `轴控所列格 ${summary.listedBySide.axis}/${summary.listedTotal}＋五城${summary.axisCitiesAllHeld ? '全控' : '未全控'} ⇒ ` +
+      `苏控目标格 ${summary.listedBySide.soviet}/${summary.listedTotal}＋两城${summary.sovietCitiesAllHeld ? '全控' : '未全控'}；` +
+      `轴控目标格 ${summary.listedBySide.axis}/${summary.listedTotal}＋五城${summary.axisCitiesAllHeld ? '全控' : '未全控'} ⇒ ` +
       (outcome === 'draw'
         ? 'Draw（双方条件均未满足）'
         : outcome === 'soviet'
@@ -570,7 +570,7 @@ export function evaluateDecisiveVictory(input: {
     summary,
     detail:
       `提前决胜检查（5.0b，${input.date}，规则 ${describeTier(tier)}）：` +
-      `苏控所列格 ${summary.listedBySide.soviet}、轴控所列格 ${summary.listedBySide.axis} ⇒ ` +
+      `苏控目标格 ${summary.listedBySide.soviet}、轴控目标格 ${summary.listedBySide.axis} ⇒ ` +
       (outcome === 'ongoing'
         ? '双方均未达成 Decisive Win ⇒ 游戏继续'
         : outcome === 'soviet'

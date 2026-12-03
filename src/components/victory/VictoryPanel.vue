@@ -54,7 +54,7 @@ const decisive = computed(() => workbench.decisiveVictory)
 /** 专规 5.0a 的回合末结论（末回合收束时才有终局） */
 const atEnd = computed(() => workbench.turnEndVictory)
 
-/** 入门剧本 Intro: Vitebsk：剧本页只判两格维捷布斯克，不走 专规 5.0a 五城/所列格 */
+/** 入门剧本 Intro: Vitebsk：剧本页只判两格维捷布斯克，不走 专规 5.0a 五城/目标格 */
 const isIntro = computed(() => workbench.scenarioId === 'Intro')
 /** Intro 的胜利城（两格；取自控制汇总，不写死格号） */
 const introCity = computed(
@@ -87,7 +87,7 @@ function thresholdText(
 ): string {
   return tier === null
     ? '本剧本不适用（5.0a 明文例外）'
-    : `苏：Vyazma + Rzhev + 所列格 ≥${tier.sovietListedHexes}；轴：五城全部格 + 所列格 ≥${tier.axisListedHexes}`
+    : `苏：Vyazma + Rzhev + 目标格 ≥${tier.sovietListedHexes}；轴：五城全部格 + 目标格 ≥${tier.axisListedHexes}`
 }
 
 /**
@@ -158,7 +158,7 @@ const CONTROL_RULE_TEXT =
       {{ turnRange.dataNote }}
     </p>
 
-    <!-- ① 胜利分：双方目标城市 / 所列格 / 当前结论 -->
+    <!-- ① 胜利分：双方目标城市 / 目标格 / 当前结论 -->
     <h4 class="vp__title">胜利分</h4>
     <template v-if="isIntro">
       <p class="num">
@@ -189,7 +189,7 @@ const CONTROL_RULE_TEXT =
           <tr>
             <th>方</th>
             <th>目标城市</th>
-            <th>所列格</th>
+            <th>目标格</th>
             <th>5.0a</th>
           </tr>
         </thead>
@@ -228,7 +228,7 @@ const CONTROL_RULE_TEXT =
       </p>
     </template>
 
-    <!-- ② 胜利点：城市与所列格的控制 -->
+    <!-- ② 胜利点：城市与目标格的控制 -->
     <h4 class="vp__title">胜利点</h4>
     <div class="row">
       <span class="num">{{ isIntro ? '胜利城：' : '轴方五城（全部格）：' }}</span>
@@ -255,11 +255,11 @@ const CONTROL_RULE_TEXT =
       </BaseTag>
     </div>
 
-    <!-- ③ 占领情况：所列格归属与控制账本规模 -->
+    <!-- ③ 占领情况：目标格归属与控制账本规模 -->
     <h4 class="vp__title">占领情况</h4>
     <p class="num">
       <template v-if="!isIntro">
-        所列格 {{ summary.listedTotal }} 处：苏控 {{ summary.listedBySide.soviet }} / 轴方
+        目标格 {{ summary.listedTotal }} 处：苏控 {{ summary.listedBySide.soviet }} / 轴方
         {{ summary.listedBySide.axis }}；
       </template>
       控制账本 {{ Object.keys(workbench.victoryLastControl).length }} 格已登记
