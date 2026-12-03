@@ -114,6 +114,9 @@ function loadNow(): void {
   if (ok) {
     const hint = awaiting.value === null ? '' : `（会停在待答：${awaiting.value.questionId}）`
     ui.pushToast('success', `已读档：${slotLine()}${hint}`)
+    // 读档后必须进棋桌：首页读档只载入会话、不换视图，会停在首页且没有回到对局的入口。
+    ui.navigate('game')
+    emit('update:open', false)
     return
   }
   ui.pushToast(
