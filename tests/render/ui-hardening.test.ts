@@ -94,9 +94,10 @@ describe('界面硬伤：源码守卫', () => {
     expect(band.indexOf('boxRailGroups')).toBeLessThan(band.indexOf('railDrawers'))
     expect(band.indexOf('railDrawers')).toBeLessThan(band.indexOf('gt__band-undo'))
     expect(band.indexOf('gt__band-undo')).toBeLessThan(band.indexOf('gt__band-gear'))
-    // 设置菜单只三行：表 / 存读档 / 退出对局（退出最后一行）
-    expect(band).toContain('退出对局')
-    expect(band.indexOf('退出对局')).toBeGreaterThan(band.indexOf('存读档'))
+    // 设置菜单只四行：设置 / 表 / 存读档 / 退出对局（退出最后一行）；2026-12-03 起菜单独立成件
+    const gear = read('src/components/game/GearMenu.vue')
+    expect(gear).toContain('退出对局')
+    expect(gear.indexOf('退出对局')).toBeGreaterThan(gear.indexOf('存读档'))
     // 图标一律居中（不是 icon 上字下）
     const rule = table.slice(
       table.indexOf('.gt__band-btn {'),
