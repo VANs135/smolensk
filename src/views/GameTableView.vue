@@ -233,7 +233,13 @@ const moveSettlementCompact = computed(
     session.value?.kind === 'move' &&
     workbench.moveInteraction !== null &&
     workbench.overrunZocHeld === null &&
-    workbench.overrunCandidateUnits.length === 0,
+    workbench.overrunContext === null &&
+    /*
+     * 2026-12-03：这里原来判 `overrunCandidateUnits.length === 0`，但它列出的是
+     * **仍在移动的单位**——只要还在走就非空，p48 紧凑窗因此永远不出现，实战里一直
+     * 落到完整 MovePanel。真正的「没有突袭待决」是**没有可突袭目标**。
+     */
+    workbench.overrunTargets.length === 0,
 )
 const moveSettlementTitle = computed(() => {
   const names = workbench.moveUnits

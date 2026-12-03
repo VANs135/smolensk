@@ -109,6 +109,8 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('<DeadPileActionDock v-else-if="deadPileDock"')
     expect(view).toContain('<MoveSettlementDock v-else-if="moveSettlementCompact"')
+    // 2026-12-03：p48 紧凑窗的判据是「没有可突袭目标」，不是「没有仍在移动的单位」
+    expect(view).toContain('workbench.overrunTargets.length === 0')
     expect(read('src/stores/map-view.ts')).toContain("'盒内动作：死亡堆'")
   })
 
