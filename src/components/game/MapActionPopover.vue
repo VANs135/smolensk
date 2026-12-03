@@ -180,7 +180,7 @@ const airFocus = computed(() => mapView.popup?.airFocus === true)
 const groundChips = computed(() => (airFocus.value ? [] : stackUnits.value))
 
 /**
- * p26：堆叠窗抬头按内容说话——战斗中的攻方堆叠写「攻方堆叠 36.13」，
+ * p26：堆叠窗抬头按内容说话——战斗中的攻方单位写「攻方单位 36.13」，
  * 只有飞机写「飞机堆叠」，其余按格内单位方写「苏方 / 轴方堆叠」，没有内容才退回「格 36.13」。
  * 只读窗仍在尾巴加「只读」。
  */
@@ -195,7 +195,7 @@ const titleText = computed(() => {
   const head = airOnly
     ? '飞机堆叠'
     : attackerNow
-      ? '攻方堆叠'
+      ? '攻方单位'
       : side === 'soviet'
         ? '苏方堆叠'
         : side === 'axis'
