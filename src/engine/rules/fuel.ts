@@ -362,8 +362,8 @@ export function fuelMethodAvailability(input: {
           targets.length === 0
             ? '12.5c-A：先选中要加油的单位'
             : formationName === null
-              ? '12.5c-A：编队法只对**多单位编队**（3.1c）成立 —— 选中的单位不属于任何编队'
-              : '12.5c-A：编队法要**一整个多单位编队** ⇒ 选中的单位来自多个编队，请分开付',
+              ? '12.5c-A：编队法只对多单位编队（3.1c）成立 —— 选中的单位不属于任何编队'
+              : '12.5c-A：编队法要一整个多单位编队 ⇒ 选中的单位来自多个编队，请分开付',
       }
 
   /* 12.5c-B：指挥部自己 + 其投递距离内的**独立单位** ⇒ 选中里须有 HQ，其余须是独立单位 */
@@ -378,8 +378,8 @@ export function fuelMethodAvailability(input: {
         available: false,
         reason:
           hqIndex < 0
-            ? '12.5c-B：HQ 法由**指挥部**付款并投递 ⇒ 先点选那台指挥部（点 HQ 才能加 HQ 法）'
-            : `12.5c-B/3.2f：HQ 法只覆盖**独立单位**，而选中的单位里有非独立单位` +
+            ? '12.5c-B：HQ 法由指挥部付款并投递 ⇒ 先点选那台指挥部（点 HQ 才能加 HQ 法）'
+            : `12.5c-B/3.2f：HQ 法只覆盖独立单位，而选中的单位里有非独立单位` +
               `${nonHqIneligible.length === 0 ? '' : `（${String(nonHqIneligible.length)} 枚）`}` +
               ` ⇒ 请改用编队法（12.5c-A）或单独单位法（12.5c-C）`,
       }

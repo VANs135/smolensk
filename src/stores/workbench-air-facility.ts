@@ -478,7 +478,7 @@ export function createAirFacilityDomain(deps: AirFacilityDeps) {
       constructionError.value = { rule: '15.2A', reason: 'airstripMustUseAirstripUpgrade' }
       pushLog(
         'warning',
-        `${hexLabel(hex)} 是**简易机场**：升格为一级空军基地按 15.2A 的 3 T，不适用 15.3 的 1 SP`,
+        `${hexLabel(hex)} 是简易机场：升格为一级空军基地按 15.2A 的 3 T，不适用 15.3 的 1 SP`,
         '15.2A',
       )
       return false

@@ -862,8 +862,8 @@ export const useContainersStore = defineStore('containers', () => {
                 note: axisSide
                   ? remaining === 0
                     ? '本剧本没有建造标记（专规 3.5：剧本 1/2 各 3 枚，其余 0 枚）'
-                    : '建造标记在**地图上**对可用单位右键放置（专规 3.5）；盒里只显示未放置的枚数'
-                  : '建造标记是**轴方**专规 3.5 的内容 ⇒ 苏方此盒无此项',
+                    : '建造标记在地图上对可用单位右键放置（专规 3.5）；盒里只显示未放置的枚数'
+                  : '建造标记是轴方专规 3.5 的内容 ⇒ 苏方此盒无此项',
               }
             }
             return {
@@ -1965,7 +1965,7 @@ export const useContainersStore = defineStore('containers', () => {
         ? `；无西向 road 边 ⇒ 留在原格：${roadGaps.map((gap) => `${gap.formationId} ${gap.fromHex}`).join('、')}`
         : '') +
       (pendingShift.length > 0
-        ? `；西移组 ${String(pendingShift.length)} 个师**算不出落点**，待玩家给：${pendingShift.join('、')}`
+        ? `；西移组 ${String(pendingShift.length)} 个师算不出落点，待玩家给：${pendingShift.join('、')}`
         : '') +
       (failures.length > 0 ? `；未成：${failures.join('；')}` : '')
     lastAction.value = {
@@ -2033,7 +2033,7 @@ export const useContainersStore = defineStore('containers', () => {
       }
       workbench.pushLog(
         'warning',
-        `编队抽签：${formationId} 的组成**推不出来**（${outcome.reason}）—— 请核对初设索引（scenario-setup.json）`,
+        `编队抽签：${formationId} 的组成推不出来（${outcome.reason}）—— 请核对初设索引（scenario-setup.json）`,
         outcome.rule,
       )
       return null

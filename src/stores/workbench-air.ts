@@ -2694,7 +2694,7 @@ export function createAirDomain(ports: AirDomainPorts) {
     if (base.side !== airActingSide.value) {
       pushLog(
         'warning',
-        `${hexLabel(base.hex)} 不是本方空军基地：只能在**本方**基地整备（15.1）`,
+        `${hexLabel(base.hex)} 不是本方空军基地：只能在本方基地整备（15.1）`,
         '15.1',
       )
       return false
@@ -2761,7 +2761,7 @@ export function createAirDomain(ports: AirDomainPorts) {
     refitStage.value = 'pay'
     pushLog(
       'info',
-      `整备（15.1）：请在**地图上点选高亮的补给站**付款（1T），再点「确认支付」`,
+      `整备（15.1）：请在地图上点选高亮的补给站付款（1T），再点「确认支付」`,
       '15.1B',
     )
     return true

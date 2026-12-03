@@ -394,7 +394,7 @@ export function declareBattleTerrain(input: {
     const candidates =
       resolved.kind === 'hex'
         ? hexTerrains
-        : // 9.4b：格边候选只保留**会产生战斗修正**的格边地形（河/湖）；
+        : // 9.4b：格边候选只保留会产生战斗修正的格边地形（河/湖）；
           // 铁路/小路/大路的 TEC attack 行为 ot（不产生数值），只与移动与补给有关（用户 2026-09-13 裁定）
           combatHexsideTerrains(input.facts.hexsideTerrainsBetween(stack.hex, defendingHex))
     if (!candidates.includes(resolved.terrain))

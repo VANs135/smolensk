@@ -158,8 +158,8 @@ export function createAirMissionActionsDomain(deps: AirMissionActionsDeps) {
       airError.value = { rule: '14.1a', reason: `aircraftNotActive:${instanceId}` }
       pushLog(
         'warning',
-        `14.1a：${plane.name} 处于**非激活**状态 ⇒ 不能执行任务；` +
-          `需在**整备阶段**（15.1，A 段）整备后转激活（14.1d）`,
+        `14.1a：${plane.name} 处于非激活状态 ⇒ 不能执行任务；` +
+          `需在整备阶段（15.1，A 段）整备后转激活（14.1d）`,
         '14.1a',
       )
       return
@@ -171,7 +171,7 @@ export function createAirMissionActionsDomain(deps: AirMissionActionsDeps) {
       airError.value = { rule: '14.2f', reason: `cannotAddAircraftAtStep:${String(step)}` }
       pushLog(
         'warning',
-        `14.2f：任务已过**移动**步（当前 ${String(step)}）⇒ 不能再添加飞机；如需改变编成请先放弃本次任务并重新宣布`,
+        `14.2f：任务已过移动步（当前 ${String(step)}）⇒ 不能再添加飞机；如需改变编成请先放弃本次任务并重新宣布`,
         '14.2f',
       )
       return
@@ -184,7 +184,7 @@ export function createAirMissionActionsDomain(deps: AirMissionActionsDeps) {
       airError.value = { rule: '14.7d-B', reason: 'hipShootMustBeSingleAircraft' }
       pushLog(
         'warning',
-        '14.7d-B：低空扫射必须由**单独一个**飞机完成 ⇒ 不能再加机（如需换机请先取消已选）',
+        '14.7d-B：低空扫射必须由单独一个飞机完成 ⇒ 不能再加机（如需换机请先取消已选）',
         '14.7d-B',
       )
       return

@@ -127,7 +127,7 @@ export function exclusiveTimingCalendar(): readonly ExclusiveTimingEntry[] {
       rule: '2.3c',
       detail:
         `方面军预备队第 ${batch.date} 批：${batch.sp} SP ＋ 编制转化（${batch.convertFrom} → ${batch.convertTo}）` +
-        ` ＋ 两次免费重建（${batch.freeRebuilds.join('、')}）——**必须当即领取**`,
+        ` ＋ 两次免费重建（${batch.freeRebuilds.join('、')}）——必须当即领取`,
     })
   }
 

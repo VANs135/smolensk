@@ -842,7 +842,7 @@ export function createBarrageDomain(deps: BarragePorts) {
       barrageError.value = { rule: '21.10', reason: 'shellsRequireHqThrow' }
       pushLog(
         'danger',
-        '21.10：Shells 只能用于**由 HQ 投递补给**的炮击 ⇒ 先选一座经 HQ 投递的来源，并勾「来自同一指挥部」',
+        '21.10：Shells 只能用于由 HQ 投递补给的炮击 ⇒ 先选一座经 HQ 投递的来源，并勾「来自同一指挥部」',
         '21.10',
       )
       return false
@@ -853,7 +853,7 @@ export function createBarrageDomain(deps: BarragePorts) {
         barrageError.value = { rule: '12.3a', reason: 'barrageSupplyNeedsADump' }
         pushLog(
           'danger',
-          '12.3a：火炮的战斗补给必须从**己方补给站**取 ⇒ 先在「轰炸补给来源」里点选一座补给站',
+          '12.3a：火炮的战斗补给必须从己方补给站取 ⇒ 先在「轰炸补给来源」里点选一座补给站',
           '12.3a',
         )
         return false

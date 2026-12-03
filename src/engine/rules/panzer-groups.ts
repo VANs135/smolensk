@@ -265,8 +265,8 @@ export function dividingLineObligations(input: {
         reason: 'crossGroupStackedOrAdjacent',
         rule: '3.4a',
         detail:
-          `${group === 'guderian' ? 'Guderian' : 'Hoth'} 编队与另一装甲集群的单位**同堆叠或相邻**` +
-          `（3.4a 条件①）⇒ 相位末须对**命中条件的单位**投 DG`,
+          `${group === 'guderian' ? 'Guderian' : 'Hoth'} 编队与另一装甲集群的单位同堆叠或相邻` +
+          `（3.4a 条件①）⇒ 相位末须对命中条件的单位投 DG`,
       })
       continue
     }
@@ -287,7 +287,7 @@ export function dividingLineObligations(input: {
         rule: '3.4a',
         detail:
           `${wrong.id} 位于分界线「错误一侧」（${group === 'guderian' ? 'Guderian 须在线上或南' : 'Hoth 须在线上或北'}）` +
-          `且处于 Orsha 以东 ⇒ 相位末须对**命中条件的单位**投 DG（3.4a 条件②；19.xx 以西不受约束）`,
+          `且处于 Orsha 以东 ⇒ 相位末须对命中条件的单位投 DG（3.4a 条件②；19.xx 以西不受约束）`,
       })
     }
   }

@@ -221,7 +221,7 @@ function setAircraftRoll(unitId: string, value: number): void {
           {{ workbench.barrageTargetFacts.hasSpotter ? '有' : '无' }}
         </template>
         <template v-else
-          >未选定 —— 在本**轰炸环节**点地图上的目标格（10.0d；目标可以是任意格：敌单位 / 空军基地 /
+          >未选定 —— 在本轰炸环节点地图上的目标格（10.0d；目标可以是任意格：敌单位 / 空军基地 /
           铁路格）</template
         >
       </p>
@@ -419,7 +419,7 @@ function setAircraftRoll(unitId: string, value: number): void {
             </span>
           </div>
           <p class="muted">
-            21.10：Shells 只能用于 **HQ 投递** 的炮击（勾「来自同一指挥部」）；多出的 T
+            21.10：Shells 只能用于 HQ 投递 的炮击（勾「来自同一指挥部」）；多出的 T
             作废、不找零；不足由 SP 补，仍不足则按额度降档，成本取降档后的初始列。
           </p>
           <div class="row">
@@ -442,7 +442,7 @@ function setAircraftRoll(unitId: string, value: number): void {
           </p>
         </template>
         <p v-else class="muted">
-          10.2c：**空军轰炸没有补给消耗** ⇒ 本步不需要付款来源，直接确认即可。
+          10.2c：空军轰炸没有补给消耗 ⇒ 本步不需要付款来源，直接确认即可。
         </p>
         <div class="row">
           <BaseButton variant="primary" size="sm" @click="workbench.confirmBarrageSupplyStep()">
@@ -455,7 +455,7 @@ function setAircraftRoll(unitId: string, value: number): void {
       <SessionStep item="barrage:shifts">
         <!-- 用户 2026-11-12：目标地形不再由玩家选择，按对防守方最有利的地形自动结算 -->
         <p class="muted num">
-          地形按**对防守方最有利**自动取（10.0a）；确认后即按 10.0b 观察员与 10.2b 短程合并横移。
+          地形按对防守方最有利自动取（10.0a）；确认后即按 10.0b 观察员与 10.2b 短程合并横移。
         </p>
         <div class="row">
           <BaseButton variant="primary" size="sm" @click="workbench.confirmBarrageShiftsStep()">

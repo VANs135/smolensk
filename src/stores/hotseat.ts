@@ -425,7 +425,7 @@ export const useHotseatStore = defineStore('hotseat', () => {
       countersRevealed: false,
       detail:
         `4.9b：${sideLabel(owner)} 在该格公布 行动值 ${actionRating}、反坦克效果 ${atEffects}、` +
-        `战斗值总值 ${totalStrength}（**不展示具体算子**，4.9a 规定除外）`,
+        `战斗值总值 ${totalStrength}（不展示具体算子，4.9a 规定除外）`,
     }
   }
 

@@ -802,9 +802,9 @@ const showsLedger = computed(
           >
             <p class="muted">
               装载/卸载
-              SP（13.2f）：运输点数**在任何格**都能装载，但必须与**补给站**同格；卸载只能在含
-              **友方战斗单位、港口、空军基地或已有已卸载补给站**的格内。两种情况都要支付它**印刷 MA
-              的 10%** （按 6.1a 计入本阶段已耗 MP）。**编内卡车永远不能在地图上卸载**（13.2g-A）。
+              SP（13.2f）：运输点数在任何格都能装载，但必须与补给站同格；卸载只能在含
+              友方战斗单位、港口、空军基地或已有已卸载补给站的格内。两种情况都要支付它印刷 MA
+              的 10% （按 6.1a 计入本阶段已耗 MP）。编内卡车永远不能在地图上卸载（13.2g-A）。
               载量记在点数的「已载」上——9.14 的夺取表按此计入战利品。
             </p>
           </RuleNote>
@@ -996,10 +996,10 @@ const showsLedger = computed(
             rule="13.3f"
           >
             <p class="muted">
-              轨距账本（13.3f / 专规 1.2）：铁路线只有宽轨与标准轨两种，**印刷图开局全为宽轨**；
-              就铁路运货**与获得追溯补给**而言，**苏方只能使用宽轨、轴方只能使用标准轨**。
+              轨距账本（13.3f / 专规 1.2）：铁路线只有宽轨与标准轨两种，印刷图开局全为宽轨；
+              就铁路运货与获得追溯补给而言，苏方只能使用宽轨、轴方只能使用标准轨。
               剧本初设的换轨（剧本页 `Converted Axis Rails`）由剧本数据逐格推导；
-              轨距只决定**谁能用**，与 13.3a「多轨减半」的**运量费用**是两件事。
+              轨距只决定谁能用，与 13.3a「多轨减半」的运量费用是两件事。
             </p>
           </RuleNote>
           <p class="num">
@@ -1061,15 +1061,15 @@ const showsLedger = computed(
             rule="13.3"
           >
             <p class="muted">
-              铁路运货（13.3）：**只能在移动阶段**（13.3b）。三步＝**登车 → 沿铁路移动 →
-              卸货**，须同一阶段 完成（13.3e）。费用按**铁路容量**计：**1 点容量运 1 SP 或 1
-              RE，距离不限**（13.3a）；
-              路径含**运输破坏区**则费用翻倍、**全程多轨**则减半（两条可累计）。当日容量（专规
+              铁路运货（13.3）：只能在移动阶段（13.3b）。三步＝登车 → 沿铁路移动 →
+              卸货，须同一阶段 完成（13.3e）。费用按铁路容量计：1 点容量运 1 SP 或 1
+              RE，距离不限（13.3a）；
+              路径含运输破坏区则费用翻倍、全程多轨则减半（两条可累计）。当日容量（专规
               1.2）： 轴
               {{ workbench.railCapToday.axis }} / 苏
-              {{ workbench.railCapToday.soviet }} 点，**每回合**清零。 单位须**移动模式**、非
-              DG，且登车前移动不超过**一半 MA**（13.3e-1）；铁路格须**轨距正确**
-              （13.3f）；沿途**不可进入**敌战斗单位或 EZOC 之格；**卸货后不得再移动**（4.7d）。
+              {{ workbench.railCapToday.soviet }} 点，每回合清零。 单位须移动模式、非
+              DG，且登车前移动不超过一半 MA（13.3e-1）；铁路格须轨距正确
+              （13.3f）；沿途不可进入敌战斗单位或 EZOC 之格；卸货后不得再移动（4.7d）。
             </p>
           </RuleNote>
           <p class="num">
@@ -1095,13 +1095,13 @@ const showsLedger = computed(
               size="sm"
               @click="workbench.beginRailMoveHexPickNow('unit')"
             >
-              铁路运货：**选中的单位**（13.3e）
+              铁路运货：选中的单位（13.3e）
             </BaseButton>
           </div>
           <!-- B14d：起运补给站＝**算子图阵列**（原来是纯文字下拉） -->
           <CounterPicker
             title="起运补给站（13.3a：SP 货）"
-            hint="13.3a：1 点容量运 1 SP 或 1 RE、距离不限；货须从**轨距正确且受本方控制**的站起运"
+            hint="13.3a：1 点容量运 1 SP 或 1 RE、距离不限；货须从轨距正确且受本方控制的站起运"
             :items="railFromDumpItems"
             :size="32"
             @pick="workbench.railMoveInputs.fromDumpId = $event"
@@ -1123,7 +1123,7 @@ const showsLedger = computed(
               size="sm"
               @click="workbench.beginRailMoveHexPickNow('sp')"
             >
-              铁路运货：**SP**（13.3a）
+              铁路运货：SP（13.3a）
             </BaseButton>
             <!-- B39 / B-3：13.3a「每个铁路运量点数可以运输一个 SP **或 RE**」⇒ 运输点数本身也能作货物 -->
             <BaseButton
@@ -1131,7 +1131,7 @@ const showsLedger = computed(
               size="sm"
               @click="workbench.beginRailMoveHexPickNow('transportPoint')"
             >
-              铁路运货：**选中的运输点数**（13.3a / 4.7）
+              铁路运货：选中的运输点数（13.3a / 4.7）
             </BaseButton>
           </div>
           <p v-if="workbench.lastRailMove !== null" class="ok">
@@ -1153,7 +1153,7 @@ const showsLedger = computed(
               D 段总计划（12.1–12.2）：引擎按 12.10e-A 的顺序一次给全——
               <b>① 部队储备强制恢复</b> → ② 逐单位补给评估（12.6）→ ③ 吃图上补给分配（12.6c） → ④
               断补标记置/除（12.6d）→ ⑤ 需掷损耗的堆叠（12.8a/b）。
-              恢复是**强制**项（「各单位必须尽可能地恢复部队储备」，12.10e-A），可用 T
+              恢复是强制项（「各单位必须尽可能地恢复部队储备」，12.10e-A），可用 T
               缺省取己方补给站的全部实有量。
             </p>
           </RuleNote>
@@ -1229,8 +1229,8 @@ const showsLedger = computed(
               </BaseButton>
             </div>
             <p class="muted">
-              落盘次序照 12.10e-A：**先恢复、再喂食**；喂食只作用于勾了"自愿吃图上补给"的单位
-              （12.6c 游戏说明：**永不强迫**）。
+              落盘次序照 12.10e-A：先恢复、再喂食；喂食只作用于勾了"自愿吃图上补给"的单位
+              （12.6c 游戏说明：永不强迫）。
             </p>
             <p v-if="workbench.forageOptions.length > 0" class="num">
               <BaseTag kind="warning">21.10 Forage 可用</BaseTag>
@@ -1248,8 +1248,8 @@ const showsLedger = computed(
               >
                 <p class="muted">
                   12.8b 损耗（断补堆叠逐格）：2 骰 + 修正（格中断补军力 ≥5 时
-                  +3），取列用格内**最高行动值** （12.8c：DG 不修正
-                  AR）。结果的军力点数由拥有者决定如何分摊——**没有**"AR 最高者必须承受"的要求。
+                  +3），取列用格内最高行动值 （12.8c：DG 不修正
+                  AR）。结果的军力点数由拥有者决定如何分摊——没有"AR 最高者必须承受"的要求。
                 </p>
               </RuleNote>
               <div
@@ -1401,7 +1401,7 @@ const showsLedger = computed(
               @hover="hoverDump"
             />
             <RuleTip rule="12.3b-A">
-              投递只能送**需要立即使用**的补给（本作把「立即使用」做成结构性恒真，不再给可取消的勾选）。
+              投递只能送需要立即使用的补给（本作把「立即使用」做成结构性恒真，不再给可取消的勾选）。
             </RuleTip>
             <div class="row">
               <div class="field">

@@ -157,7 +157,7 @@ export function stackOrderIssues(
   if (planeBelowGround) {
     issues.push({
       rule: STACK_ORDER_RULE,
-      detail: '激活飞机应放在所有地面单位**上方**（4.8b E）',
+      detail: '激活飞机应放在所有地面单位上方（4.8b E）',
     })
   }
 

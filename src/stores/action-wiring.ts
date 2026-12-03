@@ -132,7 +132,7 @@ const BULK: readonly { kind: UngatedKind; why: string; names: readonly string[] 
   },
   {
     kind: 'referee',
-    why: '记录轨与落盘的**手动改值**：2.2 回合推进 / 专规 1.2 铁路容量 / 1.5 天气 / 到达卡落点手改；对局台按 showsReferee 不铺',
+    why: '记录轨与落盘的手动改值：2.2 回合推进 / 专规 1.2 铁路容量 / 1.5 天气 / 到达卡落点手改；对局台按 showsReferee 不铺',
     names: [
       'advanceTurnMarker',
       'applyRailCapacityForDate',
@@ -143,7 +143,7 @@ const BULK: readonly { kind: UngatedKind; why: string; names: readonly string[] 
   },
   {
     kind: 'flowState',
-    why: '由**步进状态机**约束（combatState / barrageState / airState / moveInteraction）：没开局走不通，比环节闸更窄',
+    why: '由步进状态机约束（combatState / barrageState / airState / moveInteraction）：没开局走不通，比环节闸更窄',
     names: [
       'abortMoveNow',
       'advanceNow',
@@ -446,7 +446,7 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
     kind: 'referee',
     why: '3.4 的编队归属由素材编队目录推出，手改属覆盖',
   },
-  setPanzerGroupNow: { kind: 'referee', why: '3.4 集群归属的**手工覆盖**' },
+  setPanzerGroupNow: { kind: 'referee', why: '3.4 集群归属的手工覆盖' },
   /*
    * 专规 3.4b：「**All new Axis SP must immediately be assigned to a panzer group**」——
    * 这是**玩家的义务**（不归属就没法用那批 SP 支付多单位编队的燃油/战斗/轰炸），
@@ -465,7 +465,7 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
   addAirUnit: { kind: 'referee', why: '摆件（界面上只在验证页）' },
   removeAirUnit: { kind: 'referee', why: '摆件（界面上只在验证页）' },
   toggleAirstripBase: { kind: 'referee', why: '15.0/15.2 的空设施类型标注（数据维护）' },
-  addSpDump: { kind: 'referee', why: '12.1a 只允许"同格内拆分/加总"，**凭空建站**是裁判代录' },
+  addSpDump: { kind: 'referee', why: '12.1a 只允许"同格内拆分/加总"，凭空建站是裁判代录' },
   removeSpDump: { kind: 'referee', why: '12.11a 的玩家销毁走 move.dumpBlow；此处是裁判删账' },
   addSupplySource: { kind: 'referee', why: '12.6a 的补给源来自专规/剧本，手录属代录' },
   removeSupplySource: { kind: 'referee', why: '12.6a 的补给源来自专规/剧本，删录同属裁判代录' },
@@ -498,7 +498,7 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
   resetContainers: { kind: 'referee', why: '清空全部盒子（裁判重置）' },
   captureAirBaseNow: {
     kind: 'referee',
-    why: '9.14b–f 的夺取是"进入该格"的**结果**（由移动/战后推进触发，走 9.14 表）；界面这一处是裁判补录',
+    why: '9.14b–f 的夺取是"进入该格"的结果（由移动/战后推进触发，走 9.14 表）；界面这一处是裁判补录',
   },
   /*
    * 下面四条都是**玩家在本环节要做的事**，只是不属"宣布类动作"那套闸门：
@@ -519,16 +519,16 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
   // v7.1 第二段（2026-11-11）：逐枚落位 / 收回——都只在宿主环「掷骰与统一放置」内可用
   withdrawReplPlacementNow: {
     kind: 'playerStep',
-    why: '第二段的撤回（v7.1 §1.1）：只允许收回**本段**刚落的补员并把点数退回手牌；函数内以宿主环为准，离开本段即失效',
+    why: '第二段的撤回（v7.1 §1.1）：只允许收回本段刚落的补员并把点数退回手牌；函数内以宿主环为准，离开本段即失效',
   },
   // v7.1 第二段统一手牌：专规 1.6c 返场 / 专规 2.3c 新单位的"落一枚 / 收一枚"同属本段放置阶段的撤回
   withdrawSpecialReplReturnNow: {
     kind: 'playerStep',
-    why: '统一手牌里 1.6c 返场枚的收回：只允许收回**本段**刚返场的那一枚（退回死亡堆与手牌）；函数内以宿主环为准',
+    why: '统一手牌里 1.6c 返场枚的收回：只允许收回本段刚返场的那一枚（退回死亡堆与手牌）；函数内以宿主环为准',
   },
   withdrawFrontalUnitNow: {
     kind: 'playerStep',
-    why: '统一手牌里 2.3c 新单位的收回：只允许收回**本段**刚落的编制转化单位（退回手牌）；函数内以宿主环为准',
+    why: '统一手牌里 2.3c 新单位的收回：只允许收回本段刚落的编制转化单位（退回手牌）；函数内以宿主环为准',
   },
   endRollSegmentNow: {
     kind: 'playerStep',
@@ -549,7 +549,7 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
   },
   withdrawRebuildNow: {
     kind: 'playerStep',
-    why: '第三段的撤回（v7.1 §1.1）：只允许收回**本段**刚重建的算子并退点；函数内以重建段为准，离开本段即失效',
+    why: '第三段的撤回（v7.1 §1.1）：只允许收回本段刚重建的算子并退点；函数内以重建段为准，离开本段即失效',
   },
   withdrawRebuildAtHexNow: {
     kind: 'playerStep',
@@ -628,7 +628,7 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
   },
   absorbBreakdownNow: {
     kind: 'flowState',
-    why: '20.0d 吸收是**段末强制收束**（明确不按环节设闸）；函数体另按原文「只有在这种时机」要求 phase === cleanUp（H 清理）',
+    why: '20.0d 吸收是段末强制收束（明确不按环节设闸）；函数体另按原文「只有在这种时机」要求 phase === cleanUp（H 清理）',
   },
   deployBreakoutReturnNow: {
     kind: 'flowState',
@@ -650,13 +650,13 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
 
   consolidateAircraftNow: {
     kind: 'noTiming',
-    why: '13.9 第 4) 项「这可以**在任何阶段**进行（不仅仅是增援阶段）」⇒ 明确允许随时',
+    why: '13.9 第 4) 项「这可以在任何阶段进行（不仅仅是增援阶段）」⇒ 明确允许随时',
   },
   applySecurityNeedsNow: {
     kind: 'noTiming',
-    why: '3.3b「可在**任意相位**放置」⇒ 明确允许随时',
+    why: '3.3b「可在任意相位放置」⇒ 明确允许随时',
   },
-  splitSpDumpHoldings: { kind: 'noTiming', why: '12.1a 的拆分/加总**没有时机限制**' },
+  splitSpDumpHoldings: { kind: 'noTiming', why: '12.1a 的拆分/加总没有时机限制' },
   mergeSpDumpHoldings: { kind: 'noTiming', why: '12.1a 同上' },
   setAirInBox: {
     kind: 'noTiming',

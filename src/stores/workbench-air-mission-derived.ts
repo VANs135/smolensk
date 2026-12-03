@@ -133,11 +133,11 @@ export function createAirMissionDerivedDomain(deps: AirMissionDerivedDeps) {
           : !canAdd
             ? `14.2f：任务已过移动步（当前 ${String(step)}）⇒ 不能再加机`
             : airMissionKind.value === 'hip_shoot' && selectedCount >= 1
-              ? '14.7d-B：低空扫射必须由**单独一个**飞机完成 ⇒ 已选 1 架'
+              ? '14.7d-B：低空扫射必须由单独一个飞机完成 ⇒ 已选 1 架'
               : selectedCount >= max
                 ? `14.2a：一次任务合计上限 ${max} 架 ⇒ 已满`
                 : canPerformMissionThisPhase(air.missionsFlownThisPhase)
-                  ? // 条 19（A1）：**按航程列机** —— 已定任务格时，够不到目标格的机在阵列里灰显（14.1）
+                  ? // 条 19（A1）：按航程列机 —— 已定任务格时，够不到目标格的机在阵列里灰显（14.1）
                     airTargetHex.value !== null &&
                     airDistanceFromRealBase(air, airTargetHex.value) > air.rangeHexes
                     ? '14.1：该机航程够不到任务格'

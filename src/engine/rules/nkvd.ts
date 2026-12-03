@@ -108,8 +108,8 @@ export function forcedDefenderOptionChoice(points: number): NkvdForcedOptionChoi
     lossPoints,
     rule: '2.3b',
     detail:
-      `NKVD 边防团担任行动值单位（2.3b）：守方的全部 ${lossPoints} 点选项**必须**吃成军力损失、` +
-      `不得撤退，**包括本可因攻方撤退而抵消的选项**`,
+      `NKVD 边防团担任行动值单位（2.3b）：守方的全部 ${lossPoints} 点选项必须吃成军力损失、` +
+      `不得撤退，包括本可因攻方撤退而抵消的选项`,
   }
 }
 

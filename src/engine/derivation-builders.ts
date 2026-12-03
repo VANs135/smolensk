@@ -113,7 +113,7 @@ export function combatDerivation(input: CombatDerivationInput): Derivation {
     modifierStep({
       label: `环形工事 ${input.hedgehogLevel} 级`,
       rule: '9.9',
-      source: '守方格内环形工事（9.9 按**完整等级**修正，与 9.8 的 −1 不同）',
+      source: '守方格内环形工事（9.9 按完整等级修正，与 9.8 的 −1 不同）',
       value: hedgehogCombatDrm(input.hedgehogLevel),
     }),
   )

@@ -481,7 +481,7 @@ const SAVE_VERSION_LAYERS: readonly SaveVersionLayer[] = [
   {
     path: '#/rngAlgorithm',
     layer: '掷骰算法',
-    why: '换算法后同一 seed + 游标推不出同一骰序，旧档**不可复算**',
+    why: '换算法后同一 seed + 游标推不出同一骰序，旧档不可复算',
     hint: '这一层最关键：旧档的掷骰无法重放复算，须以当前算法重开一局',
   },
 ]

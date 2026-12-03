@@ -323,7 +323,7 @@ export function planArrivals(input: { side: Side; date: string }): RuleOutcome<A
         raw,
         kind: 'remove',
         rule: '1.6a',
-        detail: `${raw}：按到达卡**立即**移出游戏（1.6a：不论处境，含死亡堆与包围中；出图不耗燃油，但须补足部队储备并从下次 Supply Table 中扣除）`,
+        detail: `${raw}：按到达卡立即移出游戏（1.6a：不论处境，含死亡堆与包围中；出图不耗燃油，但须补足部队储备并从下次 Supply Table 中扣除）`,
       })
     }
     for (const raw of block.deadPile ?? []) {
@@ -333,7 +333,7 @@ export function planArrivals(input: { side: Side; date: string }): RuleOutcome<A
         raw,
         kind: 'deadPile',
         rule: '1.6a',
-        detail: `${raw}：按到达卡**直接进入死亡堆**（1.6a 的到达卡用法）`,
+        detail: `${raw}：按到达卡直接进入死亡堆（1.6a 的到达卡用法）`,
       })
     }
 
@@ -481,7 +481,7 @@ function buildDemand(input: {
       (stepsLost > 0 ? `，到场即带损 ${stepsLost} step（到达卡 -${stepsLost} step）` : '') +
       (loadedWithSp ? '，满载 SP 入场（13.6c）' : '') +
       (input.slowMobilizationArmy
-        ? `，到场为第 ${input.slowMobilizationArmy} 集团军的**锁定师**（2.4，解锁前不能移动/拆分）`
+        ? `，到场为第 ${input.slowMobilizationArmy} 集团军的锁定师（2.4，解锁前不能移动/拆分）`
         : '') +
       `；落点 ${describePlacement(placement)}`,
   }
@@ -539,7 +539,7 @@ export function describePlacement(placement: ArrivalPlacement): string {
     case 'northEdgeEastOf':
       return `北缘 ${placement.col} 列以东的入口格`
     case 'anyAirbase':
-      return '任一**友方空军基地**（13.6：飞机以激活状态到达）'
+      return '任一友方空军基地（13.6：飞机以激活状态到达）'
     case 'anyWestEdge':
       return '西缘任意格（入场卡原文）'
     case 'hqOrEdgeSource':

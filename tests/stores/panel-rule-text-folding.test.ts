@@ -111,11 +111,11 @@ describe('批 C 切片 2：规则文字收成"标题 + 折叠"（RuleNote）', (
 
   it('④ 折叠**不删正文**：抽查两处原文关键句仍在（且在被折叠的正文里）', () => {
     const supply = readFileSync('src/components/supply/SupplyPanel.vue', 'utf8')
-    expect(supply).toContain('**1 点容量运 1 SP 或 1')
-    expect(supply).toContain('**卸货后不得再移动**（4.7d）')
+    expect(supply).toContain('1 点容量运 1 SP 或 1')
+    expect(supply).toContain('卸货后不得再移动（4.7d）')
     const exclusive = readFileSync('src/components/exclusive/ExclusiveRulesPanel.vue', 'utf8')
-    expect(exclusive).toContain('Supply Table 到货在**均分**给两集群后**奇数点归 Guderian**')
+    expect(exclusive).toContain('Supply Table 到货在均分给两集群后奇数点归 Guderian')
     // F5：旧 Shells 段落随入口迁出删除，改用保留原文口径的那句（付款仍在炮击面板）
-    expect(exclusive).toContain('**Shells** 在炮击面板的「② 按初始列付补给」使用')
+    expect(exclusive).toContain('Shells 在炮击面板的「② 按初始列付补给」使用')
   })
 })

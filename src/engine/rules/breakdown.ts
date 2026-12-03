@@ -236,7 +236,7 @@ export function planBreakdownAbsorb(
       `${parent.id} 吸收 ${breakdown.id}（+${breakdown.steps} 军力）：${parent.steps} → ${parentStepsAfter}` +
       (overflowLost > 0 ? `（超印值的 ${overflowLost} 点直接丢失，13.9-1）` : '') +
       `；AR ${breakdown.ar} ≥ ${parent.ar}（20.0b）、标记与模式一致（20.0c）` +
-      (mandatory ? '；母单位减损 ⇒ 本阶段末**必须**吸收（20.0d）' : ''),
+      (mandatory ? '；母单位减损 ⇒ 本阶段末必须吸收（20.0d）' : ''),
   })
 }
 

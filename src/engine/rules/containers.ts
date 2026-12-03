@@ -528,7 +528,7 @@ export function deadPileView(input: {
     capacity: null,
     artwork: boxArtwork(boxId),
     notes: [
-      '13.5a：从死亡堆重建须由补员在**友方战斗模式 HQ 2 格内**的同格进行，且该格不在敌方 ZOC 内',
+      '13.5a：从死亡堆重建须由补员在友方战斗模式 HQ 2 格内的同格进行，且该格不在敌方 ZOC 内',
       '13.5c：AR 后有黄点的单位（`rebuildable = false`）被毁即永久移除，不可重建',
       '13.5b：拆分单位被摧毁后返回资源池，不重建',
       '1.6c：19 August 前每回合可经「特殊补员」免费重建死亡堆内的师（返场 −1 军力），不花 Pax/Eq',
@@ -633,12 +633,12 @@ export function specialReplBoxView(input: {
     capacity: null,
     artwork: boxArtwork(boxId),
     notes: [
-      `特殊补员**不可保存**：掷骰即用，用不掉即作废（1.6 表 1-6）`,
+      `特殊补员不可保存：掷骰即用，用不掉即作废（1.6 表 1-6）`,
       active
         ? `当前仍在 19 August 之前：可掷特殊补员（1.6c）`
         : `${endDate} 起特殊补员停止（1.6c）`,
       `重建表内标 special 的行（数据 charts-supply-repl.json）：${specialRows.join('、') || '（无）'}`,
-      `2.3a 的 Alarm 单位已在单位库标注（\`alarmLimit\`：3 / 5 / 7），上限按**算子类型**计`,
+      `2.3a 的 Alarm 单位已在单位库标注（\`alarmLimit\`：3 / 5 / 7），上限按算子类型计`,
     ],
     /*
      * 专规 2.3a 的数据缺口已补齐（2026-09-16）：单位库三条警戒算子带 `alarmLimit`，
@@ -1007,7 +1007,7 @@ export function breakdownBoxView(input: {
       '1.8a 表 1-4：轴心国 28× AR4 + 2× AR5 团；苏军 6× AR2 + 2× AR3 团（固定数量上限）',
       '20.0g：同一国籍共用一个拆分单位算子池（轴心国盟国各有独立池，不可与德方互换）',
       '20.0：由多军力单位拆分其中 1 点军力创建（最后一点军力永远不能创建），不消耗 MP（20.0e）',
-      '13.5b：拆分单位被摧毁后**返回资源池**，不重建',
+      '13.5b：拆分单位被摧毁后返回资源池，不重建',
     ],
     // 盒内存量是**计数**（专规 1.8a 的固定上限），而算子库只登记有限的拆分单位**型别**（同型别多枚，
     // 不再逐枚建记录）⇒ 两者数量不同是正常的，但必须说清楚，免得把「列出的枚数」当成「盒内存量」。
@@ -1632,10 +1632,10 @@ export function airBoxView(input: { side: Side; aircraft: readonly BoxUnitView[]
     capacity: null,
     artwork: boxArtwork(boxId),
     notes: [
-      '1.4a：盒内**基数无限**，任意数量飞机**每回合免费整备**（无需 SP、无 15.1C 的 EZOC 限制）',
+      '1.4a：盒内基数无限，任意数量飞机每回合免费整备（无需 SP、无 15.1C 的 EZOC 限制）',
       `1.4a：飞入地图的航程 —— 苏方 Red Air Force Box ↔ 62.xx 行 = ${airBoxRangeHexes('soviet')} 格；轴方 Luftwaffe Box ↔ 01.xx 行 = ${airBoxRangeHexes('axis')} 格`,
-      '1.4：地图外盒内**永远不允许战斗或轰炸**',
-      '1.4a：盒内「extra SP」只能经**空运任务**飞入地图（不能走铁路容量，1.6b Notes）',
+      '1.4：地图外盒内永远不允许战斗或轰炸',
+      '1.4a：盒内「extra SP」只能经空运任务飞入地图（不能走铁路容量，1.6b Notes）',
       '14.1a：只有 Active 飞机能执行任务；任务结束回到基地并转为 Inactive',
     ],
     dataGaps: [],
@@ -1719,10 +1719,10 @@ export function edgeBoxView(input: { box: EdgeBoxId; units: readonly BoxUnitView
     capacity: null,
     artwork: boxArtwork(boxId),
     notes: [
-      '1.4b：**仅苏方地面单位**可用；只在**移动阶段**进出（反应/进击阶段不得进出，撤退也不行）',
+      '1.4b：仅苏方地面单位可用；只在移动阶段进出（反应/进击阶段不得进出，撤退也不行）',
       `1.4b：进出均消耗 ${rules.entryMp} MP，或使用铁路容量`,
-      '1.4b：进入即须**停止移动**；离开时按「1T/单位」**免费**加注燃料（不耗 SP）',
-      '1.4b：盒内只有 trace supply —— **图上单位不得**从盒内取 SP 或追溯补给',
+      '1.4b：进入即须停止移动；离开时按「1T/单位」免费加注燃料（不耗 SP）',
+      '1.4b：盒内只有 trace supply —— 图上单位不得从盒内取 SP 或追溯补给',
       `1.4b 连接：${edgeBoxConnection(input.box) === 'northAndEast' ? '北、东边缘所有苏军补给源' : '南、东边缘所有苏军补给源'}`,
     ],
     dataGaps: [],
@@ -1842,8 +1842,8 @@ export function formationBoxView(input: {
     capacity: null,
     artwork: boxArtwork(boxId),
     notes: [
-      '13.7：编队标记**离图表示多单位编队**，降低堆叠密度；有 normal / fueled 两面',
-      '13.7：**至少一个所属单位须与标记同格**（除作 Fueling 提示外）',
+      '13.7：编队标记离图表示多单位编队，降低堆叠密度；有 normal / fueled 两面',
+      '13.7：至少一个所属单位须与标记同格（除作 Fueling 提示外）',
       '13.7a：同一多单位编队的不同部分必须 trace 到同一 HQ / 同一 direct-draw 源',
       '3.6f：编队标记随所属多单位编队；标记在图上，构成对对手隐藏（迷雾）',
     ],

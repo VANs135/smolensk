@@ -327,7 +327,7 @@ export function railSupplyPath(
       (usedExtenderKeys.size === 0
         ? ''
         : `（其中 ${usedExtenderKeys.size} 处经延补队接续，12.7a-B/C）`) +
-      `；其中**火车卸货格** ${detrainableHexes.length} 处（13.3c：铁路格 + 本方可用轨距的铁路边 13.3f + 村庄/城市/港口/工程 HQ + 无敌方 ZOC/占据）`,
+      `；其中火车卸货格 ${detrainableHexes.length} 处（13.3c：铁路格 + 本方可用轨距的铁路边 13.3f + 村庄/城市/港口/工程 HQ + 无敌方 ZOC/占据）`,
   }
 }
 

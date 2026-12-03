@@ -142,7 +142,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '1.5',
         driver: 'automatic',
         actions: [],
-        note: '掷 1 骰查天气表（1 受限飞行 / 2–6 正常；本作地面恒良好）；首回合按剧本指定不掷骰。★ 原文（`charts.json → tables.sop`）把「天气判定 / 先手判定」列在**段**一级，引擎把它们建成 `preTurn` 段的两个子步 ⇒ 本表按引擎口径把它们当**环节**；界面据此显示「阶段＝回合准备，环节＝天气判定 / 先手判定」（同一件事的两个层级视角，不在界面上并列两遍）',
+        note: '掷 1 骰查天气表（1 受限飞行 / 2–6 正常；本作地面恒良好）；首回合按剧本指定不掷骰。★ 原文（`charts.json → tables.sop`）把「天气判定 / 先手判定」列在段一级，引擎把它们建成 `preTurn` 段的两个子步 ⇒ 本表按引擎口径把它们当环节；界面据此显示「阶段＝回合准备，环节＝天气判定 / 先手判定」（同一件事的两个层级视角，不在界面上并列两遍）',
       },
       {
         id: 'preTurn.firstPlayerDetermination',
@@ -193,7 +193,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
          * 本步只是"段的宿主"，原条目仍是各自的规则落点（闸门、文档矩阵、`sopStepById` 都还在用）。
          * 因此 `REINFORCEMENT_SEGMENTS` 的「段 → 节集合」是**叠加**关系，不改变 7/5 的计数。
          */
-        note: '第二段宿主步（实现分层，不改变 7/5 节链）：段内依次掷 1.6c 特殊补员 → 3.6 随机事件 → 3.6 补给列车 → 3.3c 可变撤离 → 1.6b 补给表 / 补员表 → 2.3c 方面军预备队，全部产出汇进同一张待放手牌，再按共用放置方法统一落位。1.6c 是**掷 1 骰查特殊补员表**，不是「领取」',
+        note: '第二段宿主步（实现分层，不改变 7/5 节链）：段内依次掷 1.6c 特殊补员 → 3.6 随机事件 → 3.6 补给列车 → 3.3c 可变撤离 → 1.6b 补给表 / 补员表 → 2.3c 方面军预备队，全部产出汇进同一张待放手牌，再按共用放置方法统一落位。1.6c 是掷 1 骰查特殊补员表，不是「领取」',
       },
       {
         id: 'reinforcement.arrival',
@@ -264,7 +264,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
          *   · 苏方固定项「selected **randomly** from the 12-2-2 / 11-1-1 / 10-0-1 divisions that are
          *     **in the dead pile**（13-3-3 永不以此法重建），返回 **−1 step**」。
          */
-        note: '双方各掷自己的 Special Repl Table（苏方两项：死亡堆随机一个 12-2-2/11-1-1/10-0-1 步兵(民兵)师返场 −1 军力 ＋ 掷骰定「补给缓存 / Alarm」；轴方一项：掷骰定「补给缓存 / Aufk·Krd」）；**不可保存**（死亡堆没有即作废）；19 Aug 起停止由引擎按日期判；落点照 2.1（能直接拖取追溯补给的 HQ，否则边缘补给源格）',
+        note: '双方各掷自己的 Special Repl Table（苏方两项：死亡堆随机一个 12-2-2/11-1-1/10-0-1 步兵(民兵)师返场 −1 军力 ＋ 掷骰定「补给缓存 / Alarm」；轴方一项：掷骰定「补给缓存 / Aufk·Krd」）；不可保存（死亡堆没有即作废）；19 Aug 起停止由引擎按日期判；落点照 2.1（能直接拖取追溯补给的 HQ，否则边缘补给源格）',
       },
       {
         id: 'reinforcement.frontalReserves',
@@ -273,7 +273,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         driver: 'player',
         actions: [],
         sides: ['soviet'],
-        note: '22 Jul / 1 Aug / 1 Sep 三批，**必须当即领取**（SP ＋ 编制转化 ＋ 两次免费重建）',
+        note: '22 Jul / 1 Aug / 1 Sep 三批，必须当即领取（SP ＋ 编制转化 ＋ 两次免费重建）',
       },
     ],
   },
@@ -289,7 +289,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         driver: 'player',
         actions: ['breakout'],
         skipWhenIdle: true,
-        note: 'SOP 注：「before any other movement」⇒ **先于其它一切移动**；仅断补单位可尝试（运输点数首回合豁免）。★ 用户裁定②：**本方无事可做时自动跳过**（判据＝本环节无人参与 ⇒ 见 `workbench.playerSegmentSteps`）。★ **B47（2026-09-17）已接线**：store 的 `breakoutNow` / `breakoutCandidates` + 移动面板的「可尝试突围的单位」一节；12.8e-A 的路径事实由 store 的 `breakoutPathFacts` 备齐，判据仍在 `engine/rules/breakout.ts#canBreakout`。',
+        note: 'SOP 注：「before any other movement」⇒ 先于其它一切移动；仅断补单位可尝试（运输点数首回合豁免）。★ 用户裁定②：本方无事可做时自动跳过（判据＝本环节无人参与 ⇒ 见 `workbench.playerSegmentSteps`）。★ B47（2026-09-17）已接线：store 的 `breakoutNow` / `breakoutCandidates` + 移动面板的「可尝试突围的单位」一节；12.8e-A 的路径事实由 store 的 `breakoutPathFacts` 备齐，判据仍在 `engine/rules/breakout.ts#canBreakout`。',
       },
       {
         id: 'movement.modeAndMovement',
@@ -309,7 +309,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         ],
         note:
           '原文本环括住这些动作：改模式 5.4a、常规移动 6.x（含 4.5a-A 确认）、突袭 8.0（原文「发生在各个移动环节」）、' +
-          '铁路运输 13.3、换轨 13.3f、装载/卸载 13.2f、建造 13.8d / 工事 16.0b / 基地 15.3 / **基地缩减 15.4**、' +
+          '铁路运输 13.3、换轨 13.3f、装载/卸载 13.2f、建造 13.8d / 工事 16.0b / 基地 15.3 / 基地缩减 15.4、' +
           '20.0a 拆分（「开始移动」时机）；另含 12.11a 销毁补给站（原文即「己方移动/反应/进击阶段的移动环节」）',
       },
       {
@@ -318,7 +318,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '10.0 / 14.7b',
         driver: 'player',
         actions: ['barrage'],
-        note: '原文限定（air only；本作无海军）；炮兵轰炸属 F 段（见 `BARRAGE_SOURCES_BY_PHASE`）。低空扫射 14.7d 按 10.0 结算但属**移动环节**的空军任务',
+        note: '原文限定（air only；本作无海军）；炮兵轰炸属 F 段（见 `BARRAGE_SOURCES_BY_PHASE`）。低空扫射 14.7d 按 10.0 结算但属移动环节的空军任务',
       },
     ],
   },
@@ -335,7 +335,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         actions: [],
         note:
           '12.10e：为带 low/exhausted 标志的单位恢复部队储备（低下 2T、耗尽 4T；多军力单位按 RE 计），' +
-          '且**优先级高于**把 SP 用于追溯补给（12.10e-A）；SP 不足以完全恢复时消耗现有的**全部**补给，' +
+          '且优先级高于把 SP 用于追溯补给（12.10e-A）；SP 不足以完全恢复时消耗现有的全部补给，' +
           '只剩 1T 则直接浪费（12.10e-C）；恢复经 12.10e-B 的直接拖取 / 指挥部投递取得（12.3a·b）。' +
           '★ 2.2 原文只给段名、未列子步 ⇒ 本环按用户 2026-09-19 口径分出，次序＝条文的自然次序',
       },
@@ -347,10 +347,10 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         actions: ['supplyTrace', 'hqThrow'],
         note:
           '12.6：逐个战斗单位判「能否追溯到补给源」（12.6a 三种源；12.6b 源格有未抵消敌方 ZOC 即不可用）；' +
-          '追溯不到者可「吃图上补给」（12.6c：每 1T 喂最多 2RE、小数向上取整，**永不强迫**）' +
-          '或按 12.6d 标断补 ⇒ 12.8a 对**所有**断补堆叠检查损耗（12.8b 掷骰、12.8c 取列）。' +
-          '★ 12.5 燃料**不在本段**：12.5c 把付款绑在**消耗时刻**（「在发生燃料消耗的任何阶段」），' +
-          '故加油在 C/E/G 三段的**移动环节**当场付（用户 2026-09-19 口径：删掉原先多出来的「加油」环节）',
+          '追溯不到者可「吃图上补给」（12.6c：每 1T 喂最多 2RE、小数向上取整，永不强迫）' +
+          '或按 12.6d 标断补 ⇒ 12.8a 对所有断补堆叠检查损耗（12.8b 掷骰、12.8c 取列）。' +
+          '★ 12.5 燃料不在本段：12.5c 把付款绑在消耗时刻（「在发生燃料消耗的任何阶段」），' +
+          '故加油在 C/E/G 三段的移动环节当场付（用户 2026-09-19 口径：删掉原先多出来的「加油」环节）',
       },
     ],
   },
@@ -371,7 +371,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
          *   ⇒ 反应阶段按 通规 4.5a-A 停车的轮式单位**无处突袭**（第六批 BUG ①）。
          */
         actions: ['reserveRelease', 'move', 'overrun'],
-        note: '非行动方的**已释放预备**单位才可动（7.0a）；释放动作本身即 5.7b；7.0b：本阶段的轰炸与**突袭**照常结算',
+        note: '非行动方的已释放预备单位才可动（7.0a）；释放动作本身即 5.7b；7.0b：本阶段的轰炸与突袭照常结算',
       },
       {
         id: 'reaction.barrage',
@@ -394,7 +394,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '10.0',
         driver: 'player',
         actions: ['barrage'],
-        note: '2.2 SOP 卡面原文：「火炮射击 —— 只有火炮可以射击（10.1）」⇒ 本环节**只放炮兵**；空军轰炸与运输破坏按 14.2e 在各自允许的段的**轰炸环节**宣布（本段闸门不放行 `air.mission`，引擎另以 10.0e-C `wrongPhaseForair:combat` 兜底）',
+        note: '2.2 SOP 卡面原文：「火炮射击 —— 只有火炮可以射击（10.1）」⇒ 本环节只放炮兵；空军轰炸与运输破坏按 14.2e 在各自允许的段的轰炸环节宣布（本段闸门不放行 `air.mission`，引擎另以 10.0e-C `wrongPhaseForair:combat` 兜底）',
       },
       {
         id: 'combat.combat',
@@ -402,7 +402,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '9.2–9.13',
         driver: 'player',
         actions: ['attack', 'breakdown'],
-        note: '9.2 九步（含 9.10 选项、9.12 撤退、9.12g 推进）；9.13 进击标记**只在战斗阶段发起的攻击**才判（`battle.ts`：`exploitOnlyInCombatPhase`）；20.0a 的战后推进/撤退同属本环',
+        note: '9.2 九步（含 9.10 选项、9.12 撤退、9.12g 推进）；9.13 进击标记只在战斗阶段发起的攻击才判（`battle.ts`：`exploitOnlyInCombatPhase`）；20.0a 的战后推进/撤退同属本环',
       },
     ],
   },
@@ -417,7 +417,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '11.0a / 5.7b',
         driver: 'player',
         actions: ['reserveRelease', 'move', 'overrun'],
-        note: '只有行动方的**进击标记**单位或**已释放预备**可动（11.0a）；移动规则同 6.0，故含突袭 8.0',
+        note: '只有行动方的进击标记单位或已释放预备可动（11.0a）；移动规则同 6.0，故含突袭 8.0',
       },
       {
         id: 'exploitation.barrage',
@@ -425,7 +425,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '11.0 / 10.0',
         driver: 'player',
         actions: ['reserveRelease', 'barrage'],
-        note: '11.0b：预备可在进击阶段的**任何环节**释放，故轰炸环节也保留释放入口',
+        note: '11.0b：预备可在进击阶段的任何环节释放，故轰炸环节也保留释放入口',
       },
       {
         id: 'exploitation.combat',
@@ -433,7 +433,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '11.0 / 9.13b-B',
         driver: 'player',
         actions: ['reserveRelease', 'attack', 'breakdown'],
-        note: '11.0b：预备可在进击阶段的**任何环节**释放；9.13b-B：进击阶段的攻击**不再产生**进击标记',
+        note: '11.0b：预备可在进击阶段的任何环节释放；9.13b-B：进击阶段的攻击不再产生进击标记',
       },
     ],
   },
@@ -448,7 +448,7 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         rule: '2.2 注',
         driver: 'automatic',
         actions: ['cleanUp'],
-        note: '摘 DG 与进击标记、翻面燃料标记、移除敌方运输破坏标记——**无玩家动作**',
+        note: '摘 DG 与进击标记、翻面燃料标记、移除敌方运输破坏标记——无玩家动作',
       },
     ],
   },
@@ -645,7 +645,7 @@ export const OPERATION_TIMINGS: readonly OperationTiming[] = [
     rule: '12.5a',
     segments: ['movement.modeAndMovement', 'reaction.movement', 'exploitation.movement'],
     needsFuel: true,
-    note: '轮式/履带**战斗单位**只要消耗 MP 就必须已付燃料，「即使就移动一格」；步行单位与运输点数永不需燃料',
+    note: '轮式/履带战斗单位只要消耗 MP 就必须已付燃料，「即使就移动一格」；步行单位与运输点数永不需燃料',
   },
   {
     operation: 'overrun',
@@ -662,7 +662,7 @@ export const OPERATION_TIMINGS: readonly OperationTiming[] = [
     rule: '12.5b',
     segments: ['combat.combat', 'exploitation.combat'],
     needsFuel: false,
-    note: '战斗段（与进击段的战斗环节）内宣告与结算，**不需燃料**',
+    note: '战斗段（与进击段的战斗环节）内宣告与结算，不需燃料',
   },
   {
     operation: 'defend',
@@ -670,7 +670,7 @@ export const OPERATION_TIMINGS: readonly OperationTiming[] = [
     rule: '12.5b',
     segments: ['combat.combat', 'exploitation.combat'],
     needsFuel: false,
-    note: '被动发生（对方在战斗环节宣告攻击时），**不需燃料**',
+    note: '被动发生（对方在战斗环节宣告攻击时），不需燃料',
   },
   {
     operation: 'barrage',
@@ -692,7 +692,7 @@ export const OPERATION_TIMINGS: readonly OperationTiming[] = [
       'exploitation.barrage',
     ],
     needsFuel: false,
-    note: '四个段各有轰炸环节（来源限定见 `BARRAGE_SOURCES_BY_PHASE`），另 C 段**移动环节**可低空扫射（14.7d）；**不需燃料**',
+    note: '四个段各有轰炸环节（来源限定见 `BARRAGE_SOURCES_BY_PHASE`），另 C 段移动环节可低空扫射（14.7d）；不需燃料',
   },
   {
     operation: 'retreat',
@@ -700,7 +700,7 @@ export const OPERATION_TIMINGS: readonly OperationTiming[] = [
     rule: '12.5b',
     segments: ['combat.combat', 'exploitation.combat'],
     needsFuel: false,
-    note: '9.2 九步流程内的**撤退步**（不是独立环节），**不需燃料**',
+    note: '9.2 九步流程内的撤退步（不是独立环节），不需燃料',
   },
   {
     operation: 'advanceAfterCombat',
@@ -708,7 +708,7 @@ export const OPERATION_TIMINGS: readonly OperationTiming[] = [
     rule: '12.5b',
     segments: ['combat.combat', 'exploitation.combat'],
     needsFuel: false,
-    note: '9.2 九步流程内的**推进步**，**不需燃料**',
+    note: '9.2 九步流程内的推进步，不需燃料',
   },
   {
     operation: 'payFuel',
@@ -722,9 +722,9 @@ export const OPERATION_TIMINGS: readonly OperationTiming[] = [
     ],
     needsFuel: false,
     note:
-      '★ 燃料**不在 D 段**（用户 2026-09-19 口径）：12.5c 把付款绑在**消耗时刻**' +
-      '（「在发生燃料消耗的**任何阶段**，单位都应在燃料消耗时支付」），而补给段不发生燃料消耗 ⇒ ' +
-      '付款只在 C/E/G 三段的**移动环节**当场做（12.5a/12.5f：开拔与离开入场格前须已付）。' +
+      '★ 燃料不在 D 段（用户 2026-09-19 口径）：12.5c 把付款绑在消耗时刻' +
+      '（「在发生燃料消耗的任何阶段，单位都应在燃料消耗时支付」），而补给段不发生燃料消耗 ⇒ ' +
+      '付款只在 C/E/G 三段的移动环节当场做（12.5a/12.5f：开拔与离开入场格前须已付）。' +
       '燃料的时机由 12.5c 给出，2.2 段名未列它 ⇒ 引擎时机表把它记在 `TIMING_DEFERRED_ACTIONS`',
   },
 ]

@@ -148,7 +148,7 @@ export function planVariableReinforcement(
   }
 
   const parts = [
-    `补给表（1.6b${late ? '，19 Aug 起 Late 档' : ''}）：2 骰 ${input.supplyDice} ⇒ **${sp} SP**`,
+    `补给表（1.6b${late ? '，19 Aug 起 Late 档' : ''}）：2 骰 ${input.supplyDice} ⇒ ${sp} SP`,
     `补员表（1.6b${late ? '，19 Aug 起 −1' : ''}）：有效值 ${effectiveRepl} ⇒ ` +
       `Ftr ${repl.ftr} / Tac ${repl.tac} / Pax ${repl.pax} / Eq ${repl.eq}`,
   ]
@@ -205,14 +205,14 @@ export function planRandomEvent(input: {
       roll: input.dice,
       kind: 'supplyTrain',
       sp: RANDOM_EVENT_SUPPLY_TRAIN_SP,
-      detail: `2 骰 ${input.dice} ⇒ Supply Train（${rowLabel}）：任一可卸货格 +${RANDOM_EVENT_SUPPLY_TRAIN_SP} SP，**不用 Rail Cap**（3.6）`,
+      detail: `2 骰 ${input.dice} ⇒ Supply Train（${rowLabel}）：任一可卸货格 +${RANDOM_EVENT_SUPPLY_TRAIN_SP} SP，不用 Rail Cap（3.6）`,
     }
   }
   return {
     roll: input.dice,
     kind: 'aircraft',
     aircraftType: value,
-    detail: `2 骰 ${input.dice} ⇒ ${value}（${rowLabel}）：该型飞机**立即全部变非激活**（被派往地图外任务，3.6）`,
+    detail: `2 骰 ${input.dice} ⇒ ${value}（${rowLabel}）：该型飞机立即全部变非激活（被派往地图外任务，3.6）`,
   }
 }
 

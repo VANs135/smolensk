@@ -243,7 +243,7 @@ export function createConstructionDomain(deps: ConstructionDeps) {
     // 12.1b（用户 2026-11-13）：装载中的 SP 也是补给站，可作为付款站
     const dump = dumpId === null ? null : (dumpById(dumpId) ?? null)
     if (dump === null) {
-      pushLog('warning', '建造费用须由**己方补给站**支付（12.1b/12.3a）⇒ 请先指定付款站', rule)
+      pushLog('warning', '建造费用须由己方补给站支付（12.1b/12.3a）⇒ 请先指定付款站', rule)
       return false
     }
     const payment = planSpPayment({ holdings: { sp: dump.sp, t: dump.t }, wantT })

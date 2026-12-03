@@ -398,7 +398,7 @@ export function planAirUnload(input: {
       limitT,
       rule: '14.9f',
       detail:
-        `空运卸载 ${String(cargoT)} T：超出上限 ${String(limitT)} T 的部分由**在目的地格变为非激活**的运输机` +
+        `空运卸载 ${String(cargoT)} T：超出上限 ${String(limitT)} T 的部分由在目的地格变为非激活的运输机` +
         `承运 ⇒ 允许一并卸载（14.9f / 14.9e-A）`,
     })
   }
@@ -411,7 +411,7 @@ export function planAirUnload(input: {
     detail:
       `空运卸载上限 ${String(limitT)} T（15.0b-C${input.isAirstrip ? ' / 15.2C' : ''}）：` +
       `本格本环节已卸 ${String(input.usedT)} T ⇒ 本次只能卸 ${String(allowedT)} T，` +
-      `${String(cargoT - allowedT)} T **不能卸载**（除非承运机在目的地格变为非激活，14.9e-A）`,
+      `${String(cargoT - allowedT)} T 不能卸载（除非承运机在目的地格变为非激活，14.9e-A）`,
   })
 }
 

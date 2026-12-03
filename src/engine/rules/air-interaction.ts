@@ -477,7 +477,7 @@ export function airTransportProfile(input: {
       capacityMultiplier: 2,
       endsInactiveAtDestination: false,
       returnRangeHexes: range / 2,
-      detail: `${String(distance)} 格 ≤ 航程 ${String(range)} 的一半 ⇒ **运输容量翻倍**，返航限 ${String(range / 2)} 格内（14.9e-C）`,
+      detail: `${String(distance)} 格 ≤ 航程 ${String(range)} 的一半 ⇒ 运输容量翻倍，返航限 ${String(range / 2)} 格内（14.9e-C）`,
     }
   if (distance <= range)
     return {
@@ -494,7 +494,7 @@ export function airTransportProfile(input: {
     capacityMultiplier: 1,
     endsInactiveAtDestination: true,
     returnRangeHexes: 0,
-    detail: `${String(distance)} 格 > 航程 ${String(range)} 但 ≤ 两倍 ⇒ 双程飞法：飞机在**目的地空军基地变为非激活**（不返航）（14.9e-A）`,
+    detail: `${String(distance)} 格 > 航程 ${String(range)} 但 ≤ 两倍 ⇒ 双程飞法：飞机在目的地空军基地变为非激活（不返航）（14.9e-A）`,
   }
 }
 
@@ -980,8 +980,8 @@ export interface InterceptionResponse {
 const INTERCEPTION_REFUSAL_DETAILS: Readonly<Record<string, string>> = {
   missionAlreadyIntercepted: '本任务已被拦截过一次（14.5：每个任务只能被拦截一次）',
   missionHexOutsidePatrolZone:
-    '任务格不在拦截方的巡逻区内（14.5 / 14.4c：巡逻区由**本方基地 + 激活战斗机**向外 10 格产生）',
-  noActiveFighterInPatrolZone: '巡逻区内没有可用的**激活战斗机**（14.5：一次仅一架战斗机拦截）',
+    '任务格不在拦截方的巡逻区内（14.5 / 14.4c：巡逻区由本方基地 + 激活战斗机向外 10 格产生）',
+  noActiveFighterInPatrolZone: '巡逻区内没有可用的激活战斗机（14.5：一次仅一架战斗机拦截）',
 }
 
 export function planInterceptionResponse(input: {
@@ -2036,7 +2036,7 @@ export function planCargoLoss(input: {
     excessT,
     rule: '14.4g',
     detail:
-      `防空后容量 ${input.capacityAfter} T ⇒ 可用装载量按**有利于货物存留**取整为 ${allowedT} T` +
+      `防空后容量 ${input.capacityAfter} T ⇒ 可用装载量按有利于货物存留取整为 ${allowedT} T` +
       `（载货 ${loadedT} T；` +
       (excessT > 0 ? `须摧毁超出部分 ${excessT} T，由玩家选择摧毁哪几件` : '无超出部分') +
       '）',

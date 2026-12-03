@@ -348,7 +348,7 @@ export function createSupplyPhaseDomain(ports: SupplyPhasePorts) {
         .join('、')}）；实际消耗 ${actualSpentT} T` +
         (recovery.unmet.length > 0 ? `；仍未恢复 ${recovery.unmet.length} 个` : '') +
         (degradedIds.length > 0
-          ? `；另有 ${degradedIds.length} 个因**各自的可达站**不足重新核算（恢复或浪费按实际付款落实）`
+          ? `；另有 ${degradedIds.length} 个因各自的可达站不足重新核算（恢复或浪费按实际付款落实）`
           : '') +
         `；付款站 ${stations.join('、') || '（无）'}`,
       '12.10e',

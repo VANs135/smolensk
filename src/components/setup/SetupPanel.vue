@@ -486,15 +486,15 @@ function sideLabel(side: Side): string {
       rule="IV / 2.2"
     >
       <p class="muted">
-        未落位的条目**视为本局移除**（用户口径）；收束即建会话、写共识结论并进入回合准备（2.2）。
+        未落位的条目视为本局移除（用户口径）；收束即建会话、写共识结论并进入回合准备（2.2）。
         本面板不再提供第二个「开始游戏」按钮 —— 修前这里有三个入口（本面板 / 流程条「开局」/
         决策队列 「完成初设」），点哪个都能开局，行为却各不一致。
       </p>
     </RuleNote>
     <p class="muted">
-      选剧本即**自动初设**固定格号 / 死亡堆 / 多点位 / †（整堆落原文格，超 10 RE
+      选剧本即自动初设固定格号 / 死亡堆 / 多点位 / †（整堆落原文格，超 10 RE
       时在盘面散开）的单位（棋子按算子链接配子、SP 与运输点与空军基地
-      按面额拆算子、剧本明示的**军力减损已自动扣除**）。其余项进下面的「初设单位 box」。初设源：{{
+      按面额拆算子、剧本明示的军力减损已自动扣除）。其余项进下面的「初设单位 box」。初设源：{{
         sourceDetail
       }}
     </p>
@@ -568,7 +568,7 @@ function sideLabel(side: Side): string {
         没有可用的空军基地格（14.1a）：点这一枚上方的「入盒」直接进图外盒。
       </p>
       <p v-else class="muted">
-        在地图上点**青柠色高亮格**落位（候选格由引擎按 IV-A / IV-I / 14.1a 给出）。
+        在地图上点青柠色高亮格落位（候选格由引擎按 IV-A / IV-I / 14.1a 给出）。
       </p>
     </div>
 
@@ -633,7 +633,7 @@ function sideLabel(side: Side): string {
 
     <p class="muted">
       「完成初设」（地图左上角的决策队列）会把 box
-      里**尚未落位**的项记为「本局移除，不存在」，随后建会话并进入第一阶段（2.2）。
+      里尚未落位的项记为「本局移除，不存在」，随后建会话并进入第一阶段（2.2）。
       共识开关列表已默认全部勾选（专规 4.0），无需逐条点选。
     </p>
 
@@ -702,7 +702,7 @@ function sideLabel(side: Side): string {
 
       <!-- 编制抽取（★ 2026-11-11：不再选剧本自动抽；摆完初设后由玩家点按钮抽一次） -->
       <p class="muted">
-        编制抽取（ch10 / ch11）：**摆完初设单位后抽取一次**（骰走种子化 rng，与其余抽取同一口径）。
+        编制抽取（ch10 / ch11）：摆完初设单位后抽取一次（骰走种子化 rng，与其余抽取同一口径）。
         B 增援段不再有这一步 —— 抽签带来的变化（位置 / 模式 / 进死亡堆）都属初设。抽完即永久收起；
         池成员与抽取记录仍在「记录轨与容器」的剧本抽取盒里。
       </p>
@@ -756,7 +756,7 @@ function sideLabel(side: Side): string {
           照此摆位（ch10）
         </BaseButton>
         <p class="muted num">
-          原文只给算法：从所列位置**沿道路**连续西移 3 格（SW/NW，且每步必须临 road 边）。 引擎按
+          原文只给算法：从所列位置沿道路连续西移 3 格（SW/NW，且每步必须临 road 边）。 引擎按
           `edges.road` 自动算落点并当场摆位；无合法道路落点 ⇒ 该师留在所列位置，不猜、不补。
           仅在旧存档缺落点时才需要在这里点地图补；缺任一条即整笔拒绝。
         </p>
@@ -792,7 +792,7 @@ function sideLabel(side: Side): string {
       <p class="muted">
         卡车满载（通规 IV-C/D + 13.2h）：剧本页原文「{{ setup.truckLoadSummary.raw }}」⇒ 本剧本
         <template v-if="setup.truckLoadSummary.mode === 'choose_loaded'">
-          **由玩家自选**
+          由玩家自选
           {{ setup.truckLoadSummary.fullCount }} 辆满载（其余空载）：勾选后按「核验并登记」落账。
         </template>
         <template v-else>
@@ -832,7 +832,7 @@ function sideLabel(side: Side): string {
 
       <!-- SP 归属划分（12.1d + Setup Note F + 3.4b） -->
       <p class="muted">
-        SP 归属划分（12.1d）：通用 SP 算子双方共用，**谁带上图即谁拥有**。
+        SP 归属划分（12.1d）：通用 SP 算子双方共用，谁带上图即谁拥有。
         <template v-if="setup.spOwnershipEntryVisible">
           轴方地图内 SP 还要在初设期逐个点名装甲集群（Setup Note F / 3.4b）——每个轴方补给站都必须选
           Guderian 或 Hoth（摆一个确认一个；未选不算摆完，不能核验，也不能开局）。 一键自动初设按

@@ -1626,7 +1626,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   /** 开始一次待点格（只有本 store 的动作会调） */
   function beginHexPick(pick: PendingHexPick): void {
     pendingHexPick.value = pick
-    pushLog('info', `请在**地图上点一格**：${pick.label}（${pick.rule}）`, pick.rule)
+    pushLog('info', `请在地图上点一格：${pick.label}（${pick.rule}）`, pick.rule)
   }
 
   /** 退掉待点态（Esc / 取消按钮） */
@@ -1725,7 +1725,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const allowed = arrivalCandidates.value[index] ?? []
     if (allowed.length === 0) {
       const detail = arrivalPlacements.value[index]?.detail ?? '该条目没有可放的格'
-      pushLog('warning', `该到达条目**不能在地图上选格**：${detail}（13.6）`, '13.6')
+      pushLog('warning', `该到达条目不能在地图上选格：${detail}（13.6）`, '13.6')
       return false
     }
     beginHexPick({
@@ -1755,7 +1755,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const allowed = arrivalCandidates.value[index] ?? []
     if (allowed.length === 0) {
       const detail = arrivalPlacements.value[index]?.detail ?? '该条目没有可放的格'
-      pushLog('warning', `该到达条目**不能在地图上选格**：${detail}（13.6）`, '13.6')
+      pushLog('warning', `该到达条目不能在地图上选格：${detail}（13.6）`, '13.6')
       return false
     }
     beginHexPick({
@@ -1830,7 +1830,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     } else {
       const dump = spDumps.value.find((item) => item.id === railMoveInputs.value.fromDumpId) ?? null
       if (dump === null || dump.side !== side) {
-        pushLog('warning', 'SP 铁路运货：请先指定**己方**的起运补给站（13.3a）', '13.3a')
+        pushLog('warning', 'SP 铁路运货：请先指定己方的起运补给站（13.3a）', '13.3a')
         return
       }
       from = dump.hex
@@ -4803,7 +4803,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       const dump = spDumps.value.find((item) => item.id === railMoveInputs.value.fromDumpId) ?? null
       if (dump === null || dump.side !== side) {
         railMoveError.value = { rule: '13.3a', reason: 'railMoveSpNeedsOwnDump' }
-        pushLog('warning', 'SP 铁路运货：请先指定**己方**的起运补给站（13.3a）', '13.3a')
+        pushLog('warning', 'SP 铁路运货：请先指定己方的起运补给站（13.3a）', '13.3a')
         return false
       }
       const amount = Math.max(1, Math.trunc(railMoveInputs.value.spAmount))
@@ -7653,7 +7653,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   } {
     const shared = sharedInput ?? buildBreakoutSharedFacts()
     const index = shared.index
-    const mobility = unit.faces.move.mobility // 12.8e-A：以**移动模式**的 MA 类型判
+    const mobility = unit.faces.move.mobility // 12.8e-A：以移动模式的 MA 类型判
     const side = unit.side
     // 起点克隆成 plain：原实现每个节点都读 `unit.hex`（Pinia 代理）做 sameHex，放大响应式开销
     const start: HexRef = { col: unit.hex.col, row: unit.hex.row }
@@ -9619,7 +9619,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (nkvdCheck.data.forced) {
       pushLog(
         'warning',
-        `${nameOf(inputs.defenderArUnitId)} 担任行动值单位（专规 2.3b：NKVD 边防团被攻击时必须担任）；代价是**所有防御选项都须当作损失吃下**`,
+        `${nameOf(inputs.defenderArUnitId)} 担任行动值单位（专规 2.3b：NKVD 边防团被攻击时必须担任）；代价是所有防御选项都须当作损失吃下`,
         '专规 2.3b',
       )
     }
@@ -9848,9 +9848,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
          * （修前会停在一个填不动的选项页上，只能靠"死人撤退"凑过 9.10a）。
          */
         (record.optionsSkipped === 'attackerWipedOut'
-          ? '；攻方已全灭 ⇒ **跳过攻方的选项**（9.10c 例 B：防御者可以忽略），直接进守方结算'
+          ? '；攻方已全灭 ⇒ 跳过攻方的选项（9.10c 例 B：防御者可以忽略），直接进守方结算'
           : record.optionsSkipped === 'defenderWipedOut'
-            ? '；守方已全灭 ⇒ **跳过守方的选项**（9.10a 的选项与 9.12 的撤退都无单位可承受），直接进撤退/收束'
+            ? '；守方已全灭 ⇒ 跳过守方的选项（9.10a 的选项与 9.12 的撤退都无单位可承受），直接进撤退/收束'
             : ''),
       data.rule === '9.10c' ? '9.10c' : '9.11c',
     )
@@ -10266,7 +10266,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       return false
     }
     if (unit.side !== activeSide.value) {
-      pushLog('warning', '只能对**当前方**的单位做补给检查（12.6：补给按方归属）', '12.6')
+      pushLog('warning', '只能对当前方的单位做补给检查（12.6：补给按方归属）', '12.6')
       return false
     }
     const settlement = traceSettlement.value
@@ -10640,7 +10640,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (requirement === null) {
       pushLog(
         'danger',
-        '12.4：战斗补给在**战斗的当口**支付（9.5 的「战斗补给」步 / 12.4），不在补给检查里预付 —— ' +
+        '12.4：战斗补给在战斗的当口支付（9.5 的「战斗补给」步 / 12.4），不在补给检查里预付 —— ' +
           '请在战斗会话的「战斗补给（12.4）」里点补给站付款',
         '12.4',
       )
@@ -10695,7 +10695,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       if (wasPending) retryBeginMove()
       pushLog(
         'success',
-        `${target.name} 已加注（12.5c-C：1 T）；燃料已补给状态**只在本阶段有效**（12.5c-C）` +
+        `${target.name} 已加注（12.5c-C：1 T）；燃料已补给状态只在本阶段有效（12.5c-C）` +
           `${wasPending ? '；已按当前开拔意图重试移动' : '；现在可以移动'}`,
         '12.5c-C',
       )
@@ -10811,12 +10811,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         ids.map((id) => units.value.find((unit) => unit.instanceId === id)?.name ?? id).join('、')
       pushLog(
         'warning',
-        `12.6f：编队 ${formation} 的战斗单位**未 trace 到同一来源**（${reason}）⇒ ` +
+        `12.6f：编队 ${formation} 的战斗单位未 trace 到同一来源（${reason}）⇒ ` +
           `${namesOf(result.coveredUnitIds)} 仍获追溯补给` +
           (result.commonSource === null
             ? ''
             : `（共同来源 ${hexLabel(result.commonSource.hex)}）`) +
-          `，${namesOf(result.uncoveredUnitIds)} 必须**吃图上补给**（12.6c），否则断补（12.6d）`,
+          `，${namesOf(result.uncoveredUnitIds)} 必须吃图上补给（12.6c），否则断补（12.6d）`,
         '12.6f',
       )
     }
@@ -11062,7 +11062,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     // 7.0a：反应段由非阶段玩家行动 ⇒「己方」取 `actingSide`
     if (dump.side !== actingSide.value) {
-      pushLog('warning', '只能销毁**己方**的补给站（12.11a）', '12.11a')
+      pushLog('warning', '只能销毁己方的补给站（12.11a）', '12.11a')
       return false
     }
     const verdict = canAttemptDumpDestruction({
@@ -11931,7 +11931,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (state.step !== 'advance' || state.attackType !== 'overrun') return false
     pushLog(
       'info',
-      '8.0 / 9.12g-D：成功的突袭后**必须**战后推进（所有攻击单位进入该格，无额外 MP）⇒ 自动收束推进步',
+      '8.0 / 9.12g-D：成功的突袭后必须战后推进（所有攻击单位进入该格，无额外 MP）⇒ 自动收束推进步',
       '9.12g-D',
     )
     return confirmCombatAdvance()
@@ -15255,7 +15255,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       'info',
       lost === 0
         ? `${Object.keys(doomed).join(' / ')} 补员无剩余（13.5：不可保存）`
-        : `${Object.keys(doomed).join(' / ')} 补员清零 ${lost} 点（13.5：只补 1 step 且**不可保存**）`,
+        : `${Object.keys(doomed).join(' / ')} 补员清零 ${lost} 点（13.5：只补 1 step 且不可保存）`,
       '13.5',
     )
   }
@@ -15974,7 +15974,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         if (!quiet) {
           pushLog(
             'info',
-            `${created.name} 以**未加油**到场：部署不需燃料，但移动离开入场格须先付燃料（12.5f）`,
+            `${created.name} 以未加油到场：部署不需燃料，但移动离开入场格须先付燃料（12.5f）`,
             '12.5f',
           )
         }
@@ -16112,7 +16112,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         reinforcementError.value = { rule: '13.6', reason: `arrivalUnitNotResolved:${demand.raw}` }
         pushLog(
           'danger',
-          `单位库里找不到「${demand.name ?? demand.raw}」对应算子 ⇒ 请在**这一条到达需求的"库中型号"里挑一枚**再点投放（13.6：引擎不臆造条目→算子的映射）`,
+          `单位库里找不到「${demand.name ?? demand.raw}」对应算子 ⇒ 请在这一条到达需求的"库中型号"里挑一枚再点投放（13.6：引擎不臆造条目→算子的映射）`,
           '13.6',
         )
         return false
@@ -16898,7 +16898,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       if (base === null || base.side !== unit.side) {
         pushLog(
           'warning',
-          `${unit.name} 是空军算子：返场须落在**本方空军基地**（专规 1.6：at any airbase, Active）`,
+          `${unit.name} 是空军算子：返场须落在本方空军基地（专规 1.6：at any airbase, Active）`,
           '专规 1.6',
         )
         return false
@@ -17289,7 +17289,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (!banned) return false
     pushLog(
       'warning',
-      `专规 3.3d：**轴心国多单位编队不得整编**（${action}只对无编队单位/苏方开放）—— 本动作被拒，未改动任何账本`,
+      `专规 3.3d：轴心国多单位编队不得整编（${action}只对无编队单位/苏方开放）—— 本动作被拒，未改动任何账本`,
       '专规 3.3d',
     )
     return true
@@ -17626,7 +17626,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (timing === null) {
       pushLog(
         'warning',
-        '20.0a：只有在**开始移动 / 战后推进 / 战后撤退**这三个时机才能创建拆分单位（该单位当前不处在其中任何一个）',
+        '20.0a：只有在开始移动 / 战后推进 / 战后撤退这三个时机才能创建拆分单位（该单位当前不处在其中任何一个）',
         '20.0a',
       )
       return false
@@ -17721,7 +17721,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       reinforcementError.value = { rule: '20.0d', reason: `absorbOnlyAtSegmentEnd:${phase.value}` }
       pushLog(
         'warning',
-        `吸收被拒：20.0d 只在**阶段末（H 清理）**发生，当前是 ${phase.value}`,
+        `吸收被拒：20.0d 只在阶段末（H 清理）发生，当前是 ${phase.value}`,
         '20.0d',
       )
       return false
@@ -17737,7 +17737,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       reinforcementError.value = { rule: '20.0d', reason: `breakdownNotOnMap:${breakdownId}` }
       pushLog(
         'warning',
-        `吸收被拒：拆分单位 ${breakdownId} 不在图上（20.0d 须选**图上**的拆分单位实例）`,
+        `吸收被拒：拆分单位 ${breakdownId} 不在图上（20.0d 须选图上的拆分单位实例）`,
         '20.0d',
       )
       return false
@@ -18081,7 +18081,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         rule: '2.3c',
         reason: `frontalReservesAlreadyClaimed:${batch.date}`,
       }
-      pushLog('warning', `${batch.date} 这一批方面军预备队**已经领过**（不能重复，2.3c）`, '2.3c')
+      pushLog('warning', `${batch.date} 这一批方面军预备队已经领过（不能重复，2.3c）`, '2.3c')
       return false
     }
     /*
@@ -18098,7 +18098,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const oldRecord = conversionRecordFor(batch.convertFrom)
     if (oldRecord === null) {
       obligations.push(
-        `${batch.convertFrom} 须按 1.6a **移出游戏**（产物单位库没有这个算子 ⇒ 请手工处理）`,
+        `${batch.convertFrom} 须按 1.6a 移出游戏（产物单位库没有这个算子 ⇒ 请手工处理）`,
       )
     } else {
       /*
@@ -18891,7 +18891,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const where = dump === undefined ? '该补给站' : hexLabel(dump.hex)
     const detail =
       failure.reason === 'newSpMustBeAssignedToAPanzerGroup'
-        ? `${where} 的 SP **尚未归属**任何装甲集群（3.4b）⇒ 先在专规面板为它声明归属`
+        ? `${where} 的 SP 尚未归属任何装甲集群（3.4b）⇒ 先在专规面板为它声明归属`
         : `${where} 的 SP 归属与受益编队不符（3.4b：错误集群的 SP 不能支付${purpose}成本）`
     return `${detail}`
   }

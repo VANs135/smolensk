@@ -205,4 +205,36 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(shell).toContain("'popover--sheet': props.sheet")
     expect(shell).toContain('height: `${area.bottom - area.top}px`')
   })
+
+  it('模板正文不再出现 Markdown 双星号', () => {
+    const offenders: string[] = []
+    for (const file of walk(root).filter((path) => path.endsWith('.vue'))) {
+      const lines = read(file).split('\n')
+      let inComment = false
+      let inScript = false
+      let inStyle = false
+      lines.forEach((line, index) => {
+        if (/<script/.test(line)) inScript = true
+        if (/<\/script>/.test(line)) {
+          inScript = false
+          return
+        }
+        if (inScript) return
+        if (/<style/.test(line)) inStyle = true
+        if (/<\/style>/.test(line)) {
+          inStyle = false
+          return
+        }
+        if (inStyle) return
+        if (/<!--/.test(line)) inComment = true
+        if (inComment) {
+          if (/-->/.test(line)) inComment = false
+          return
+        }
+        if (/^\s*(\*[^*]|\/\*|\/\/)/.test(line)) return
+        if (line.includes('**')) offenders.push(`${file}:${index + 1}`)
+      })
+    }
+    expect(offenders).toEqual([])
+  })
 })

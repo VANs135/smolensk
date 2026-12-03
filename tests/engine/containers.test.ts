@@ -798,7 +798,7 @@ describe('W7 C12：地图外空军盒（1.4a）与边缘盒（1.4b）', () => {
     expect(view.side).toBe('soviet')
     expect(view.connection).toBe('southAndEast')
     expect(view.holdings).toHaveLength(1)
-    expect(view.notes.join('｜')).toContain('进入即须**停止移动**')
+    expect(view.notes.join('｜')).toContain('进入即须停止移动')
     expect(edgeBoxView({ box: 'northeast', units: [] }).connection).toBe('northAndEast')
   })
 

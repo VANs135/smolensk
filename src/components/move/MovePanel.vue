@@ -299,8 +299,8 @@ function hoverUnit(id: string | null): void {
     <SessionStep v-if="workbench.overrunZocHeld !== null" item="move:continue">
       <p class="num">
         <BaseTag kind="warning">4.5a</BaseTag>
-        突袭进入 {{ hexLabel(workbench.overrunZocHeld) }}（敌方 ZOC）：该格单位**不得离开**，
-        须**再突袭**（点相邻敌方格）或**停**在原格。
+        突袭进入 {{ hexLabel(workbench.overrunZocHeld) }}（敌方 ZOC）：该格单位不得离开，
+        须再突袭（点相邻敌方格）或停在原格。
       </p>
       <!-- R10：这一状态原先只留一行提示，面板上没有可点的出口；补上两个真实动作 -->
       <div class="row">

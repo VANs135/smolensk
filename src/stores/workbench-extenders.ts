@@ -365,7 +365,7 @@ export function createExtendersDomain(deps: ExtendersDeps) {
       }
       pushLog(
         'warning',
-        `${unit.name} 没有合法崩溃落点 ⇒ 留在原格并翻面到运输点数面；**须按 9.14c 进行夺取判定**（9.14d 重要提示）`,
+        `${unit.name} 没有合法崩溃落点 ⇒ 留在原格并翻面到运输点数面；须按 9.14c 进行夺取判定（9.14d 重要提示）`,
         '9.14d',
       )
       // 12.8a：崩溃不重判其他单位的断补标记

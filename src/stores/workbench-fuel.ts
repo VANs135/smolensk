@@ -209,9 +209,9 @@ export function createFuelDomain(ports: FuelDomainPorts) {
           ids.map((id) => units.value.find((unit) => unit.instanceId === id)?.name ?? id).join('、')
         pushLog(
           'danger',
-          `13.7a：这些受益单位**不是同一个来源**（须同一指挥部投递或同一站直接拖取）⇒ ` +
+          `13.7a：这些受益单位不是同一个来源（须同一指挥部投递或同一站直接拖取）⇒ ` +
             `${namesOf(partition.commonUnitIds)} 可走${method === 'hq' ? 'HQ' : '编队'}法，` +
-            `${namesOf(partition.singleUnitIds)} 必须改用**单独单位法**（各 1 T）`,
+            `${namesOf(partition.singleUnitIds)} 必须改用单独单位法（各 1 T）`,
           '13.7a',
         )
         return
@@ -227,7 +227,7 @@ export function createFuelDomain(ports: FuelDomainPorts) {
       if (ineligible.length > 0) {
         pushLog(
           'danger',
-          `12.5c-B/12.5e：HQ 法只覆盖**独立单位**（3.2f：不属多单位编队、也非多军力单位）⇒ ` +
+          `12.5c-B/12.5e：HQ 法只覆盖独立单位（3.2f：不属多单位编队、也非多军力单位）⇒ ` +
             `${ineligible.map((unit) => `${unit.name}${unit.formation === null ? '' : `（编队 ${unit.formation}）`}`).join('、')}` +
             ` 不能用 HQ 法；请改用编队法（12.5c-A）或单独单位法（12.5c-C，每单位 1 T）`,
           '12.5c-B',
@@ -248,12 +248,12 @@ export function createFuelDomain(ports: FuelDomainPorts) {
           pushLog(
             'danger',
             previous.originKey !== originKey
-              ? `12.5e：${paidHq.name} 的**燃料窗口**内已在 ${previous.originKey} 投递过 —— ` +
-                  `燃料已补给的指挥部**每个阶段只能在单独一个位置**投递（本次不改动任何账本）；` +
-                  `若要换位置，请在它移动**开始前**选定投递基点（起始格或结束格）`
-              : `12.5c-B：${paidHq.name} 的**燃料窗口**还没结束（${previous.originKey} 投递，覆盖 ` +
-                  `${String(previous.coveredIds.length)} 枚）—— 12.5d 明写指挥部燃料标记要到**本方清理阶段**才移除 ⇒ ` +
-                  `窗口内**无需重复付款**（本次不改动任何账本）；未被它覆盖的独立单位请用 **12.5c-C 单独单位法**（每枚 1T）`,
+              ? `12.5e：${paidHq.name} 的燃料窗口内已在 ${previous.originKey} 投递过 —— ` +
+                  `燃料已补给的指挥部每个阶段只能在单独一个位置投递（本次不改动任何账本）；` +
+                  `若要换位置，请在它移动开始前选定投递基点（起始格或结束格）`
+              : `12.5c-B：${paidHq.name} 的燃料窗口还没结束（${previous.originKey} 投递，覆盖 ` +
+                  `${String(previous.coveredIds.length)} 枚）—— 12.5d 明写指挥部燃料标记要到本方清理阶段才移除 ⇒ ` +
+                  `窗口内无需重复付款（本次不改动任何账本）；未被它覆盖的独立单位请用 12.5c-C 单独单位法（每枚 1T）`,
             previous.originKey !== originKey ? '12.5e' : '12.5c-B',
           )
           return
@@ -264,7 +264,7 @@ export function createFuelDomain(ports: FuelDomainPorts) {
     if (dump === null) {
       pushLog(
         'danger',
-        '12.3a：燃料必须从**己方补给站**取 ⇒ 先在「燃料付款来源」里点选一座补给站（不存在凭空可用的池子）',
+        '12.3a：燃料必须从己方补给站取 ⇒ 先在「燃料付款来源」里点选一座补给站（不存在凭空可用的池子）',
         '12.3a',
       )
       return
@@ -280,10 +280,10 @@ export function createFuelDomain(ports: FuelDomainPorts) {
       if (previous !== undefined) {
         pushLog(
           'danger',
-          `12.5c-A：编队 ${fuelFormation} 的**编队油窗口**还没结束（上次来源 ${previous.sourceLabel}，` +
-            `覆盖 ${String(previous.coveredIds.length)} 枚）—— 12.5d 明写编队标记要到**本方清理阶段**才翻回，` +
-            `期间**一整个编队只付 1SP** ⇒ 本次不改动任何账本；该编队其余成员请按 ` +
-            `**12.5c-C 单独单位法**（每枚 1T）付`,
+          `12.5c-A：编队 ${fuelFormation} 的编队油窗口还没结束（上次来源 ${previous.sourceLabel}，` +
+            `覆盖 ${String(previous.coveredIds.length)} 枚）—— 12.5d 明写编队标记要到本方清理阶段才翻回，` +
+            `期间一整个编队只付 1SP ⇒ 本次不改动任何账本；该编队其余成员请按 ` +
+            `12.5c-C 单独单位法（每枚 1T）付`,
           '12.5c-A',
         )
         return
@@ -313,7 +313,7 @@ export function createFuelDomain(ports: FuelDomainPorts) {
     if (!fuelDumpAllowedForTargets(dump, targets)) {
       pushLog(
         'danger',
-        `13.2g：${hexLabel(dump.hex)} 的 SP 装载在**编内卡车**上，只允许**同一多单位编队内**的单位取用` +
+        `13.2g：${hexLabel(dump.hex)} 的 SP 装载在编内卡车上，只允许同一多单位编队内的单位取用` +
           `（本次受益单位不在该编队内）⇒ 本次不改动任何账本`,
         '13.2g',
       )
@@ -331,10 +331,10 @@ export function createFuelDomain(ports: FuelDomainPorts) {
        */
       const methodReason =
         method === 'hq'
-          ? '12.5c-B/12.5e：HQ 法要求这座站是**某座指挥部拖得到**的，且该指挥部的**投递距离覆盖全部受益单位**（投递距离须在所有独立单位移动开始前一次算定）'
+          ? '12.5c-B/12.5e：HQ 法要求这座站是某座指挥部拖得到的，且该指挥部的投递距离覆盖全部受益单位（投递距离须在所有独立单位移动开始前一次算定）'
           : method === 'formation'
-            ? '12.5c-A/13.7a：编队法要求**全体受益单位共用同一来源**（同一指挥部投递或同一站直接拖取）；做不到时，只让**同源的那部分**用编队法，其余按 13.7a 改用单独单位法'
-            : '12.5c-C：单独单位法要求每个受益单位**自己**在 5 MP 直拖距离内或相邻（12.3a/12.3c）'
+            ? '12.5c-A/13.7a：编队法要求全体受益单位共用同一来源（同一指挥部投递或同一站直接拖取）；做不到时，只让同源的那部分用编队法，其余按 13.7a 改用单独单位法'
+            : '12.5c-C：单独单位法要求每个受益单位自己在 5 MP 直拖距离内或相邻（12.3a/12.3c）'
       pushLog('danger', `燃料付款来源不可达：${hexLabel(dump.hex)} —— ${methodReason}`, '12.5c')
       pushLog(
         'info',
@@ -464,9 +464,9 @@ export function createFuelDomain(ports: FuelDomainPorts) {
       if (leftOut.length > 0) {
         pushLog(
           'info',
-          `12.5c-A：编队 ${fuelFormation} 中另有 ${String(leftOut.length)} 枚**不在本次来源范围内**` +
+          `12.5c-A：编队 ${fuelFormation} 中另有 ${String(leftOut.length)} 枚不在本次来源范围内` +
             `（${leftOut.map((unit) => `${unit.name}@${hexLabel(unit.hex)}`).join('、')}）—— ` +
-            `按 12.5c-A 它们**不参与**本次编队加油，日后开拔须用 **12.5c-C 单独单位法**（每枚 1T）`,
+            `按 12.5c-A 它们不参与本次编队加油，日后开拔须用 12.5c-C 单独单位法（每枚 1T）`,
           '12.5c-A',
         )
       }
@@ -478,7 +478,7 @@ export function createFuelDomain(ports: FuelDomainPorts) {
         (paidHq === null
           ? ''
           : `（12.5e：投递基点 ${hexLabel(paidHq.hex)}，本阶段覆盖 ${String(coveredIds.length)} 枚，` +
-            `含投递距离内**未被点选**的独立单位）`),
+            `含投递距离内未被点选的独立单位）`),
       plan.data.rule,
     )
     // ⑭ 接线：燃料支付（12.5c 三法）入会话日志（本笔不掷骰；费用按规则复核）

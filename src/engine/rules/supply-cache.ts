@@ -268,7 +268,7 @@ export function useSupplyCacheAsForage(input: ForageUseInput): RuleOutcome<Forag
     coveredHexes: 'allWithinThrowRange',
     detail:
       `Forage（21.10）：在 ${input.hqHex.col}.${input.hqHex.row} 的友方 HQ 花掉一枚补给缓存 ⇒ 为其投递距离` +
-      `（${input.hqThrowRangeHexes} 格）内**所有**战斗单位提供追溯补给（仅限断补首回合；不可用于矛头部队）`,
+      `（${input.hqThrowRangeHexes} 格）内所有战斗单位提供追溯补给（仅限断补首回合；不可用于矛头部队）`,
   })
 }
 
