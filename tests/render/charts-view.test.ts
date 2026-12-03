@@ -224,7 +224,8 @@ describe('B16：托盘与右栏的接线（源码守卫）', () => {
   it('★ 右栏只读：对局台的胜利面板**不带** `referee`，验证页那一份才带', () => {
     const game = readFileSync('src/views/GameTableView.vue', 'utf8')
     const verify = readFileSync('src/views/WorkbenchView.vue', 'utf8')
-    expect(game).toContain('<VictoryPanel />')
+    // v32：对局台的胜利条目并入 p44 战况单段（StatusVictoryPanel），仍不带 referee
+    expect(game).toContain('<StatusVictoryPanel v-else />')
     expect(game).not.toContain('<VictoryPanel referee')
     expect(verify).toContain('<VictoryPanel referee />')
   })

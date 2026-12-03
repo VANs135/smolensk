@@ -14,6 +14,7 @@ import {
 } from '@/stores'
 
 import { CORE_HEX, groundRecord, placeGround } from '../flows/sop-harness'
+import { readStoreSource } from '../shared/store-source'
 
 /**
  * Pre-Turn（回合准备，2.2 / 1.5 / 2.3）阶段的界面收敛
@@ -139,10 +140,13 @@ describe('Pre-Turn：先手判定作答即自动推进到 A 段（2.3，用户 2
 })
 
 describe('Pre-Turn：显示口径与界面其余处一致（中文段名 / 天气）', () => {
-  it('结算记录的阶段名用「回合准备」，不混英文 Pre-Turn', () => {
-    const panel = readFileSync('src/components/session/SettlementLogPanel.vue', 'utf8')
-    expect(panel).toContain("preTurn: '回合准备'")
-    expect(panel).not.toContain("preTurn: 'Pre-Turn'")
+  it('结算记录的阶段名用中文「回合准备 / 准备」，不混英文 Pre-Turn', () => {
+    const columns = readFileSync('src/render/settlement-log-columns.ts', 'utf8')
+    const workbench = readStoreSource('workbench')
+    expect(columns).toContain("preTurn: '准备'")
+    expect(workbench).toContain("preTurn: '回合准备'")
+    expect(columns).not.toContain("preTurn: 'Pre-Turn'")
+    expect(workbench).not.toContain("preTurn: 'Pre-Turn'")
   })
 
   it('流程条上的天气显示中文（正常飞行 / 受限飞行），不裸露枚举值', () => {

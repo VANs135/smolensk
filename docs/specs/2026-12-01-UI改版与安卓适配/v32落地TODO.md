@@ -35,7 +35,10 @@
 - 读档后必须进棋桌：首页读档只载入会话、不换视图，会停在首页且没有回到对局的入口。现 `SaveLoadDialog.loadNow()` 成功后 `ui.navigate('game')` 并关窗。
 - p26 已实机打开：补给阶段点本方 7 枚堆叠 `3.25`，右贴边 320 整高 sheet、6 列 × 40px、7 枚全显、首枚点选白框、无底部说明；抬头为「轴方堆叠 3.25」。战斗态「攻方单位」抬头仍未单独验。
 - 裸 Markdown 双星号按渲染缺陷清理：`.vue` 模板 11 个组件、`.ts` 规则/投影文案 30 个文件全部去掉 `**`；`ui-diet-batch6` 加模板正文守卫，`containers` / `panel-rule-text-folding` 的旧断言同步改成无线文本。提交 `6a443209`。
-- 旧源码守卫按 v32 现状同步：战况抽屉改按 `statusView` 单段、容器已移入盒抽屉、战报行表改走 `settlementActionShortOf`、设置菜单独立为 `GearMenu`。提交 `2d3ac905`、`70d026ce`。全量 vitest 其余失败尚未逐条归因，不能据此宣称整仓全绿。
+- 旧源码守卫按 v32 现状同步：战况抽屉改按 `statusView` 单段、容器已移入盒抽屉、战报行表改走 `settlementActionShortOf`、设置菜单独立为 `GearMenu`。提交 `2d3ac905`、`70d026ce`。
+- 2026-12-03 收尾：再同步 9 个仍按 v32 前结构断言的旧守卫——胜利条目改断 `StatusVictoryPanel`、顶栏盒带改断 `topBoxButtons`、导轨 `aria-controls` 改断 status 菜单双目标、补给账本 / 增援 / 容器改断 `statusView` 与盒抽屉分块、阶段名改断 `settlement-log-columns.ts` + `workbench`、盒贴图按钮按现有三类（死亡堆 / 拆分取用 / 空军整备）计 3 处；`pre-turn-stage` 改用 `readStoreSource()` 过解构门禁；裸星号两条断言改为无线文本。
+- 验证：`npx vitest run --exclude "**/ai-selfplay*" --exclude "**/intro-selfplay*"` → **679 files / 6713 tests，6713 passed、0 failed**（两条 AI 双自对打用例按用户偏好不纳入本轮）。`npx eslint src --quiet` 退出 0，`npm run build` 退出 0。
+- 未落项不变：另有 10 帧只换壳、62 帧未逐帧落地，见下表与分组；`p142`/`p143` 仍只有源码守卫，待实机复看。
 
 ## 已完成（26 帧）
 

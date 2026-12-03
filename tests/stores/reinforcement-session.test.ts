@@ -196,8 +196,10 @@ describe('B17a：分段渲染与两处入口（源码守卫）', () => {
   it('★ 对局台：右栏 `only="info"`、会话只挂**一个** `reinforce` 会话框（R1：不再按子环节分两框）；验证页仍挂全量', () => {
     const game = readFileSync('src/views/GameTableView.vue', 'utf8')
     const verify = readFileSync('src/views/WorkbenchView.vue', 'utf8')
-    // 右栏只读信息
-    expect(game).toContain('<ReinforcementPanel only="info" />')
+    // 右栏只读信息（v32：战况菜单按项只留当前一段）
+    expect(game).toContain(
+      '<ReinforcementPanel v-else-if="statusView === \'reinforcement\'" only="info" />',
+    )
     // 会话框：增援段全程同一个 `reinforce` 框（不按子环节拆成 arrival/rebuild 两框）
     expect(game).toContain(
       '<ReinforcementPanel v-else-if="session.kind === \'reinforce\'" embedded />',

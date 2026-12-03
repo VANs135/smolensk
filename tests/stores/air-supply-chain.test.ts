@@ -317,7 +317,9 @@ describe('B15d/B15e：分段渲染与视图接线（源码守卫）', () => {
     const statusEnd = view.indexOf('</aside>', statusStart)
     expect(statusStart).toBeGreaterThan(-1)
     const statusBlock = view.slice(statusStart, statusEnd)
-    expect(statusBlock).toContain('<SupplyPanel only="ledger" />')
+    expect(statusBlock).toContain(
+      '<SupplyPanel v-else-if="statusView === \'supply\'" only="ledger" />',
+    )
     // 点非战斗单位 ⇒ `unit` 会话，按类型分派到 UnitPanel
     expect(view).toContain('<UnitPanel v-else-if="session.kind === \'unit\'" />')
     // 空军任务 / 补给检查仍各按"动作段"进会话

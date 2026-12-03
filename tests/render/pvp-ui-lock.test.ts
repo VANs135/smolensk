@@ -40,7 +40,9 @@ describe('PVP 操作与 UI 零泄露', () => {
   it('只读时收起会改盘面的按钮，但本方信息仍按阵营保留', () => {
     expect(isolation).toContain("group.key === hotseat.viewerSide || group.key === 'shared'")
     expect(isolation).not.toContain('if (onlineSpectating.value) return []')
-    expect(table).toContain('v-for="(group, gi) in boxRailGroups"')
+    expect(table).toContain('v-for="item in topBoxButtons"')
+    expect(table).toContain('const { buttons: topBoxButtons, capacityCard, iconPath: topBoxIconPath }')
+
     expect(table).toContain('v-if="boxAnchorCards.length > 0"')
     expect(table).toContain(
       'v-if="!onlineSpectating"\n        type="button"\n        class="gt__band-btn gt__band-undo"',

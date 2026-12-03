@@ -33,9 +33,13 @@ describe('盒贴图按钮：只加盒内唯一入口', () => {
     expect(source).toContain('unit.badge')
   })
 
-  it('贴图上只有已知的两类盒内按钮（拆分取用 / 空军整备），没有为"统一"批量铺按钮', () => {
+  it('贴图上只有已知的三类盒内按钮（死亡堆 / 拆分取用 / 空军整备），没有为"统一"批量铺按钮', () => {
     const source = face()
     const actions = source.match(/class="face__action"/g) ?? []
-    expect(actions).toHaveLength(2)
+    expect(actions).toHaveLength(3)
+    // 三类按钮各自挂在自己的分区判据上，不是无差别铺开
+    expect(source).toContain("region.kind === 'dead_pile'")
+    expect(source).toContain("region.kind === 'breakdown_pool'")
+    expect(source).toContain('containers.activateAirBox(')
   })
 })

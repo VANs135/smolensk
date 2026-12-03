@@ -40,7 +40,9 @@ describe('U1-a：L0 常驻条', () => {
   })
 
   it('低频入口由棋桌导轨打开设置抽屉', () => {
-    expect(VIEW).toContain('aria-controls="\'table-drawer-\' + item.id"')
+    // v32：战况是菜单项，其 aria-controls 同时指向 168 菜单与状态抽屉
+    expect(VIEW).toContain("'table-status-menu table-drawer-status'")
+    expect(VIEW).toContain("'table-drawer-' + item.id")
     expect(VIEW).toContain('id="table-drawer-settings"')
     // 批 6：设置抽屉拆成「视图 / 对局控制 / 记录器」三组
     expect(VIEW).toContain('<h2>视图</h2>')

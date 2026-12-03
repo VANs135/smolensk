@@ -29,7 +29,7 @@ describe('U0：同一信息全界面只出现一次', () => {
   })
 
   it('12.3b-A 的「只能送即用补给」只出现一处', () => {
-    expect(occurrences(supplyPanel(), '只能送**需要立即使用**的补给')).toBe(1)
+    expect(occurrences(supplyPanel(), '投递只能送需要立即使用的补给')).toBe(1)
   })
 
   it('12.6「只对战斗单位要求追溯补给」只出现一处', () => {
@@ -42,8 +42,8 @@ describe('U0：同一信息全界面只出现一次', () => {
 
   it('12.5a 的「轮式/履带战斗单位」原文只出现一处', () => {
     // 用户 2026-11-10：付款区移到加油窗 ⇒ 原文只在 FuelPanel 出现一次（移动窗不再复述）
-    expect(occurrences(fuelPanel(), '轮式/履带**战斗单位**')).toBe(1)
-    expect(occurrences(movePanel(), '轮式/履带**战斗单位**')).toBe(0)
+    expect(occurrences(fuelPanel(), '轮式/履带战斗单位')).toBe(1)
+    expect(occurrences(movePanel(), '轮式/履带战斗单位')).toBe(0)
   })
 
   it('空军「停在空军基地格」只出现一处', () => {

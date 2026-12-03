@@ -253,11 +253,17 @@ describe('B17a-2：分段渲染与入口（源码守卫）', () => {
     expect(panel).not.toContain('setup.drawSetupEffectsNow(')
   })
 
-  it('★ 对局台：右栏 `only="info"`、会话 `only="actions"`；验证页仍挂全量', () => {
+  it('★ 对局台：盒信息在盒抽屉 `only="info"`、会话 `only="actions"`；验证页仍挂全量', () => {
     const game = readFileSync('src/views/GameTableView.vue', 'utf8')
     const verify = readFileSync('src/views/WorkbenchView.vue', 'utf8')
-    // R3：状态抽屉按段只留一段 ⇒ 容器块是链尾的 `v-else`（仍是 `only="info"`）
-    expect(game).toMatch(/<ContainersPanel\s+v-else\s+only="info"\s*\/>/)
+    // v32：容器块移入盒抽屉（`table-drawer-box`），不再占战况链尾
+    const boxStart = game.indexOf("openedDrawers.has('box')")
+    const boxEnd = game.indexOf('</aside>', boxStart)
+    expect(boxStart).toBeGreaterThan(-1)
+    expect(boxEnd).toBeGreaterThan(boxStart)
+    const boxBlock = game.slice(boxStart, boxEnd)
+    expect(boxBlock).toMatch(/<ContainersPanel\s+only="info"\s+:box-id="boxSheetId"\s*\/>/)
+    expect(game).toContain('session.kind === \'containers\'" only="actions"')
     expect(game).toContain('session.kind === \'containers\'" only="actions"')
     expect(verify).toMatch(/<ContainersPanel\s*\/>/)
   })
