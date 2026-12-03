@@ -40,9 +40,9 @@ describe('U0：同一信息全界面只出现一次', () => {
     expect(occurrences(reinforcementPanel(), '被锁的师不能移动')).toBe(1)
   })
 
-  it('12.5a 的「轮式/履带战斗单位」原文只出现一处', () => {
-    // 用户 2026-11-10：付款区移到加油窗 ⇒ 原文只在 FuelPanel 出现一次（移动窗不再复述）
-    expect(occurrences(fuelPanel(), '轮式/履带战斗单位')).toBe(1)
+  it('12.5a 的规则原文不再进对局窗', () => {
+    // v32：操作面板只留当前决定，规则原文移出 FuelPanel / MovePanel
+    expect(occurrences(fuelPanel(), '轮式/履带战斗单位')).toBe(0)
     expect(occurrences(movePanel(), '轮式/履带战斗单位')).toBe(0)
   })
 

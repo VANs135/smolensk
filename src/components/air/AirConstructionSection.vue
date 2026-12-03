@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue'
 
-import { BaseButton, BaseTag, RuleNote } from '@/components/base'
+import { BaseButton, BaseTag } from '@/components/base'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import UiField from '@/components/UiField.vue'
 import { counterImageUrlOf, hexLabel, useWorkbenchStore } from '@/stores'
@@ -99,18 +99,7 @@ onBeforeUnmount(() => {
 
 <template>
   <hr />
-  <RuleNote
-    title="修建空军基地 / 简易机场：选目标格 + 工程兵 + 付款站，一格一任务"
-    rule="15.3 / 13.8d"
-  >
-    <p class="muted">
-      修建（15.3）：只能在移动阶段，且只能由具工程能力的单位执行（13.8d：战斗模式或 DG
-      朝战斗面、本阶段未移动、半径 2 格步行 MP内、一格一任务）。空军基地 1 SP/级、
-      每回合 +1 级、上限 3 级。简易机场按 15.2A：修建 1 T、升格为一级基地 3 T；
-      每格至多一个空中设施（4.8）。简易机场永不缩减降级（15.2E）。
-    </p>
-  </RuleNote>
-  <div v-if="props.page && (showBaseBuild || showAirstripBuild)" class="row">
+<div v-if="props.page && (showBaseBuild || showAirstripBuild)" class="row">
     <label class="field">
       目标格
       <UiField v-model="workbench.constructionInputs.hexText" class="input" placeholder="36.13" />

@@ -48,11 +48,10 @@ describe('#10 移动准备窗不再承载「支付燃料」（入口改为右键
 })
 
 describe('#7 说明文字下屏，只留单位与按钮', () => {
-  it('★ 结束移动的说明沉到面板末尾（排在收束按钮之后，且是折叠体）', () => {
+  it('★ 结束移动的说明不再进窗内（v32：对局窗只留当前决定）', () => {
     const text = movePanel()
-    const note = text.indexOf('结束 / 撤销 / 放弃本次移动')
-    expect(note).toBeGreaterThan(text.indexOf('workbench.abortMoveNow()'))
-    expect(text.slice(note - 60, note)).toContain('RuleNote')
+    expect(text).not.toContain('结束 / 撤销 / 放弃本次移动')
+    expect(text).not.toContain('<RuleNote')
   })
 
   it('★ 收束步只留按钮：`abortMoveNow` 之后到段末不再挂 muted 说明块', () => {
@@ -63,10 +62,9 @@ describe('#7 说明文字下屏，只留单位与按钮', () => {
     expect(text.slice(start, end)).not.toContain('class="muted"')
   })
 
-  it('★ 加油窗的规则原文在末尾折叠，屏上只有单位与按钮', () => {
+  it('★ 加油窗的规则原文不再进窗内（v32：不做规则查询入口）', () => {
     const text = fuelPanel()
-    const note = text.indexOf('燃料：三种付法与时点')
-    expect(note).toBeGreaterThan(text.indexOf('workbench.payFuel()'))
-    expect(text.slice(note - 60, note)).toContain('RuleNote')
+    expect(text).not.toContain('燃料：三种付法与时点')
+    expect(text).not.toContain('<RuleNote')
   })
 })

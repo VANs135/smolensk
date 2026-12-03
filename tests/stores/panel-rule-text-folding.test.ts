@@ -3,21 +3,17 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /**
- * 批 C 切片 2（用户口径 9.16 #18）：「对局窗口**不要太多规则文字，有标题即可**」
+ * 批 C 切片 2（用户口径 9.16 #18）→ v32 收口：**对局窗只留当前决定，不挂规则查询入口**。
  *
- * 做法：新增 `RuleNote`（**标题一行 + 折叠的原文**，用浏览器原生 `<details>`，无需脚本、键盘可达），
- * 把各面板里**成段**的规则说明（≥ **140 字**）收进去；短句仍是行内提示（§16.09 的文字三类允许"环节提示"）。
+ * 批 C 曾把成段规则收进 `RuleNote`（标题 + 折叠原文）；v32 定稿取消对局窗内的规则查询，
+ * 操作面板不再出现纯文本 `RuleNote`。仅两处**带控件**的包装保留（补给来源 / 初设西移），
+ * 规则总览窗 `ExclusiveRulesPanel` 与教学引导不受此限。
  *
- * ## 判据（本文件钉的东西）
- *   ① 组件形态：`RuleNote` 真的可折叠（模板里有 `<details>` / `<summary>`），且标题与规则号都渲染；
- *   ② **数量化守卫**：六个面板里**没有超过 190 字的 `p.muted` 段**（`<RuleNote>` 体内除外——那是折叠体）；
- *   ③ 折叠不是只做一两个：这六个面板**合计**至少 12 处 `RuleNote`；
- *   ④ 正文**没有被删**：抽两处断言折叠体里仍含原文的关键句（改动不能靠"删规则文字"蒙混）。
- *
- * ## 测法边界（如实交代）
- *   · 本仓库不挂组件渲染测试 ⇒ "折起来以后真的收起了版面、展开能看见"靠**源码形态**断言（`<details>` 原生行为）
- *     与人眼；像素与交互手感不在此覆盖；
- *   · 阈值 190 字是**本轮的取舍线**（≥ 190 收、< 190 留作行内提示），不是规则书里的数。
+ * 判据：
+ *   ① 组件形态仍可折叠（保留给规则总览）；
+ *   ② 六个操作面板里没有超过 140 字的行内 `p.muted`；
+ *   ③ 空军 / 战斗 / 增援 / 移动 / 加油面板里 `<RuleNote>` 为 0；
+ *   ④ 规则总览仍保留原文关键句，操作面板的原文已撤。
  */
 
 const PANELS = [
@@ -98,24 +94,25 @@ describe('批 C 切片 2：规则文字收成"标题 + 折叠"（RuleNote）', (
     expect(offenders).toEqual([])
   })
 
-  it('③ 折叠做在六个面板上（合计 ≥ 20 处 RuleNote）', () => {
-    const counts = PANELS.map((file) => {
-      const text = readFileSync(file, 'utf8')
-      return (text.match(/<RuleNote/g) ?? []).length
-    })
-    const total = counts.reduce((sum, count) => sum + count, 0)
-    expect(total).toBeGreaterThanOrEqual(20)
-    // 至少四个面板各自用了它（不是全堆在一个文件里）
-    expect(counts.filter((count) => count > 0).length).toBeGreaterThanOrEqual(4)
+  it('③ 对局操作面板不再挂 RuleNote，规则总览保留', () => {
+    for (const file of [
+      'src/components/air/AirPanel.vue',
+      'src/components/combat/CombatPanel.vue',
+      'src/components/reinforcement/ReinforcementPanel.vue',
+      'src/components/move/MovePanel.vue',
+      'src/components/fuel/FuelPanel.vue',
+    ]) {
+      expect(readFileSync(file, 'utf8')).not.toContain('<RuleNote')
+    }
+    const exclusive = readFileSync('src/components/exclusive/ExclusiveRulesPanel.vue', 'utf8')
+    expect((exclusive.match(/<RuleNote/g) ?? []).length).toBeGreaterThanOrEqual(5)
   })
 
-  it('④ 折叠**不删正文**：抽查两处原文关键句仍在（且在被折叠的正文里）', () => {
+  it('④ 规则总览保留原文；操作面板的规则长段已撤', () => {
     const supply = readFileSync('src/components/supply/SupplyPanel.vue', 'utf8')
-    expect(supply).toContain('1 点容量运 1 SP 或 1')
-    expect(supply).toContain('卸货后不得再移动（4.7d）')
+    expect(supply).not.toContain('开启后按 12.0 章逐步结算')
     const exclusive = readFileSync('src/components/exclusive/ExclusiveRulesPanel.vue', 'utf8')
     expect(exclusive).toContain('Supply Table 到货在均分给两集群后奇数点归 Guderian')
-    // F5：旧 Shells 段落随入口迁出删除，改用保留原文口径的那句（付款仍在炮击面板）
     expect(exclusive).toContain('Shells 在炮击面板的「② 按初始列付补给」使用')
   })
 })

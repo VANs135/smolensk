@@ -44,7 +44,8 @@ describe('游戏桌 dock：自动步无待决不误报完成态', () => {
 describe('轴方增援窗：2.3c 块只属于苏方', () => {
   it('★ 方面军预备队 SessionStep 带 activeSide 判据', () => {
     const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
-    const at = panel.indexOf('title="方面军预备队')
+    // v32 起规则说明条已撤，锚点改用实际分支变量
+    const at = panel.indexOf('没有方面军预备队到货')
     expect(at).toBeGreaterThan(-1)
     const stepOpen = panel.lastIndexOf('<SessionStep', at)
     expect(stepOpen).toBeGreaterThan(-1)

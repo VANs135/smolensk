@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { BaseButton, BasePanel, BaseTag, RuleNote, RuleTip, UI_COPY } from '@/components/base'
+import { BaseButton, BasePanel, BaseTag, RuleTip, UI_COPY } from '@/components/base'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import OpsLossPicker from '@/components/ops/OpsLossPicker.vue'
 import { SessionStep } from '@/components/session'
@@ -1254,19 +1254,7 @@ const displayedBases = computed(() => {
       <template v-if="showsRefit">
         <hr />
         <!-- 批 C 切片 2（用户口径 #18「有标题即可」）：成段规则文字收成标题 + 折叠 -->
-        <RuleNote
-          title="整备：点地图上的机场格 ⇒ 小窗「整备（15.1）」⇒ 勾飞机 ⇒ 点金黄补给站付 1T"
-          rule="15.1"
-        >
-          <p class="muted">
-            整备（15.1）：只在飞机整备阶段（A 段）进行；每基地每阶段一次；费用
-            1T；容量＝基地等级×2 （简易机场 1 架）；未抵消的敌方 ZOC
-            内不可整备；天气从不禁止（15.1D）。 在盘面上做：点地图上的机场格 ⇒
-            小窗里点「整备（15.1）」⇒ 勾选要整备的飞机 ⇒ 点地图上金黄高亮的补给站付
-            1T（与其它补给消耗同一方式）。
-          </p>
-        </RuleNote>
-        <p v-if="workbench.ownAirBases.length === 0" class="muted">当前方没有空军基地（15.0）。</p>
+<p v-if="workbench.ownAirBases.length === 0" class="muted">当前方没有空军基地（15.0）。</p>
         <div v-for="base in displayedBases" :key="base.id" class="row">
           <BaseTag :kind="base.isAirstrip === true ? 'warning' : 'info'">
             {{ hexLabel(base.hex) }}
@@ -1301,19 +1289,7 @@ const displayedBases = computed(() => {
       <template v-if="showsReduce">
         <!-- ── ③ 基地缩减（15.4） ── -->
         <hr />
-        <RuleNote
-          title="缩减基地：指定执行单位 ⇒ 点「缩减一级」；每基地每阶段一次、不耗 SP"
-          rule="15.4"
-        >
-          <p class="muted">
-            基地缩减（15.4）：只在移动阶段；由基地格内的战斗单位（被指定后 RE 合计 ≥1）
-            或2 格步行 MP 内的具工程能力单位执行，逐员战斗模式且本阶段未移动；每基地每阶段一次；
-            永不降到 1 级以下（15.0c）；不耗 SP。
-            15.2E：简易机场在任何情况下都不可缩减降级（伤害或自愿都不行；上表已把简易机场列出，
-            点它的「缩减一级」会被引擎按 15.2E 直接拒绝）。
-          </p>
-        </RuleNote>
-        <div v-for="base in displayedBases" :key="`reduce-${base.id}`" class="row">
+<div v-for="base in displayedBases" :key="`reduce-${base.id}`" class="row">
           <BaseTag kind="neutral">{{ hexLabel(base.hex) }}（{{ base.level }} 级）</BaseTag>
           <template v-if="base.isAirstrip === true">
             <span class="num">简易机场不可缩减（15.2E）</span>
@@ -1364,16 +1340,7 @@ const displayedBases = computed(() => {
       <template v-if="showsCapture">
         <!-- ── ④ 基地夺取（9.14f，表 17-6） ── -->
         <hr />
-        <RuleNote title="夺取敌方基地：进入基地格即夺取，逐机掷夺取表（表 17-6）" rule="9.14f">
-          <p class="muted">
-            基地夺取（9.14f）：移动/进击阶段有可攻击单位进入敌方基地格 ⇒
-            基地被夺取并立即归夺取方使用
-            （算子翻面）；无论天气都要为格内每架飞机掷夺取表（表 17-6）：+2 该机激活、+2
-            由战后推进 夺取；幸存者必须转移到距离 2
-            倍内的任意友方基地并转非激活，无处可转则摧毁。
-          </p>
-        </RuleNote>
-        <div class="row">
+<div class="row">
           <label class="field">
             <input v-model="workbench.airInputs.baseCaptureByAdvance" type="checkbox" />
             由战后推进夺取（+2，9.14f）

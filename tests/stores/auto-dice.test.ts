@@ -121,7 +121,8 @@ describe('B28：界面上的手填骰面已撤（源码守卫）', () => {
      */
     const reinf = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
     expect(reinf).not.toContain('骰面自动（')
-    expect(reinf).toContain('骰面与表名只在结算日志里')
+    // v32：这句规则说明已移出对局窗，过程只留在结算日志
+    expect(reinf).not.toContain('骰面与表名只在结算日志里')
   })
 })
 

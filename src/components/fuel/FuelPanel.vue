@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { BaseButton, BasePanel, BaseTag, RuleNote, RuleTip, UI_COPY } from '@/components/base'
+import { BaseButton, BasePanel, BaseTag, RuleTip, UI_COPY } from '@/components/base'
 import { hexLabel, useMapViewStore, useWorkbenchStore } from '@/stores'
 
 /**
@@ -127,15 +127,7 @@ const paid = computed(() => subject.value?.fuelled ?? false)
       </template>
 
       <div class="notes">
-        <RuleNote title="燃料：三种付法与时点" rule="12.5a / 12.5c">
-          <p class="muted">
-            12.5a「轮式/履带战斗单位要消耗 MP 的话，玩家必须消耗燃料补给，否则不能消耗任何
-            MP——即使就移动一格」；12.5c 三法：A 编队法付 1 SP 覆盖整个多单位编队；B 指挥部法付 1
-            SP，投递范围内的独立单位一并覆盖（每阶段只能在一个位置投递，12.5e）；C 单独单位法每枚 1
-            T，任何单位都可用。
-          </p>
-        </RuleNote>
-      </div>
+</div>
     </template>
   </BasePanel>
 </template>

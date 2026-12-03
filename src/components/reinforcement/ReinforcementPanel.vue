@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect } from 'vue'
 
-import { BaseButton, BasePanel, BaseTag, RuleNote, RuleTip } from '@/components/base'
+import { BaseButton, BasePanel, BaseTag, RuleTip } from '@/components/base'
 import { SessionStep } from '@/components/session'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import { auxCardImageUrl } from '@/components/game/aux-card-image'
@@ -1258,17 +1258,7 @@ function beginTotalPlacement(handId: string | null): void {
         </p>
       </template>
       <!-- 说明与条款收进 ?：窗内只留当前决定 -->
-      <RuleNote v-if="!embedded" title="可变增援各表与落点" rule="13.6b">
-        <p class="muted">
-          可变增援（13.6b）：每个己方增援阶段掷补给表（得 SP）与补员表（得 Ftr/Tac/Pax/Eq）； 19 Aug
-          起补员表 −1 且取 Late 档；1.6c 特殊补员 19 Aug 前每回合掷；轴方另掷 3.3c 可变撤离（19 Aug
-          起）、3.6 随机事件（19 Jul–15 Aug）。补给表 SP 按专规 2.1/3.1 用免费铁运：
-          每个可卸车城市格 1 点（需标准/宽轨铁路连通），其余落图边补给源格； Pax / Eq
-          进下方手牌；Ftr / Tac 供重建飞机（13.5f，不可保存）。
-          骰面与表名只在结算日志里，结果可复算。
-        </p>
-      </RuleNote>
-    </SessionStep>
+</SessionStep>
 
     <SessionStep v-if="showsActions" item="reinforce:arrival" :bare="embedded">
       <!-- ── 1.6a：强制移除先于放置（原文次序）────────────────────────── -->
@@ -1617,19 +1607,7 @@ function beginTotalPlacement(handId: string | null): void {
       </template>
       <template v-else>
         <!-- ── ⑥b 方面军预备队（专规 2.3c） ── -->
-        <RuleNote
-          title="方面军预备队：三个时点各一批（2 SP + 编制转化 + 两次免费重建），必须当即领取"
-          rule="专规 2.3c"
-        >
-          <p class="muted">
-            方面军预备队（专规 2.3c）：三个时点（22 Jul / 1 Aug / 1 Sep —— 印刷日程）各到一批，每批
-            2 SP、一次编制转化（旧单位按 1.6a 移出游戏、新单位随当日到达摆放）与两次免费重建 （一支
-            IL.2 或一支 HQ 或火炮单位，玩家择一，从死亡堆里挑）；必须当即领取、不能保存。
-            归位口径＝「轨上第一个 ≥ 卡面日期的回合」（轨上第 8 回合＝1941-08-01、第 17
-            回合＝1941-09-01，与卡面一致）。
-          </p>
-        </RuleNote>
-        <p v-if="workbench.frontalReservesToday === null" class="muted">
+<p v-if="workbench.frontalReservesToday === null" class="muted">
           本回合（{{ workbench.date }}）没有方面军预备队到货。
         </p>
         <template v-else>

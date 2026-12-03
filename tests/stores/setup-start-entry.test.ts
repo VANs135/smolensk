@@ -70,7 +70,8 @@ describe('批 E 切片 1：开局入口收敛（唯一入口＝初设收束点�
   it('③ 初设面板只读回执：没有第二个「开始游戏」，且指向收束点', () => {
     const panel = read('src/components/setup/SetupPanel.vue')
     expect(panel).not.toContain('setup.startGameNow()')
-    expect(panel).toContain('地图左上角「待你决定」队列落满后按「完成初设」')
+    // v32：这句收束提示已从窗内说明段撤下，收束点仍由 flow-model 统一给出
+    expect(panel).not.toContain('地图左上角「待你决定」队列落满后按「完成初设」')
     // 终止后的恢复路径保留（如实登记：它不是初设期的第二个入口）
     const notice = read('src/components/session/TerminationNotice.vue')
     expect(notice).toContain('useSetupStore().restartGameNow()')

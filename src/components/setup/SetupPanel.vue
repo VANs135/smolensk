@@ -480,18 +480,7 @@ function sideLabel(side: Side): string {
         一键预设初设入口在地图左上角「初设」栏（本面板只读，全程序只保留这一处可点）。
       </span>
     </div>
-    <RuleNote
-      v-if="!setup.finished"
-      title="开局在初设收束点：地图左上角「待你决定」队列落满后按「完成初设」"
-      rule="IV / 2.2"
-    >
-      <p class="muted">
-        未落位的条目视为本局移除（用户口径）；收束即建会话、写共识结论并进入回合准备（2.2）。
-        本面板不再提供第二个「开始游戏」按钮 —— 修前这里有三个入口（本面板 / 流程条「开局」/
-        决策队列 「完成初设」），点哪个都能开局，行为却各不一致。
-      </p>
-    </RuleNote>
-    <p class="muted">
+<p class="muted">
       选剧本即自动初设固定格号 / 死亡堆 / 多点位 / †（整堆落原文格，超 10 RE
       时在盘面散开）的单位（棋子按算子链接配子、SP 与运输点与空军基地
       按面额拆算子、剧本明示的军力减损已自动扣除）。其余项进下面的「初设单位 box」。初设源：{{
@@ -573,23 +562,7 @@ function sideLabel(side: Side): string {
     </div>
 
     <!-- ── ②b 编队抽签（ch10 / ch11：完成初设时自动抽取） ── -->
-    <RuleNote
-      v-if="drawGroups.length > 0"
-      title="编队抽签（ch10 / ch11）：完成初设时自动抽取"
-      rule="ch10 / ch11"
-      :open="true"
-    >
-      <p v-for="group in drawGroups" :key="`auto-${group.kind}`" class="muted num">
-        {{ group.label }}（×{{ group.count }}）：抽中
-        {{ drawnOf(group.kind).join('、') || '（尚未抽取）' }} ⇒ {{ group.effect }}
-      </p>
-      <p class="muted">
-        抽签是剧本页的机械动作：点「完成初设」时自动抽取，并按原文把抽中编队的处置（西移 / Move Mode
-        / 换侦察营 / 进死亡堆）一并落盘，不需要单独点「抽取」。
-      </p>
-    </RuleNote>
-
-    <!-- ── ②c 抽签结果（§4.6）：只读清单，数据源＝台账 placements；未抽签时整区不出现 ── -->
+<!-- ── ②c 抽签结果（§4.6）：只读清单，数据源＝台账 placements；未抽签时整区不出现 ── -->
     <section v-if="setup.setupDrawRows.length > 0" class="box" data-testid="setup-draw-result">
       <header class="box__head">
         <span class="box__title">抽签结果</span>
@@ -766,20 +739,7 @@ function sideLabel(side: Side): string {
           （抽中谁、本组处置、西移落点）。修前落盘只改盘面，初设这边看不见发生了什么，
           玩家得自己记住"Mtr 进了死亡堆 / Aufk 返场 / 哪几个师换了模式"。
       -->
-      <RuleNote
-        v-for="note in setup.formationDrawNotes"
-        :key="note.groupKind"
-        :title="`已回写初设：${note.groupLabel}（${note.formations.length} 个编队）`"
-        rule="ch10 / ch11"
-        :open="true"
-      >
-        <p class="muted num">{{ note.detail }}</p>
-        <p v-if="note.destinations.length > 0" class="muted num">
-          西移落点：{{ note.destinations.join('、') }}
-        </p>
-      </RuleNote>
-
-      <hr />
+<hr />
 
       <!-- 卡车满载指定（通规 IV-C/D + 13.2h） -->
       <!--

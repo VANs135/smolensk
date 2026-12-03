@@ -606,18 +606,7 @@ const showsLedger = computed(
     </div>
 
     <!-- R2（用户 2026-11-16）：12.0 的流程说明收进 `?`，窗内不放规则长段 -->
-    <RuleNote
-      v-if="!workbench.supplyActive && props.only === null"
-      title="补给工具怎么用"
-      rule="12.0 / 12.6 / 12.3a / 12.3b / 12.6c / 12.6d"
-    >
-      <p class="muted">
-        开启后按 12.0 章逐步结算：判定补给状态（12.6）→ 选来源（12.3a 拖取 / 12.3b 投递）→ 定 T
-        数与用途 → 结算；无追溯补给时走断补处置（12.6c 吃图上补给 / 12.6d 接受断补）。
-      </p>
-    </RuleNote>
-
-    <template v-else-if="workbench.supplyActive || props.only !== null">
+<template v-else-if="workbench.supplyActive || props.only !== null">
       <!-- ══ 账本与事务段（12.1a/12.11a/13.2c/12.7/12.6a/13.3f/13.3a/12.1–12.2）══
            B15e：这一段留在**侧栏**（地图会话挂 `only="check"`）。"受补给单位"入口也在这里，
            因为它必须**随时可达**（会话只在检查开始后才存在）。 -->
@@ -741,14 +730,7 @@ const showsLedger = computed(
         </template>
         <template v-if="showsTransport">
           <!-- ── ①c 运输点数（13.2c 合并/拆分、12.7 与延补队双向转换） ── -->
-          <RuleNote title="合并 / 拆分运输点数" rule="13.2c">
-            <p class="muted">
-              同格、同类、本方移动阶段；不耗 MP，不同类型永不合并。同格合计满 5
-              点可转为一枚延补队（消耗 ½ MA，余数留原格）；延补队可翻回 5 点运输点数（同样消耗自身 ½
-              MA）。
-            </p>
-          </RuleNote>
-          <CounterPicker
+<CounterPicker
             title="合并（点两枚及以上）"
             :items="transportMergeItems"
             :size="32"
@@ -796,19 +778,7 @@ const showsLedger = computed(
         </template>
         <template v-if="showsLoadUnload">
           <!-- ── ①d 13.2f 运输点数的装载 / 卸载 SP ── -->
-          <RuleNote
-            title="装载 / 卸载 SP：装载须与补给站同格、卸载须在有战斗单位/设施或已卸站的格"
-            rule="13.2f"
-          >
-            <p class="muted">
-              装载/卸载
-              SP（13.2f）：运输点数在任何格都能装载，但必须与补给站同格；卸载只能在含
-              友方战斗单位、港口、空军基地或已有已卸载补给站的格内。两种情况都要支付它印刷 MA
-              的 10% （按 6.1a 计入本阶段已耗 MP）。编内卡车永远不能在地图上卸载（13.2g-A）。
-              载量记在点数的「已载」上——9.14 的夺取表按此计入战利品。
-            </p>
-          </RuleNote>
-          <!-- B14d：装卸对象＝**算子图阵列**（原来是纯文字下拉；已载量在 title 里） -->
+<!-- B14d：装卸对象＝**算子图阵列**（原来是纯文字下拉；已载量在 title 里） -->
           <!-- P1：会话模式只显示被点的那一枚；账本模式按格分组，点同格循环 -->
           <CounterPicker
             v-if="only !== 'loadUnload'"
@@ -939,12 +909,7 @@ const showsLedger = computed(
               主动崩溃
             </BaseButton>
           </div>
-          <RuleNote title="主动崩溃的落点与翻面" rule="9.14d">
-            <p class="muted">
-              位移到特殊拖取距离内、且该格此刻有追溯补给的任意格；落格后翻面到运输点数面，无合法格则原地翻面并判夺取。
-            </p>
-          </RuleNote>
-        </template>
+</template>
         <template v-if="props.only === null || props.only === 'ledger'">
           <!-- ── ② 基础补给源声明（12.6a①②；来自专规/剧本） ── -->
           <div class="row">
@@ -991,18 +956,7 @@ const showsLedger = computed(
           </p>
 
           <!-- ── ②b 轨距账本（13.3f / 专规 1.2：谁可以用这条铁路） ── -->
-          <RuleNote
-            title="轨距账本：苏方只能用宽轨、轴方只能用标准轨（只决定谁能用，与运量费用无关）"
-            rule="13.3f"
-          >
-            <p class="muted">
-              轨距账本（13.3f / 专规 1.2）：铁路线只有宽轨与标准轨两种，印刷图开局全为宽轨；
-              就铁路运货与获得追溯补给而言，苏方只能使用宽轨、轴方只能使用标准轨。
-              剧本初设的换轨（剧本页 `Converted Axis Rails`）由剧本数据逐格推导；
-              轨距只决定谁能用，与 13.3a「多轨减半」的运量费用是两件事。
-            </p>
-          </RuleNote>
-          <p class="num">
+<p class="num">
             印刷轨距 <BaseTag kind="neutral">{{ workbench.printedRailGauge }}</BaseTag> ｜换轨目标
             <BaseTag kind="neutral">{{ workbench.convertedRailGauge }}</BaseTag> ｜已换轨
             <BaseTag :kind="workbench.convertedRailHexes.length > 0 ? 'success' : 'warning'">
@@ -1056,23 +1010,7 @@ const showsLedger = computed(
 
           <!-- ── ②c 铁路运货（13.3a / 13.3b / 13.3e） ── -->
           <hr />
-          <RuleNote
-            title="铁路运货：登车 → 沿铁路移动 → 卸货（同一阶段走完，按铁路容量计费）"
-            rule="13.3"
-          >
-            <p class="muted">
-              铁路运货（13.3）：只能在移动阶段（13.3b）。三步＝登车 → 沿铁路移动 →
-              卸货，须同一阶段 完成（13.3e）。费用按铁路容量计：1 点容量运 1 SP 或 1
-              RE，距离不限（13.3a）；
-              路径含运输破坏区则费用翻倍、全程多轨则减半（两条可累计）。当日容量（专规
-              1.2）： 轴
-              {{ workbench.railCapToday.axis }} / 苏
-              {{ workbench.railCapToday.soviet }} 点，每回合清零。 单位须移动模式、非
-              DG，且登车前移动不超过一半 MA（13.3e-1）；铁路格须轨距正确
-              （13.3f）；沿途不可进入敌战斗单位或 EZOC 之格；卸货后不得再移动（4.7d）。
-            </p>
-          </RuleNote>
-          <p class="num">
+<p class="num">
             本回合已用容量：轴 {{ workbench.railCapUsedBy('axis') }}／{{
               workbench.railCapToday.axis
             }}
@@ -1145,19 +1083,7 @@ const showsLedger = computed(
           </p>
 
           <!-- ── ②c D 段补给阶段总计划（12.1–12.2；顺序由 12.10e-A 定死） ── -->
-          <RuleNote
-            title="D 段总计划：恢复储备 → 逐单位评估 → 吃图上补给 → 断补标记 → 损耗骰"
-            rule="12.1–12.2"
-          >
-            <p class="muted">
-              D 段总计划（12.1–12.2）：引擎按 12.10e-A 的顺序一次给全——
-              <b>① 部队储备强制恢复</b> → ② 逐单位补给评估（12.6）→ ③ 吃图上补给分配（12.6c） → ④
-              断补标记置/除（12.6d）→ ⑤ 需掷损耗的堆叠（12.8a/b）。
-              恢复是强制项（「各单位必须尽可能地恢复部队储备」，12.10e-A），可用 T
-              缺省取己方补给站的全部实有量。
-            </p>
-          </RuleNote>
-          <div class="row">
+<div class="row">
             <BaseButton variant="primary" size="sm" @click="workbench.planSupplyPhaseNow()">
               载入 D 段总计划
             </BaseButton>
@@ -1242,17 +1168,7 @@ const showsLedger = computed(
 
             <!-- ── ⑤ 12.8b 损耗：断补堆叠逐格掷骰 + 分摊 ── -->
             <template v-if="workbench.supplyPhasePlan.attritionDuty.length > 0">
-              <RuleNote
-                title="12.8b 损耗：2 骰 + 修正（格中断补军力 ≥5 时 +3），按格取列查表"
-                rule="12.8b"
-              >
-                <p class="muted">
-                  12.8b 损耗（断补堆叠逐格）：2 骰 + 修正（格中断补军力 ≥5 时
-                  +3），取列用格内最高行动值 （12.8c：DG 不修正
-                  AR）。结果的军力点数由拥有者决定如何分摊——没有"AR 最高者必须承受"的要求。
-                </p>
-              </RuleNote>
-              <div
+<div
                 v-for="duty in workbench.supplyPhasePlan.attritionDuty"
                 :key="dutyKey(duty)"
                 class="block"

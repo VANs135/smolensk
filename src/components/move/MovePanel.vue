@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { BaseButton, BasePanel, BaseTag, RuleNote } from '@/components/base'
+import { BaseButton, BasePanel, BaseTag } from '@/components/base'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import { SessionStep } from '@/components/session'
 import { counterImageUrlOf, hexLabel, useWorkbenchStore } from '@/stores'
@@ -410,15 +410,7 @@ function hoverUnit(id: string | null): void {
         规则原文与操作解释统一沉到面板末尾，每条用 `RuleNote` 折叠（标题一行 + 展开原文）。
     -->
     <div class="notes">
-      <RuleNote title="结束 / 撤销 / 放弃本次移动" rule="6.1f / 6.1h / 13.2a">
-        <p class="muted">
-          走完可点「结束移动」（结束＝完成）；停在格上可直接右键「装卸 SP」（13.2f，按印刷 MA 的 10%
-          付费，6.1a），不必先暂停。「暂停移动（13.2a）」只用于显式搁置运输点数、之后再继续。
-          已做的动作只能靠「撤销一步」回退或「放弃本次移动」全部还原。撤销只给一步；放弃会还原整次移动，
-          还原后可重新选子再走。暂停的运输点数须在别的单位开拔前完成（13.2a）。
-        </p>
-      </RuleNote>
-    </div>
+</div>
   </BasePanel>
 </template>
 
