@@ -261,6 +261,30 @@ describe('⑧ 记录持久化', () => {
     expect(textsOf(fourth.latestSnapshot()!)).toContain('旧局')
   })
 
+  it('hydrate 落定前先读到 null，条数到了必须重算（短路依赖回归）', async () => {
+    const first = useRecorderStore()
+    first.start(metaOf({ seed: 51 }))
+    first.note({
+      kind: 'log',
+      turn: 1,
+      phase: 'movement',
+      side: 'axis',
+      step: null,
+      text: '恢复之前',
+    })
+    await first.whenReady()
+
+    // 刷新：建店这一刻 hydrate 还没落定，首页那个 computed 会先读到一次 null。
+    // 若 count 因短路没进依赖表，后面条数从 0 变成 1 也不会重算，首页那行就永远不出现
+    // （2026-12-04 实测现场：单测全绿、浏览器首页 0 行）。
+    const second = reload()
+    expect(second.latest).toBeNull()
+
+    await second.whenReady()
+    expect(second.latest?.count).toBe(1)
+    expect(textsOf(second.latestSnapshot()!)).toContain('恢复之前')
+  })
+
   it('只刷新不重开时，上一份也能从 IndexedDB 读回来', async () => {
     const first = useRecorderStore()
     first.start(metaOf({ seed: 333 }))
