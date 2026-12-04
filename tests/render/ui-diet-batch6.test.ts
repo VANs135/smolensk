@@ -86,6 +86,10 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(view).not.toContain('<RuleTip rule="记录器">')
     // 置顶：记录器在抽屉第一段（视图之前），首屏不用滚就能拿到下载
     expect(view.indexOf('<h2>记录器</h2>')).toBeLessThan(view.indexOf('<h2>视图</h2>'))
+    // 战报窗头也挂一枚「下载记录」：看完战报顺手存 JSONL，不必再开设置
+    expect(view).toContain('data-testid="log-recorder-download"')
+    expect(view).toContain("@click=\"downloadRecording\"")
+    expect(view).toContain('下载记录')
   })
 
   it('空态不铺解释句，用「—」', () => {

@@ -959,6 +959,18 @@ onBeforeUnmount(() => {
             <span class="gt__drawer-title-sub">记录轨与盒</span>
           </strong>
           <strong v-else>{{ drawerTitle }}</strong>
+          <!-- 战报是「看本局」，记录是「拿走 JSONL」：两个动作并在一处，看完顺手存 -->
+          <BaseButton
+            v-if="drawer === 'log' && (recorder.hasLog || recorder.active)"
+            class="gt__drawer-dl"
+            size="sm"
+            variant="ghost"
+            data-testid="log-recorder-download"
+            :title="`下载本局对局记录（${recorder.count} 条 JSONL）`"
+            @click="downloadRecording"
+          >
+            下载记录
+          </BaseButton>
           <BaseButton
             size="sm"
             variant="ghost"
@@ -1556,6 +1568,12 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 战报窗头那枚「记录 ↓」贴到右侧收起键旁边，不与标题抢位置 */
+.gt__drawer-dl {
+  margin-left: auto;
   white-space: nowrap;
 }
 
