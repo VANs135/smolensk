@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { SetupSnapshotSchema } from '@/engine/board-validation'
 
 import { aircraft, scenarios, unitsAxis, unitsSoviet } from '@/data'
@@ -2032,6 +2032,21 @@ export const useSetupStore = defineStore('setup', () => {
     if (current === null) {
       return record({ ok: false, rule: SETUP_RULE, reason: 'sideCursorNotArmed' })
     }
+    /*
+     * 联机：只能确认**本方**（用户 2026-12-05）
+     *
+     * 「确认」确认的是**游标当前方**。联机里游标可能因远端同步停在对方身上，此时任何
+     * 无参调用都等于替对方签字 —— 双方被一路标成"已确认"，就出现"房主先初设、对方后完成
+     * 却立即开局"的假象。闸口由 `online` 注册（solo / 热座返回 null，不限制）。
+     */
+    const ownSide = setupConfirmSideGuard.value?.() ?? null
+    if (ownSide !== null && current !== ownSide) {
+      return record({
+        ok: false,
+        rule: SETUP_RULE,
+        reason: '只能确认本方布设：对方那一侧由对方自己确认',
+      })
+    }
     const required = currentSideSetupBlocker.value
     if (required !== null)
       return record({ ok: false, rule: required.rule, reason: required.detail })
@@ -2504,6 +2519,33 @@ export const useSetupStore = defineStore('setup', () => {
   }
 
   /**
+   * 初设收束闸口（2026-12-05）
+   *
+   * 由 `online` 侧注册：联机 setup 阶段只有**房主**能收束。修前客人点「完成初设 / 确认放弃并开局」
+   * 也会成功（本机 setup 已完成即可），把 stage 直接写成 `game`，从房主视角看就是
+   * 「对方一完成初设就自动开局了」。
+   * 做成注入函数而非直接 import `online` store —— 两个 store 互相 import 会成环。
+   * 返回 `null` = 放行；返回字符串 = 拒绝原因（写进 `lastAction` 让界面显示）。
+   */
+  const setupCloseGuard = shallowRef<null | (() => string | null)>(null)
+
+  function setSetupCloseGuard(guard: (() => string | null) | null): void {
+    setupCloseGuard.value = guard
+  }
+
+  /**
+   * 「确认本方布设」的归属闸口（2026-12-05）
+   *
+   * 由 `online` 注册为"本人阵营"；`confirmSideSetup` 会拒绝确认游标停在对方身上的情形。
+   * 返回 `null` = 不限制（solo / 热座 / 观察者）。
+   */
+  const setupConfirmSideGuard = shallowRef<null | (() => Side | null)>(null)
+
+  function setSetupConfirmSideGuard(guard: (() => Side | null) | null): void {
+    setupConfirmSideGuard.value = guard
+  }
+
+  /**
    * 初设收束的主入口（「完成初设 / 开始游戏」按钮）
    *
    * 用户 2026-11-18：剧本页的编队抽取是**纯机械动作**（把编队标记放进杯子随机抽，原文没有
@@ -2514,6 +2556,11 @@ export const useSetupStore = defineStore('setup', () => {
    * `autoDraw: false` 仅供负向用例/旧档补做：只确认、把抽取留给 `drawSetupEffectsNow`。
    */
   function startGameNow(options: { autoDraw?: boolean } = {}): boolean {
+    // 联机守卫：客人/观察者不得替房主收束（否则 stage 会被写成 game，等于抢跑开局）
+    const blockedByGuard = setupCloseGuard.value?.() ?? null
+    if (blockedByGuard !== null) {
+      return record({ ok: false, rule: SETUP_RULE, reason: blockedByGuard })
+    }
     // 初设入口不承担对局阶段推进；重复点击或读档重进不能跳过首个玩家环节。
     if (finished.value && game.session !== null) return true
     if (!canFinishSetup()) return false
@@ -4626,6 +4673,9 @@ export const useSetupStore = defineStore('setup', () => {
     runSetupDraws,
     startGameNow,
     restartGameNow,
+    // 联机初设收束闸口（由 online 侧注册；见 setupCloseGuard 注释）
+    setSetupCloseGuard,
+    setSetupConfirmSideGuard,
     // B10：前置「剧本 + 共识」视图
     scenarioChoices,
     enterSetup,

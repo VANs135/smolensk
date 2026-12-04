@@ -398,6 +398,32 @@ export const useOnlineStore = defineStore('online', () => {
   const stage = computed<OnlineStage | null>(() => room.value?.state.stage ?? null)
   const lobbyScenarioId = computed<string | null>(() => room.value?.scenarioId ?? null)
 
+  /*
+   * 初设收束只归房主（用户 2026-12-05）
+   *
+   * 修前客人点底栏「完成初设 / 确认放弃并开局」也会走 `setup.startGameNow()` 并成功，
+   * 本机把 stage 写成 `game` 发出去 ⇒ 房主看到的就是「对方刚布完就自动开局了」。
+   * 闸口注册在 setup store，客人任何路径（面板、AI 代打、放弃项）都会被挡下并写 `lastAction`。
+   */
+  setup.setSetupCloseGuard(() => {
+    if (!active.value || stage.value !== 'setup') return null
+    if (isObserver.value) return '观战者不能收束初设：等房主点「开始对局」'
+    if (host.value) return null
+    return '初设收束由房主执行：你的初设已确认，等房主点「开始对局」'
+  })
+
+  /*
+   * 「确认本方布设」只归本方（用户 2026-12-05）
+   *
+   * 游标停在谁身上就确认谁，所以远端同步把游标推到对方时，本机点「确认」会替对方签字；
+   * 双方一路被标成已确认，就是"房主先初设、对方后完成后立即开局"的另一条路径。
+   */
+  setup.setSetupConfirmSideGuard(() => {
+    if (!active.value || stage.value !== 'setup') return null
+    if (isObserver.value) return null
+    return mySide.value
+  })
+
   /**
    * 当前是否轮到本人**操作**
    *
@@ -427,14 +453,17 @@ export const useOnlineStore = defineStore('online', () => {
 
   /*
    * PVP 零泄露的总闸：把“本机当前能否写盘面”投影成一个全局只读位。
-   *
-   * 所有地图/操作台入口都只认这一位，不再各自拿 `viewerSide === actingSide` 猜。
+   *   * 所有地图/操作台入口都只认这一位，不再各自拿 `viewerSide === actingSide` 猜。
    * 切换环节、换席、进入战斗应答、初设交棒都会经由 `canWrite` 重新求值；
    * 离开房间（`active=false`）立即解锁，本机热座/PVE 不受影响。
    */
   watch(
     () => [active.value, canWrite.value] as const,
-    ([on, canWriteNow]) => setPvpViewerLocked(on && !canWriteNow),
+    ([on, canWriteNow]) => {
+      setPvpViewerLocked(on && !canWriteNow)
+      // 拿回写权 / 离开房间：上一次对方移动的尾迹不该继续挂在自己的操作画面上
+      if (!on || canWriteNow) mapView.clearRemoteMoves()
+    },
     { immediate: true, flush: 'sync' },
   )
 
@@ -845,9 +874,16 @@ export const useOnlineStore = defineStore('online', () => {
     }
     applyingRemote.value = true
     try {
+      /*
+       * 联机只读（用户 2026-12-05）：先记下对方单位此刻的坐标，应用后把这一包带来的移动
+       * 画成短时尾迹 —— 等待方才能看见"对面在动"，而不是整盘瞬间跳格。
+       * 观察者是 solo 全可见，不需要尾迹提示。
+       */
+      const beforeHexes = isObserver.value ? null : mapView.snapshotUnitHexes()
       applyOnlineState({ session, workbench, setup, hotseat }, record.state, side, {
         observer: isObserver.value,
       })
+      if (beforeHexes !== null) mapView.noteRemoteMoves(beforeHexes)
       if (!isObserver.value) hotseat.lockViewer(side)
       syncTeamControl()
       status.value = 'synced'
@@ -1023,7 +1059,7 @@ export const useOnlineStore = defineStore('online', () => {
     if (pollTimer !== null) clearTimeout(pollTimer)
     pollTimer = setTimeout(() => {
       pollTimer = null
-      void pollOnce().finally(() => planPoll(status.value === 'offline' ? 3000 : 900))
+      void pollOnce().finally(() => planPoll(status.value === 'offline' ? 3000 : 500))
     }, delay)
   }
 

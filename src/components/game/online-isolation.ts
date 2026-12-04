@@ -9,6 +9,7 @@ import {
 } from '@/stores'
 
 import type { BoxRailGroup } from './box-rail'
+import type { MovementOverlay } from '@/render/token-layer'
 
 /**
  * 联机棋桌的 UI 隔离投影
@@ -26,6 +27,7 @@ export function useOnlineTableIsolation(allGroups: ComputedRef<BoxRailGroup[]>):
   onlineSpectating: ComputedRef<boolean>
   onlineWaiting: ComputedRef<boolean>
   boxRailGroups: ComputedRef<readonly BoxRailGroup[]>
+  tableOverlay: ComputedRef<MovementOverlay | null>
 } {
   const online = useOnlineStore()
   const hotseat = useHotseatStore()
@@ -68,5 +70,17 @@ export function useOnlineTableIsolation(allGroups: ComputedRef<BoxRailGroup[]>):
     )
   })
 
-  return { onlineSpectating, onlineWaiting, boxRailGroups }
+  /**
+   * 地图覆盖层（用户 2026-12-05「UI 是隔离窗口，不是把盘面也隔离掉」）
+   *
+   * 修前 `GameTableView` 在只读时直接把 `overlay` 传 null ⇒ 对方回合地图上一枚算子都不画，
+   * 玩家只能看空地图。现在只读时换成 `mapView.readOnlyOverlay`：
+   * 保留已过 4.9a 的 tokens、远端移动尾迹与 ZOC，清掉可达格/路径/候选这些操作投影。
+   * 这样等待方始终看得到「符合战争迷雾要求的对方单位」，也看得到它们在地图上移动。
+   */
+  const tableOverlay = computed<MovementOverlay | null>(() =>
+    onlineSpectating.value ? mapView.readOnlyOverlay : mapView.overlay,
+  )
+
+  return { onlineSpectating, onlineWaiting, boxRailGroups, tableOverlay }
 }

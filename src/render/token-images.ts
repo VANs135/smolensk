@@ -161,7 +161,19 @@ export function createImageCache(): ImageCache {
           image.onload = () => {
             images.set(url, image)
             pending.delete(url)
-            resolve()
+            /*
+             * 解码提前到「加载」这一步（用户 2026-12-05「图片加载能不能流畅一点」）：
+             * 只等 onload 时，第一帧绘制会在主线程上同步解码 WebP，单位一多就掉帧。
+             * `decode()` 把解码放到后台；失败/不支持时直接放行（绘制仍会按时序解码）。
+             */
+            if (typeof image.decode === 'function') {
+              image
+                .decode()
+                .catch(() => undefined)
+                .finally(resolve)
+            } else {
+              resolve()
+            }
           }
           image.onerror = () => {
             failed.add(url)
@@ -232,6 +244,17 @@ export function allMarkerTextureUrls(): string[] {
     // 专规 3.5：建造标记算子（桥 / 简易机场各一面）
     ...Object.values(CONSTRUCTION_MARKER_TEXTURES).map((file) => markerTextureUrl(file)),
   ]
+}
+
+/**
+ * **全部**算子/贴图的 URL（进局后空闲分批预解码；用户 2026-12-05）
+ *
+ * 图档已内联为 WebP data URI（`counter-data.ts`），所以这里"预载"实际是**预解码**：
+ * 不占网络，只把解码挪到空闲时段，避免单位首次上场时那一帧同步解码掉帧。
+ * 返回的是 `counterImageUrl` 实际会命中的同一批 key，故卡面/盒卡也一并预热。
+ */
+export function allCounterImageUrls(): string[] {
+  return Object.values(COUNTER_DATA).filter((url) => url !== '')
 }
 
 /**

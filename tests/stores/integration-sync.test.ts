@@ -449,15 +449,35 @@ describe('联调⑤：地图「画什么 + 点什么」只有一份实现（两�
   })
 
   it('源码守卫：两个视图都走 `mapView.overlay` + `mapView.onHexClick`，操作台不再自带副本', () => {
-    for (const view of ['src/views/GameTableView.vue', 'src/views/WorkbenchView.vue']) {
-      const code = stripComments(readSource(view))
-      expect(code, `${view} 应消费共享覆盖层`).toContain('mapView.overlay')
-      expect(code, `${view} 应走共享点选分派`).toContain('mapView.onHexClick')
-      // 自带副本的标志：视图里再出现覆盖层裁剪函数或自建 overlay 计算
-      expect(code, `${view} 不应再自带覆盖层裁剪`).not.toContain('fogVisibleTokens')
-    }
-    const workbenchCode = stripComments(readSource('src/views/WorkbenchView.vue'))
-    expect(workbenchCode).not.toContain('const overlay = computed')
+    /*
+     * 对局台（2026-12-05）：联机只读时画的是 `tableOverlay`——它不是副本，而是
+     * `online-isolation.ts` 里由 `mapView.overlay` / `mapView.readOnlyOverlay` 二选一派生
+     * （只读态保留盘面事实、清掉本方操作提示）。所以这里守两件事：
+     * ① 视图消费共享覆盖层（对局台=tableOverlay，工作台=mapView.overlay）；
+     * ② 覆盖层的唯一来源仍是 mapView——隔离层不得自己算盘面。
+     */
+    const table = stripComments(readSource('src/views/GameTableView.vue'))
+    expect(table, 'src/views/GameTableView.vue 应消费共享覆盖层').toContain('tableOverlay')
+    expect(table, 'src/views/GameTableView.vue 应走共享点选分派').toContain('mapView.onHexClick')
+    // 自带副本的标志：视图里再出现覆盖层裁剪函数或自建 overlay 计算
+    expect(table, 'src/views/GameTableView.vue 不应再自带覆盖层裁剪').not.toContain(
+      'fogVisibleTokens',
+    )
+    const isolation = stripComments(readSource('src/components/game/online-isolation.ts'))
+    expect(isolation, '隔离层必须由 mapView.overlay 派生').toContain('mapView.overlay')
+    expect(isolation, '隔离层必须由 mapView.readOnlyOverlay 派生').toContain(
+      'mapView.readOnlyOverlay',
+    )
+
+    const workbench = stripComments(readSource('src/views/WorkbenchView.vue'))
+    expect(workbench, 'src/views/WorkbenchView.vue 应消费共享覆盖层').toContain('mapView.overlay')
+    expect(workbench, 'src/views/WorkbenchView.vue 应走共享点选分派').toContain(
+      'mapView.onHexClick',
+    )
+    expect(workbench, 'src/views/WorkbenchView.vue 不应再自带覆盖层裁剪').not.toContain(
+      'fogVisibleTokens',
+    )
+    expect(workbench).not.toContain('const overlay = computed')
   })
 })
 

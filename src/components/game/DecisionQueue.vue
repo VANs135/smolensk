@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { BaseButton, BaseIcon } from '@/components/base'
 import { onlineTeamSeatOccupied } from '@/net/online-types'
+import { useOnlineStartGate } from './use-online-start-gate'
 import {
   useHotseatStore,
   useOnlineStore,
@@ -188,8 +189,6 @@ function sideName(side: 'axis' | 'soviet'): string {
   return side === 'axis' ? '轴心国' : '苏联'
 }
 
-/* ── 飞机段：四个「面」（激活/未激活 × 完好/减损） ── */
-
 interface AirChip {
   key: string
   item: SetupPlacing
@@ -269,8 +268,6 @@ function sendAirToBox(chip: AirChip): void {
   setup.placeAirInOffMapBoxNow(chip.item.side, chip.item.entryIndex, chip.faceIndex)
 }
 
-/* ── 底栏：空军槽 + 名册（从地图右下搬进来；2026-11-26 用户第 1 条） ── */
-
 const setupBoxSide = computed(() => (setup.finished ? null : setup.setupSideCursor))
 const setupBoxAircraft = computed(() =>
   workbench.airUnits.filter(
@@ -294,8 +291,6 @@ function onSlotClick(): void {
   }
   rosterOpen.value = !rosterOpen.value
 }
-
-/* ── 未落位的总枚数 / 主入口 / 卡片 ── */
 
 /** 还没落位的**总枚数**（段条与头部共用） */
 const pendingTotal = computed(() => stacks.value.reduce((total, stack) => total + stack.count, 0))
@@ -356,6 +351,9 @@ const setupPrimary = computed<{ label: string; run: () => void } | null>(() => {
   }
   return null
 })
+
+// 联机房主的常驻「开始对局」按钮（详见 `use-online-start-gate.ts`）
+const { onlineStartPanel, onOnlineStartClick } = useOnlineStartGate()
 
 /** 不可落位的卡片是「待办状态」，不是可点动作：渲染成 div，不摆 disabled 按钮 */
 function cardBlocked(item: SetupPlacing): boolean {
@@ -797,7 +795,18 @@ function sideMark(side: 'axis' | 'soviet'): string {
         自动放置
       </button>
       <button
-        v-if="cursorWindowForViewer && setupPrimary !== null"
+        v-if="onlineStartPanel !== null"
+        type="button"
+        class="queue__foot-btn queue__foot-btn--main queue__foot-btn--online"
+        :class="{ 'queue__foot-btn--online-ready': onlineStartPanel.kind === 'ready' }"
+        :data-online-start="onlineStartPanel.kind"
+        :title="onlineStartPanel.note"
+        @click="onOnlineStartClick()"
+      >
+        {{ onlineStartPanel.label }}
+      </button>
+      <button
+        v-else-if="cursorWindowForViewer && setupPrimary !== null"
         type="button"
         class="queue__foot-btn queue__foot-btn--main"
         @click="setupPrimary.run()"
@@ -936,7 +945,6 @@ function sideMark(side: 'axis' | 'soviet'): string {
   white-space: nowrap;
 }
 
-/* ── 段条：一行四枚 chip（20px；当前段铜线实边 + 深底） ── */
 .queue__segs {
   display: flex;
   gap: 4px;
@@ -1558,6 +1566,31 @@ function sideMark(side: 'axis' | 'soviet'): string {
   background: rgb(198 208 203 / 0.1);
   color: var(--color-cold-ink);
   font-weight: 600;
+}
+
+/* 联机房主的开局主按钮（用户 2026-12-05「开局按键一定要醒目」）：位置/尺寸恒定，ready 时琥珀实心 + 呼吸光 */
+.queue__foot-btn--online {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  border-width: 2px;
+}
+
+.queue__foot-btn--online-ready {
+  border-color: var(--color-command-amber);
+  background: color-mix(in srgb, var(--color-command-amber) 22%, transparent);
+  animation: queue-start-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes queue-start-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-command-amber) 30%, transparent);
+  }
 }
 
 .queue__foot-note {

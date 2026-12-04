@@ -53,9 +53,13 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(table).toContain('const boxAnchorCards = computed(() => boxRailGroups.value.flatMap')
     expect(table).toContain('if (onlineSpectating.value) return null')
     expect(table).toContain('if (onlineSpectating.value) return')
-    expect(table).toContain(':overlay="onlineSpectating ? null : mapView.overlay"')
+    // 2026-12-05 用户：只读不等于空盘——覆盖层改为"盘面事实投影"（只保算子/尾迹/ZOC，
+    // 可达格与路径等操作投影全空），铁路/边界等盘面图层也照画。
+    expect(table).toContain(':overlay="tableOverlay"')
+    expect(isolation).toContain('mapView.readOnlyOverlay')
+    expect(isolation).toContain('mapView.overlay')
     expect(table).toContain(':hint="onlineSpectating ? null : workbench.mapHint"')
-    expect(table).toContain(':edge-bands="onlineSpectating ? [] : mapView.edgeBands"')
+    expect(table).toContain(':edge-bands="mapView.edgeBands"')
   })
 
   it('等待席看本方盒只读：盒内算子选中/右键/整备/拆分动作全封', () => {

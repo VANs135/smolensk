@@ -68,6 +68,9 @@ function makeCtx(): { ctx: CanvasRenderingContext2D; rec: Recorder } {
     },
     fillRect: (): void => undefined,
     strokeRect: (): void => undefined,
+    save: (): void => undefined,
+    restore: (): void => undefined,
+    globalAlpha: 1,
     fillText: (text: string): void => {
       rec.texts.push(String(text))
     },
@@ -218,6 +221,32 @@ describe('W7 C16：覆盖层的视口裁剪（性能底线）', () => {
     expect(culledRec.strokes).toBeLessThan(allStrokes)
     // 只剩近格那一个可突袭目标
     expect(culledRec.texts.filter((text) => text.startsWith('突袭'))).toHaveLength(1)
+  })
+})
+
+describe('联机只读：远端移动尾迹（2026-12-05 用户诉求）', () => {
+  const trailOverlay: MovementOverlay = {
+    tokens: [],
+    reachable: [],
+    path: [],
+    startHex: null,
+    selectedIds: [],
+    remoteMoves: [{ id: 'enemy', from: NEAR, to: FAR, progress: 0.6 }],
+  }
+
+  it('裁剪后仍带 remoteMoves（两端格都可能刚出视口边缘，整条透传）', () => {
+    const culled = cullOverlay(trailOverlay, new Set<string>())
+    expect(culled.remoteMoves).toEqual(trailOverlay.remoteMoves)
+    // 未提供该字段时不凭空造
+    expect(cullOverlay(BASE, new Set<string>()).remoteMoves).toBeUndefined()
+  })
+
+  it('绘制入口会为尾迹落笔（虚线 + 起点圈 + 落点圈）', () => {
+    const { ctx, rec } = makeCtx()
+    drawMovementOverlay(ctx, trailOverlay, 1)
+    // 一条线 + 两个圈
+    expect(rec.strokes).toBeGreaterThanOrEqual(1)
+    expect(rec.arcs).toBe(2)
   })
 })
 

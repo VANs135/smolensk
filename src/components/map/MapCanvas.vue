@@ -44,12 +44,8 @@ import {
   counterImages,
   tokenImageUrl,
 } from '@/render/token-images'
-import {
-  overlayImageUrls,
-  tokenTipOf,
-  TOKEN_SIZE_PX,
-  type MovementOverlay,
-} from '@/render/token-layer'
+import { createMapOnlineExtras } from './remote-move-playback'
+import { tokenTipOf, TOKEN_SIZE_PX, type MovementOverlay } from '@/render/token-layer'
 import {
   constrainViewportToLimit,
   drawViewLimitShade,
@@ -542,14 +538,8 @@ function scheduleRender(): void {
   })
 }
 
-/**
- * 预载该覆盖层要用到的算子图（未就绪的当帧走矢量回退，到位后再补一帧）
- *
- * 图片是异步的：本函数只「请求 + 等」，不参与绘制决策——画什么始终由 `overlay` 决定（渲染只读）。
- */
-function preloadOverlayImages(overlay: MovementOverlay): Promise<void> {
-  return counterImages.preload(overlayImageUrls(overlay))
-}
+/** 联机侧副作用（覆盖层图预载 / 远端尾迹播放 / 算子图预解码）见 `remote-move-playback.ts` */
+const mapOnline = createMapOnlineExtras({ draw: () => render(), schedule: scheduleRender })
 
 function render(): void {
   const element = canvas.value
@@ -577,7 +567,7 @@ function render(): void {
     highlightHex: props.highlightHex,
     highlightHexes: props.highlightHexes,
     hexLabels: props.hexLabels,
-    overlay: props.overlay,
+    overlay: mapOnline.overlayForRender(props.overlay ?? null),
     dragPath: counterDragPreview,
     controlMarkers: props.controlMarkers,
     boundary: props.boundary,
@@ -1149,6 +1139,9 @@ onMounted(() => {
     .preload([...allMarkerTextureUrls(), ...allControlMarkerImageUrls()])
     .then(scheduleRender)
 
+  // 全部算子图空闲分批预解码（用户 2026-12-05「图片加载能不能流畅一点」）
+  mapOnline.startPreload()
+
   void loadMapImage()
     .then((loaded) => {
       image.value = loaded
@@ -1169,6 +1162,7 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(pendingFrame)
     pendingFrame = 0
   }
+  mapOnline.dispose()
 })
 
 // 图层开关、高亮格、覆盖层变化 → 合并到下一帧重绘（deep watch 仍保留：覆盖层内部就地变更也不漏）
@@ -1180,10 +1174,8 @@ watch(() => props.hexLabels, scheduleRender)
 watch(
   () => props.overlay,
   (overlay) => {
-    // 算子图按需预载：先画（未就绪的走矢量回退），图到位后再补一帧换成真图
-    if (overlay !== undefined && overlay !== null) {
-      void preloadOverlayImages(overlay).then(scheduleRender)
-    }
+    // 算子图按需预载 + 联机远端尾迹起播（未就绪的当帧画矢量回退，图到位再补一帧）
+    if (overlay !== undefined && overlay !== null) mapOnline.noteOverlay(overlay)
     scheduleRender()
   },
   { deep: true },

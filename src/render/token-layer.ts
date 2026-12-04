@@ -334,6 +334,24 @@ export interface MovementOverlay {
    * 分两组画：`friendly`＝本方 ZOC（浅色描边），`enemy`＝敌方 ZOC（警示色虚线）。
    */
   zoc?: ZocOverlay | null
+  /**
+   * 联机只读：**对方刚走完的一步**（短时轨迹，用户 2026-12-05）
+   *
+   * 只在"本机没有写权、正在看对方操作"时由状态层生成；生成端已按 4.9a 过滤：
+   * 该枚在起点格与终点格都必须对本方可见，否则不进来（轨迹本身也会泄露未公开位置）。
+   * `progress` 由视图层按时间推进（0→1），绘制只做淡出，不参与任何规则判定。
+   */
+  remoteMoves?: readonly RemoteMoveTrail[] | null
+}
+
+/** 远端移动尾迹（联机只读视角的一条虚线；渲染只读） */
+export interface RemoteMoveTrail {
+  /** 单位实例 id（去重/测试用） */
+  id: string
+  from: HexRef
+  to: HexRef
+  /** 描画进度 0…1（1 = 完全显示，越小越淡） */
+  progress: number
 }
 
 /** 4.5：ZOC 覆盖层（按方分两组） */
@@ -471,6 +489,8 @@ export const OVERLAY_PALETTE = {
   lossBadge: '#8c2f22',
   /** W7 C13（4.9a）：敌方格「其下还有不可见单位」的提示环（只用虚线描边，不透露枚数） */
   hiddenStackEdge: 'rgba(232, 226, 210, 0.9)',
+  /** 联机只读（2026-12-05）：对方刚走完的一步——冷青色虚线，与本地操作的琥珀/绿色区分 */
+  remoteMove: 'rgba(120, 190, 210, 0.95)',
   // C8 补给覆盖层（与移动范围的绿色区分：用青色系）
   supplyCoverage: 'rgba(58, 122, 138, 0.16)',
   supplyCoverageEdge: 'rgba(58, 122, 138, 0.7)',
@@ -708,6 +728,11 @@ export function cullOverlay(
             friendly: overlay.zoc.friendly.filter((hex) => visible(hex)),
             enemy: overlay.zoc.enemy.filter((hex) => visible(hex)),
           },
+    /*
+     * 联机只读的移动尾迹：**整条透传**（两端格已在生成端按 4.9a 过滤；轨迹必须成对出现，
+     * 单独裁掉一端只剩一条断线，反而看不出"从哪走到哪"）。
+     */
+    ...(overlay.remoteMoves === undefined ? {} : { remoteMoves: overlay.remoteMoves }),
   }
 }
 
@@ -1043,6 +1068,39 @@ export function drawMovementOverlay(
     ctx.lineWidth = 2 / scale
     traceHex(ctx, visible.startHex)
     ctx.stroke()
+  }
+
+  /*
+   * ④b 联机只读：对方刚走完的一步（用户 2026-12-05）
+   *
+   * 只画一条「起点虚影 → 落点脉冲」的短时虚线：让等待方看得见对面在动，
+   * 同时不展开对方堆叠、不带出任何未公开的位置（生成端已按 4.9a 过滤两端格）。
+   */
+  if (visible.remoteMoves !== undefined && (visible.remoteMoves?.length ?? 0) > 0) {
+    for (const trail of visible.remoteMoves ?? []) {
+      const progress = Math.max(0, Math.min(1, trail.progress))
+      const from = hexCanvasPoint(trail.from)
+      const to = hexCanvasPoint(trail.to)
+      ctx.save()
+      ctx.globalAlpha = 0.2 + 0.7 * progress
+      ctx.strokeStyle = OVERLAY_PALETTE.remoteMove
+      ctx.lineWidth = 2.5 / scale
+      ctx.setLineDash([7 / scale, 5 / scale])
+      ctx.beginPath()
+      ctx.moveTo(from.x, from.y)
+      ctx.lineTo(to.x, to.y)
+      ctx.stroke()
+      ctx.setLineDash([])
+      // 起点虚影：原位留下的空心圈（"这一步是从这格起脚的"）
+      ctx.beginPath()
+      ctx.arc(from.x, from.y, HEX_RADIUS_PX * 0.55, 0, Math.PI * 2)
+      ctx.stroke()
+      // 落点脉冲：由小到大扩一圈
+      ctx.beginPath()
+      ctx.arc(to.x, to.y, HEX_RADIUS_PX * (0.35 + 0.5 * progress), 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
   }
 
   // ⑤ 算子令牌（**按格只画一枚**：算子已按六角格内接正方形定尺，横向摊开会越过格边压到相邻格；

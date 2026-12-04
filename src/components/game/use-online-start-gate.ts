@@ -1,0 +1,84 @@
+import { computed, watch, type ComputedRef } from 'vue'
+
+import { useHotseatStore, useOnlineStore, useSetupStore, useUiStore } from '@/stores'
+
+/**
+ * 联机房主的「开始对局」闸口（用户 2026-12-05）
+ *
+ * ## 修的是什么
+ *   房主先完成本方就交棒给客人 ⇒ `online.canWrite=false`，而 `DecisionQueue.setupPrimary`
+ *   要求 `cursorSide === null`、模板按钮又受 `cursorWindowForViewer` 门控 ⇒ 房主在自己屏幕上
+ *   找不到开局按钮；等客人确认后按钮才突然冒出，时序上很容易被误读成「对方一布完就自动开局」。
+ *
+ * ## 口径
+ *   房主在 setup 阶段**始终**有这枚底栏固定主按钮（位置、尺寸恒定）：
+ *   · `ready`   —— 双方确认 + 全部落位：点即开局；
+ *   · `waiting` —— 本方已落完、等对方：仍可点，只给明确原因（不抢跑、不静默）；
+ *   · `blocked` —— 本方硬阻塞（待落位 / 超堆叠 / 抽签待处置）：点给具体原因。
+ *   客人/观战者不显示 —— 初设收束只由房主执行（与 `canFinishOnlineSetup` 同一口径）；
+ *   非房主的 `startGameNow` 由 setup store 的闸口另行挡下。
+ *
+ * 抽成组合函数而不是写在 `DecisionQueue.vue`：后者已顶到 1605 行上限。
+ */
+export function useOnlineStartGate(): {
+  onlineStartPanel: ComputedRef<OnlineStartPanel | null>
+  onOnlineStartClick: () => void
+} {
+  const setup = useSetupStore()
+  const hotseat = useHotseatStore()
+  const online = useOnlineStore()
+  const ui = useUiStore()
+
+  const onlineStartPanel = computed<OnlineStartPanel | null>(() => {
+    if (!online.active || online.stage !== 'setup' || !online.host) return null
+    if (online.isObserver || setup.finished) return null
+    const peer: 'axis' | 'soviet' = hotseat.viewerSide === 'axis' ? 'soviet' : 'axis'
+    const peerName = peer === 'axis' ? '轴心国' : '苏联'
+    const peerConfirmed = setup.setupSideConfirmed[peer] === true
+    // 本方还有待落位项（含本方飞机/卡车/SP 归属）⇒ 不能开局
+    const mySide = hotseat.viewerSide
+    if (mySide !== null && setup.sidePendingCount(mySide) > 0) {
+      return { kind: 'blocked', label: '开始对局', note: '本方还有待落位项：落满后才能开局' }
+    }
+    const blocker = setup.currentSideSetupBlocker
+    if (blocker !== null) return { kind: 'blocked', label: '开始对局', note: blocker.detail }
+    if (!peerConfirmed) {
+      return {
+        kind: 'waiting',
+        label: '等待对方布设…',
+        note: `${peerName}还在布设本方；对方确认后这里会变成「开始对局」`,
+      }
+    }
+    return { kind: 'ready', label: '开始对局', note: '双方初设已确认：点此收束并进入第一阶段' }
+  })
+
+  function onOnlineStartClick(): void {
+    const panel = onlineStartPanel.value
+    if (panel === null) return
+    if (panel.kind !== 'ready') {
+      ui.pushToast('warning', panel.note)
+      return
+    }
+    if (!setup.startGameNow()) {
+      ui.pushToast('warning', setup.lastAction?.detail ?? '无法开局：请检查初设')
+    }
+  }
+
+  /** 对方确认的瞬间给房主一个提示：按钮从 waiting 变 ready，很容易被忽略 */
+  watch(
+    () => onlineStartPanel.value?.kind,
+    (kind, previous) => {
+      if (kind === 'ready' && previous === 'waiting') {
+        ui.pushToast('success', '对方初设已完成：可以点「开始对局」了')
+      }
+    },
+  )
+
+  return { onlineStartPanel, onOnlineStartClick }
+}
+
+export interface OnlineStartPanel {
+  kind: 'ready' | 'waiting' | 'blocked'
+  label: string
+  note: string
+}

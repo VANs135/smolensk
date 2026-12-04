@@ -38,6 +38,7 @@ import {
   isFacilityToken,
   stackFanOrder,
   type MovementOverlay,
+  type RemoteMoveTrail,
   type SupplyPickHint,
   type UnitToken,
   type ZocOverlay,
@@ -897,6 +898,66 @@ export const useMapViewStore = defineStore('mapView', () => {
     return null
   }
 
+  /**
+   * 联机只读：对方刚走完的一步（用户 2026-12-05）
+   *
+   * 等待方在轮询里只能看到「跳格」，看不出对面在动 ⇒ 由 `online` 在应用远端状态后
+   * 拿应用前的旧坐标调 `noteRemoteMoves()`，生成一条短时尾迹（`overlay.remoteMoves`）；
+   * `MapCanvas` 在 ~1.2s 内推进 `progress` 并重绘，画成虚线轨迹 + 起点虚影。
+   *
+   * 只收**敌方**单位，且起点格 / 终点格都必须按 4.9a 对该枚可见；否则不生成
+   * （轨迹本身就是位置信息，不能借「动画」把未公开的移动暴露出去）。
+   */
+  const remoteMoveTrails = ref<readonly RemoteMoveTrail[]>([])
+
+  /**
+   * 应用远端状态前抓一份「单位 id → 旧坐标 + 当时是否可见」快照
+   *
+   * 起点可见性必须在**应用前**算：应用后该单位已离开起点格，按当前位置再问
+   * `visibleUnitIdsInHex(旧格)` 永远不含它 ⇒ 尾迹会被误滤掉。
+   */
+  function snapshotUnitHexes(): ReadonlyMap<string, { hex: HexRef; visible: boolean }> {
+    const map = new Map<string, { hex: HexRef; visible: boolean }>()
+    const push = (id: string, side: string, hex: HexRef): void => {
+      map.set(id, {
+        hex: { ...hex },
+        // 本方单位一定可见；敌方按 4.9a 的放行口径
+        visible: side === hotseat.viewerSide || hotseat.visibleUnitIdsInHex(hex).includes(id),
+      })
+    }
+    for (const unit of workbench.units) push(unit.instanceId, unit.side, unit.hex)
+    for (const air of workbench.onMapAirUnits) push(air.instanceId, air.side, air.hex)
+    return map
+  }
+
+  /** 生成远端移动尾迹（联机等待方；`before` 为应用远端状态前的快照） */
+  function noteRemoteMoves(before: ReadonlyMap<string, { hex: HexRef; visible: boolean }>): void {
+    // 无迷雾（solo / 观察者）时不存在"看不见的移动"，不生成尾迹
+    if (hotseat.fogDisabled) {
+      remoteMoveTrails.value = []
+      return
+    }
+    const trails: RemoteMoveTrail[] = []
+    const collect = (id: string, side: string, hex: HexRef): void => {
+      const prev = before.get(id)
+      if (prev === undefined) return
+      if (prev.hex.col === hex.col && prev.hex.row === hex.row) return
+      if (side === hotseat.viewerSide) return
+      // 起点（移动前）与终点（移动后）都必须对本机可见，否则轨迹本身会泄露位置
+      if (!prev.visible) return
+      if (!hotseat.visibleUnitIdsInHex(hex).includes(id)) return
+      trails.push({ id, from: { ...prev.hex }, to: { ...hex }, progress: 1 })
+    }
+    for (const unit of workbench.units) collect(unit.instanceId, unit.side, unit.hex)
+    for (const air of workbench.onMapAirUnits) collect(air.instanceId, air.side, air.hex)
+    remoteMoveTrails.value = trails
+  }
+
+  /** 清空远端尾迹（对方开始新动作 / 本机拿回写权时由视图层调用） */
+  function clearRemoteMoves(): void {
+    if (remoteMoveTrails.value.length > 0) remoteMoveTrails.value = []
+  }
+
   /** 当前覆盖层（地图要画的一切；视图直接把它交给 `MapCanvas`） */
   const overlay = computed<MovementOverlay>(() => {
     // M1：还没开拔时，取子清单本身就是"将要移动的这批"（高亮与起点照它画）
@@ -1049,6 +1110,33 @@ export const useMapViewStore = defineStore('mapView', () => {
       })),
       // 条 4：可整备机场格（15.1）——青蓝环，整备后随状态自动消失
       refitAirbases: workbench.refitAirbaseHexes,
+      // 联机只读：对方刚走完的一步（本机有写权时恒空，不影响本地操作）
+      remoteMoves: remoteMoveTrails.value,
+    }
+  })
+
+  /**
+   * 联机只读视域的覆盖层（用户 2026-12-05「隔离窗口，不是隔离盘面」）
+   *
+   * 修前 `GameTableView` 在 `onlineSpectating` 时直接把整个 `overlay` 传 null ⇒ 对方回合
+   * 地图上一枚算子都不画，等于看一张空扫描图。这里只保留**盘面事实**：
+   *   · `tokens`：已过 4.9a 战雾裁剪的那一份 —— 对方最上方战斗单位 / 激活飞机 / 设施照常可见；
+   *   · `remoteMoves`：对方刚走的一步（生成端同样按 4.9a 过滤两端格）；
+   *   · `zoc`：控制区是公开规则信息（4.5），只读方也应当看得到战线。
+   *
+   * 其余字段全是「我此刻能点什么」的操作投影（可达格 / 路径 / 候选 / 付款来源 / 撤退落点…），
+   * 只读时一并清掉，既避免误以为能操作，也避免从高亮里读出对面正在打算做什么。
+   */
+  const readOnlyOverlay = computed<MovementOverlay>(() => {
+    const base = overlay.value
+    return {
+      tokens: base.tokens,
+      reachable: [],
+      path: [],
+      startHex: null,
+      selectedIds: [],
+      zoc: base.zoc ?? null,
+      remoteMoves: base.remoteMoves ?? null,
     }
   })
 
@@ -5739,6 +5827,14 @@ export const useMapViewStore = defineStore('mapView', () => {
   return {
     // 画什么
     overlay,
+    // 联机只读视域：只保留盘面事实（tokens / 远端尾迹 / ZOC），清掉操作投影
+    readOnlyOverlay,
+    // 联机等待方：应用远端状态后把对方的移动做成短时尾迹（视图层据此播放）
+    noteRemoteMoves,
+    snapshotUnitHexes,
+    clearRemoteMoves,
+    // 只读暴露：测试与调试需要看当前尾迹（视图只用 `overlay.remoteMoves`）
+    remoteMoveTrails,
     // 12.6：悬停那一格的补给线提示（只在悬停时现算；不参与盘面重绘）
     supplyLineHintAt,
     // 专规 5.0c：胜利格控制标记（地图事实层；不是交互覆盖层，也不可选中）

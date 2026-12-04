@@ -189,7 +189,9 @@ const railDrawers = drawers.filter((item) => item.id !== 'settings' && item.id !
 
 /** 左栏盒组（2026-11-26）：分组逻辑与图标在 `components/game/box-rail.ts`（隔离口径单独守），这里只拿成品 */
 const boxRail = useBoxRail()
-const { onlineSpectating, onlineWaiting, boxRailGroups } = useOnlineTableIsolation(boxRail.groups)
+const { onlineSpectating, onlineWaiting, boxRailGroups, tableOverlay } = useOnlineTableIsolation(
+  boxRail.groups,
+)
 const boxAnchorCards = computed(() => boxRailGroups.value.flatMap((group) => group.cards))
 
 /** p49/p50：顶栏盒组只列当前可见方（本地跟决策方，联机跟固定观察方）；容量轨另起一段 */
@@ -827,14 +829,14 @@ onBeforeUnmount(() => {
           :highlight-hex="workbench.hoverHex"
           :highlight-hexes="onlineSpectating ? [] : mapView.mapHighlightHexes"
           :hex-labels="mapView.mapHexLabels"
-          :overlay="onlineSpectating ? null : mapView.overlay"
+          :overlay="tableOverlay"
           :box-drag-source="mapView.counterForBoxAt"
           :counter-drag-source="mapView.counterForMoveDragAt"
           :drag-path-preview="mapView.previewMoveDragPath"
           :hover-preview="hoverPreviewText"
           :control-markers="mapView.controlMarkers"
           :markers="mapView.railheadMarkers"
-          :edge-bands="onlineSpectating ? [] : mapView.edgeBands"
+          :edge-bands="mapView.edgeBands"
           :boundary="mapView.boundary"
           :team-boundary="mapView.teamBoundary"
           :construction-markers="workbench.constructionMarkerPieces"
