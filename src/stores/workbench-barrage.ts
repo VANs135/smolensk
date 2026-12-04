@@ -522,21 +522,6 @@ export function createBarrageDomain(deps: BarragePorts) {
   }
 
   /**
-   * 12.3a ∪ 12.3b：**一组受益单位**（炮击的参炸火炮 / 战斗的参战堆叠）能为之付款的补给站
-   *
-   * 「**直接拖取 (12.3a) 和指挥部投递 (12.3b) 都可用于**接收及分配战斗补给」（12.4）；
-   * 「多个单位同时轰炸时，补给必须来自**同一个指挥部**。如果不使用指挥部，则需要来自**同一个补给站**」（10.1b-A）。
-   * ⇒ 只有在"同一个来源"下才成立，故：
-   *   · **直拖支**：取**每个**受益单位各自 5 MP 直拖（或相邻，12.3c）可达的**交集**；
-   *   · **HQ 投递支**：本部 HQ 能按 12.3a 拖到该站（含 12.3b-C/D 的两条限制，由 `canThrowViaHQ` 判），
-   *     且按印刷投递距离能把补给投到**每一个**受益单位（12.3c 的相邻也计入）；
-   * 两条并集 —— 这正是"多门火炮分散时经同一指挥部付款"（10.1b-A）缺的那一半。
-   *
-   * ★ 13.2g-B（编内卡车）：「只允许**同一多单位编队内的单位拖取**它们的 SP」⇒ 判据按**受益单位逐个**过
-   *   （修前战斗侧用的是"参战堆叠里**有没有**同编队单位"，会让非同编队的同伴蹭到该车的油）；
-   *   13.2g 末句同时允许「用指挥部把编内卡车的补给投递给同一编队内的单位」，故 HQ 支同样只受这一条限制。
-   */
-  /**
    * 12.3b：**经 HQ 投递**可用的补给站（格键集合）
    *
    * 某座 HQ 成立的条件：① 它自己能按 12.3a 拖到那座站（含 12.3b-C/D 的两条限制，`canThrowViaHQ` 判）；
@@ -545,24 +530,13 @@ export function createBarrageDomain(deps: BarragePorts) {
    * ★ 受益者只按**所在格**参与判据（12.3b 的投递距离以格计）⇒ 参数放宽为 `{ hex }`，
    *   既收盘上算子（`ConsoleUnit`），也收 15.1 整备那一路的基地投影（`AirBaseView`）。
    */
-  /**
-   * 12.3b 的 HQ 支。`perUnit` 决定“一座 HQ 要覆盖谁”：
-   * · `false`（默认，炮击 10.1b-A / 同源用途）：必须覆盖**每一个**受益单位；
-   * · `true`（12.4 战斗补给逐单位取源）：只需覆盖**任一**受益单位，谁能用谁用。
-   *
-   * 战斗侧不能复用同源口径：12.4 原文没有“同一方必须同源”，10.1b-A 的同源只约束炮击。
-   */
-  function hqDeliveryDumpKeysByScope(
-    side: Side,
-    beneficiaries: readonly { hex: HexRef }[],
-    perUnit: boolean,
-  ): Set<string> {
+  function hqDeliveryDumpKeys(side: Side, beneficiaries: readonly { hex: HexRef }[]): Set<string> {
     const facts = supplyFacts.value
     const keys = new Set<string>()
     if (beneficiaries.length === 0) return keys
     for (const hq of units.value.filter((unit) => unit.side === side && isHqUnit(unit))) {
       const hqView = toThrowHqView(hq)
-      const covers = (unit: { hex: HexRef }): boolean => {
+      const coversAll = beneficiaries.every((unit) => {
         // 12.3c：终点取「单位格或其任一相邻格」（与直接拖取同一口径）
         const reach = countSupplyDistanceToUnitViaTable(facts, {
           from: hq.hex,
@@ -580,8 +554,8 @@ export function createBarrageDomain(deps: BarragePorts) {
             ? {}
             : { receivedByThrow: hqView.receivedByThrow }),
         }).ok
-      }
-      if (!(perUnit ? beneficiaries.some(covers) : beneficiaries.every(covers))) continue
+      })
+      if (!coversAll) continue
       for (const entry of drawableDumpsFor(facts, {
         hex: hq.hex,
         side,
@@ -592,33 +566,49 @@ export function createBarrageDomain(deps: BarragePorts) {
     return keys
   }
 
-  function hqDeliveryDumpKeys(side: Side, beneficiaries: readonly { hex: HexRef }[]): Set<string> {
-    return hqDeliveryDumpKeysByScope(side, beneficiaries, false)
-  }
-
   /**
    * 12.4 战斗补给：**逐单位取源**。
    *
    * 规则原文只允许“直接拖取 / HQ 投递”用于战斗补给，没有“同一方必须同源”；
-   * 10.1b-A 的同源只约束炮击，12.6f 的同源只约束追溯补给。这里必须取**并集**：
-   * 不同编队的单位可各吃各的 HQ 投递，各拖各自编队的编内卡车。
+   * 10.1b-A 的同源只约束炮击，12.6f 的同源只约束追溯补给。这里按单位各取一次
+   * `deliverableDumpsFor`（单单位＝直拖 ∪ HQ ∪ 13.2g-B 的同一编队资格），再按 dump id 去重。
+   *
+   * ★ 不能先取「可达格并集」再单独验编队：那会把“某单位够得到 H”和“另一单位能拖 H 上的
+   *   编内卡车”拆成两个存在性，产生实际付不出的伪候选（独立单位/跨编队卡车尤其明显）。
    */
   function deliverableDumpsForCombat(side: Side, beneficiaries: readonly ConsoleUnit[]): SpDump[] {
-    return deliverableDumpsForByScope(side, beneficiaries, true)
+    if (beneficiaries.length === 0) return []
+    const seen = new Set<string>()
+    const dumps: SpDump[] = []
+    for (const unit of beneficiaries) {
+      for (const dump of deliverableDumpsFor(side, [unit])) {
+        if (seen.has(dump.id)) continue
+        seen.add(dump.id)
+        dumps.push(dump)
+      }
+    }
+    return dumps
   }
 
+  /**
+   * 12.3a ∪ 12.3b：**一组受益单位**（炮击的参炸火炮 / 战斗的参战堆叠）能为之付款的补给站
+   *
+   * 「**直接拖取 (12.3a) 和指挥部投递 (12.3b) 都可用于**接收及分配战斗补给」（12.4）；
+   * 「多个单位同时轰炸时，补给必须来自**同一个指挥部**。如果不使用指挥部，则需要来自**同一个补给站**」（10.1b-A）。
+   * ⇒ 只有"同一个来源"的调用才成立，故：
+   *   · **直拖支**：取**每个**受益单位各自 5 MP 直拖（或相邻，12.3c）可达的**交集**；
+   *   · **HQ 投递支**：本部 HQ 能按 12.3a 拖到该站（含 12.3b-C/D 的两条限制，由 `canThrowViaHQ` 判），
+   *     且按印刷投递距离能把补给投到**每一个**受益单位（12.3c 的相邻也计入）；
+   * 两条并集 —— 这正是"多门火炮分散时经同一指挥部付款"（10.1b-A）缺的那一半。
+   *
+   * ★ 13.2g-B（编内卡车）：判据按**受益单位逐个**过；非同编队的同伴不能蹭这辆车的油。
+   *   12.4 战斗补给的“逐单位取源”由 `deliverableDumpsForCombat` 逐单位调用本函数再并集。
+   */
   function deliverableDumpsFor(side: Side, beneficiaries: readonly ConsoleUnit[]): SpDump[] {
-    return deliverableDumpsForByScope(side, beneficiaries, false)
-  }
-
-  function deliverableDumpsForByScope(
-    side: Side,
-    beneficiaries: readonly ConsoleUnit[],
-    perUnit: boolean,
-  ): SpDump[] {
     if (beneficiaries.length === 0) return []
     const facts = supplyFacts.value
     const keys = new Set<string>()
+    // ① 12.3a：**每个**受益单位都能自己拖到的站（同一次付款只有一个来源 ⇒ 取交集）
     const direct = beneficiaries.map(
       (unit) =>
         new Set(
@@ -628,23 +618,17 @@ export function createBarrageDomain(deps: BarragePorts) {
         ),
     )
     const first = direct[0]
-    if (perUnit) {
-      // 12.4 逐单位取源：任一受益单位拖得到的站都进候选（并集）
-      for (const set of direct) for (const key of set) keys.add(key)
-    } else if (first !== undefined) {
-      // 同源（炮击等）：每个受益单位都能自己拖到的站才算（交集）
+    if (first !== undefined) {
       for (const key of first) {
         if (direct.every((set) => set.has(key))) keys.add(key)
       }
     }
-    // ③ 12.3b：HQ 投递。同源必须覆盖全体；12.4 逐单位只需覆盖任一受益单位
-    for (const key of hqDeliveryDumpKeysByScope(side, beneficiaries, perUnit)) keys.add(key)
-    // ④ 12.1b/13.2g-B：落到具体账本条目上；编内卡车按同源/逐单位分别验编队资格
+    // ② 12.3b：HQ 投递（HQ 自己拖得到 + 覆盖每一个受益单位）
+    for (const key of hqDeliveryDumpKeys(side, beneficiaries)) keys.add(key)
+    // ③ 12.1b/13.2g-B：落到具体账本条目上，并对编内卡车来源逐个受益单位验编队资格
     return allSpDumps.value.filter(
       (dump) =>
-        dump.side === side &&
-        keys.has(hexLabel(dump.hex)) &&
-        dumpIsPayableByScope(dump, beneficiaries, perUnit),
+        dump.side === side && keys.has(hexLabel(dump.hex)) && dumpIsPayable(dump, beneficiaries),
     )
   }
 
@@ -655,27 +639,17 @@ export function createBarrageDomain(deps: BarragePorts) {
    *   （`unit:` 前缀，在 `allSpDumps` 里）与地面条目**一视同仁**；
    * · 12.1c「如果该补给站被清空，请移除此标记」⇒ 0 SP + 0 T 的条目不再是站，一律不进候选；
    * · 13.2g-B 编内卡车的 SP 只许同一多单位编队内的受益单位拖取。
-   *   `perUnit=false`（同源）要求所有受益单位都可拖；`perUnit=true` 只要求有一枚可拖——
-   *   实际分配仍会在 `assignDumpsToUnits` 里逐单位再验一遍。
    */
-  function dumpIsPayableByScope(
-    dump: SpDump,
-    beneficiaries: readonly ConsoleUnit[],
-    perUnit: boolean,
-  ): boolean {
+  function dumpIsPayable(dump: SpDump, beneficiaries: readonly ConsoleUnit[]): boolean {
     if (holdingsToT({ sp: dump.sp, t: dump.t }) <= 0) return false
     if (dump.carrierIsOrganicTruck !== true) return true
-    const eligible = (unit: ConsoleUnit): boolean =>
+    return beneficiaries.every((unit) =>
       canDrawFromCarrier({
         carrierIsOrganicTruck: true,
         carrierFormation: dump.carrierFormation ?? null,
         drawerFormation: unit.formation,
-      })
-    return perUnit ? beneficiaries.some(eligible) : beneficiaries.every(eligible)
-  }
-
-  function dumpIsPayable(dump: SpDump, beneficiaries: readonly ConsoleUnit[]): boolean {
-    return dumpIsPayableByScope(dump, beneficiaries, false)
+      }),
+    )
   }
 
   /** 12.4 / 10.1b-A：该方在该次交互里的**受益单位**（炮击＝参炸火炮；战斗＝参战的那一叠） */
