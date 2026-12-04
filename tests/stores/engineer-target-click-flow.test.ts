@@ -71,11 +71,15 @@ describe('右键工程兵 → 高亮候选格 → 点格进付款', () => {
     mapView.onHexClick(CORE_HEX, { x: 0, y: 0 }, { x: 0, y: 0 }, 1)
     expect(workbench.constructionInputs.payDumpId).toBe('d1')
     expect(workbench.airConstructionMissing('baseBuild')).toBeNull()
+    // 付款站已经选好，再点一次「在地图上选付款补给站」：模态态重新打开，但旧付款站仍有效
+    expect(workbench.toggleConstructionPayPick()).toBe(true)
+    expect(workbench.constructionPayPick).toBe(true)
     expect(workbench.buildAirBaseNow()).toBe(true)
     expect(workbench.airBaseLevelAt(NEAR_HEX)).toBe(1)
-    // 与窗内主按钮同一路径：任务打完清上下文，窗即收
+    // 与窗内主按钮同一路径：任务打完清上下文，窗即收，付款选站模态也必须一起收
     mapView.clearUnitActionContext()
     expect(mapView.session).toBeNull()
+    expect(workbench.constructionPayPick).toBe(false)
   })
 
   it('★ 目标格点定后：不再铺全候选，只留目标格；回窗里仍只有这一名施工者', () => {
@@ -104,10 +108,14 @@ describe('右键工程兵 → 高亮候选格 → 点格进付款', () => {
 
     mapView.onHexClick(CORE_HEX, { x: 0, y: 0 }, { x: 0, y: 0 }, 1)
     expect(workbench.hedgehogInputs.payDumpId).toBe('d1')
+    // 付款站已经选好，再点一次地图选站：模态态重新打开，但旧付款站仍有效
+    expect(workbench.toggleHedgehogPayPick()).toBe(true)
+    expect(workbench.hedgehogPayPick).toBe(true)
     expect(workbench.buildHedgehogNow()).toBe(true)
     expect(workbench.hedgehogLevelOf(NEAR_HEX)).toBeGreaterThan(0)
     mapView.clearUnitActionContext()
     expect(mapView.session).toBeNull()
+    expect(workbench.hedgehogPayPick).toBe(false)
   })
 
   it('★ 工程窗后再打开别的右键动作：清掉旧工程目标，下一击不再被工程付款吞掉', () => {

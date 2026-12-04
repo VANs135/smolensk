@@ -1550,6 +1550,14 @@ export const useMapViewStore = defineStore('mapView', () => {
    */
   function clearUnitActionContext(): void {
     if (workbench.refitBase !== null) workbench.cancelRefitNow()
+    /*
+     * 2026-12-04（工程收窗）：付款选站是挂在工程窗上的**模态态**，窗一收就必须一起收。
+     * 修前只清 `unitAction*`：玩家选好付款站后又点了一次「在地图上选付款补给站」再点主按钮，
+     * 任务成功、窗被收掉，`constructionPayPick` / `hedgehogPayPick` 仍为 true ⇒ 高亮还在、
+     * `modalPickLive` 还活着，下一次点堆叠会被吞，点补给站还会写回已完成任务的旧输入。
+     */
+    workbench.constructionPayPick = false
+    workbench.hedgehogPayPick = false
     unitActionIntent.value = null
     unitActionHex.value = null
     unitActionUnitId.value = null
