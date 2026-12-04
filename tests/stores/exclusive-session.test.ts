@@ -112,8 +112,8 @@ describe('B17a-3：分段渲染与入口（源码守卫）', () => {
     for (const [marker, section] of [
       ['workbench.setDumpPanzerGroupNow(', 'Panzer'],
       ['workbench.applySecurityNeedsNow()', 'Security'],
-      ['workbench.buildHedgehogNow()', 'Hedgehog'],
-      ['workbench.reduceHedgehogNow()', 'Hedgehog'],
+      ['@click="runHedgehogBuild"', 'Hedgehog'],
+      ['@click="runHedgehogReduce"', 'Hedgehog'],
       ['workbench.useConstructionMarkerNow(', 'Marker'],
     ] as const) {
       expect(inSection(marker, section), `${marker} 应落在 ${section} 那一节里`).toBe(true)

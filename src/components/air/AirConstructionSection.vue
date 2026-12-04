@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount } from 'vue'
 import { BaseButton, BaseTag } from '@/components/base'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import UiField from '@/components/UiField.vue'
-import { counterImageUrlOf, hexLabel, useWorkbenchStore } from '@/stores'
+import { counterImageUrlOf, hexLabel, useMapViewStore, useWorkbenchStore } from '@/stores'
 
 /**
  * 15.3 / 15.2A：空军基地与简易机场的修建段（从 `AirPanel` 拆出）
@@ -17,6 +17,23 @@ import { counterImageUrlOf, hexLabel, useWorkbenchStore } from '@/stores'
 const props = withDefaults(defineProps<{ page?: boolean }>(), { page: false })
 
 const workbench = useWorkbenchStore()
+const mapView = useMapViewStore()
+
+/**
+ * 用户 2026-12-04：工程任务打完即收窗。
+ *
+ * 修前按钮直接调 store：基地 / 机场建成后 `unitActionIntent` 仍在，右栏会留一张
+ * "修建 / 改进…" 的完成态窗，看起来像还没做完。执行成功才清上下文；失败留窗看原因。
+ */
+function runBaseBuild(): void {
+  if (workbench.buildAirBaseNow()) mapView.clearUnitActionContext()
+}
+function runAirstripBuild(): void {
+  if (workbench.buildAirstripNow()) mapView.clearUnitActionContext()
+}
+function runAirstripUpgrade(baseId: string): void {
+  if (workbench.upgradeAirstripNow(baseId)) mapView.clearUnitActionContext()
+}
 
 const task = computed(() => workbench.airConstructionTask)
 const showBaseBuild = computed(() => props.page || task.value === 'baseBuild')
@@ -153,7 +170,7 @@ onBeforeUnmount(() => {
       v-if="baseBuildMissing === null"
       variant="primary"
       size="sm"
-      @click="workbench.buildAirBaseNow()"
+      @click="runBaseBuild"
     >
       修建 / 改进空军基地 +1 级（15.3：{{ workbench.airBaseBuildCostSpPerLevel }} SP/级）
     </BaseButton>
@@ -165,7 +182,7 @@ onBeforeUnmount(() => {
       v-if="airstripBuildMissing === null"
       variant="primary"
       size="sm"
-      @click="workbench.buildAirstripNow()"
+      @click="runAirstripBuild"
     >
       修建简易机场（15.2A：1 T）
     </BaseButton>
@@ -188,7 +205,7 @@ onBeforeUnmount(() => {
         v-if="upgradeMissing(base.id) === null"
         variant="primary"
         size="sm"
-        @click="workbench.upgradeAirstripNow(base.id)"
+        @click="runAirstripUpgrade(base.id)"
       >
         升格为一级空军基地（15.2A：3 T）
       </BaseButton>

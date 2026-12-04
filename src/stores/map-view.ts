@@ -5796,6 +5796,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     unitActionHex,
     unitActionUnitId,
     unitActionIntent,
+    clearUnitActionContext,
     actionBase,
     actionBaseAircraft,
     contextOptions,

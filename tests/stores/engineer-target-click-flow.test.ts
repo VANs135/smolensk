@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
@@ -71,6 +73,9 @@ describe('右键工程兵 → 高亮候选格 → 点格进付款', () => {
     expect(workbench.airConstructionMissing('baseBuild')).toBeNull()
     expect(workbench.buildAirBaseNow()).toBe(true)
     expect(workbench.airBaseLevelAt(NEAR_HEX)).toBe(1)
+    // 与窗内主按钮同一路径：任务打完清上下文，窗即收
+    mapView.clearUnitActionContext()
+    expect(mapView.session).toBeNull()
   })
 
   it('★ 目标格点定后：不再铺全候选，只留目标格；回窗里仍只有这一名施工者', () => {
@@ -87,6 +92,10 @@ describe('右键工程兵 → 高亮候选格 → 点格进付款', () => {
     mapView.openUnitContext(CORE_HEX, 'hq-1', { x: 0, y: 0 })
     expect(mapView.openContextAction('hq-1', 'move.hedgehog.build')).toBe(true)
     expect(mapView.unitActionIntent?.only).toBe('hedgehog')
+    // 窗要真的出现，而不是只把字段写进 store（工程窗＝unit 会话，fort 段）
+    expect(mapView.unitActionFamily).toBe('fort')
+    expect(mapView.session?.kind).toBe('unit')
+    expect(mapView.session?.rule).toBe('16.0b / 13.8d')
     expect(workbench.hedgehogCandidateHexes('build')).toContainEqual(NEAR_HEX)
 
     mapView.onHexClick(NEAR_HEX, { x: 0, y: 0 }, { x: 0, y: 0 }, 1)
@@ -97,6 +106,8 @@ describe('右键工程兵 → 高亮候选格 → 点格进付款', () => {
     expect(workbench.hedgehogInputs.payDumpId).toBe('d1')
     expect(workbench.buildHedgehogNow()).toBe(true)
     expect(workbench.hedgehogLevelOf(NEAR_HEX)).toBeGreaterThan(0)
+    mapView.clearUnitActionContext()
+    expect(mapView.session).toBeNull()
   })
 
   it('★ 工程窗后再打开别的右键动作：清掉旧工程目标，下一击不再被工程付款吞掉', () => {
@@ -117,5 +128,18 @@ describe('右键工程兵 → 高亮候选格 → 点格进付款', () => {
     expect(workbench.constructionInputs.hexText).toBe('')
     expect(workbench.constructionPayPick).toBe(false)
     expect(mapView.unitActionUnitId).toBeNull()
+  })
+
+  it('★ 窗内主按钮成功后清上下文：工程窗不留在完成态', () => {
+    const air = readFileSync('src/components/air/AirConstructionSection.vue', 'utf8')
+    expect(air).toContain('if (workbench.buildAirBaseNow()) mapView.clearUnitActionContext()')
+    expect(air).toContain('if (workbench.buildAirstripNow()) mapView.clearUnitActionContext()')
+    expect(air).toContain('if (workbench.upgradeAirstripNow(baseId)) mapView.clearUnitActionContext()')
+    expect(air).toContain('@click="runBaseBuild"')
+
+    const fort = readFileSync('src/components/exclusive/ExclusiveRulesPanel.vue', 'utf8')
+    expect(fort).toContain('if (workbench.buildHedgehogNow()) mapView.clearUnitActionContext()')
+    expect(fort).toContain('if (workbench.reduceHedgehogNow()) mapView.clearUnitActionContext()')
+    expect(fort).toContain('@click="runHedgehogBuild"')
   })
 })

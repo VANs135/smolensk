@@ -4,8 +4,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { BaseButton, BasePanel, BaseTag, RuleNote, RuleTip } from '@/components/base'
 import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import UiField from '@/components/UiField.vue'
-import { counterImageUrlOf, hexLabel } from '@/stores'
-import { useWorkbenchStore } from '@/stores'
+import { counterImageUrlOf, hexLabel, useMapViewStore, useWorkbenchStore } from '@/stores'
 
 import { useRefereeTools } from '@/components/ui-mode'
 
@@ -26,6 +25,20 @@ import { actsShown, infoShown, sectionShown, type ExclusiveOnly } from './sectio
  * 分层纪律（CODE_SPEC）：结论一律来自 store 对引擎的调用，这里不做任何规则计算。 */
 
 const workbench = useWorkbenchStore()
+const mapView = useMapViewStore()
+
+/**
+ * 用户 2026-12-04：工事修完 / 缩减完即收窗。
+ *
+ * 修前按钮直接调 store，`unitActionIntent` 不撤 ⇒ 工程窗以完成态继续挂着。
+ * 成功才收；被规则拒绝时保留窗与原因。
+ */
+function runHedgehogBuild(): void {
+  if (workbench.buildHedgehogNow()) mapView.clearUnitActionContext()
+}
+function runHedgehogReduce(): void {
+  if (workbench.reduceHedgehogNow()) mapView.clearUnitActionContext()
+}
 
 /** 专规 3.4：装甲集群声明表 */
 const panzerUnitId = ref('')
@@ -774,7 +787,7 @@ const compactPanzer = computed(() => props.only === 'panzer')
             v-if="workbench.hedgehogBuildMissing === null"
             variant="primary"
             size="sm"
-            @click="workbench.buildHedgehogNow()"
+            @click="runHedgehogBuild"
           >
             修建 / 改进 +1 级（16.0b）
           </BaseButton>
@@ -786,7 +799,7 @@ const compactPanzer = computed(() => props.only === 'panzer')
             v-if="workbench.hedgehogReduceMissing === null"
             variant="primary"
             size="sm"
-            @click="workbench.reduceHedgehogNow()"
+            @click="runHedgehogReduce"
           >
             缩减 −1 级（16.0c：免费）
           </BaseButton>
