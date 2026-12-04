@@ -70,18 +70,22 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     }
   })
 
-  it('设置抽屉分「视图 / 对局控制 / 联机 / 记录器」四组，记录器只留文件名与按钮', () => {
+  it('设置抽屉分「视图 / 对局控制 / 联机 / 记录器」四组，记录器置顶且只留两行与两枚下载', () => {
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('<h2>视图</h2>')
     expect(view).toContain('<h2>对局控制</h2>')
     expect(view).toContain('<h2>联机</h2>')
     expect(view).toContain('<h2>记录器</h2>')
     expect(view).not.toContain('gt__recorder-hint')
-    expect(view).toContain('smolensk-log*.jsonl')
+    // 2026-12-04：记录器收成「当前 / 上一份」两行，各一枚「下载」；说明与旧文件名行不进正排
+    expect(view).toContain('class="gt__rec-row"')
     expect(view).toContain('data-testid="recorder-download"')
-    expect(view).toContain('下载记录')
+    expect(view).toContain('data-testid="recorder-download-previous"')
+    expect(view).not.toContain('gt__logfile')
     expect(view).not.toContain("'停止并保存'")
     expect(view).not.toContain('<RuleTip rule="记录器">')
+    // 置顶：记录器在抽屉第一段（视图之前），首屏不用滚就能拿到下载
+    expect(view.indexOf('<h2>记录器</h2>')).toBeLessThan(view.indexOf('<h2>视图</h2>'))
   })
 
   it('空态不铺解释句，用「—」', () => {

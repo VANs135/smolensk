@@ -121,6 +121,21 @@ const briefingOpen = computed({
 const tutorialMode = ref(false)
 
 /**
+ * 「未选对局模式」的就地提示（用户 2026-12-04）
+ *
+ * 以前点「进入初设」走全局 toast，浮层正好压在右列的事实区上，模式按钮被挡住。
+ * 这里只记「玩家试过了」，提示渲染在模式组下方；一选模式就清掉。
+ */
+const modeError = ref(false)
+
+watch(
+  () => hotseat.mode,
+  (mode) => {
+    if (mode !== null) modeError.value = false
+  },
+)
+
+/**
  * 纯 PVE 剧本（剧本页 `1 player turn`，当前仅 Intro: Vitebsk）
  *
  * 用户 2026-11-23：「维捷布斯克就仅限玩家扮演德军 PVE……苏军没有玩家回合，
@@ -264,6 +279,11 @@ function onEnterSetup(): void {
   if (result === 'blocked') {
     const failure = setup.lastAction
     pendingTutorial.value = false
+    // 未选对局模式：提示直接在模式组下方显示，浮层 toast 会盖住事实区（用户 2026-12-04）
+    if (failure?.rule === '2.2' && failure.detail === hotseat.modeIssue) {
+      modeError.value = true
+      return
+    }
     ui.pushToast('warning', `无法进入初设：${failure?.detail ?? '请重新选择剧本'}`)
     return
   }
@@ -495,7 +515,15 @@ function sharedTagOf(item: { hasSetup: boolean; sharedSetupWith: readonly string
                 <span>{{ item.key.toUpperCase() }}</span>
               </label>
             </div>
-            <p v-else class="slock modes__locked">{{ modeLabel }}</p>
+            <!-- 未选模式就点「进入初设」：提示落在模式组正下方，不再用浮层盖住事实区 -->
+            <p
+              v-if="modeError && !hotseat.setupLocked && hotseat.modeIssue !== null"
+              class="smode-err"
+              role="alert"
+            >
+              {{ hotseat.modeIssue }}
+            </p>
+            <p v-else-if="hotseat.setupLocked" class="slock modes__locked">{{ modeLabel }}</p>
 
             <template
               v-if="hotseat.mode === 'pve' && !tutorialMode && !soloPlayerScenario && !onlineActive"
@@ -965,6 +993,15 @@ function sharedTagOf(item: { hasSetup: boolean; sharedSetupWith: readonly string
   padding: 4px 9px 6px;
 }
 
+/* 未选模式的就地提示：只占一行，配色走 danger，不额外占说明段 */
+.smode-err {
+  margin: 0;
+  padding: 4px 9px 6px;
+  color: var(--color-cold-danger);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 /* 四席演练：24 高一行 + 一句脚注 */
 .stoggle {
   height: auto;
@@ -1098,6 +1135,13 @@ function sharedTagOf(item: { hasSetup: boolean; sharedSetupWith: readonly string
 @media (max-width: 840px) {
   .scn__body {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* PC 宽屏（用户 2026-12-04）：右列收成一张小卡片，按钮跟着卡片走，不再拉成 956 高的空条 */
+@media (min-width: 1081px) {
+  .scn__right {
+    align-self: start;
   }
 }
 

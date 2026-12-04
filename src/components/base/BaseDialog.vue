@@ -186,6 +186,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   line-height: 1.5;
 }
 
+/*
+ * 844×390 下正文要滚（任务目标窗 245/370），但默认滚动条 thumb 只有 6px 且贴近底色，
+ * 看起来像「被按钮裁断」。这里给一条看得见的细滚动条 + 轨道。
+ */
+.dialog__body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.dialog__body::-webkit-scrollbar-thumb {
+  background-color: var(--color-window-edge);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.dialog__body::-webkit-scrollbar-track {
+  background: rgb(0 0 0 / 0.3);
+}
+
 .dialog__footer {
   display: flex;
   justify-content: flex-end;

@@ -371,32 +371,32 @@ const canRecord = computed<boolean>(
 const recordStatus = computed<string>(() =>
   recorder.active ? `自动记录中 ${recorder.count} 条` : `已保留 ${recorder.count} 条`,
 )
+/** 「上一份」的悬停说明：什么时候结束的（正排只留剧本名 + 条数，省宽度） */
+const previousRecordHint = computed<string>(() => {
+  const prev = recorder.previous
+  if (prev === null) return ''
+  const at = new Date(prev.endedAt)
+  const stamp = Number.isNaN(at.getTime())
+    ? ''
+    : `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(
+        at.getDate(),
+      ).padStart(2, '0')} ${String(at.getHours()).padStart(2, '0')}:${String(
+        at.getMinutes(),
+      ).padStart(2, '0')}`
+  return [prev.scenarioName, prev.mode?.toUpperCase(), `${prev.count} 条`, stamp]
+    .filter((part) => part !== undefined && part !== '')
+    .join(' · ')
+})
+/** 「上一份」正排：剧本名（没有就退回对局模式）+ 条数 —— 宽度只够一行，其余进 title */
+const previousRecordLabel = computed<string>(() => {
+  const prev = recorder.previous
+  if (prev === null) return ''
+  const name = prev.scenarioName !== '' ? prev.scenarioName : (prev.mode?.toUpperCase() ?? '上一局')
+  return `${name} · ${prev.count} 条`
+})
 
-function startRecording(): void {
-  const state = gameSession.session?.state
-  if (state === undefined) return
-  recorder.start({
-    appVersion: app.appVersion,
-    appCommit: app.appCommit,
-    scenarioId: gameSession.scenarioId,
-    scenarioName: gameSession.scenarioInfo?.name ?? '',
-    mode: hotseat.mode,
-    aiSide: hotseat.aiSide,
-    seed: state.rng.seed ?? null,
-    turn: workbench.turn,
-    phase: workbench.phase,
-  })
-}
-
-/** 下载当前快照；记录继续写，玩家可以随时反复下载 */
-async function downloadRecording(): Promise<void> {
-  if (!canRecord.value) return
-  // IndexedDB 恢复是异步的；先等恢复与待写队列落完，避免导出半份
-  await recorder.whenReady()
-  // 读档等路径不一定经过 setup 的开局钩子；确实没有日志时才兜底开启
-  if (!recorder.hasLog) startRecording()
-  const file = recorder.snapshot()
-  if (file === null) return
+/** 存成文件；任何异常都吞掉（导出失败不得影响对局） */
+function saveRecordingFile(file: { filename: string; text: string }): void {
   try {
     const blob = new Blob([file.text], { type: 'application/jsonl;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -411,6 +411,41 @@ async function downloadRecording(): Promise<void> {
   } catch {
     // 导出失败不得影响对局
   }
+}
+
+/** 下载当前快照；记录继续写，玩家可以随时反复下载 */
+async function downloadRecording(): Promise<void> {
+  if (!canRecord.value) return
+  // IndexedDB 恢复是异步的；先等恢复与待写队列落完，避免导出半份
+  await recorder.whenReady()
+  // 读档等路径不一定经过 setup 的开局钩子；确实没有日志时才兜底开启
+  if (!recorder.hasLog) startRecording()
+  const file = recorder.snapshot()
+  if (file !== null) saveRecordingFile(file)
+}
+
+/** 下载上一份（刷新 / 换剧本前那一局）；没有时不显示按钮 */
+async function downloadPreviousRecording(): Promise<void> {
+  await recorder.whenReady()
+  const file = recorder.previousSnapshot()
+  if (file !== null) saveRecordingFile(file)
+}
+
+/** 记录器开局：从会话状态取种子与轮次，保证一条日志对应一局 */
+function startRecording(): void {
+  const state = gameSession.session?.state
+  if (state === undefined) return
+  recorder.start({
+    appVersion: app.appVersion,
+    appCommit: app.appCommit,
+    scenarioId: gameSession.scenarioId,
+    scenarioName: gameSession.scenarioInfo?.name ?? '',
+    mode: hotseat.mode,
+    aiSide: hotseat.aiSide,
+    seed: state.rng.seed ?? null,
+    turn: workbench.turn,
+    phase: workbench.phase,
+  })
 }
 
 // 读档 / 非 setup 路径进入棋桌时，会话已存在但记录器还没开
@@ -1001,6 +1036,44 @@ onBeforeUnmount(() => {
           id="table-drawer-settings"
           class="gt__drawer-body"
         >
+          <!-- 记录器：进入剧本自动记录；当前 / 上一份各一枚下载（说明不进正排） -->
+          <section class="gt__settings" aria-label="记录器">
+            <h2>记录器</h2>
+            <div class="gt__rec">
+              <div class="gt__rec-row">
+                <span class="gt__rec-key">当前</span>
+                <span class="gt__rec-state" :title="recordStatus">
+                  {{ recorder.hasLog ? recordStatus : '尚未开局' }}
+                </span>
+                <BaseButton
+                  v-if="canRecord"
+                  class="gt__rec-btn"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="recorder-download"
+                  @click="downloadRecording"
+                >
+                  下载
+                </BaseButton>
+              </div>
+              <div v-if="recorder.previous !== null" class="gt__rec-row">
+                <span class="gt__rec-key">上一份</span>
+                <span class="gt__rec-state" :title="previousRecordHint">
+                  {{ previousRecordLabel }}
+                </span>
+                <BaseButton
+                  class="gt__rec-btn"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="recorder-download-previous"
+                  @click="downloadPreviousRecording"
+                >
+                  下载
+                </BaseButton>
+              </div>
+            </div>
+          </section>
+
           <section class="gt__settings" aria-label="视图">
             <h2>视图</h2>
             <div class="gt__layers">
@@ -1088,26 +1161,6 @@ onBeforeUnmount(() => {
               </span>
             </div>
             <OnlineRoomPanel v-else variant="game" />
-          </section>
-
-          <!-- 记录器：进入剧本自动记录，按钮只导出当前快照；说明不进正排 -->
-          <section class="gt__settings" aria-label="记录器">
-            <h2>记录器</h2>
-            <div class="gt__setting-row">
-              <span class="gt__logfile">
-                日志 <code>smolensk-log*.jsonl</code>
-                <em v-if="recorder.hasLog">· {{ recordStatus }} · 刷新不丢</em>
-              </span>
-              <BaseButton
-                v-if="canRecord"
-                variant="secondary"
-                size="sm"
-                data-testid="recorder-download"
-                @click="downloadRecording"
-              >
-                下载记录
-              </BaseButton>
-            </div>
           </section>
           <HotkeyHelpPanel v-if="hotkeys.helpOpen" />
         </div>
@@ -1546,6 +1599,21 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
 }
 
+/* 抽屉正文确实会溢出（844×390 设置面板 294/361），滚动条要看得见 */
+.gt__drawer-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.gt__drawer-body::-webkit-scrollbar-thumb {
+  background-color: var(--color-window-edge);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.gt__drawer-body::-webkit-scrollbar-track {
+  background: rgb(0 0 0 / 0.3);
+}
+
 /*
  * 用户 2026-11-18：状态/提示栏内容一多就看不全且没法滚。
  * 根因：这里是一列 flex，直接子项（BasePanel / 表抽屉 / 战报面板）默认 `flex-shrink:1`，
@@ -1615,21 +1683,46 @@ onBeforeUnmount(() => {
   color: var(--color-ink);
 }
 
+/* 记录器两行：键 / 状态 / 下载；按钮不换行、不被状态文字挤窄 */
+.gt__rec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gt__rec-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.gt__rec-key {
+  flex: 0 0 auto;
+  width: 3.2em;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.gt__rec-state {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gt__rec-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .gt__seat-switch {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.gt__logfile {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--color-muted);
-}
-
-.gt__logfile em {
-  font-style: normal;
-  color: var(--color-ink);
 }
 
 .gt__layers {
@@ -1791,6 +1884,26 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-4);
+}
+
+/*
+ * PC 宽屏（用户 2026-12-04）：右侧这些抽屉一律收成右上角小窗 ——
+ * 高度随内容、封顶到视口，不再拉成 320×全高的一条；地图整幅露出来。
+ * 窄屏仍是整列 side sheet（页面本来就窄，小窗会把地图挤得更碎）。
+ */
+@media (min-width: 1081px) {
+  .gt__drawer--settings,
+  .gt__drawer--log,
+  .gt__drawer--charts,
+  .gt__drawer--box {
+    top: var(--space-2);
+    right: var(--space-2);
+    bottom: auto;
+    height: auto;
+    max-height: calc(100% - 2 * var(--space-2));
+    border: 1px solid var(--color-window-edge);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.55);
+  }
 }
 
 @media (max-width: 1080px) {

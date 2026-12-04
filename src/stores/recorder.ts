@@ -5,8 +5,10 @@ import {
   clearLegacyRecorderArchive,
   clearRecorderArchive,
   loadLegacyRecorderArchive,
+  loadPreviousRecorderArchive,
   loadRecorderArchive,
   saveRecorderArchive,
+  type ArchivedRecorderSession,
   type PersistedRecorderState,
 } from './recorder-archive'
 
@@ -82,16 +84,50 @@ function stampOf(date: Date): string {
   )}${pad(date.getMinutes())}${pad(date.getSeconds())}`
 }
 
+/** 一份会话 → JSONL（首行 header，其后一行一条事件） */
+function buildSnapshot(
+  meta: RecorderMeta,
+  startedAt: string | null,
+  entries: RecorderEntry[],
+  endedAt: Date,
+): { filename: string; text: string } {
+  const header = {
+    type: 'header',
+    appVersion: meta.appVersion,
+    appCommit: meta.appCommit,
+    scenarioId: meta.scenarioId,
+    scenarioName: meta.scenarioName,
+    mode: meta.mode,
+    aiSide: meta.aiSide,
+    seed: meta.seed,
+    startedTurn: meta.turn,
+    startedPhase: meta.phase,
+    startedAt,
+    endedAt: endedAt.toISOString(),
+    entries: entries.length,
+  }
+  const lines = [safeJson(header), ...entries.map((entry) => eventJson(entry))]
+  const safeMode = (meta.mode ?? 'unset').replace(/[^a-z0-9-]/gi, '')
+  const filename = `smolensk-log-${safeMode}-${meta.scenarioId}-${stampOf(endedAt)}.jsonl`
+  return { filename, text: `${lines.join('\n')}\n` }
+}
+
 export const useRecorderStore = defineStore('recorder', () => {
   const active = ref(false)
   const count = ref(0)
   const startedAt = ref<string | null>(null)
   /** 是否已有一份日志（含刷新恢复出来的、已停止的）；下载入口据此显示 */
   const hasLog = ref(false)
+  /** 「上一份」摘要（换会话时轮换进来）；下载按钮据此显示 */
+  const previous = ref<{ scenarioName: string; mode: string | null; count: number; endedAt: string } | null>(
+    null,
+  )
 
   let meta: RecorderMeta | null = null
   let entries: RecorderEntry[] = []
   let seq = 0
+  /** 「上一份」的完整内容（导出用）；只在内存里存一份 */
+  let previousArchive: ArchivedRecorderSession | null = null
   /** 启动恢复与新建会话共用：新建会话后，未完成的旧恢复不得覆盖内存 */
   let generation = 0
   /** IndexedDB 写入串行化，保证 reset → append 的顺序 */
@@ -115,10 +151,22 @@ export const useRecorderStore = defineStore('recorder', () => {
     writeTail = next
   }
 
-  function queueSave(entriesToSave: RecorderEntry[] = [], clear = false): void {
+  function queueSave(entriesToSave: RecorderEntry[] = [], clear = false, rotate = false): void {
     const state = archiveState()
     if (state === null) return
-    queueArchive(() => saveRecorderArchive(state, entriesToSave, clear))
+    queueArchive(() => saveRecorderArchive(state, entriesToSave, { clear, rotate }))
+  }
+
+  /** 把一份会话登记成「上一份」（摘要进响应式，正文留内存导出用） */
+  function adoptPrevious(archive: ArchivedRecorderSession, endedAt: string): void {
+    if (archive.entries.length === 0) return
+    previousArchive = archive
+    previous.value = {
+      scenarioName: archive.state.meta.scenarioName,
+      mode: archive.state.meta.mode,
+      count: archive.entries.length,
+      endedAt,
+    }
   }
 
   function applyLoaded(state: PersistedRecorderState, loaded: RecorderEntry[]): void {
@@ -146,6 +194,18 @@ export const useRecorderStore = defineStore('recorder', () => {
     }
     if (generationAtLoad !== generation) return
 
+    // 「上一份」独立读：current 为空（刷新后重开、还没进棋桌）时也要能下载
+    try {
+      const archived = await loadPreviousRecorderArchive()
+      if (archived !== null && archived.entries.length > 0) {
+        const endedAt =
+          archived.entries[archived.entries.length - 1]?.at ?? archived.state.startedAt ?? ''
+        adoptPrevious(archived, endedAt)
+      }
+    } catch {
+      // 上一份读不到不影响当前会话
+    }
+
     if (loaded.state !== null) {
       applyLoaded(loaded.state, loaded.entries)
       return
@@ -157,7 +217,7 @@ export const useRecorderStore = defineStore('recorder', () => {
     const state = archiveState()
     if (state === null) return
     try {
-      await saveRecorderArchive(state, legacy.entries, true)
+      await saveRecorderArchive(state, legacy.entries, { clear: true })
       clearLegacyRecorderArchive()
     } catch {
       // 迁移失败时旧数据还在 localStorage，下次还能再试
@@ -189,6 +249,14 @@ export const useRecorderStore = defineStore('recorder', () => {
       meta.mode === next.mode &&
       meta.seed === next.seed
     if (!sameSession) {
+      // 开新会话前把上一份挪进「上一份」槽：刷新后重开同一剧本，旧日志仍可下载
+      const oldState = archiveState()
+      if (oldState !== null && entries.length > 0) {
+        adoptPrevious(
+          { state: oldState, entries: entries.slice() },
+          entries[entries.length - 1]?.at ?? new Date().toISOString(),
+        )
+      }
       entries = []
       seq = 0
       count.value = 0
@@ -219,7 +287,8 @@ export const useRecorderStore = defineStore('recorder', () => {
         // 记录失败不阻断游戏
       }
     }
-    queueSave(marker === null ? [] : [marker], !sameSession)
+    // 新会话：同一事务里把 current 轮换到 previous，再清空写新 header
+    queueSave(marker === null ? [] : [marker], !sameSession, !sameSession)
   }
 
   /** 记一条事实；未开启记录时静默跳过，任何异常都吞掉（不得影响对局） */
@@ -243,27 +312,21 @@ export const useRecorderStore = defineStore('recorder', () => {
    */
   function snapshot(): { filename: string; text: string } | null {
     if (meta === null) return null
-    const now = new Date()
-    const header = {
-      type: 'header',
-      appVersion: meta.appVersion,
-      appCommit: meta.appCommit,
-      scenarioId: meta.scenarioId,
-      scenarioName: meta.scenarioName,
-      mode: meta.mode,
-      aiSide: meta.aiSide,
-      seed: meta.seed,
-      startedTurn: meta.turn,
-      startedPhase: meta.phase,
-      startedAt: startedAt.value,
-      endedAt: now.toISOString(),
-      entries: entries.length,
-    }
-    const lines = [safeJson(header), ...entries.map((entry) => eventJson(entry))]
-    const safeMode = (meta.mode ?? 'unset').replace(/[^a-z0-9-]/gi, '')
-    const filename = `smolensk-log-${safeMode}-${meta.scenarioId}-${stampOf(now)}.jsonl`
-    const text = `${lines.join('\n')}\n`
-    return { filename, text }
+    return buildSnapshot(meta, startedAt.value, entries, new Date())
+  }
+
+  /** 「上一份」导出；没有时返回 null（按钮也不显示） */
+  function previousSnapshot(): { filename: string; text: string } | null {
+    const archive = previousArchive
+    if (archive === null) return null
+    const last = archive.entries[archive.entries.length - 1]
+    const endedAt = last === undefined ? new Date() : new Date(last.at)
+    return buildSnapshot(
+      archive.state.meta,
+      archive.state.startedAt,
+      archive.entries,
+      Number.isNaN(endedAt.getTime()) ? new Date() : endedAt,
+    )
   }
 
   /**
@@ -301,9 +364,11 @@ export const useRecorderStore = defineStore('recorder', () => {
     hasLog,
     count,
     startedAt,
+    previous,
     start,
     note,
     snapshot,
+    previousSnapshot,
     stop,
     cancel,
     whenReady,

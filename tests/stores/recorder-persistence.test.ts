@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useRecorderStore, type RecorderMeta } from '@/stores/recorder'
+import { clearPreviousRecorderArchive } from '@/stores/recorder-archive'
 
 /**
  * ⑧ 记录持久化（2026-12-04）
@@ -72,6 +73,8 @@ beforeEach(async () => {
   await recorder.whenReady()
   recorder.cancel()
   await recorder.whenReady()
+  // cancel 只丢「当前」，上一份是历史（产品口径）；测试之间要各自干净
+  await clearPreviousRecorderArchive()
 })
 
 afterEach(() => {
@@ -168,6 +171,66 @@ describe('⑧ 记录持久化', () => {
     expect(third.hasLog).toBe(false)
     expect(third.count).toBe(0)
     expect(third.snapshot()).toBeNull()
+  })
+
+  it('换剧本 / 刷新重开：上一份挪进 previous 槽，刷新后仍能下载', async () => {
+    const first = useRecorderStore()
+    first.start(metaOf({ seed: 111 }))
+    first.note({
+      kind: 'log',
+      turn: 1,
+      phase: 'movement',
+      side: 'axis',
+      step: null,
+      text: '旧局的事实',
+    })
+    await first.whenReady()
+
+    // 刷新：种子变了 ⇒ start() 判定新会话，旧的一份必须轮换而不是丢弃
+    const second = reload()
+    await second.whenReady()
+    second.start(metaOf({ seed: 222 }))
+    second.note({
+      kind: 'log',
+      turn: 1,
+      phase: 'movement',
+      side: 'axis',
+      step: null,
+      text: '新局的事实',
+    })
+    await second.whenReady()
+
+    expect(second.count).toBe(1)
+    expect(textsOf(second.snapshot()!)).toContain('新局的事实')
+    expect(second.previous?.count).toBe(1)
+    const prev = second.previousSnapshot()
+    expect(prev).not.toBeNull()
+    expect(textsOf(prev!)).toContain('旧局的事实')
+    expect(prev!.filename).toContain('smolensk-log-pvp-1-')
+  })
+
+  it('只刷新不重开时，上一份也能从 IndexedDB 读回来', async () => {
+    const first = useRecorderStore()
+    first.start(metaOf({ seed: 333 }))
+    first.note({
+      kind: 'log',
+      turn: 1,
+      phase: 'movement',
+      side: 'axis',
+      step: null,
+      text: '第一局',
+    })
+    await first.whenReady()
+
+    const second = reload()
+    await second.whenReady()
+    second.start(metaOf({ seed: 444 }))
+    await second.whenReady()
+
+    const third = reload()
+    await third.whenReady()
+    expect(third.previous?.count).toBe(1)
+    expect(textsOf(third.previousSnapshot()!)).toContain('第一局')
   })
 
   it('旧 localStorage 日志迁移进 IndexedDB，迁移后清掉旧键', async () => {

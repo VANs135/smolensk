@@ -22,6 +22,14 @@ const DB_VERSION = 1
 const META_STORE = 'meta'
 const ENTRY_STORE = 'entries'
 const META_KEY = 'current'
+/** 上一份（换会话时由 current 轮换进来；刷新后重开同一剧本也能取回） */
+const PREVIOUS_KEY = 'previous'
+
+/** 一份完整会话（元信息 + 事件），用于「上一份」槽 */
+export interface ArchivedRecorderSession {
+  state: PersistedRecorderState
+  entries: RecorderEntry[]
+}
 
 const LEGACY_META_KEY = 'smolensk.recorder.v1:meta'
 const LEGACY_CHUNK_PREFIX = 'smolensk.recorder.v1:chunk:'
@@ -86,21 +94,77 @@ export async function loadRecorderArchive(): Promise<{
 export async function saveRecorderArchive(
   state: PersistedRecorderState,
   entries: RecorderEntry[] = [],
-  clear = false,
+  options: { clear?: boolean; rotate?: boolean } = {},
 ): Promise<void> {
+  const clear = options.clear === true
   const db = await openDatabase()
   const tx = db.transaction([META_STORE, ENTRY_STORE], 'readwrite')
+  const metaStore = tx.objectStore(META_STORE)
   const entryStore = tx.objectStore(ENTRY_STORE)
+  const writeNew = (): void => {
+    entryStore.clear()
+    for (const entry of entries) entryStore.put(entry)
+    metaStore.put(state, META_KEY)
+  }
+  if (options.rotate === true) {
+    /*
+     * 轮换必须和「清空 current」在**同一个事务**里做完：
+     * 页面刚刷新时 hydrate 还没回来，内存里没有上一份，若先清后读就永久丢了。
+     * getAll / get 都在事务内存活期间排队，回调里再发 clear / put，事务仍闭合。
+     */
+    const previousMeta = metaStore.get(META_KEY)
+    const currentEntries = entryStore.getAll()
+    let waiting = 2
+    const rotate = (): void => {
+      waiting -= 1
+      if (waiting > 0) return
+      const oldState = previousMeta.result as PersistedRecorderState | undefined
+      const oldEntries = ((currentEntries.result as RecorderEntry[] | undefined) ?? [])
+        .slice()
+        .sort((a, b) => a.seq - b.seq)
+      if (oldState !== undefined && oldEntries.length > 0) {
+        metaStore.put({ state: oldState, entries: oldEntries }, PREVIOUS_KEY)
+      }
+      writeNew()
+    }
+    previousMeta.onsuccess = rotate
+    currentEntries.onsuccess = rotate
+    await transactionDone(tx)
+    return
+  }
   if (clear) entryStore.clear()
   for (const entry of entries) entryStore.put(entry)
-  tx.objectStore(META_STORE).put(state, META_KEY)
+  metaStore.put(state, META_KEY)
   await transactionDone(tx)
 }
 
+/** 读「上一份」会话；没有时报 null */
+export async function loadPreviousRecorderArchive(): Promise<ArchivedRecorderSession | null> {
+  const db = await openDatabase()
+  const tx = db.transaction(META_STORE, 'readonly')
+  const request = tx.objectStore(META_STORE).get(PREVIOUS_KEY)
+  await transactionDone(tx)
+  const value = request.result as ArchivedRecorderSession | undefined
+  if (value === undefined || value.state === undefined || !Array.isArray(value.entries)) return null
+  return {
+    state: value.state,
+    entries: value.entries.slice().sort((a, b) => a.seq - b.seq),
+  }
+}
+
+export async function clearPreviousRecorderArchive(): Promise<void> {
+  const db = await openDatabase()
+  const tx = db.transaction(META_STORE, 'readwrite')
+  tx.objectStore(META_STORE).delete(PREVIOUS_KEY)
+  await transactionDone(tx)
+}
+
+
+/** 清掉「当前」会话；「上一份」保留（放弃本局不等于抹掉历史） */
 export async function clearRecorderArchive(): Promise<void> {
   const db = await openDatabase()
   const tx = db.transaction([META_STORE, ENTRY_STORE], 'readwrite')
-  tx.objectStore(META_STORE).clear()
+  tx.objectStore(META_STORE).delete(META_KEY)
   tx.objectStore(ENTRY_STORE).clear()
   await transactionDone(tx)
 }
