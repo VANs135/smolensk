@@ -226,7 +226,7 @@ function answer(optionId?: string): void {
   padding: 6px 8px;
   border: 1px solid var(--color-cold-line);
   border-radius: 0;
-  background: rgb(12 14 12 / 0.5);
+  background: var(--color-window-glass);
 }
 
 .prompt__rolls-title {

@@ -54,7 +54,7 @@ const tokens = computed(() => {
   padding: 3px 4px;
   overflow-x: auto;
   border-top: 1px solid var(--color-cold-line);
-  background: rgb(16 19 16 / 0.82);
+  background: var(--color-window-glass);
   backdrop-filter: blur(10px);
   overscroll-behavior-x: contain;
 }

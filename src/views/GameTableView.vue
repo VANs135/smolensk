@@ -1200,7 +1200,7 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   border: 1px solid var(--color-command-line);
   border-radius: var(--radius-md);
-  background: var(--color-command-panel);
+  background: var(--color-window-glass);
   color: var(--color-command-ink);
   box-shadow: var(--shadow-lg);
 }
@@ -1233,7 +1233,7 @@ onBeforeUnmount(() => {
 .gt {
   --color-bg: var(--color-command-bg);
   --color-bg-2: var(--color-command-raised);
-  --color-panel: var(--color-command-panel);
+  --color-panel: var(--color-window-glass);
   --color-rule: var(--color-command-line);
   --color-ink: var(--color-command-ink);
   --color-muted: var(--color-command-muted);
@@ -1679,7 +1679,7 @@ onBeforeUnmount(() => {
   --color-ink: var(--color-command-ink);
   --color-accent-2: var(--color-command-teal-bg);
   padding: var(--space-6);
-  background: var(--color-command-panel);
+  background: var(--color-window-glass);
   border: 1px solid var(--color-command-line);
   border-top: 3px solid var(--color-command-teal);
   border-radius: var(--radius-lg);

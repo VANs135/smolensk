@@ -1504,7 +1504,7 @@ const scalePercent = computed(() => Math.round(viewport.value.scale * 100))
   bottom: var(--space-3);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-sm);
-  background: rgb(32 30 26 / 0.72);
+  background: var(--color-window-glass);
   color: var(--color-command-ink);
   font-size: var(--text-xs);
   pointer-events: none;
@@ -1524,7 +1524,7 @@ const scalePercent = computed(() => Math.round(viewport.value.scale * 100))
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-sm);
-  background: rgb(32 30 26 / 0.82);
+  background: var(--color-window-glass);
   color: var(--color-command-ink);
   font-size: var(--text-xs);
   pointer-events: none;

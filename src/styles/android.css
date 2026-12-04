@@ -98,7 +98,7 @@ html[data-platform='android']:root {
   --color-danger: var(--ops-oxide);
   --focus-ring: 0 0 0 3px rgb(201 162 39 / 0.32);
   /* 框壳：安卓沙盘也走半透明深底（与桌面同一口径，只是换回沙盘黑） */
-  --color-frame-glass: rgb(20 23 18 / 0.9);
+  --color-frame-glass: rgb(20 23 18 / 0.94);
   /*
    * v32 窗壳令牌：安卓必须跟着沙盘黑走。
    * 不覆写的话，`MapPopover` / `BaseDialog` 会去读 tokens.css 的桌面值

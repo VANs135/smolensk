@@ -210,9 +210,9 @@
   --color-cold-danger: #c1483b;
   --color-cold-axis: #9dc0e2; /* 轴心 */
   --color-cold-soviet: #e0a79d; /* 苏军 */
-  --color-frame-glass: rgb(16 19 16 / 0.86); /* 框壳：半透明黑（叠在军图上；安卓沙盘另覆写） */
-  /* v32 窗壳：Pixso「OCS斯摩棱斯克网页版」p26/p27 共用的 320 sheet 实测值 */
-  --color-window-glass: rgb(13 15 13 / 0.95);
+  --color-window-glass: rgb(18 21 15 / 0.94); /* 统一窗壳：带一点透明的黑（2026-12-04） */
+  /* 浮层与窗壳同一片玻璃：菜单 / 提示 / 抽屉不再比会话窗更透 */
+  --color-frame-glass: var(--color-window-glass);
   --color-window-edge: #6f7770;
 
   /*
@@ -236,8 +236,8 @@
  * 只覆盖界面外壳令牌：地图渲染层的 OVERLAY_PALETTE 不随主题走。
  * ═══════════════════════════════════════════════════════════ */
 :root[data-theme='dark'] {
-  /* v32 窗壳跟随主题：深色下再压暗一档，避免切主题后窗体仍是浅色玻璃 */
-  --color-window-glass: rgb(6 8 6 / 0.97);
+  /* v32 窗壳跟随主题：深色下压到近黑，但保留与浅色一致的 6% 透度 */
+  --color-window-glass: rgb(6 8 6 / 0.94);
   --color-window-edge: #59635c;
   --color-command-bg: #101820;
   --color-command-panel: #16232d;
