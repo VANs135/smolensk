@@ -1138,8 +1138,11 @@ function sharedTagOf(item: { hasSetup: boolean; sharedSetupWith: readonly string
   }
 }
 
-/* PC 宽屏（用户 2026-12-04）：右列收成一张小卡片，按钮跟着卡片走，不再拉成 956 高的空条 */
-@media (min-width: 1081px) {
+/*
+ * 两列一旦成立（>840），右列就是一张「设置卡」而不是整列：
+ * 高度随内容收，按钮贴在卡底 —— 不再拉成与左列等高的空条（用户 2026-12-04）。
+ */
+@media (min-width: 841px) {
   .scn__right {
     align-self: start;
   }
