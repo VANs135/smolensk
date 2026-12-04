@@ -31,16 +31,16 @@ const recorder = useRecorderStore()
 const confirmNew = ref(false)
 
 /**
- * 最近一局的对局记录摘要（用户 2026-12-04）
+ * 上一局的对局记录摘要（用户 2026-12-04）
  *
  * 刷新后落在首页，而记录器入口原本只在棋桌设置里 —— 想拿上一局的 JSONL
  * 得先「新建对局 → 进剧本 → 进棋桌」。这里直接给一枚下载，不显示任何说明段。
  */
-const latestRecording = computed(() => recorder.recent[0] ?? null)
+const latestRecording = computed(() => recorder.previous)
 
 async function onDownloadLatestRecording(): Promise<void> {
   await recorder.whenReady()
-  const file = recorder.recentSnapshot(0)
+  const file = recorder.previousSnapshot()
   if (file !== null) downloadTextFile(file)
 }
 
@@ -152,7 +152,7 @@ function onLoad(): void {
           class="home__rec"
           type="button"
           data-testid="home-recorder-download"
-          :title="`下载最近一局的对局记录（${latestRecording.count} 条）`"
+          :title="`下载上一局的对局记录（${latestRecording.count} 条）`"
           @click="onDownloadLatestRecording"
         >
           <span class="home__rec-k">对局记录</span>

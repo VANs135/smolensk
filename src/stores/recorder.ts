@@ -1,14 +1,13 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 
 import {
   clearLegacyRecorderArchive,
   clearRecorderArchive,
   loadLegacyRecorderArchive,
-  loadRecentRecorderArchives,
+  loadPreviousRecorderArchive,
   loadRecorderArchive,
   saveRecorderArchive,
-  RECENT_LIMIT,
   type ArchivedRecorderSession,
   type PersistedRecorderState,
   type RecorderSessionSummary,
@@ -123,18 +122,16 @@ export const useRecorderStore = defineStore('recorder', () => {
   /** 是否已有一份日志（含刷新恢复出来的、已停止的）；下载入口据此显示 */
   const hasLog = ref(false)
   /**
-   * 历史会话摘要（新 → 旧，最多 `RECENT_LIMIT` 份）。
-   * 用户 2026-12-04：连打几局不能把中间那局挤掉，所以这里是一列而不是一份。
+   * 上一份会话摘要（刷新后重开的那局；没有就是 null）。
+   * 用户 2026-12-04：日志的价值在「能下载」，只留上一份，不做流水账。
    */
-  const recent = ref<RecorderSessionSummary[]>([])
-  /** 最近一份历史会话（兼容旧调用点） */
-  const previous = computed<RecorderSessionSummary | null>(() => recent.value[0] ?? null)
+  const previous = ref<RecorderSessionSummary | null>(null)
 
   let meta: RecorderMeta | null = null
   let entries: RecorderEntry[] = []
   let seq = 0
-  /** 历史会话正文（导出用）；与 `recent` 一一对应 */
-  let recentArchives: ArchivedRecorderSession[] = []
+  /** 上一份会话正文（导出用）；与 `previous` 同源 */
+  let previousArchive: ArchivedRecorderSession | null = null
   /** 启动恢复与新建会话共用：新建会话后，未完成的旧恢复不得覆盖内存 */
   let generation = 0
   /** IndexedDB 写入串行化，保证 reset → append 的顺序 */
@@ -177,11 +174,11 @@ export const useRecorderStore = defineStore('recorder', () => {
     }
   }
 
-  /** 把一份会话登记为最新历史（列表头插、超上限截断，正文留内存导出用） */
-  function adoptRecent(archive: ArchivedRecorderSession): void {
+  /** 把一份会话登记为「上一份」（正文留内存导出用；空会话不算） */
+  function adoptPrevious(archive: ArchivedRecorderSession): void {
     if (archive.entries.length === 0) return
-    recentArchives = [archive, ...recentArchives].slice(0, RECENT_LIMIT)
-    recent.value = recentArchives.map(summaryOf)
+    previousArchive = archive
+    previous.value = summaryOf(archive)
   }
 
   function applyLoaded(state: PersistedRecorderState, loaded: RecorderEntry[]): void {
@@ -209,16 +206,13 @@ export const useRecorderStore = defineStore('recorder', () => {
     }
     if (generationAtLoad !== generation) return
 
-    // 历史会话独立读：current 为空（刷新后重开、还没进棋桌）时也要能下载
+    // 上一份独立读：current 为空（刷新后重开、还没进棋桌）时也要能下载
     try {
-      const archives = await loadRecentRecorderArchives()
+      const archived = await loadPreviousRecorderArchive()
       if (generationAtLoad !== generation) return
-      if (archives.length > 0) {
-        recentArchives = archives
-        recent.value = archives.map(summaryOf)
-      }
+      if (archived !== null) adoptPrevious(archived)
     } catch {
-      // 历史会话读不到不影响当前会话
+      // 上一份读不到不影响当前会话
     }
 
     if (loaded.state !== null) {
@@ -264,10 +258,10 @@ export const useRecorderStore = defineStore('recorder', () => {
       meta.mode === next.mode &&
       meta.seed === next.seed
     if (!sameSession) {
-      // 开新会话前把上一局挪进历史列表：刷新后重开同一剧本，旧日志仍可下载
+      // 开新会话前把上一局挪成「上一份」：刷新后重开同一剧本，旧日志仍可下载
       const oldState = archiveState()
       if (oldState !== null && entries.length > 0) {
-        adoptRecent({ state: oldState, entries: entries.slice() })
+        adoptPrevious({ state: oldState, entries: entries.slice() })
       }
       entries = []
       seq = 0
@@ -327,10 +321,10 @@ export const useRecorderStore = defineStore('recorder', () => {
     return buildSnapshot(meta, startedAt.value, entries, new Date())
   }
 
-  /** 历史会话（第 `index` 份，0 = 最近一份）导出；越界或空返回 null */
-  function recentSnapshot(index: number): { filename: string; text: string } | null {
-    const archive = recentArchives[index]
-    if (archive === undefined) return null
+  /** 上一份会话导出；没有返回 null */
+  function previousSnapshot(): { filename: string; text: string } | null {
+    const archive = previousArchive
+    if (archive === null) return null
     const endedAt = new Date(summaryOf(archive).endedAt)
     return buildSnapshot(
       archive.state.meta,
@@ -338,11 +332,6 @@ export const useRecorderStore = defineStore('recorder', () => {
       archive.entries,
       Number.isNaN(endedAt.getTime()) ? new Date() : endedAt,
     )
-  }
-
-  /** 最近一份历史会话的导出（兼容旧调用点） */
-  function previousSnapshot(): { filename: string; text: string } | null {
-    return recentSnapshot(0)
   }
 
   /**
@@ -380,12 +369,10 @@ export const useRecorderStore = defineStore('recorder', () => {
     hasLog,
     count,
     startedAt,
-    recent,
     previous,
     start,
     note,
     snapshot,
-    recentSnapshot,
     previousSnapshot,
     stop,
     cancel,

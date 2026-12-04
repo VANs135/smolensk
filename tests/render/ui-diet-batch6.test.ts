@@ -70,20 +70,17 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     }
   })
 
-  it('设置抽屉分「视图 / 对局控制 / 联机 / 记录器」四组，记录器置顶、当前一局外历史可逐个下载', () => {
+  it('设置抽屉分「视图 / 对局控制 / 联机 / 记录器」四组，记录器置顶且只留两行与两枚下载', () => {
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('<h2>视图</h2>')
     expect(view).toContain('<h2>对局控制</h2>')
     expect(view).toContain('<h2>联机</h2>')
     expect(view).toContain('<h2>记录器</h2>')
     expect(view).not.toContain('gt__recorder-hint')
-    // 2026-12-04：记录器 = 「当前」一行 + 历史会话一列（各一枚「下载」）；
-    // 说明与旧文件名行不进正排。历史行走 v-for，testid 由 index 拼。
+    // 2026-12-04：记录器收成「当前 / 上一份」两行，各一枚「下载」；说明与旧文件名行不进正排
     expect(view).toContain('class="gt__rec-row"')
     expect(view).toContain('data-testid="recorder-download"')
-    expect(view).toContain('v-for="(item, index) in recorder.recent"')
-    expect(view).toContain("'recorder-download-previous'")
-    expect(view).toContain('`recorder-download-recent-${index}`')
+    expect(view).toContain('data-testid="recorder-download-previous"')
     expect(view).not.toContain('gt__logfile')
     expect(view).not.toContain("'停止并保存'")
     expect(view).not.toContain('<RuleTip rule="记录器">')

@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useRecorderStore, type RecorderMeta } from '@/stores/recorder'
-import { clearRecentRecorderArchives } from '@/stores/recorder-archive'
+import { clearPreviousRecorderArchive } from '@/stores/recorder-archive'
 
 /**
  * ⑧ 记录持久化（2026-12-04）
@@ -73,8 +73,8 @@ beforeEach(async () => {
   await recorder.whenReady()
   recorder.cancel()
   await recorder.whenReady()
-  // cancel 只丢「当前」，历史会话是账本（产品口径）；测试之间要各自干净
-  await clearRecentRecorderArchives()
+  // cancel 只丢「当前」，上一份是历史（产品口径）；测试之间要各自干净
+  await clearPreviousRecorderArchive()
 })
 
 afterEach(() => {
@@ -173,7 +173,7 @@ describe('⑧ 记录持久化', () => {
     expect(third.snapshot()).toBeNull()
   })
 
-  it('换剧本 / 刷新重开：上一局挪进历史列表，刷新后仍能下载', async () => {
+  it('换剧本 / 刷新重开：上一局挪进「上一份」，刷新后仍能下载', async () => {
     const first = useRecorderStore()
     first.start(metaOf({ seed: 111 }))
     first.note({
@@ -202,15 +202,14 @@ describe('⑧ 记录持久化', () => {
 
     expect(second.count).toBe(1)
     expect(textsOf(second.snapshot()!)).toContain('新局的事实')
-    expect(second.recent).toHaveLength(1)
-    expect(second.recent[0]?.count).toBe(1)
+    expect(second.previous?.count).toBe(1)
     const prev = second.previousSnapshot()
     expect(prev).not.toBeNull()
     expect(textsOf(prev!)).toContain('旧局的事实')
     expect(prev!.filename).toContain('smolensk-log-pvp-1-')
   })
 
-  it('连打三局不下载也不丢中间那局：当前是第三局，前两局都在历史里', async () => {
+  it('连打三局只留上一局，不攒流水账', async () => {
     for (const [seed, text] of [
       [10, '第一局'],
       [11, '第二局'],
@@ -225,37 +224,12 @@ describe('⑧ 记录持久化', () => {
     const listed = reload()
     await listed.whenReady()
     expect(textsOf(listed.snapshot()!)).toContain('第三局')
-    expect(listed.recent).toHaveLength(2)
-    expect(textsOf(listed.recentSnapshot(0)!)).toContain('第二局')
-    expect(textsOf(listed.recentSnapshot(1)!)).toContain('第一局')
-    expect(listed.recentSnapshot(2)).toBeNull()
+    // 只留最近那份：第二局盖掉第一局
+    expect(textsOf(listed.previousSnapshot()!)).toContain('第二局')
+    expect(textsOf(listed.previousSnapshot()!)).not.toContain('第一局')
   })
 
-  it('历史会话超过上限时只留最近 5 份', async () => {
-    for (let index = 1; index <= 8; index += 1) {
-      const store = useRecorderStore()
-      store.start(metaOf({ seed: 100 + index }))
-      store.note({
-        kind: 'log',
-        turn: 1,
-        phase: 'movement',
-        side: 'axis',
-        step: null,
-        text: `第 ${index} 局`,
-      })
-      await store.whenReady()
-    }
-
-    const listed = reload()
-    await listed.whenReady()
-    expect(textsOf(listed.snapshot()!)).toContain('第 8 局')
-    expect(listed.recent).toHaveLength(5)
-    expect(textsOf(listed.recentSnapshot(0)!)).toContain('第 7 局')
-    expect(textsOf(listed.recentSnapshot(4)!)).toContain('第 3 局')
-    expect(listed.recentSnapshot(5)).toBeNull()
-  })
-
-  it('只刷新不重开时，历史会话也能从 IndexedDB 读回来', async () => {
+  it('只刷新不重开时，上一份也能从 IndexedDB 读回来', async () => {
     const first = useRecorderStore()
     first.start(metaOf({ seed: 333 }))
     first.note({
@@ -275,8 +249,8 @@ describe('⑧ 记录持久化', () => {
 
     const third = reload()
     await third.whenReady()
-    expect(third.recent[0]?.count).toBe(1)
-    expect(textsOf(third.recentSnapshot(0)!)).toContain('第一局')
+    expect(third.previous?.count).toBe(1)
+    expect(textsOf(third.previousSnapshot()!)).toContain('第一局')
   })
 
   it('旧 localStorage 日志迁移进 IndexedDB，迁移后清掉旧键', async () => {

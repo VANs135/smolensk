@@ -373,8 +373,8 @@ const canRecord = computed<boolean>(
 const recordStatus = computed<string>(() =>
   recorder.active ? `自动记录中 ${recorder.count} 条` : `已保留 ${recorder.count} 条`,
 )
-/** 历史会话的悬停说明：什么时候结束的（正排只留剧本名 + 条数，省宽度） */
-function recentRecordHint(item: RecorderSessionSummary): string {
+/** 上一份的悬停说明：什么时候结束的（正排只留剧本名 + 条数，省宽度） */
+function previousRecordHint(item: RecorderSessionSummary): string {
   const at = new Date(item.endedAt)
   const stamp = Number.isNaN(at.getTime())
     ? ''
@@ -387,8 +387,8 @@ function recentRecordHint(item: RecorderSessionSummary): string {
     .filter((part) => part !== undefined && part !== '')
     .join(' · ')
 }
-/** 历史会话正排：剧本名（没有就退回对局模式）+ 条数 —— 一行够宽，其余进 title */
-function recentRecordLabel(item: RecorderSessionSummary): string {
+/** 上一份正排：剧本名（没有就退回对局模式）+ 条数 —— 一行够宽，其余进 title */
+function previousRecordLabel(item: RecorderSessionSummary): string {
   const name = item.scenarioName !== '' ? item.scenarioName : (item.mode?.toUpperCase() ?? '上一局')
   return `${name} · ${item.count} 条`
 }
@@ -409,10 +409,10 @@ async function downloadRecording(): Promise<void> {
   if (file !== null) saveRecordingFile(file)
 }
 
-/** 下载第 `index` 份历史会话（0 = 最近一局；刷新 / 换剧本前的那局都在这列） */
-async function downloadRecentRecording(index: number): Promise<void> {
+/** 下载「上一份」：刷新 / 换剧本前那一局（只留一份，下载是有用的，留多份没意义） */
+async function downloadPreviousRecording(): Promise<void> {
   await recorder.whenReady()
-  const file = recorder.recentSnapshot(index)
+  const file = recorder.previousSnapshot()
   if (file !== null) saveRecordingFile(file)
 }
 
@@ -1041,23 +1041,17 @@ onBeforeUnmount(() => {
                   下载
                 </BaseButton>
               </div>
-              <div
-                v-for="(item, index) in recorder.recent"
-                :key="`recent-${index}`"
-                class="gt__rec-row"
-              >
-                <span class="gt__rec-key">{{ index === 0 ? '上一份' : '更早' }}</span>
-                <span class="gt__rec-state" :title="recentRecordHint(item)">
-                  {{ recentRecordLabel(item) }}
+              <div v-if="recorder.previous !== null" class="gt__rec-row">
+                <span class="gt__rec-key">上一份</span>
+                <span class="gt__rec-state" :title="previousRecordHint(recorder.previous)">
+                  {{ previousRecordLabel(recorder.previous) }}
                 </span>
                 <BaseButton
                   class="gt__rec-btn"
                   variant="secondary"
                   size="sm"
-                  :data-testid="
-                    index === 0 ? 'recorder-download-previous' : `recorder-download-recent-${index}`
-                  "
-                  @click="downloadRecentRecording(index)"
+                  data-testid="recorder-download-previous"
+                  @click="downloadPreviousRecording"
                 >
                   下载
                 </BaseButton>

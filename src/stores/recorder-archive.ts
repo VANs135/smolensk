@@ -23,13 +23,14 @@ const META_STORE = 'meta'
 const ENTRY_STORE = 'entries'
 const META_KEY = 'current'
 /**
- * 历史会话槽（键名沿用 `previous`，旧版本写的是**单份对象**，读时兼容成一份的列表）。
- * 用户 2026-12-04：连打几局不能把中间那局挤掉，所以这里存最近 N 份。
+ * 上一份会话槽（键名 `previous`）；存的是 `{sessions: [...]}` 形状，但只留**一份**。
+ * 数组形状来自 2026-12-04 早先的多份版本，留着一是为了不用再迁移一次数据结构，
+ * 二是读旧的多份数据时能取最新那份。用户口径：日志的价值在下载，不留流水账。
  */
 const RECENT_KEY = 'previous'
 
-/** 保留的历史会话份数上限 */
-export const RECENT_LIMIT = 5
+/** 上一份会话只保留 1 份：刷新后重开的那局还能下载，再多就没有意义了 */
+export const PREVIOUS_KEEP = 1
 
 /** 一份完整会话（元信息 + 事件） */
 export interface ArchivedRecorderSession {
@@ -37,7 +38,7 @@ export interface ArchivedRecorderSession {
   entries: RecorderEntry[]
 }
 
-/** 一份会话摘要（列表渲染用，不含正文） */
+/** 一份会话摘要（渲染用，不含正文） */
 export interface RecorderSessionSummary {
   scenarioName: string
   mode: string | null
@@ -49,7 +50,7 @@ interface RecentSlot {
   sessions: ArchivedRecorderSession[]
 }
 
-/** 把槽里的原始值（列表 / 旧的单份对象 / 脏值）归一成按新旧排好的会话列表 */
+/** 把槽里的原始值（列表 / 旧的单份对象 / 脏值）归一成会话列表，取最新的若干份 */
 function sessionsOf(raw: unknown): ArchivedRecorderSession[] {
   if (raw === null || typeof raw !== 'object') return []
   const value = raw as Partial<RecentSlot> & Partial<ArchivedRecorderSession>
@@ -67,7 +68,7 @@ function sessionsOf(raw: unknown): ArchivedRecorderSession[] {
       entries: session.entries.slice().sort((a, b) => a.seq - b.seq),
     })
   }
-  return out.slice(0, RECENT_LIMIT)
+  return out.slice(0, PREVIOUS_KEEP)
 }
 
 const LEGACY_META_KEY = 'smolensk.recorder.v1:meta'
@@ -164,10 +165,10 @@ export async function saveRecorderArchive(
         .sort((a, b) => a.seq - b.seq)
       if (oldState !== undefined && oldEntries.length > 0) {
         const next: RecentSlot = {
-          sessions: [
-            { state: oldState, entries: oldEntries },
-            ...sessionsOf(recentSlot.result),
-          ].slice(0, RECENT_LIMIT),
+          sessions: [{ state: oldState, entries: oldEntries }, ...sessionsOf(recentSlot.result)].slice(
+            0,
+            PREVIOUS_KEEP,
+          ),
         }
         metaStore.put(next, RECENT_KEY)
       }
@@ -185,23 +186,22 @@ export async function saveRecorderArchive(
   await transactionDone(tx)
 }
 
-/** 读历史会话（新 → 旧，最多 `RECENT_LIMIT` 份；空会话不返回） */
-export async function loadRecentRecorderArchives(): Promise<ArchivedRecorderSession[]> {
+/** 读上一份会话（只是一份；空会话不返回） */
+export async function loadPreviousRecorderArchive(): Promise<ArchivedRecorderSession | null> {
   const db = await openDatabase()
   const tx = db.transaction(META_STORE, 'readonly')
   const request = tx.objectStore(META_STORE).get(RECENT_KEY)
   await transactionDone(tx)
-  return sessionsOf(request.result).filter((item) => item.entries.length > 0)
+  return sessionsOf(request.result).filter((item) => item.entries.length > 0)[0] ?? null
 }
 
-/** 清掉历史会话（只在测试与「彻底重来」时用；正常对局不该抹历史） */
-export async function clearRecentRecorderArchives(): Promise<void> {
+/** 清掉上一份（只在测试与「彻底重来」时用；正常对局不该抹历史） */
+export async function clearPreviousRecorderArchive(): Promise<void> {
   const db = await openDatabase()
   const tx = db.transaction(META_STORE, 'readwrite')
   tx.objectStore(META_STORE).delete(RECENT_KEY)
   await transactionDone(tx)
 }
-
 
 /** 清掉「当前」会话；「上一份」保留（放弃本局不等于抹掉历史） */
 export async function clearRecorderArchive(): Promise<void> {
