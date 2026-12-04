@@ -280,9 +280,10 @@ export function createAirDomain(ports: AirDomainPorts) {
   /**
    * C9：空军工具是否已开启
    *
-   * ★ 用户口径：正式游戏界面里**必要模块默认开启**⇒ 默认 `true`（巡逻区与空军交互随时可用）。
+   * ★ 用户 2026-12-04（UI 口径）：**不再默认常开**。它只服务于"正在执行的一趟空军任务"：
+   *   发起任务时显式开启，任务结算 / 返航 / 放弃 / 换环节即关，巡逻区覆盖层也不再常驻地图。
    */
-  const airActive = ref(true)
+  const airActive = ref(false)
   /** C9：任务类型（14.2e；拦截与基地转移不走此入口） */
   const airMissionKind = ref<AirMissionKind>('barrage')
   /** C9：任务格（14.2f-B 的目标；null＝未定） */
@@ -2571,6 +2572,8 @@ export function createAirDomain(ports: AirDomainPorts) {
     if (done) {
       airMissionAirIds.value = []
       airMissionAbortPending.value = false
+      // 用户 2026-12-04：本趟任务到此结束 ⇒ 空军工具随任务一起收，不留常驻巡逻区
+      airActive.value = false
     }
     return done
   }
@@ -2580,6 +2583,8 @@ export function createAirDomain(ports: AirDomainPorts) {
   function cancelAir(): void {
     if (!airMissionDomain.canReplace()) return
     clearAir()
+    // 用户 2026-12-04：放弃任务＝本趟结束，空军工具一并关掉
+    airActive.value = false
     pushLog('info', '放弃本次空军任务（14.2f 流程中止）', '14.2f')
   }
 

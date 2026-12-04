@@ -2509,6 +2509,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     airTargetHex,
     airInputs,
     airMissionAirIds,
+    airActive,
     airMissionAirUnits,
     airSupply,
     airUnitTransit,
@@ -6743,6 +6744,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     clearBarrage()
     clearSupply()
     clearAir()
+    airActive.value = false
     pendingHexPick.value = null
     // H1：换方＝上一步的现场结束，拒绝文案不跟到对方回合（与 G2 换选、换段同口径）
     moveBlocked.value = null
@@ -6812,6 +6814,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     clearBarrage()
     clearSupply()
     clearAir()
+    airActive.value = false
     // 15.1A / 15.4：整备与缩减都是「每基地每阶段一次」，换阶段即清零
     refitDoneBaseIds.value = []
     reducedBaseIds.value = []
@@ -19869,8 +19872,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     spDumpDraft.value = { hexText: '', sp: 1, t: 0 }
     supplySourceDraft.value = { hexText: '', kind: 'supplySourceHex' }
     clearSupply()
-    // C9：空军交互、基地声明与阶段标记一并回到初始（工具按「必要模块默认开启」保持开启）
-    airActive.value = true
+    // C9：空军交互、基地声明与阶段标记一并回到初始（工具随任务进退，默认关）
+    airActive.value = false
     airMissionKind.value = 'barrage'
     airstripBaseIds.value = []
     refitDoneBaseIds.value = []
@@ -20665,6 +20668,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       airMissionDomain.reset(true)
       airUnitTransit.reset()
       clearAir()
+      airActive.value = false
       clearSupply()
       refitTargetBaseId.value = null
       initialSetupInProgress.value = false
@@ -22012,7 +22016,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     setPanzerGroupNow,
     setMultiUnitFormationNow,
     addSupplyCacheNow,
-    // 21.10b：Forage 入口（与 12.6c 同面板）、执行与阶段内撤销
     forageOptions,
     useForageNow,
     undoSupplyCacheUse,
@@ -22020,10 +22023,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     useConstructionMarkerNow,
     toggleAxisCityControlNow,
     applySecurityNeedsNow,
-    // 2.2 末段：H 清理阶段的通用自动清理
     runCleanUpNow,
     hasTrainbustingAt,
-    // W6 B20：胜利判定
     victoryHexes,
     victoryLastControl,
     victoryControlOf,
@@ -22039,7 +22040,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     rollDice,
     resetAll,
     pushLog,
-    // ⑧：结算提交入口（域内共用；暴露给记录链路与测试核对"关键提交入账"）
     recordSettlement,
     isLegal,
   }

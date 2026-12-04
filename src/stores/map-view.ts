@@ -1895,7 +1895,11 @@ export const useMapViewStore = defineStore('mapView', () => {
     const flow = opsFlow.value
     if (flow === null) return false
     if (flow.kind === 'barrage') workbench.cancelOpsBarrage()
-    else workbench.clearAir()
+    else {
+      workbench.clearAir()
+      // 用户 2026-12-04：取消空军整单＝本趟结束，工具与巡逻区一起收起
+      workbench.setAirActive(false)
+    }
     opsFlow.value = null
     return true
   }

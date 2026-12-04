@@ -150,6 +150,7 @@ const BULK: readonly { kind: UngatedKind; why: string; names: readonly string[] 
       'applyOptionDraftLoss',
       'applyOptionDraftRetreatFor',
       'beginAirBarrageNow',
+      'cancelAir',
       'cancelMovePick',
       'cancelRefitNow',
       'cancelSpecialCombatNow',

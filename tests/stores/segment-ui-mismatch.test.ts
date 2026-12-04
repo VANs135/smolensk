@@ -118,17 +118,19 @@ describe('#5 重建环节：点堆叠不弹「开始移动」', () => {
 })
 
 describe('环节闸门 + 切换清理（用户 2026-11-10 新增两例）', () => {
-  it('★ 初设期不出现空军会话：空军工具默认开着、已有选机也不得冒窗', () => {
+  it('★ 初设期不出现空军会话：空军工具开着、已有选机也不得冒窗', () => {
     /*
      * 现场：初设阶段冒出空军工具窗口，玩家不知道自己点到了哪里。
-     * 根因：`sessionBase` 的 air 分支只问 `airActive`（默认 true）与选机/任务态，
+     * 根因：`sessionBase` 的 air 分支只问 `airActive` 与选机/任务态，
      * 不问闸门 `air.mission`。初设期没有任何环节 ⇒ `actionAllowedNow('air.mission')` 为假。
+     * 2026-12-04：空军工具不再默认常开 ⇒ 本用例显式开工具，专钉环节闸门。
      */
     setActivePinia(createPinia())
     const workbench = useWorkbenchStore()
     const mapView = useMapViewStore()
     // 初设进行中（setup.finished 默认 false ⇒ initialSetupInProgress 由初设入口置真）
     workbench.initialSetupInProgress = true
+    workbench.setAirActive(true)
     workbench.airMissionAirIds = ['ghost-plane']
     expect(workbench.airActive).toBe(true)
     expect(workbench.actionAllowedNow('air.mission')).toBe(false)

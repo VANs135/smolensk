@@ -43,6 +43,8 @@ export interface AirMissionActionsDeps {
   airInputs: { value: AirInputs }
   /** 已勾选的参战机体 */
   airMissionAirIds: { value: string[] }
+  /** 空军工具开关（勾选参战机即视为任务开始，随任务开启） */
+  airActive: { value: boolean }
   /** 任务内仍在飞的机体视图 */
   airMissionAirUnits: { readonly value: readonly ConsoleAirUnit[] }
   /** 空运域（14.9e 部分返航时把自载 SP 退回盒/格） */
@@ -83,6 +85,7 @@ export function createAirMissionActionsDomain(deps: AirMissionActionsDeps) {
     airTargetHex,
     airInputs,
     airMissionAirIds,
+    airActive,
     airMissionAirUnits,
     airSupply,
     airUnitTransit,
@@ -208,6 +211,8 @@ export function createAirMissionActionsDomain(deps: AirMissionActionsDeps) {
       return
     }
     airMissionAirIds.value = [...airMissionAirIds.value, instanceId]
+    // 用户 2026-12-04：勾选参战机＝空军任务已开始，工具随任务开启（不再默认常开）
+    airActive.value = true
     if (current !== null && !current.finished) {
       airMissionDomain.reset(true)
       if (!beginAirMissionNow()) {

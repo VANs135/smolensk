@@ -59,6 +59,44 @@ function place(
 const label = (hex: HexRef): string => `${hex.col}.${hex.row}`
 
 describe('UI 会话泄露：收束后不再复活旧窗口', () => {
+  it('★ 空军工具不默认常开：只在任务进行中开，放弃 / 换环节即收，巡逻区随之消失', () => {
+    const { workbench, mapView } = newStores()
+    const baseRecord = unitChoices('axis').find((record) => record.noncombatKind === 'air_base')
+    const fighter = aircraftChoices('axis').find((record) => record.aircraftType === 'F')
+    expect(baseRecord, '轴方单位库应有空军基地').toBeDefined()
+    expect(fighter, '轴方飞机库应有战斗机').toBeDefined()
+    place(workbench, baseRecord!, CORE_HEX, 'axis', 'base-1')
+    workbench.airUnits.push(
+      toConsoleAirUnit({
+        aircraft: fighter!,
+        instanceId: 'fighter-1',
+        hex: CORE_HEX,
+        side: 'axis',
+        airStatus: 'active',
+      }),
+    )
+
+    // 开局 / 平时：工具关着，巡逻区覆盖层不铺
+    expect(workbench.airActive).toBe(false)
+    expect(mapView.overlay.patrolZone).toBeNull()
+
+    // 发起一趟任务才开工具，巡逻区此时才可见
+    workbench.setAirActive(true)
+    expect(workbench.airActive).toBe(true)
+    expect(mapView.overlay.patrolZone).not.toBeNull()
+
+    // 放弃任务 ⇒ 工具与巡逻区一起收，不留常驻覆盖层
+    workbench.cancelAir()
+    expect(workbench.airActive).toBe(false)
+    expect(mapView.overlay.patrolZone).toBeNull()
+
+    // 换环节也不会把上一趟的工具态带过去
+    workbench.setAirActive(true)
+    workbench.setPhase('supply')
+    expect(workbench.airActive).toBe(false)
+    expect(mapView.overlay.patrolZone).toBeNull()
+  })
+
   it('★ 补给检查完成后会话即收束，不再挂 finished 的补给窗', () => {
     const { workbench, mapView } = newStores()
     workbench.setSupplyActive(true)
