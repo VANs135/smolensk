@@ -145,7 +145,11 @@ export interface CombatModelDeps {
     derivation?: Derivation,
   ) => void
   retreatResolutionInput: () => Parameters<typeof resolveRetreats>[1] | null
-  deliverableDumpsFor: (side: Side, beneficiaries: readonly ConsoleUnit[]) => SpDump[]
+  deliverableDumpsFor: (
+    side: Side,
+    beneficiaries: readonly ConsoleUnit[],
+    perUnit?: boolean,
+  ) => SpDump[]
   combatBeneficiariesOf: (side: Side, attackerSide: Side) => ConsoleUnit[]
 }
 
@@ -1087,14 +1091,22 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
     const attackerSide = actingSide.value
 
     /**
-     * 该方在本次战斗能动员的补给站（12.3a ∪ 12.3b；13.2g-B 的编内卡车资格同样在 `deliverableDumpsFor` 里）
+     * 该方在本次战斗能动员的补给站（12.3a ∪ 12.3b；13.2g-B 的编内卡车资格在
+     * `deliverableDumpsFor` 里按受益单位判定）
      *
      * ★ G②（2026-09-19）：改用**受益单位**（参战的那一叠）而不是"防御格及其邻格"作锚点 ——
      *   12.3b 的投递距离是"从指挥部到**需要补给的部队**处"算的，且 13.2g-B 的编队资格也是**按单位**写的。
-     *   修前那版还会让非同编队的同伴蹭到编内卡车上的油（用 `some` 判"堆叠里有没有同编队单位"）。
+     *   编内卡车在攻方候选中按“任一受益单位可拖”取并集，真正扣款时仍由 `assignDumpsToUnits`
+     *   逐单位再验一次编队资格（独立单位拖不到任何编队的卡车）。
      */
-    const fundableDumps = (side: Side): SpDump[] =>
-      deliverableDumpsFor(side, combatBeneficiariesOf(side, attackerSide))
+    const fundableDumps = (side: Side): SpDump[] => {
+      const beneficiaries = combatBeneficiariesOf(side, attackerSide)
+      /*
+       * 12.4：攻方逐单位付款 ⇒ 不同编队/独立单位可用各自的 HQ 投递、各拖自己编队的编内卡车，
+       * 候选取并集。守方 12.4 是“每场 2T”的一次性整笔（`allocateLump`），仍按同源候选保守处理。
+       */
+      return deliverableDumpsFor(side, beneficiaries, side === attackerSide)
+    }
 
     return [
       { side: 'attacker' as const, dumps: fundableDumps(attackerSide) },

@@ -10131,8 +10131,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   function hqDeliveryDumpKeys(side: Side, beneficiaries: readonly { hex: HexRef }[]): Set<string> {
     return barrage.hqDeliveryDumpKeys(side, beneficiaries)
   }
-  function deliverableDumpsFor(side: Side, beneficiaries: readonly ConsoleUnit[]): SpDump[] {
-    return barrage.deliverableDumpsFor(side, beneficiaries)
+  function deliverableDumpsFor(side: Side, b: readonly ConsoleUnit[], perUnit = false): SpDump[] {
+    return (perUnit ? barrage.deliverableDumpsForCombat : barrage.deliverableDumpsFor)(side, b)
   }
   function combatBeneficiariesOf(side: Side, attackerSide: Side): ConsoleUnit[] {
     return barrage.combatBeneficiariesOf(side, attackerSide)
@@ -17722,11 +17722,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
      */
     if (phase.value !== 'cleanUp') {
       reinforcementError.value = { rule: '20.0d', reason: `absorbOnlyAtSegmentEnd:${phase.value}` }
-      pushLog(
-        'warning',
-        `吸收被拒：20.0d 只在阶段末（H 清理）发生，当前是 ${phase.value}`,
-        '20.0d',
-      )
+      pushLog('warning', `吸收被拒：20.0d 只在阶段末（H 清理）发生，当前是 ${phase.value}`, '20.0d')
       return false
     }
     const parent = units.value.find((unit) => unit.instanceId === parentId)

@@ -213,6 +213,164 @@ describe('12.4：点含部队的补给站格必须选得中（与 12.3 选源同
 })
 
 describe('12.4：战斗补给逐单位取源（不要求同源）', () => {
+  it('★ 不同编队各拖本编队编内卡车：两座卡车都进候选，逐单位扣款', () => {
+    const store = newStore()
+    store.setPhase('combat')
+    goToActionStep(store, 'combat.declare')
+    store.setTool('battle')
+    const attackerA = place(
+      store,
+      { ...attackerRecord(), formation: '10PZ' },
+      ATTACKER_HEX,
+      'axis',
+      'a1',
+    )
+    const attackerB = place(
+      store,
+      { ...attackerRecord(), formation: '4PZ' },
+      SECOND_ATTACKER_HEX,
+      'axis',
+      'a2',
+    )
+    attackerA.steps = 2
+    attackerB.steps = 2
+    place(store, defenderRecord(), DEFENDER_HEX, 'soviet', 'd1')
+    store.clickHex(DEFENDER_HEX)
+    ensureAttacker(store, attackerA.instanceId)
+    ensureAttacker(store, attackerB.instanceId)
+    expect(store.beginCombatNow()).toBe(true)
+
+    const truckA = place(
+      store,
+      pickRecord(
+        'axis',
+        (record) => record.noncombatKind === 'organic_truck' && record.formation === '10PZ',
+      ),
+      ATTACKER_HEX,
+      'axis',
+      'ot-a',
+    )
+    const truckB = place(
+      store,
+      pickRecord(
+        'axis',
+        (record) => record.noncombatKind === 'organic_truck' && record.formation === '4PZ',
+      ),
+      SECOND_ATTACKER_HEX,
+      'axis',
+      'ot-b',
+    )
+    // 各 2T：每辆只够自己编队的这一枚；不同编队不能互相拖
+    truckA.loadedSpT = 2
+    truckB.loadedSpT = 2
+    store.spDumps.push({ id: 'sd-d', side: 'soviet', hex: { ...DEFENDER_HEX }, sp: 1, t: 0 })
+
+    const attackerDumps =
+      store.combatSupplyDumps.find((item) => item.side === 'attacker')?.dumps ?? []
+    // 修前：受益单位「全体同编队」才成立 ⇒ 两辆都进不了候选
+    expect(attackerDumps.some((dump) => dump.id === 'unit:ot-a')).toBe(true)
+    expect(attackerDumps.some((dump) => dump.id === 'unit:ot-b')).toBe(true)
+
+    expect(store.pickCombatSupplyDump('attacker', 'unit:ot-a')).toBe(true)
+    expect(store.pickCombatSupplyDump('attacker', 'unit:ot-b')).toBe(true)
+    expect(store.pickCombatSupplyDump('defender', 'sd-d')).toBe(true)
+    expect(store.combatInputs.attackerAvailableT).toBe(4)
+
+    expect(store.confirmCombatSupply()).toBe(true)
+    expect(truckA.loadedSpT).toBe(0)
+    expect(truckB.loadedSpT).toBe(0)
+  })
+
+  it('★ 独立单位只拖地面站，不占任何编队的编内卡车', () => {
+    const store = newStore()
+    store.setPhase('combat')
+    goToActionStep(store, 'combat.declare')
+    store.setTool('battle')
+    const attackerA = place(
+      store,
+      { ...attackerRecord(), formation: '10PZ' },
+      ATTACKER_HEX,
+      'axis',
+      'a1',
+    )
+    const attackerB = place(
+      store,
+      { ...attackerRecord(), formation: '4PZ' },
+      SECOND_ATTACKER_HEX,
+      'axis',
+      'a2',
+    )
+    const independent = place(
+      store,
+      { ...attackerRecord(), formation: undefined },
+      ATTACKER_HEX,
+      'axis',
+      'a3',
+    )
+    attackerA.steps = 2
+    attackerB.steps = 2
+    independent.steps = 2
+    place(store, defenderRecord(), DEFENDER_HEX, 'soviet', 'd1')
+    store.clickHex(DEFENDER_HEX)
+    for (const unit of [attackerA, attackerB, independent]) {
+      ensureAttacker(store, unit.instanceId)
+    }
+    expect(store.beginCombatNow()).toBe(true)
+
+    const truckA = place(
+      store,
+      pickRecord(
+        'axis',
+        (record) => record.noncombatKind === 'organic_truck' && record.formation === '10PZ',
+      ),
+      ATTACKER_HEX,
+      'axis',
+      'ot-a',
+    )
+    const truckB = place(
+      store,
+      pickRecord(
+        'axis',
+        (record) => record.noncombatKind === 'organic_truck' && record.formation === '4PZ',
+      ),
+      SECOND_ATTACKER_HEX,
+      'axis',
+      'ot-b',
+    )
+    truckA.loadedSpT = 2
+    truckB.loadedSpT = 2
+    // 独立单位脚下只有 2T 地面站；它没有编队，13.2g-B 不许拖两辆编内卡车
+    store.spDumps.push({
+      id: 'sd-independent',
+      side: 'axis',
+      hex: { ...ATTACKER_HEX },
+      sp: 0,
+      t: 2,
+    })
+    store.spDumps.push({ id: 'sd-d', side: 'soviet', hex: { ...DEFENDER_HEX }, sp: 1, t: 0 })
+
+    const attackerDumps =
+      store.combatSupplyDumps.find((item) => item.side === 'attacker')?.dumps ?? []
+    expect(attackerDumps.some((dump) => dump.id === 'sd-independent')).toBe(true)
+    expect(attackerDumps.some((dump) => dump.id === 'unit:ot-a')).toBe(true)
+    expect(attackerDumps.some((dump) => dump.id === 'unit:ot-b')).toBe(true)
+
+    for (const dump of ['sd-independent', 'unit:ot-a', 'unit:ot-b']) {
+      expect(store.pickCombatSupplyDump('attacker', dump)).toBe(true)
+    }
+    expect(store.pickCombatSupplyDump('defender', 'sd-d')).toBe(true)
+    expect(store.combatInputs.attackerAvailableT).toBe(6)
+
+    expect(store.confirmCombatSupply()).toBe(true)
+    // 独立单位必须落在唯一允许它取的地面站上，两辆编内卡车各自被本编队单位扣光
+    expect(truckA.loadedSpT).toBe(0)
+    expect(truckB.loadedSpT).toBe(0)
+    expect(store.spDumps.find((dump) => dump.id === 'sd-independent')).toMatchObject({
+      sp: 0,
+      t: 0,
+    })
+  })
+
   it('★ 两枚攻方各从一座站付款：两座站持仓都减少，减少总额 == 引擎 requiredT', () => {
     const store = newStore()
     const { attackerA, defender } = setupTwoAttackerBattle(store)
