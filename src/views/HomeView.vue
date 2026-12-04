@@ -31,16 +31,17 @@ const recorder = useRecorderStore()
 const confirmNew = ref(false)
 
 /**
- * 上一局的对局记录摘要（用户 2026-12-04）
+ * 最近一局的对局记录摘要（用户 2026-12-04）
  *
- * 刷新后落在首页，而记录器入口原本只在棋桌设置里 —— 想拿上一局的 JSONL
+ * 刷新后落在首页，而记录器入口原本只在棋桌设置里 —— 想拿最近一局的 JSONL
  * 得先「新建对局 → 进剧本 → 进棋桌」。这里直接给一枚下载，不显示任何说明段。
+ * 取的是「最近一份」：当前会话优先，没有才退回上一份（刷新后刚打的那局还在 current）。
  */
-const latestRecording = computed(() => recorder.previous)
+const latestRecording = computed(() => recorder.latest)
 
 async function onDownloadLatestRecording(): Promise<void> {
   await recorder.whenReady()
-  const file = recorder.previousSnapshot()
+  const file = recorder.latestSnapshot()
   if (file !== null) downloadTextFile(file)
 }
 
@@ -152,12 +153,12 @@ function onLoad(): void {
           class="home__rec"
           type="button"
           data-testid="home-recorder-download"
-          :title="`下载上一局的对局记录（${latestRecording.count} 条）`"
+          :title="`下载最近一局的对局记录（${latestRecording.count} 条）`"
           @click="onDownloadLatestRecording"
         >
           <span class="home__rec-k">对局记录</span>
           <span class="home__rec-t">
-            {{ latestRecording.scenarioName || '上一局' }} · {{ latestRecording.count }} 条
+            {{ latestRecording.scenarioName || '最近一局' }} · {{ latestRecording.count }} 条
           </span>
           <span class="home__rec-a" aria-hidden="true">↓</span>
         </button>

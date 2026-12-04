@@ -229,6 +229,38 @@ describe('⑧ 记录持久化', () => {
     expect(textsOf(listed.previousSnapshot()!)).not.toContain('第一局')
   })
 
+  it('首页取最近一份：当前会话优先，放弃本局后才退回上一份', async () => {
+    const first = useRecorderStore()
+    first.start(metaOf({ seed: 1 }))
+    first.note({ kind: 'log', turn: 1, phase: 'movement', side: 'axis', step: null, text: '旧局' })
+    await first.whenReady()
+
+    const second = reload()
+    await second.whenReady()
+    second.start(metaOf({ seed: 2 }))
+    second.note({ kind: 'log', turn: 1, phase: 'movement', side: 'axis', step: null, text: '新局' })
+    await second.whenReady()
+
+    // 两局都在：最近一份是当前这局，上一份仍在
+    expect(second.latest?.count).toBe(1)
+    expect(textsOf(second.latestSnapshot()!)).toContain('新局')
+    expect(textsOf(second.previousSnapshot()!)).toContain('旧局')
+
+    // 刷新：刚打的那局还落在 current 里，首页也必须给这一份
+    const third = reload()
+    await third.whenReady()
+    expect(textsOf(third.latestSnapshot()!)).toContain('新局')
+    expect(textsOf(third.latestSnapshot()!)).not.toContain('旧局')
+
+    // 放弃本局（cancel 清 current）后才回落上一份
+    third.cancel()
+    await third.whenReady()
+    const fourth = reload()
+    await fourth.whenReady()
+    expect(fourth.latest?.count).toBe(1)
+    expect(textsOf(fourth.latestSnapshot()!)).toContain('旧局')
+  })
+
   it('只刷新不重开时，上一份也能从 IndexedDB 读回来', async () => {
     const first = useRecorderStore()
     first.start(metaOf({ seed: 333 }))

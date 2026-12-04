@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import {
   clearLegacyRecorderArchive,
@@ -126,6 +126,28 @@ export const useRecorderStore = defineStore('recorder', () => {
    * 用户 2026-12-04：日志的价值在「能下载」，只留上一份，不做流水账。
    */
   const previous = ref<RecorderSessionSummary | null>(null)
+  /**
+   * 「最近一份」＝手里的当前会话优先，没有才退回上一份（首页用）。
+   *
+   * 刷新后落在首页时，刚打的那局还在 `current` 里而不是 `previous`——
+   * 只读 previous 会整行不显示（只有一局时）或给出更早的一份。这里按最近优先取。
+   */
+  const latest = computed<RecorderSessionSummary | null>(() => {
+    // 先无条件读 count / previous：short-circuit 会让 count 漏出依赖表，
+    // hydrate 之后条数变了也不会重算（首页那行就永远不出现）。
+    const total = count.value
+    const archived = previous.value
+    if (meta !== null && total > 0) {
+      const last = entries[entries.length - 1]
+      return {
+        scenarioName: meta.scenarioName,
+        mode: meta.mode,
+        count: total,
+        endedAt: last?.at ?? startedAt.value ?? new Date().toISOString(),
+      }
+    }
+    return archived
+  })
 
   let meta: RecorderMeta | null = null
   let entries: RecorderEntry[] = []
@@ -334,6 +356,12 @@ export const useRecorderStore = defineStore('recorder', () => {
     )
   }
 
+  /** 「最近一份」的导出：当前会话有内容就给当前，否则退回上一份（与 `latest` 同口径） */
+  function latestSnapshot(): { filename: string; text: string } | null {
+    if (meta !== null && count.value > 0) return snapshot()
+    return previousSnapshot()
+  }
+
   /**
    * 停止记录并返回可保存的文本；未开启时返回 null（调用方不做任何弹窗）。
    *
@@ -370,10 +398,12 @@ export const useRecorderStore = defineStore('recorder', () => {
     count,
     startedAt,
     previous,
+    latest,
     start,
     note,
     snapshot,
     previousSnapshot,
+    latestSnapshot,
     stop,
     cancel,
     whenReady,
