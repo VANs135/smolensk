@@ -156,6 +156,8 @@ describe('右键：12.5 加油（用户 2026-11-10：唯一入口＝右键菜单
       .find((item) => item.id === 't1')
       ?.actions.find((item) => item.key === 'supply.fuel:singleUnit')
     expect(fuelAction?.group).toBe('加油')
+    // 组名已经说明加油；叶项只列方法，不再重复「加油 ·」前缀
+    expect(fuelAction?.label).toBe('单独单位法（12.5c-C）')
     // 旧键（不带方法）不再出现：入口必须落到"某一法"
     expect(keys).not.toContain('supply.fuel')
 

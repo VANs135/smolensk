@@ -80,9 +80,9 @@ describe('教学模式后三步：只认真实事件，无跳过通道', () => {
     // 5.4a：改模式项在**折叠**子菜单里 ⇒ 必须同时给格子，否则一个环都画不出来
     expect(source).toContain("hex: stackHex.value, texts: ['改变朝向 → 移动模式']")
     expect(mapView).toContain("pushMode('move.orientation.toggle', '改变朝向 → 移动模式'")
-    // 12.5c：右键加油项的真实文案拼自 fuelMethodLabel（「编队法（12.5c-A）」），教学只用前缀
-    expect(mapView).toContain('加油 · ${workbench.fuelMethodLabel')
-    expect(source).toContain("texts: ['加油 · 编队法']")
+    // 12.5c：右键「加油」组里的叶项文案拼自 fuelMethodLabel（「编队法（12.5c-A）」）
+    expect(mapView).toContain('label: workbench.fuelMethodLabel(choice.method)')
+    expect(source).toContain("texts: ['编队法（12.5c-A）']")
   })
 
   it('改模式这步的指引必须交代「右键 + 展开折叠分组」', () => {

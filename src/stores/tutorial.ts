@@ -772,8 +772,12 @@ export const useTutorialStore = defineStore('tutorial', () => {
         return { hex: REBUILD_HEX, texts: ['重建'] }
       case 'fuel': {
         if (!phaseAtLeast(workbench.phase, 'movement')) return { buttonTexts: ['进入下一环节'] }
-        // 12.5c-A：右键菜单里点的是「加油 · 编队法」这一项，不是单独单位法
-        return { hex: stackHex.value, texts: ['加油 · 编队法'], buttonTexts: ['加油 · 编队法'] }
+        // 12.5c-A：右键「加油」组里点的是「编队法（12.5c-A）」这一项，不是单独单位法
+        return {
+          hex: stackHex.value,
+          texts: ['编队法（12.5c-A）'],
+          buttonTexts: ['编队法（12.5c-A）'],
+        }
       }
       case 'move-mode':
         /*
@@ -1005,7 +1009,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
       {
         id: 'fuel',
         title: '编队法加油',
-        hint: '霍特：右键这堆 →「加油 · 编队法」，整堆都要加。',
+        hint: '霍特：右键这堆 →「加油」→「编队法（12.5c-A）」，整堆都要加。',
         intro: '整堆一次付清，燃料点从当地补给堆（SP）里扣；漏加一枚，它就一步也走不了。',
         // 12.5a：没燃料就不能花 MP ⇒ 堆里**每个战斗单位**都得加过油，否则后面 MC 会开不动
         done: () => stackCombatFuelled(),

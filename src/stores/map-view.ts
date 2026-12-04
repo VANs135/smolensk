@@ -113,7 +113,7 @@ export type CounterBoxTarget = 'air' | 'northeast' | 'southeast'
 
 type ContextPanel = 'air' | 'supply' | 'fort' | 'containers'
 type ContextGroup =
-  '模式改变' | '移动' | '射击' | '空军任务' | '运输' | '工程' | '编组' | '补给' | '空军'
+  '模式改变' | '加油' | '射击' | '空军任务' | '运输' | '工程' | '编组' | '补给' | '空军'
 
 interface CounterAction {
   key: string
@@ -3436,7 +3436,7 @@ export const useMapViewStore = defineStore('mapView', () => {
       for (const choice of workbench.fuelMethodsForUnitNow(id)) {
         actions.push({
           key: `supply.fuel:${choice.method}`,
-          label: `加油 · ${workbench.fuelMethodLabel(choice.method)}`,
+          label: workbench.fuelMethodLabel(choice.method),
           rule: '12.5c',
           panel: 'unit',
           only: `fuel:${choice.method}`,
