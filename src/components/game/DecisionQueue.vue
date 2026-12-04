@@ -55,21 +55,21 @@ function runPresetSetup(): void {
 const stacks = computed(() => setup.sideQueue)
 
 /**
- * 段条的四段：**直接复述** `SetupPanel.vue:225 CATEGORIES` 的三类 + 卡车单入口
- * （地面单位与基地 / SP 与运输点 / 飞机 / 卡车）。段是手牌内部的分隔，不是第二个窗。
+ * v32 定稿的三段条（Pixso p56 / p110）：战斗单位 / SP 与运输点 / 飞机。
+ * 编内卡车不是第四个窗：并回「战斗单位」，仍在同一段阵列里按辆显示。
  */
 const SEGMENTS: readonly { key: DecisionStack['key']; label: string; name: string }[] = [
-  { key: 'ground', label: '地面', name: '地面单位与基地' },
-  { key: 'supply', label: 'SP', name: 'SP 与运输点' },
+  { key: 'ground', label: '战斗单位', name: '地面单位与基地' },
+  { key: 'supply', label: 'SP 与运输点', name: 'SP 与运输点' },
   { key: 'air', label: '飞机', name: '飞机' },
-  { key: 'truck', label: '卡车', name: '编内卡车' },
 ]
+const TRUCK_KEY: DecisionStack['key'] = 'truck'
 
 interface SegmentRow {
   key: DecisionStack['key']
   label: string
   name: string
-  /** 该段还剩几枚（卡车按辆） */
+  /** 该段还剩几枚（战斗单位含编内卡车） */
   count: number
   items: readonly SetupPlacing[]
 }
@@ -77,12 +77,13 @@ interface SegmentRow {
 const segmentRows = computed<readonly SegmentRow[]>(() =>
   SEGMENTS.map((segment) => {
     const stack = stacks.value.find((item) => item.key === segment.key)
+    const truck = segment.key === 'ground' ? stacks.value.find((item) => item.key === TRUCK_KEY) : undefined
     return {
       key: segment.key,
       label: segment.label,
       name: segment.name,
-      count: stack?.count ?? 0,
-      items: stack?.items ?? [],
+      count: (stack?.count ?? 0) + (truck?.count ?? 0),
+      items: [...(stack?.items ?? []), ...(truck?.items ?? [])],
     }
   }),
 )
@@ -426,7 +427,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
       <span class="queue__team-balance num">平衡池 {{ teamBalanceCount }} 组</span>
     </div>
 
-    <!-- 段条：一行四枚（地面 / SP / 飞机 / 卡车），点段头即切段，不弹第二个窗 -->
+    <!-- 段条：一行三段（战斗单位 / SP 与运输点 / 飞机），点段头即切段，不弹第二个窗 -->
     <nav class="queue__segs" aria-label="初设分段">
       <button
         v-for="stack in segmentRows"
@@ -443,9 +444,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
         @click="activeSeg = stack.key"
       >
         <span class="queue__stack-btn-label">{{ stack.label }}</span>
-        <span class="queue__stack-btn-count num">{{
-          stack.key === 'truck' && setup.truckFullDone ? '✓' : stack.count
-        }}</span>
+        <span class="queue__stack-btn-count num">{{ stack.count }}</span>
       </button>
     </nav>
 
@@ -962,7 +961,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
   background: transparent;
   color: var(--color-cold-mute);
   font: inherit;
-  font-size: 9.5px;
+  font-size: 10px;
   cursor: pointer;
 }
 

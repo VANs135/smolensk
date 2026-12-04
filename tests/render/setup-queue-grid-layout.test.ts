@@ -37,10 +37,14 @@ describe('初设队列：box 网格布局', () => {
     expect(queue).not.toContain('width: min(680px')
   })
 
-  it('★ 段条四枚 chip + 只有当前段铺开手牌（合成一块，不再四堆平铺）', () => {
+  it('★ 段条三段 chip（战斗单位 / SP 与运输点 / 飞机）+ 只有当前段铺开手牌', () => {
     expect(queue).toContain(':data-stack="stack.key"')
     expect(queue).toContain('segmentRows')
     expect(queue).toContain('activeRow.key')
+    // v32 定稿：编内卡车并回「战斗单位」，不再占第四个 chip
+    expect(queue).toContain("label: '战斗单位'")
+    expect(queue).toContain("label: 'SP 与运输点'")
+    expect(queue).not.toContain("label: '卡车'")
     expect(queue).toContain('queue__air')
     expect(queue).toContain('airFaceSections')
     expect(queue).toContain('queue__air-col-head')
