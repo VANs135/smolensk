@@ -361,7 +361,7 @@ watch(
  * ⑧ 对局记录（用户回报 BUG 用）
  *
  * 只把**既有事实**投给记录器（日志/结算/回合阶段环节/行动方）；不写规则判断、
- * 不写对局存档、不发网络请求。日志按段落在 localStorage，刷新后自动恢复；
+ * 不写对局存档、不发网络请求。日志进本机 IndexedDB，刷新后自动恢复；
  * 进入初设即自动开启（ScenarioSetupView；setup 建会话兜底），
  * 导出走浏览器下载（桌面 WebView 同样落到下载目录），且**下载不停止记录**。
  */
@@ -389,10 +389,12 @@ function startRecording(): void {
 }
 
 /** 下载当前快照；记录继续写，玩家可以随时反复下载 */
-function downloadRecording(): void {
+async function downloadRecording(): Promise<void> {
   if (!canRecord.value) return
-  // 读档等路径不一定经过 setup 的开局钩子；下载前兜底开启一次
-  if (!recorder.active) startRecording()
+  // IndexedDB 恢复是异步的；先等恢复与待写队列落完，避免导出半份
+  await recorder.whenReady()
+  // 读档等路径不一定经过 setup 的开局钩子；确实没有日志时才兜底开启
+  if (!recorder.hasLog) startRecording()
   const file = recorder.snapshot()
   if (file === null) return
   try {

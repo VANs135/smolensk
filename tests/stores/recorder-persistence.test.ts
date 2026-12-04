@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,8 +7,9 @@ import { useRecorderStore, type RecorderMeta } from '@/stores/recorder'
 /**
  * ⑧ 记录持久化（2026-12-04）
  *
- * 刷新页面不能把日志清空：事件按段落 localStorage，重建 store 后自动恢复，
+ * 刷新页面不能把日志清空：事件逐条落 IndexedDB，重建 store 后自动恢复，
  * 仍在记录中的会话继续写；停止后日志仍可下载；显式 cancel 才清空。
+ * 另测 7a5d081 的 localStorage 旧日志能一次性迁移过来。
  */
 
 class MemoryStorage implements Storage {
@@ -64,12 +66,12 @@ function textsOf(file: { text: string }): string[] {
     .map((line) => String(line.text ?? ''))
 }
 
-let storage: MemoryStorage
-
-beforeEach(() => {
-  storage = new MemoryStorage()
-  vi.stubGlobal('localStorage', storage)
+beforeEach(async () => {
   setActivePinia(createPinia())
+  const recorder = useRecorderStore()
+  await recorder.whenReady()
+  recorder.cancel()
+  await recorder.whenReady()
 })
 
 afterEach(() => {
@@ -77,7 +79,7 @@ afterEach(() => {
 })
 
 describe('⑧ 记录持久化', () => {
-  it('刷新后自动恢复，仍在记录中的会话继续写', () => {
+  it('刷新后自动恢复，仍在记录中的会话继续写', async () => {
     const first = useRecorderStore()
     first.start(metaOf())
     first.note({
@@ -88,8 +90,10 @@ describe('⑧ 记录持久化', () => {
       step: null,
       text: '刷新前',
     })
+    await first.whenReady()
 
     const second = reload()
+    await second.whenReady()
     expect(second.active).toBe(true)
     expect(second.hasLog).toBe(true)
     expect(second.count).toBe(1)
@@ -103,14 +107,17 @@ describe('⑧ 记录持久化', () => {
       step: null,
       text: '刷新后',
     })
+    await second.whenReady()
+
     const third = reload()
+    await third.whenReady()
     const texts = textsOf(third.snapshot()!)
     expect(third.count).toBe(2)
     expect(texts).toContain('刷新前')
     expect(texts).toContain('刷新后')
   })
 
-  it('跨段（>200 条）也完整恢复', () => {
+  it('大量事件也完整恢复（不再有 localStorage 段数上限）', async () => {
     const first = useRecorderStore()
     first.start(metaOf())
     for (let index = 1; index <= 250; index += 1) {
@@ -123,15 +130,17 @@ describe('⑧ 记录持久化', () => {
         text: `第 ${index} 条`,
       })
     }
+    await first.whenReady()
 
     const second = reload()
+    await second.whenReady()
     expect(second.count).toBe(250)
     const texts = textsOf(second.snapshot()!)
     expect(texts).toContain('第 1 条')
     expect(texts).toContain('第 250 条')
   })
 
-  it('停止后刷新仍保留，可继续下载；cancel 才清空', () => {
+  it('停止后刷新仍保留，可继续下载；cancel 才清空', async () => {
     const first = useRecorderStore()
     first.start(metaOf())
     first.note({
@@ -143,17 +152,53 @@ describe('⑧ 记录持久化', () => {
       text: '已停止的日志',
     })
     first.stop()
+    await first.whenReady()
 
     const second = reload()
+    await second.whenReady()
     expect(second.active).toBe(false)
     expect(second.hasLog).toBe(true)
     expect(textsOf(second.snapshot()!)).toContain('已停止的日志')
 
     second.cancel()
+    await second.whenReady()
     const third = reload()
+    await third.whenReady()
     expect(third.active).toBe(false)
     expect(third.hasLog).toBe(false)
     expect(third.count).toBe(0)
     expect(third.snapshot()).toBeNull()
+  })
+
+  it('旧 localStorage 日志迁移进 IndexedDB，迁移后清掉旧键', async () => {
+    const storage = new MemoryStorage()
+    vi.stubGlobal('localStorage', storage)
+    const state = {
+      version: 1,
+      meta: metaOf(),
+      startedAt: '2026-12-04T00:00:00.000Z',
+      active: true,
+      lastSeq: 1,
+    }
+    storage.setItem('smolensk.recorder.v1:meta', JSON.stringify(state))
+    storage.setItem(
+      'smolensk.recorder.v1:chunk:0000',
+      JSON.stringify({
+        seq: 1,
+        at: '2026-12-04T00:00:01.000Z',
+        turn: 1,
+        phase: 'movement',
+        side: 'axis',
+        step: null,
+        kind: 'log',
+        text: '旧日志',
+      }),
+    )
+
+    const migrated = reload()
+    await migrated.whenReady()
+    expect(migrated.hasLog).toBe(true)
+    expect(textsOf(migrated.snapshot()!)).toContain('旧日志')
+    expect(storage.getItem('smolensk.recorder.v1:meta')).toBeNull()
   })
 })

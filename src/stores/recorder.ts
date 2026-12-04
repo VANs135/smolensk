@@ -1,16 +1,25 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+import {
+  clearLegacyRecorderArchive,
+  clearRecorderArchive,
+  loadLegacyRecorderArchive,
+  loadRecorderArchive,
+  saveRecorderArchive,
+  type PersistedRecorderState,
+} from './recorder-archive'
+
 /**
  * ⑧ 对局记录（用户回报 BUG 用）— 2026-11-09
  *
  * **只记事实**：每一步的回合/阶段/环节/行动方 + 玩家动作/拒绝原因/warning + 关键结算提交。
- * 不做规则判断、不改对局行为、不写对局存档、不发网络请求；日志只缓存在本机 localStorage。
+ * 不做规则判断、不改对局行为、不写对局存档、不发网络请求；日志只归档在本机 IndexedDB。
  *
  * 设计要点：
  * - `active` 是唯一响应式开关；事件缓冲放在**普通数组**里，避免 1 万多条记录全进 Vue 响应式系统；
  * - `note()` 全程 try/catch —— **记录失败绝不阻断游戏**；
- * - 事件按 200 条一段写进 localStorage：刷新 / 重开页面后自动恢复，不必先手动下载；
+ * - 一条事件一条 IndexedDB 记录，异步续写；刷新 / 重开页面后由 store 自动恢复，不受 localStorage 5MB 上限；
  * - 导出为 JSONL（首行 header、其后一行一条事件），不压缩、不上传。
  */
 
@@ -45,93 +54,9 @@ export interface RecorderEventInput {
   detail?: unknown
 }
 
-interface RecorderEntry extends RecorderEventInput {
+export interface RecorderEntry extends RecorderEventInput {
   seq: number
   at: string
-}
-
-interface PersistedRecorderState {
-  version: 1
-  meta: RecorderMeta
-  startedAt: string | null
-  active: boolean
-  lastSeq: number
-}
-
-const STORAGE_PREFIX = 'smolensk.recorder.v1'
-const META_KEY = `${STORAGE_PREFIX}:meta`
-const CHUNK_PREFIX = `${STORAGE_PREFIX}:chunk:`
-/** 每次只重写最后这一段；200 条 ≈ 20KB，刷新前后都不会丢当前段 */
-const CHUNK_SIZE = 200
-/** 最多保留 100 段（2 万条）；超出只裁最老的持久化段，内存里的完整日志仍可下载 */
-const MAX_CHUNKS = 100
-
-function getStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage
-  } catch {
-    return null
-  }
-}
-
-function readRaw(key: string): string | null {
-  try {
-    return getStorage()?.getItem(key) ?? null
-  } catch {
-    return null
-  }
-}
-
-function writeRaw(key: string, value: string): boolean {
-  try {
-    const storage = getStorage()
-    if (storage === null) return false
-    storage.setItem(key, value)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function removeRaw(key: string): void {
-  try {
-    getStorage()?.removeItem(key)
-  } catch {
-    // 清不掉也不阻断；下次写入会覆盖
-  }
-}
-
-function keysWithPrefix(prefix: string): string[] {
-  const storage = getStorage()
-  if (storage === null) return []
-  const keys: string[] = []
-  try {
-    for (let index = 0; index < storage.length; index += 1) {
-      const key = storage.key(index)
-      if (key !== null && key.startsWith(prefix)) keys.push(key)
-    }
-  } catch {
-    return []
-  }
-  return keys
-}
-
-function chunkKey(index: number): string {
-  return `${CHUNK_PREFIX}${String(index).padStart(4, '0')}`
-}
-
-function clearPersisted(): void {
-  const keys = [META_KEY, ...keysWithPrefix(CHUNK_PREFIX)]
-  for (const key of keys) removeRaw(key)
-}
-
-/** 超限时裁最老的段；持久化失败也只在刷新后影响旧段，内存日志不受影响 */
-function trimChunks(): void {
-  const keys = keysWithPrefix(CHUNK_PREFIX).sort()
-  while (keys.length > MAX_CHUNKS) {
-    const oldest = keys.shift()
-    if (oldest !== undefined) removeRaw(oldest)
-  }
 }
 
 function safeJson(value: unknown): string {
@@ -148,11 +73,6 @@ function eventJson(entry: RecorderEntry): string {
   const head = safeJson(rest)
   if (detail === undefined) return head
   return `${head.slice(0, -1)},"detail":${safeJson(detail)}}`
-}
-
-/** detail 里的循环引用只丢该字段，不丢整段 */
-function chunkText(list: RecorderEntry[]): string {
-  return list.map((entry) => eventJson(entry)).join('\n')
 }
 
 function stampOf(date: Date): string {
@@ -172,90 +92,89 @@ export const useRecorderStore = defineStore('recorder', () => {
   let meta: RecorderMeta | null = null
   let entries: RecorderEntry[] = []
   let seq = 0
+  /** 启动恢复与新建会话共用：新建会话后，未完成的旧恢复不得覆盖内存 */
+  let generation = 0
+  /** IndexedDB 写入串行化，保证 reset → append 的顺序 */
+  let writeTail: Promise<void> = Promise.resolve()
 
-  function persistState(): void {
-    if (meta === null) return
-    const state: PersistedRecorderState = {
+  function archiveState(): PersistedRecorderState | null {
+    if (meta === null) return null
+    return {
       version: 1,
       meta,
       startedAt: startedAt.value,
       active: active.value,
       lastSeq: seq,
     }
-    try {
-      writeRaw(META_KEY, JSON.stringify(state))
-    } catch {
+  }
+
+  function queueArchive(task: () => Promise<void>): void {
+    const next = writeTail.then(task).catch(() => {
       // 记录失败不阻断游戏
-    }
+    })
+    writeTail = next
   }
 
-  function persistEntry(entry: RecorderEntry): void {
-    const index = Math.floor((entry.seq - 1) / CHUNK_SIZE)
-    const offset = (entry.seq - 1) % CHUNK_SIZE
-    const list = entries.slice(Math.max(0, entries.length - offset - 1))
-    const key = chunkKey(index)
-    if (!writeRaw(key, chunkText(list))) {
-      // 多半是容量满：先裁最老段，再重试当前段
-      const old = keysWithPrefix(CHUNK_PREFIX)
-        .filter((candidate) => candidate !== key)
-        .sort()
-      const drop = Math.max(1, Math.floor(old.length / 5))
-      for (const candidate of old.slice(0, drop)) removeRaw(candidate)
-      writeRaw(key, chunkText(list))
-    }
-    trimChunks()
+  function queueSave(entriesToSave: RecorderEntry[] = [], clear = false): void {
+    const state = archiveState()
+    if (state === null) return
+    queueArchive(() => saveRecorderArchive(state, entriesToSave, clear))
   }
 
-  /** 启动时从 localStorage 恢复；坏数据直接丢弃，不影响开局 */
-  function restore(): void {
-    const raw = readRaw(META_KEY)
-    if (raw === null) return
-    let state: Partial<Omit<PersistedRecorderState, 'meta'>> & { meta?: RecorderMeta | null }
-    try {
-      state = JSON.parse(raw) as typeof state
-    } catch {
-      clearPersisted()
-      return
-    }
-    if (
-      state.version !== 1 ||
-      state.meta === null ||
-      state.meta === undefined ||
-      typeof state.meta.scenarioId !== 'string' ||
-      typeof state.active !== 'boolean'
-    ) {
-      clearPersisted()
-      return
-    }
-
-    const restored: RecorderEntry[] = []
-    for (const key of keysWithPrefix(CHUNK_PREFIX)) {
-      const text = readRaw(key)
-      if (text === null) continue
-      for (const line of text.split('\n')) {
-        if (line.trim() === '') continue
-        try {
-          const value = JSON.parse(line) as RecorderEntry
-          if (typeof value.seq === 'number' && typeof value.at === 'string') restored.push(value)
-        } catch {
-          // 单行坏掉只丢这一行
-        }
-      }
-    }
-    restored.sort((a, b) => a.seq - b.seq)
+  function applyLoaded(state: PersistedRecorderState, loaded: RecorderEntry[]): void {
+    const sorted = loaded.slice().sort((a, b) => a.seq - b.seq)
     meta = state.meta
-    startedAt.value = typeof state.startedAt === 'string' ? state.startedAt : null
-    entries = restored
+    startedAt.value = state.startedAt
+    entries = sorted
     seq = Math.max(
       typeof state.lastSeq === 'number' ? state.lastSeq : 0,
-      restored.length > 0 ? restored[restored.length - 1]!.seq : 0,
+      sorted.length > 0 ? sorted[sorted.length - 1]!.seq : 0,
     )
-    count.value = restored.length
+    count.value = sorted.length
     active.value = state.active
     hasLog.value = true
   }
 
-  restore()
+  /** 启动时从 IndexedDB 恢复；旧 localStorage 日志做一次性迁移 */
+  async function hydrate(): Promise<void> {
+    const generationAtLoad = generation
+    let loaded: Awaited<ReturnType<typeof loadRecorderArchive>>
+    try {
+      loaded = await loadRecorderArchive()
+    } catch {
+      return
+    }
+    if (generationAtLoad !== generation) return
+
+    if (loaded.state !== null) {
+      applyLoaded(loaded.state, loaded.entries)
+      return
+    }
+
+    const legacy = loadLegacyRecorderArchive()
+    if (legacy === null || generationAtLoad !== generation) return
+    applyLoaded(legacy.state, legacy.entries)
+    const state = archiveState()
+    if (state === null) return
+    try {
+      await saveRecorderArchive(state, legacy.entries, true)
+      clearLegacyRecorderArchive()
+    } catch {
+      // 迁移失败时旧数据还在 localStorage，下次还能再试
+    }
+  }
+
+  const readyPromise = hydrate()
+
+  /** 等持久化恢复与当前写入队列落完；下载/测试前用 */
+  async function whenReady(): Promise<void> {
+    try {
+      await readyPromise
+    } catch {
+      // 恢复失败不阻断下载当前内存
+    }
+    await writeTail
+  }
 
   function start(next: RecorderMeta): void {
     /*
@@ -263,13 +182,13 @@ export const useRecorderStore = defineStore('recorder', () => {
      * 关闭记录只是停止写入、不生成新文件；再次开启沿用同一 header（开始的回合/阶段/时间）
      * 与既有事件，最终导出的仍是一份完整日志。只有剧本/模式/种子变了才开新会话。
      */
+    generation += 1
     const sameSession =
       meta !== null &&
       meta.scenarioId === next.scenarioId &&
       meta.mode === next.mode &&
       meta.seed === next.seed
     if (!sameSession) {
-      clearPersisted()
       entries = []
       seq = 0
       count.value = 0
@@ -278,11 +197,12 @@ export const useRecorderStore = defineStore('recorder', () => {
     meta = { ...next }
     active.value = true
     hasLog.value = true
-    persistState()
+
+    let marker: RecorderEntry | null = null
     if (sameSession && entries.length > 0) {
       // 留一条"续写"标记，方便交回日志时看清中间停过一段
       try {
-        const marker: RecorderEntry = {
+        marker = {
           seq: seq + 1,
           at: new Date().toISOString(),
           turn: next.turn,
@@ -295,12 +215,11 @@ export const useRecorderStore = defineStore('recorder', () => {
         entries.push(marker)
         seq += 1
         count.value = entries.length
-        persistEntry(marker)
-        persistState()
       } catch {
         // 记录失败不阻断游戏
       }
     }
+    queueSave(marker === null ? [] : [marker], !sameSession)
   }
 
   /** 记一条事实；未开启记录时静默跳过，任何异常都吞掉（不得影响对局） */
@@ -312,8 +231,7 @@ export const useRecorderStore = defineStore('recorder', () => {
       seq += 1
       count.value = entries.length
       hasLog.value = true
-      persistEntry(entry)
-      persistState()
+      queueSave([entry])
     } catch {
       // 记录失败不阻断游戏
     }
@@ -360,12 +278,13 @@ export const useRecorderStore = defineStore('recorder', () => {
     const file = snapshot()
     active.value = false
     count.value = entries.length
-    persistState()
+    queueSave()
     return file
   }
 
   /** 放弃本次记录（不生成文件） */
   function cancel(): void {
+    generation += 1
     active.value = false
     count.value = 0
     startedAt.value = null
@@ -373,8 +292,20 @@ export const useRecorderStore = defineStore('recorder', () => {
     meta = null
     entries = []
     seq = 0
-    clearPersisted()
+    queueArchive(clearRecorderArchive)
+    clearLegacyRecorderArchive()
   }
 
-  return { active, hasLog, count, startedAt, start, note, snapshot, stop, cancel }
+  return {
+    active,
+    hasLog,
+    count,
+    startedAt,
+    start,
+    note,
+    snapshot,
+    stop,
+    cancel,
+    whenReady,
+  }
 })
