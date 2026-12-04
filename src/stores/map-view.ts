@@ -1538,6 +1538,23 @@ export const useMapViewStore = defineStore('mapView', () => {
   const unitActionIntent = ref<CounterAction | null>(null)
   const contextTargets = ref<readonly string[]>([])
 
+  /**
+   * 收掉「正在对某一枚非战斗单位做动作」的会话上下文
+   *
+   * 用户 2026-12-04（UI 泄露）：单框纪律下，一旦更高优先级的流程（空军 / 战斗 / 炮击 / 补给）
+   * 接管会话框，动作开始前那张基地 / 设施窗必须一起作废；否则流程收束后它会**原地回落**，
+   * 看起来像"空军任务做完又弹回空军基地工具"。
+   *
+   * 与 `cancelSession` 的 `unit` 分支同义：若基地整备付款正开着，一并按领域取消退回
+   * （不能让一笔付款藏在被清掉的窗口后面）。
+   */
+  function clearUnitActionContext(): void {
+    if (workbench.refitBase !== null) workbench.cancelRefitNow()
+    unitActionIntent.value = null
+    unitActionHex.value = null
+    unitActionUnitId.value = null
+  }
+
   /*
    * 初设阶段没有环节闸（`segmentGateQuery.side` 为空），行动方跟着**初设游标**走。
    *
@@ -4368,7 +4385,15 @@ export const useMapViewStore = defineStore('mapView', () => {
       workbench.airState?.finished !== true &&
       (workbench.airState !== null ||
         workbench.airMissionAirIds.length > 0 ||
-        airEntryTarget.value !== null)
+        /*
+         * ★ 用户 2026-12-04（UI 泄露）：`airEntryTarget` 只是目标侧引导的一次性触发，
+         *   必须仍有一个**现存的目标格**可落。修前只判这个 ref：`clearAir()`（放弃任务 / 换阶段）
+         *   已把 `airTargetHex` 清空，它却还在，于是空军任务窗原地复活，或回落到动作开始前的旧基地窗。
+         */
+        (airEntryTarget.value !== null &&
+          workbench.airTargetHex !== null &&
+          airEntryTarget.value.col === workbench.airTargetHex.col &&
+          airEntryTarget.value.row === workbench.airTargetHex.row))
     ) {
       return {
         kind: 'air',
@@ -4382,7 +4407,12 @@ export const useMapViewStore = defineStore('mapView', () => {
      * 判据＝`supplyState !== null`（已在检查中）；入口（受补给单位阵列）留在侧栏的账本段里，
      * 点一枚即开这条会话（见 `SupplyPanel only="ledger"` 与 `only="check"` 的分工）。
      */
-    if (workbench.supplyState !== null) {
+    if (workbench.supplyState !== null && workbench.supplyState.finished !== true) {
+      /*
+       * ★ 用户 2026-12-04（UI 泄露）：补给检查完成后 `supplyState` 仍以 `finished` 留在 store
+       *   （供账本与日志回看），但会话框必须随流程收束 —— 与战斗 / 移动的 `finished` 闸同一口径。
+       *   修前只判 `!== null`，玩家点完「拖取/投递 / 断补处置」后旧补给窗一直挂着，再点别处也不消失。
+       */
       return {
         kind: 'supply',
         title: '补给检查（12.6 → 12.3 → 12.6c/d）',
@@ -4811,6 +4841,33 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (popup.value?.variant === 'context') closePopup()
   })
 
+  /*
+   * 用户 2026-12-04（UI 泄露）：**单框接管即作废旧上下文**。
+   *
+   * 修前：从基地窗里起一次空军任务后，基地动作的 `unitActionHex` 一直留在 store 里；
+   * 任务跑完 `airState.finished` 把 air 会话收掉，`sessionBase` 便回落到那张基地窗 ——
+   * 玩家看到「空军任务结束又弹出空军基地/旧设施面板」。点别的格若走 `handleStackClick`
+   * 提前 return，也不会经过 `onHexClick` 末尾的清理。
+   *
+   * 现在只要会话框被非 `unit` 的更高优先级流程接管，就立即清掉 unit 动作上下文；
+   * 空军引导 ref 也只在 air 会话存活期间有效，切到别的会话 / 收束即清。
+   */
+  watch(
+    () => sessionBase.value?.kind ?? null,
+    (kind, previous) => {
+      if (kind !== null && kind !== 'unit') clearUnitActionContext()
+      if (previous === 'air' && kind !== 'air') airEntryTarget.value = null
+    },
+    { flush: 'sync' },
+  )
+  // 空军工具关掉 ⇒ 目标侧引导失效；再开工具时不能拿上一趟的目标复活任务窗。
+  watch(
+    () => workbench.airActive,
+    (on) => {
+      if (!on) airEntryTarget.value = null
+    },
+  )
+
   /**
    * P3 / UI3：会话**显示身份**的序号
    *
@@ -4987,10 +5044,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     }
     // 条 12（M2）：单位动作会话没有引擎状态机 ⇒ 收起即清掉"正在对其做动作"的那枚
     else if (current.kind === 'unit') {
-      if (workbench.refitBase !== null) workbench.cancelRefitNow()
-      unitActionIntent.value = null
-      unitActionHex.value = null
-      unitActionUnitId.value = null
+      clearUnitActionContext()
     }
     // 条 6（R3）：突围环节没有状态机 ⇒ 收起（与增援/盒内/专规同规，不落到轰炸分支）
     else if (current.kind === 'breakout') {
