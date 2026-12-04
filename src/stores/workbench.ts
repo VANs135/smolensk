@@ -9692,8 +9692,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   function declareCombatTerrainStep(): boolean {
     const state = combatState.value
     if (state === null) return false
-    const target = battleTarget.value
-    if (target === null) return false
+    /* 防御格取会话事实（`composition.defendingHex`），`battleTarget` 只兜底：后者是发起端本机
+     * 工具态、不随联机快照下发，PVP 守方恒拿到 null ⇒ 修前直接 return false，房间停在 declareTerrain。 */
+    const defendingHex = state.composition.defendingHex ?? battleTarget.value?.hex ?? null
+    if (defendingHex === null) return false
     const stackChoices: StackTerrainChoice[] = []
     for (const [key, choice] of Object.entries(combatInputs.value.stackTerrain)) {
       const [colText, rowText] = key.split('.')
@@ -9710,7 +9712,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         ...(stackChoices.length === 0 ? {} : { stackChoices }),
         defenderTerrain:
           combatInputs.value.defenderTerrain === ''
-            ? defaultDefenseTerrain(target.hex)
+            ? defaultDefenseTerrain(defendingHex)
             : combatInputs.value.defenderTerrain,
         // 专规 4.2b（可选）：4 步轴心步兵师末步攻 ×1/4、守 ×1/2（未启用＝原值）
         ...(session.rule4On('effectsOfLosses') ? { effectsOfLosses: true } : {}),
@@ -9942,6 +9944,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
      */
     if (state.finished === true) return true
     if (specialPending.value !== null) return false
+    /* 防御格同样取**会话事实**：应答端没有 `battleTarget`，修前会退回 {0,0}，把 9.12b 的
+     * “安全边缘格 / 活动区外”两条判据算在错误坐标上。 */
+    const defendingHex = state.composition.defendingHex ?? battleTarget.value?.hex ?? null
     const arUnit = units.value.find((unit) => unit.instanceId === state.ar?.attackerUnitId)
     const candidates = combatAdvanceCandidates.value.map((item) => ({
       id: item.id,
@@ -9958,14 +9963,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         // 专规 1.1b：防御格若是敌方安全边缘格（补给源边格）⇒ 不得推进进去
         advanceIntoForbiddenHex: isEnemySafeEdgeHex(
           moveContext.value,
-          battleTarget.value?.hex ?? { col: 0, row: 0 },
+          defendingHex ?? { col: 0, row: 0 },
           actingSide.value,
         ),
         // 剧本活动区（用户 2026-11-15 口径）：防御格在活动区外 ⇒ 不得推进进去
-        advanceIntoOutsidePlayArea: !insidePlayArea(
-          playAreaHexes.value,
-          battleTarget.value?.hex ?? { col: 0, row: 0 },
-        ),
+        advanceIntoOutsidePlayArea:
+          defendingHex === null ? false : !insidePlayArea(playAreaHexes.value, defendingHex),
         // 9.13b-A：攻方 AR 单位处于 DG ⇒ 不给进击标记
         attackerArDg: arUnit?.mode.dg === true,
         /*
@@ -10007,7 +10010,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       moveInteraction.value = overrunDraft.nextInteraction
     // 9.12g-C：推进进入防御格后，立即按 9.14 处置该格（夺取环形工事 9.14e / 空军基地 9.14f /
     //   补给站 9.14b / 运输点与延补队 9.14c-d；位移落点由玩家在地图上选）
-    const entered = battleTarget.value?.hex ?? null
+    const entered = defendingHex
     if (entered !== null && data.advanceUnitIds.length > 0) {
       resolveSpecialCombatAt(entered, actingSide.value, true)
       fireResolution.trackSpecialPending()

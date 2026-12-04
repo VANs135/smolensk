@@ -692,15 +692,21 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
 
   /** C6：防御格是否已空（9.12g：全被消灭或撤退才可推进） */
   const combatDefendingHexCleared = computed(() => {
-    const target = battleTarget.value
-    if (target === null) return false
+    /*
+     * 防御格以**战斗会话自己记录的 `composition.defendingHex`** 为准。
+     * `battleTarget` 只是发起那台机器上的“工具态”（点了哪一格），不进联机快照 ⇒ 应答端
+     * （PVP 的守方 / 断线重连后的另一端）恒为 null，于是 9.12g 的“防御格已空”永远是 false、
+     * 战后推进被判成不可推进（2026-12-05 PVP 实测）。这里连同下面几处一起改用会话事实。
+     */
+    const hex = combatState.value?.composition.defendingHex ?? battleTarget.value?.hex ?? null
+    if (hex === null) return false
     return !units.value.some(
       (unit) =>
         unit.side === combatDefenderSide.value &&
         unit.isCombat &&
         unit.steps > 0 &&
-        unit.hex.col === target.hex.col &&
-        unit.hex.row === target.hex.row,
+        unit.hex.col === hex.col &&
+        unit.hex.row === hex.row,
     )
   })
 
