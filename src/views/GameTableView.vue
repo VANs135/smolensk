@@ -73,6 +73,8 @@ import { createAiPlayLoop } from './ai-play'
 import { useAutosave } from './use-autosave'
 import { useTeamPveSeats, useOnlineInterceptionDrawer } from './use-team-pve-seats'
 import { isAndroidPlatform } from '@/shared/platform'
+import { downloadTextFile } from '@/shared/download'
+import type { RecorderSessionSummary } from '@/stores/recorder'
 
 /** 安卓壳专用布局开关：教学卡内联顶栏（桌面保持悬浮独立卡） */
 const androidUi = isAndroidPlatform()
@@ -371,11 +373,9 @@ const canRecord = computed<boolean>(
 const recordStatus = computed<string>(() =>
   recorder.active ? `自动记录中 ${recorder.count} 条` : `已保留 ${recorder.count} 条`,
 )
-/** 「上一份」的悬停说明：什么时候结束的（正排只留剧本名 + 条数，省宽度） */
-const previousRecordHint = computed<string>(() => {
-  const prev = recorder.previous
-  if (prev === null) return ''
-  const at = new Date(prev.endedAt)
+/** 历史会话的悬停说明：什么时候结束的（正排只留剧本名 + 条数，省宽度） */
+function recentRecordHint(item: RecorderSessionSummary): string {
+  const at = new Date(item.endedAt)
   const stamp = Number.isNaN(at.getTime())
     ? ''
     : `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(
@@ -383,34 +383,19 @@ const previousRecordHint = computed<string>(() => {
       ).padStart(2, '0')} ${String(at.getHours()).padStart(2, '0')}:${String(
         at.getMinutes(),
       ).padStart(2, '0')}`
-  return [prev.scenarioName, prev.mode?.toUpperCase(), `${prev.count} 条`, stamp]
+  return [item.scenarioName, item.mode?.toUpperCase(), `${item.count} 条`, stamp]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ')
-})
-/** 「上一份」正排：剧本名（没有就退回对局模式）+ 条数 —— 宽度只够一行，其余进 title */
-const previousRecordLabel = computed<string>(() => {
-  const prev = recorder.previous
-  if (prev === null) return ''
-  const name = prev.scenarioName !== '' ? prev.scenarioName : (prev.mode?.toUpperCase() ?? '上一局')
-  return `${name} · ${prev.count} 条`
-})
+}
+/** 历史会话正排：剧本名（没有就退回对局模式）+ 条数 —— 一行够宽，其余进 title */
+function recentRecordLabel(item: RecorderSessionSummary): string {
+  const name = item.scenarioName !== '' ? item.scenarioName : (item.mode?.toUpperCase() ?? '上一局')
+  return `${name} · ${item.count} 条`
+}
 
 /** 存成文件；任何异常都吞掉（导出失败不得影响对局） */
 function saveRecordingFile(file: { filename: string; text: string }): void {
-  try {
-    const blob = new Blob([file.text], { type: 'application/jsonl;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = file.filename
-    anchor.rel = 'noopener'
-    document.body.append(anchor)
-    anchor.click()
-    anchor.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-  } catch {
-    // 导出失败不得影响对局
-  }
+  downloadTextFile(file)
 }
 
 /** 下载当前快照；记录继续写，玩家可以随时反复下载 */
@@ -424,10 +409,10 @@ async function downloadRecording(): Promise<void> {
   if (file !== null) saveRecordingFile(file)
 }
 
-/** 下载上一份（刷新 / 换剧本前那一局）；没有时不显示按钮 */
-async function downloadPreviousRecording(): Promise<void> {
+/** 下载第 `index` 份历史会话（0 = 最近一局；刷新 / 换剧本前的那局都在这列） */
+async function downloadRecentRecording(index: number): Promise<void> {
   await recorder.whenReady()
-  const file = recorder.previousSnapshot()
+  const file = recorder.recentSnapshot(index)
   if (file !== null) saveRecordingFile(file)
 }
 
@@ -1056,17 +1041,23 @@ onBeforeUnmount(() => {
                   下载
                 </BaseButton>
               </div>
-              <div v-if="recorder.previous !== null" class="gt__rec-row">
-                <span class="gt__rec-key">上一份</span>
-                <span class="gt__rec-state" :title="previousRecordHint">
-                  {{ previousRecordLabel }}
+              <div
+                v-for="(item, index) in recorder.recent"
+                :key="`recent-${index}`"
+                class="gt__rec-row"
+              >
+                <span class="gt__rec-key">{{ index === 0 ? '上一份' : '更早' }}</span>
+                <span class="gt__rec-state" :title="recentRecordHint(item)">
+                  {{ recentRecordLabel(item) }}
                 </span>
                 <BaseButton
                   class="gt__rec-btn"
                   variant="secondary"
                   size="sm"
-                  data-testid="recorder-download-previous"
-                  @click="downloadPreviousRecording"
+                  :data-testid="
+                    index === 0 ? 'recorder-download-previous' : `recorder-download-recent-${index}`
+                  "
+                  @click="downloadRecentRecording(index)"
                 >
                   下载
                 </BaseButton>

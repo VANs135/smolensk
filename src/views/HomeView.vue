@@ -2,7 +2,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 
 import { BaseButton, BaseDialog } from '@/components/base'
-import { useGameSessionStore, useOnlineStore, useSetupStore, useUiStore } from '@/stores'
+import {
+  useGameSessionStore,
+  useOnlineStore,
+  useRecorderStore,
+  useSetupStore,
+  useUiStore,
+} from '@/stores'
+import { downloadTextFile } from '@/shared/download'
 
 /**
  * 首页（v32 样稿 p64–p67 落地）
@@ -20,7 +27,22 @@ const game = useGameSessionStore()
 const setup = useSetupStore()
 const online = useOnlineStore()
 const ui = useUiStore()
+const recorder = useRecorderStore()
 const confirmNew = ref(false)
+
+/**
+ * 最近一局的对局记录摘要（用户 2026-12-04）
+ *
+ * 刷新后落在首页，而记录器入口原本只在棋桌设置里 —— 想拿上一局的 JSONL
+ * 得先「新建对局 → 进剧本 → 进棋桌」。这里直接给一枚下载，不显示任何说明段。
+ */
+const latestRecording = computed(() => recorder.recent[0] ?? null)
+
+async function onDownloadLatestRecording(): Promise<void> {
+  await recorder.whenReady()
+  const file = recorder.recentSnapshot(0)
+  if (file !== null) downloadTextFile(file)
+}
 
 /** 内存里有进度（对局或未完成的初设）：决定「新建」要不要先确认 */
 const hasCurrent = computed(() => game.session !== null || (setup.applied && !setup.finished))
@@ -124,6 +146,21 @@ function onLoad(): void {
           读取存档 <span class="ha__arr" aria-hidden="true">›</span>
         </button>
         <p v-if="!hasSave" class="ha__note">尚无存档 · 读取存档不可用</p>
+
+        <button
+          v-if="latestRecording !== null"
+          class="home__rec"
+          type="button"
+          data-testid="home-recorder-download"
+          :title="`下载最近一局的对局记录（${latestRecording.count} 条）`"
+          @click="onDownloadLatestRecording"
+        >
+          <span class="home__rec-k">对局记录</span>
+          <span class="home__rec-t">
+            {{ latestRecording.scenarioName || '上一局' }} · {{ latestRecording.count }} 条
+          </span>
+          <span class="home__rec-a" aria-hidden="true">↓</span>
+        </button>
       </div>
     </section>
 
@@ -299,6 +336,54 @@ function onLoad(): void {
   color: var(--color-cold-mute);
   font-size: 10px;
   letter-spacing: 0.04em;
+}
+
+/*
+ * 对局记录（最近一局）：一行、低调，只在真有历史时出现。
+ * 不用实底 —— 它不是三枚固定动作之一，只是「顺手把上一局日志拿走」的出口。
+ */
+.home__rec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  margin-top: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 2px solid var(--color-cold-line);
+  background: none;
+  color: var(--color-cold-mute);
+  font: inherit;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home__rec:hover {
+  border-left-color: var(--color-command-teal);
+  color: var(--color-cold-ink);
+}
+
+.home__rec:focus-visible {
+  outline: 2px solid var(--color-cold-edge);
+  outline-offset: 2px;
+}
+
+.home__rec-k {
+  flex: 0 0 auto;
+  letter-spacing: 0.08em;
+}
+
+.home__rec-t {
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.home__rec-a {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
 }
 
 /* 窄屏：军图铺满，左起再压一道更重的暗，保证字读得出来 */

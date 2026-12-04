@@ -22,13 +22,52 @@ const DB_VERSION = 1
 const META_STORE = 'meta'
 const ENTRY_STORE = 'entries'
 const META_KEY = 'current'
-/** 上一份（换会话时由 current 轮换进来；刷新后重开同一剧本也能取回） */
-const PREVIOUS_KEY = 'previous'
+/**
+ * 历史会话槽（键名沿用 `previous`，旧版本写的是**单份对象**，读时兼容成一份的列表）。
+ * 用户 2026-12-04：连打几局不能把中间那局挤掉，所以这里存最近 N 份。
+ */
+const RECENT_KEY = 'previous'
 
-/** 一份完整会话（元信息 + 事件），用于「上一份」槽 */
+/** 保留的历史会话份数上限 */
+export const RECENT_LIMIT = 5
+
+/** 一份完整会话（元信息 + 事件） */
 export interface ArchivedRecorderSession {
   state: PersistedRecorderState
   entries: RecorderEntry[]
+}
+
+/** 一份会话摘要（列表渲染用，不含正文） */
+export interface RecorderSessionSummary {
+  scenarioName: string
+  mode: string | null
+  count: number
+  endedAt: string
+}
+
+interface RecentSlot {
+  sessions: ArchivedRecorderSession[]
+}
+
+/** 把槽里的原始值（列表 / 旧的单份对象 / 脏值）归一成按新旧排好的会话列表 */
+function sessionsOf(raw: unknown): ArchivedRecorderSession[] {
+  if (raw === null || typeof raw !== 'object') return []
+  const value = raw as Partial<RecentSlot> & Partial<ArchivedRecorderSession>
+  const list: unknown[] = Array.isArray(value.sessions)
+    ? value.sessions
+    : value.state !== undefined && Array.isArray(value.entries)
+      ? [value]
+      : []
+  const out: ArchivedRecorderSession[] = []
+  for (const item of list) {
+    const session = item as Partial<ArchivedRecorderSession> | null
+    if (session === null || session?.state === undefined || !Array.isArray(session.entries)) continue
+    out.push({
+      state: session.state,
+      entries: session.entries.slice().sort((a, b) => a.seq - b.seq),
+    })
+  }
+  return out.slice(0, RECENT_LIMIT)
 }
 
 const LEGACY_META_KEY = 'smolensk.recorder.v1:meta'
@@ -109,12 +148,13 @@ export async function saveRecorderArchive(
   if (options.rotate === true) {
     /*
      * 轮换必须和「清空 current」在**同一个事务**里做完：
-     * 页面刚刷新时 hydrate 还没回来，内存里没有上一份，若先清后读就永久丢了。
+     * 页面刚刷新时 hydrate 还没回来，内存里没有旧会话，若先清后读就永久丢了。
      * getAll / get 都在事务内存活期间排队，回调里再发 clear / put，事务仍闭合。
      */
     const previousMeta = metaStore.get(META_KEY)
     const currentEntries = entryStore.getAll()
-    let waiting = 2
+    const recentSlot = metaStore.get(RECENT_KEY)
+    let waiting = 3
     const rotate = (): void => {
       waiting -= 1
       if (waiting > 0) return
@@ -123,12 +163,19 @@ export async function saveRecorderArchive(
         .slice()
         .sort((a, b) => a.seq - b.seq)
       if (oldState !== undefined && oldEntries.length > 0) {
-        metaStore.put({ state: oldState, entries: oldEntries }, PREVIOUS_KEY)
+        const next: RecentSlot = {
+          sessions: [
+            { state: oldState, entries: oldEntries },
+            ...sessionsOf(recentSlot.result),
+          ].slice(0, RECENT_LIMIT),
+        }
+        metaStore.put(next, RECENT_KEY)
       }
       writeNew()
     }
     previousMeta.onsuccess = rotate
     currentEntries.onsuccess = rotate
+    recentSlot.onsuccess = rotate
     await transactionDone(tx)
     return
   }
@@ -138,24 +185,20 @@ export async function saveRecorderArchive(
   await transactionDone(tx)
 }
 
-/** 读「上一份」会话；没有时报 null */
-export async function loadPreviousRecorderArchive(): Promise<ArchivedRecorderSession | null> {
+/** 读历史会话（新 → 旧，最多 `RECENT_LIMIT` 份；空会话不返回） */
+export async function loadRecentRecorderArchives(): Promise<ArchivedRecorderSession[]> {
   const db = await openDatabase()
   const tx = db.transaction(META_STORE, 'readonly')
-  const request = tx.objectStore(META_STORE).get(PREVIOUS_KEY)
+  const request = tx.objectStore(META_STORE).get(RECENT_KEY)
   await transactionDone(tx)
-  const value = request.result as ArchivedRecorderSession | undefined
-  if (value === undefined || value.state === undefined || !Array.isArray(value.entries)) return null
-  return {
-    state: value.state,
-    entries: value.entries.slice().sort((a, b) => a.seq - b.seq),
-  }
+  return sessionsOf(request.result).filter((item) => item.entries.length > 0)
 }
 
-export async function clearPreviousRecorderArchive(): Promise<void> {
+/** 清掉历史会话（只在测试与「彻底重来」时用；正常对局不该抹历史） */
+export async function clearRecentRecorderArchives(): Promise<void> {
   const db = await openDatabase()
   const tx = db.transaction(META_STORE, 'readwrite')
-  tx.objectStore(META_STORE).delete(PREVIOUS_KEY)
+  tx.objectStore(META_STORE).delete(RECENT_KEY)
   await transactionDone(tx)
 }
 
