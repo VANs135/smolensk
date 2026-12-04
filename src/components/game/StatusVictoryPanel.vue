@@ -65,9 +65,7 @@ const verdict = computed(() => {
             {{ row.name }}
             <span class="num">{{ row.held }}/{{ row.total }}</span>
           </td>
-          <td class="num">
-            目标格 {{ row.listed }} · ≥{{ row.threshold ?? '—' }}
-          </td>
+          <td class="num">目标格 {{ row.listed }} · ≥{{ row.threshold ?? '—' }}</td>
           <td>
             <span class="victory__tag" :class="{ 'victory__tag--on': row.met }">
               {{ row.met ? '达成' : '未达成' }}

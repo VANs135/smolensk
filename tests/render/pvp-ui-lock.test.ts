@@ -41,7 +41,9 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(isolation).toContain("group.key === hotseat.viewerSide || group.key === 'shared'")
     expect(isolation).not.toContain('if (onlineSpectating.value) return []')
     expect(table).toContain('v-for="item in topBoxButtons"')
-    expect(table).toContain('const { buttons: topBoxButtons, capacityCard, iconPath: topBoxIconPath }')
+    expect(table).toContain(
+      'const { buttons: topBoxButtons, capacityCard, iconPath: topBoxIconPath }',
+    )
 
     expect(table).toContain('v-if="boxAnchorCards.length > 0"')
     expect(table).toContain(

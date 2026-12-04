@@ -1258,7 +1258,7 @@ function beginTotalPlacement(handId: string | null): void {
         </p>
       </template>
       <!-- 说明与条款收进 ?：窗内只留当前决定 -->
-</SessionStep>
+    </SessionStep>
 
     <SessionStep v-if="showsActions" item="reinforce:arrival" :bare="embedded">
       <!-- ── 1.6a：强制移除先于放置（原文次序）────────────────────────── -->
@@ -1607,7 +1607,7 @@ function beginTotalPlacement(handId: string | null): void {
       </template>
       <template v-else>
         <!-- ── ⑥b 方面军预备队（专规 2.3c） ── -->
-<p v-if="workbench.frontalReservesToday === null" class="muted">
+        <p v-if="workbench.frontalReservesToday === null" class="muted">
           本回合（{{ workbench.date }}）没有方面军预备队到货。
         </p>
         <template v-else>

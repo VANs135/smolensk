@@ -126,8 +126,7 @@ const paid = computed(() => subject.value?.fuelled ?? false)
         </div>
       </template>
 
-      <div class="notes">
-</div>
+      <div class="notes"></div>
     </template>
   </BasePanel>
 </template>

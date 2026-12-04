@@ -606,7 +606,7 @@ const showsLedger = computed(
     </div>
 
     <!-- R2（用户 2026-11-16）：12.0 的流程说明收进 `?`，窗内不放规则长段 -->
-<template v-else-if="workbench.supplyActive || props.only !== null">
+    <template v-else-if="workbench.supplyActive || props.only !== null">
       <!-- ══ 账本与事务段（12.1a/12.11a/13.2c/12.7/12.6a/13.3f/13.3a/12.1–12.2）══
            B15e：这一段留在**侧栏**（地图会话挂 `only="check"`）。"受补给单位"入口也在这里，
            因为它必须**随时可达**（会话只在检查开始后才存在）。 -->
@@ -730,7 +730,7 @@ const showsLedger = computed(
         </template>
         <template v-if="showsTransport">
           <!-- ── ①c 运输点数（13.2c 合并/拆分、12.7 与延补队双向转换） ── -->
-<CounterPicker
+          <CounterPicker
             title="合并（点两枚及以上）"
             :items="transportMergeItems"
             :size="32"
@@ -778,7 +778,7 @@ const showsLedger = computed(
         </template>
         <template v-if="showsLoadUnload">
           <!-- ── ①d 13.2f 运输点数的装载 / 卸载 SP ── -->
-<!-- B14d：装卸对象＝**算子图阵列**（原来是纯文字下拉；已载量在 title 里） -->
+          <!-- B14d：装卸对象＝**算子图阵列**（原来是纯文字下拉；已载量在 title 里） -->
           <!-- P1：会话模式只显示被点的那一枚；账本模式按格分组，点同格循环 -->
           <CounterPicker
             v-if="only !== 'loadUnload'"
@@ -909,7 +909,7 @@ const showsLedger = computed(
               主动崩溃
             </BaseButton>
           </div>
-</template>
+        </template>
         <template v-if="props.only === null || props.only === 'ledger'">
           <!-- ── ② 基础补给源声明（12.6a①②；来自专规/剧本） ── -->
           <div class="row">
@@ -956,7 +956,7 @@ const showsLedger = computed(
           </p>
 
           <!-- ── ②b 轨距账本（13.3f / 专规 1.2：谁可以用这条铁路） ── -->
-<p class="num">
+          <p class="num">
             印刷轨距 <BaseTag kind="neutral">{{ workbench.printedRailGauge }}</BaseTag> ｜换轨目标
             <BaseTag kind="neutral">{{ workbench.convertedRailGauge }}</BaseTag> ｜已换轨
             <BaseTag :kind="workbench.convertedRailHexes.length > 0 ? 'success' : 'warning'">
@@ -1010,7 +1010,7 @@ const showsLedger = computed(
 
           <!-- ── ②c 铁路运货（13.3a / 13.3b / 13.3e） ── -->
           <hr />
-<p class="num">
+          <p class="num">
             本回合已用容量：轴 {{ workbench.railCapUsedBy('axis') }}／{{
               workbench.railCapToday.axis
             }}
@@ -1083,7 +1083,7 @@ const showsLedger = computed(
           </p>
 
           <!-- ── ②c D 段补给阶段总计划（12.1–12.2；顺序由 12.10e-A 定死） ── -->
-<div class="row">
+          <div class="row">
             <BaseButton variant="primary" size="sm" @click="workbench.planSupplyPhaseNow()">
               载入 D 段总计划
             </BaseButton>
@@ -1155,8 +1155,8 @@ const showsLedger = computed(
               </BaseButton>
             </div>
             <p class="muted">
-              落盘次序照 12.10e-A：先恢复、再喂食；喂食只作用于勾了"自愿吃图上补给"的单位
-              （12.6c 游戏说明：永不强迫）。
+              落盘次序照 12.10e-A：先恢复、再喂食；喂食只作用于勾了"自愿吃图上补给"的单位 （12.6c
+              游戏说明：永不强迫）。
             </p>
             <p v-if="workbench.forageOptions.length > 0" class="num">
               <BaseTag kind="warning">21.10 Forage 可用</BaseTag>
@@ -1168,7 +1168,7 @@ const showsLedger = computed(
 
             <!-- ── ⑤ 12.8b 损耗：断补堆叠逐格掷骰 + 分摊 ── -->
             <template v-if="workbench.supplyPhasePlan.attritionDuty.length > 0">
-<div
+              <div
                 v-for="duty in workbench.supplyPhasePlan.attritionDuty"
                 :key="dutyKey(duty)"
                 class="block"

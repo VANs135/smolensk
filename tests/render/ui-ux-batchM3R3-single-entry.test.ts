@@ -36,7 +36,9 @@ describe('M3：初设收束单入口', () => {
 
 describe('R3：状态抽屉按段只留一段', () => {
   it('战况按 statusView 只留当前段一块；容器已移入盒抽屉', () => {
-    expect(view).toContain('<ReinforcementPanel v-else-if="statusView === \'reinforcement\'" only="info" />')
+    expect(view).toContain(
+      '<ReinforcementPanel v-else-if="statusView === \'reinforcement\'" only="info" />',
+    )
     expect(view).toContain('<SupplyPanel v-else-if="statusView === \'supply\'" only="ledger" />')
     expect(view).toContain('<StatusVictoryPanel v-else />')
     expect(view).toContain('<ContainersPanel only="info" :box-id="boxSheetId" />')

@@ -186,8 +186,7 @@ export const useRecorderStore = defineStore('recorder', () => {
   /** 摘要：正文不进响应式，只有这几行字段 */
   function summaryOf(archive: ArchivedRecorderSession): RecorderSessionSummary {
     const last = archive.entries[archive.entries.length - 1]
-    const endedAt =
-      last?.at ?? archive.state.startedAt ?? new Date().toISOString()
+    const endedAt = last?.at ?? archive.state.startedAt ?? new Date().toISOString()
     return {
       scenarioName: archive.state.meta.scenarioName,
       mode: archive.state.meta.mode,

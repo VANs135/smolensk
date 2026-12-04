@@ -405,8 +405,7 @@ function hoverUnit(id: string | null): void {
       ★ #7（用户 2026-11-10）：「说明文字下屏」——屏上只留单位阵列与按钮，
         规则原文与操作解释统一沉到面板末尾，每条用 `RuleNote` 折叠（标题一行 + 展开原文）。
     -->
-    <div class="notes">
-</div>
+    <div class="notes"></div>
   </BasePanel>
 </template>
 

@@ -2764,11 +2764,7 @@ export function createAirDomain(ports: AirDomainPorts) {
       return false
     }
     refitStage.value = 'pay'
-    pushLog(
-      'info',
-      `整备（15.1）：请在地图上点选高亮的补给站付款（1T），再点「确认支付」`,
-      '15.1B',
-    )
+    pushLog('info', `整备（15.1）：请在地图上点选高亮的补给站付款（1T），再点「确认支付」`, '15.1B')
     return true
   }
 

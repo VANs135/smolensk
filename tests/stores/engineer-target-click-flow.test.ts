@@ -142,7 +142,9 @@ describe('右键工程兵 → 高亮候选格 → 点格进付款', () => {
     const air = readFileSync('src/components/air/AirConstructionSection.vue', 'utf8')
     expect(air).toContain('if (workbench.buildAirBaseNow()) mapView.clearUnitActionContext()')
     expect(air).toContain('if (workbench.buildAirstripNow()) mapView.clearUnitActionContext()')
-    expect(air).toContain('if (workbench.upgradeAirstripNow(baseId)) mapView.clearUnitActionContext()')
+    expect(air).toContain(
+      'if (workbench.upgradeAirstripNow(baseId)) mapView.clearUnitActionContext()',
+    )
     expect(air).toContain('@click="runBaseBuild"')
 
     const fort = readFileSync('src/components/exclusive/ExclusiveRulesPanel.vue', 'utf8')

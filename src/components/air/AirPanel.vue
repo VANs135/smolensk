@@ -496,12 +496,8 @@ const displayedBases = computed(() => {
         </BaseButton>
       </div>
 
-      <p v-if="!workbench.airActive" class="muted">
-        开启空军工具。
-      </p>
-      <p v-else class="muted">
-        虚线 = 巡逻区；粗环 = 来源基地。
-      </p>
+      <p v-if="!workbench.airActive" class="muted">开启空军工具。</p>
+      <p v-else class="muted">虚线 = 巡逻区；粗环 = 来源基地。</p>
     </template>
 
     <template v-if="adminVisible">
@@ -1080,7 +1076,9 @@ const displayedBases = computed(() => {
               </div>
               <p v-else class="num">
                 拦截方是苏军（AI）：由苏军按 14.4c 资格自行决定是否拦截、派哪一架，你只等结果。
-                <template v-if="online.isTeamRoom">2v2 下由守方拥有该空袭的玩家应答；任务损失仍记在原任务方。</template>
+                <template v-if="online.isTeamRoom"
+                  >2v2 下由守方拥有该空袭的玩家应答；任务损失仍记在原任务方。</template
+                >
               </p>
               <!-- B14：拦截机＝**算子图阵列**（候选由引擎的资格判定给）；PvE 下不给玩家代对手选 -->
               <CounterPicker
@@ -1253,7 +1251,7 @@ const displayedBases = computed(() => {
       <template v-if="showsRefit">
         <hr />
         <!-- 批 C 切片 2（用户口径 #18「有标题即可」）：成段规则文字收成标题 + 折叠 -->
-<p v-if="workbench.ownAirBases.length === 0" class="muted">当前方没有空军基地（15.0）。</p>
+        <p v-if="workbench.ownAirBases.length === 0" class="muted">当前方没有空军基地（15.0）。</p>
         <div v-for="base in displayedBases" :key="base.id" class="row">
           <BaseTag :kind="base.isAirstrip === true ? 'warning' : 'info'">
             {{ hexLabel(base.hex) }}
@@ -1288,7 +1286,7 @@ const displayedBases = computed(() => {
       <template v-if="showsReduce">
         <!-- ── ③ 基地缩减（15.4） ── -->
         <hr />
-<div v-for="base in displayedBases" :key="`reduce-${base.id}`" class="row">
+        <div v-for="base in displayedBases" :key="`reduce-${base.id}`" class="row">
           <BaseTag kind="neutral">{{ hexLabel(base.hex) }}（{{ base.level }} 级）</BaseTag>
           <template v-if="base.isAirstrip === true">
             <span class="num">简易机场不可缩减（15.2E）</span>
@@ -1339,7 +1337,7 @@ const displayedBases = computed(() => {
       <template v-if="showsCapture">
         <!-- ── ④ 基地夺取（9.14f，表 17-6） ── -->
         <hr />
-<div class="row">
+        <div class="row">
           <label class="field">
             <input v-model="workbench.airInputs.baseCaptureByAdvance" type="checkbox" />
             由战后推进夺取（+2，9.14f）

@@ -62,7 +62,8 @@ function sessionsOf(raw: unknown): ArchivedRecorderSession[] {
   const out: ArchivedRecorderSession[] = []
   for (const item of list) {
     const session = item as Partial<ArchivedRecorderSession> | null
-    if (session === null || session?.state === undefined || !Array.isArray(session.entries)) continue
+    if (session === null || session?.state === undefined || !Array.isArray(session.entries))
+      continue
     out.push({
       state: session.state,
       entries: session.entries.slice().sort((a, b) => a.seq - b.seq),
@@ -165,10 +166,10 @@ export async function saveRecorderArchive(
         .sort((a, b) => a.seq - b.seq)
       if (oldState !== undefined && oldEntries.length > 0) {
         const next: RecentSlot = {
-          sessions: [{ state: oldState, entries: oldEntries }, ...sessionsOf(recentSlot.result)].slice(
-            0,
-            PREVIOUS_KEEP,
-          ),
+          sessions: [
+            { state: oldState, entries: oldEntries },
+            ...sessionsOf(recentSlot.result),
+          ].slice(0, PREVIOUS_KEEP),
         }
         metaStore.put(next, RECENT_KEY)
       }

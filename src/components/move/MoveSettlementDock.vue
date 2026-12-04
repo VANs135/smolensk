@@ -72,12 +72,7 @@ function hoverUnit(id: string | null): void {
       >
         撤销一步
       </BaseButton>
-      <BaseButton
-        variant="primary"
-        size="sm"
-        class="msd__btn"
-        @click="workbench.finishMove()"
-      >
+      <BaseButton variant="primary" size="sm" class="msd__btn" @click="workbench.finishMove()">
         结束移动
       </BaseButton>
       <BaseButton

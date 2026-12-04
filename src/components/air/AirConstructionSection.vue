@@ -116,7 +116,7 @@ onBeforeUnmount(() => {
 
 <template>
   <hr />
-<div v-if="props.page && (showBaseBuild || showAirstripBuild)" class="row">
+  <div v-if="props.page && (showBaseBuild || showAirstripBuild)" class="row">
     <label class="field">
       目标格
       <UiField v-model="workbench.constructionInputs.hexText" class="input" placeholder="36.13" />
@@ -166,12 +166,7 @@ onBeforeUnmount(() => {
   </p>
   <!-- 15.3：一个操作一个按钮（与 15.2A 两段不共窗） -->
   <div v-if="showBaseBuild" class="row">
-    <BaseButton
-      v-if="baseBuildMissing === null"
-      variant="primary"
-      size="sm"
-      @click="runBaseBuild"
-    >
+    <BaseButton v-if="baseBuildMissing === null" variant="primary" size="sm" @click="runBaseBuild">
       修建 / 改进空军基地 +1 级（15.3：{{ workbench.airBaseBuildCostSpPerLevel }} SP/级）
     </BaseButton>
     <span v-else class="num">{{ baseBuildMissing }}</span>

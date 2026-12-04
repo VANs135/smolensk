@@ -178,8 +178,7 @@ const stackAircraft = computed(() => content.value?.airUnits ?? [])
  */
 const stackNote = computed<string>(() => {
   const hasSovietArtillery = stackUnits.value.some(
-    (unit) =>
-      unit.side === 'soviet' && consoleUnitOf(unit.id)?.faces.combat.barrage !== undefined,
+    (unit) => unit.side === 'soviet' && consoleUnitOf(unit.id)?.faces.combat.barrage !== undefined,
   )
   return hasSovietArtillery ? '苏军炮兵合并齐射须全部同堆叠' : ''
 })

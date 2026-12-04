@@ -18,9 +18,7 @@ const workbench = useWorkbenchStore()
 /** 记录轨跟“决策方”走（顶栏与底行同一口径），不是 workbench 的推进侧游标 */
 const sideNow = computed(() => hotseat.decisionSide)
 
-const weatherText = computed(() =>
-  containers.weather.air === 'normal' ? '正常飞行' : '受限飞行',
-)
+const weatherText = computed(() => (containers.weather.air === 'normal' ? '正常飞行' : '受限飞行'))
 
 /** 设计用短日期：1941-07-08 → 1941.7.8 */
 function shortDate(text: string): string {

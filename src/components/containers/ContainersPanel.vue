@@ -528,8 +528,8 @@ function boxAircraft(side: Side) {
   <BasePanel :title="showsRecordTrack ? '记录轨与容器' : ''">
     <p v-if="showsRecordTrack && showsReferee" class="muted">
       轨与盒的名册与判定全部来自引擎（`engine/rules/containers.ts`），本面板只画表与收点击。
-      每个盒都带 美工接口（`artwork`）：有图即渲染图，无图渲染纯文字盒；数据缺口（如 2.3a 的
-      Alarm 单位未在单位库标注、剧本原文未列出被抽中的编队）在盒上如实标出，不猜。
+      每个盒都带 美工接口（`artwork`）：有图即渲染图，无图渲染纯文字盒；数据缺口（如 2.3a 的 Alarm
+      单位未在单位库标注、剧本原文未列出被抽中的编队）在盒上如实标出，不猜。
     </p>
 
     <!-- ── ① 记录轨 ── -->
@@ -1081,10 +1081,9 @@ function boxAircraft(side: Side) {
       <hr />
       <h4 class="block-title">建造标记（专规 3.5）</h4>
       <p class="muted">
-        剧本 1/2 初设各 3
-        枚；可在任一轴方移动阶段、单位移动之前放进一个有轴方战斗单位的格——
-        免费：桥按 13.8b 由 HQ 架桥、简易机场按 15.2
-        的标准简易机场处理；每枚只能用一次、不可重建； 只有苏军战斗单位进入其格才会被毁。
+        剧本 1/2 初设各 3 枚；可在任一轴方移动阶段、单位移动之前放进一个有轴方战斗单位的格——
+        免费：桥按 13.8b 由 HQ 架桥、简易机场按 15.2 的标准简易机场处理；每枚只能用一次、不可重建；
+        只有苏军战斗单位进入其格才会被毁。
       </p>
       <div class="row">
         <BaseTag :kind="workbench.constructionMarkers > 0 ? 'info' : 'neutral'">

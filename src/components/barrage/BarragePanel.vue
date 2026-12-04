@@ -441,9 +441,7 @@ function setAircraftRoll(unitId: string, value: number): void {
             <RuleTip rule="12.3a / 12.3b">取补只有直拖与 HQ 投递两条路。</RuleTip>
           </p>
         </template>
-        <p v-else class="muted">
-          10.2c：空军轰炸没有补给消耗 ⇒ 本步不需要付款来源，直接确认即可。
-        </p>
+        <p v-else class="muted">10.2c：空军轰炸没有补给消耗 ⇒ 本步不需要付款来源，直接确认即可。</p>
         <div class="row">
           <BaseButton variant="primary" size="sm" @click="workbench.confirmBarrageSupplyStep()">
             ② 按初始列付补给（10.1b）

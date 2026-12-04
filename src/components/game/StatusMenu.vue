@@ -36,12 +36,7 @@ const items = computed<readonly { id: StatusView; label: string }[]>(() => {
       <strong>战况</strong>
       <button type="button" aria-label="收起战况菜单" @click="emit('close')">×</button>
     </header>
-    <button
-      v-for="item in items"
-      :key="item.id"
-      type="button"
-      @click="emit('select', item.id)"
-    >
+    <button v-for="item in items" :key="item.id" type="button" @click="emit('select', item.id)">
       {{ item.label }}
     </button>
   </nav>

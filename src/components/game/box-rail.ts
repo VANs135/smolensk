@@ -112,9 +112,7 @@ export function useTopBoxRail(): {
   const containers = useContainersStore()
   const hotseat = useHotseatStore()
   const online = useOnlineStore()
-  const side = computed<Side>(() =>
-    online.active ? hotseat.viewerSide : hotseat.decisionSide,
-  )
+  const side = computed<Side>(() => (online.active ? hotseat.viewerSide : hotseat.decisionSide))
 
   const labels = computed<Record<string, string>>(() => {
     const sideLabel = side.value === 'axis' ? '轴' : '苏'

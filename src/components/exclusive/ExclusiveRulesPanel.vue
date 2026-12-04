@@ -433,14 +433,14 @@ const compactPanzer = computed(() => props.only === 'panzer')
           :rule="workbench.panzerGroupRulesOn ? '3.4 / 3.4a / 3.4b' : '3.4 / 3.4a'"
         >
           <p class="muted">
-            装甲集群（3.4）：至 19 August 止、只约束多单位编队（步兵师与独立单位不受限）。
-            Guderian 编队须在分界线上或南、Hoth 须在上或北；与另一集群同堆叠或相邻，
-            或处于错误一侧且在 Orsha 以东（19.xx 以西不受约束）⇒ 相位末对该编队一个单位投
-            DG（3.4a）。<template v-if="workbench.panzerGroupRulesOn"
+            装甲集群（3.4）：至 19 August 止、只约束多单位编队（步兵师与独立单位不受限）。 Guderian
+            编队须在分界线上或南、Hoth 须在上或北；与另一集群同堆叠或相邻， 或处于错误一侧且在 Orsha
+            以东（19.xx 以西不受约束）⇒ 相位末对该编队一个单位投 DG（3.4a）。<template
+              v-if="workbench.panzerGroupRulesOn"
               >Supply Table 到货在均分给两集群后奇数点归 Guderian（3.4b）。</template
             >
-            编队归属不用玩家设置：已按素材库的编队目录（3rd Panzer Group → Hoth，其余 →
-            Guderian） 落进算子数据；下表只在需要手工覆盖时才用。
+            编队归属不用玩家设置：已按素材库的编队目录（3rd Panzer Group → Hoth，其余 → Guderian）
+            落进算子数据；下表只在需要手工覆盖时才用。
           </p>
         </RuleNote>
         <div class="row">
@@ -549,8 +549,7 @@ const compactPanzer = computed(() => props.only === 'panzer')
             rule="3.4b"
           >
             <p class="muted">
-              SP 归属（3.4b）：所有新到的轴心国 SP 必须立即归属某一装甲集群；「错误」集群的 SP
-              不能
+              SP 归属（3.4b）：所有新到的轴心国 SP 必须立即归属某一装甲集群；「错误」集群的 SP 不能
               支付多单位编队的燃油、战斗或轰炸成本（其它用途不限）。未归属的轴方补给站会让上述三类付费被拒；
               在此逐个声明即可。
             </p>
@@ -664,8 +663,8 @@ const compactPanzer = computed(() => props.only === 'panzer')
       <RuleNote title="逐城明细：哪一城不满足治安需求（缺占据、缺 ZOC）" rule="3.3b">
         <p class="muted">
           逐城明细（3.3b）：轴控城市须由可攻击单位占据或被轴方 ZOC
-          覆盖；两者都不满足即在任意相位放置一枚苏军 Trainbusting 标记；满足或该城转苏控 ⇒
-          在任意 H 清理段移除。「移除理由」与「执行时机」两列即 3.3b 的两条闸门。
+          覆盖；两者都不满足即在任意相位放置一枚苏军 Trainbusting 标记；满足或该城转苏控 ⇒ 在任意 H
+          清理段移除。「移除理由」与「执行时机」两列即 3.3b 的两条闸门。
         </p>
       </RuleNote>
       <div v-for="row in workbench.securityCityDetails" :key="row.label" class="row">
@@ -713,9 +712,9 @@ const compactPanzer = computed(() => props.only === 'panzer')
       >
         <p class="muted">
           16.0b/c 环形工事：在移动阶段由「目标格内指定的一小队单位」（RE 合计 ≥
-          1、逐员战斗模式、本阶段未移动）修建（+1 级，2 SP/级）或缩减（−1
-          级，免费）。每格每回合最多 ±1 级； 专规 1.3b 上限 1 级（苏军 1941 年 8 月 1
-          日回合之前不得修建（专规 2.3e）； 专规 1.3a：地图印刷工事永久且不可降低（共
+          1、逐员战斗模式、本阶段未移动）修建（+1 级，2 SP/级）或缩减（−1 级，免费）。每格每回合最多
+          ±1 级； 专规 1.3b 上限 1 级（苏军 1941 年 8 月 1 日回合之前不得修建（专规 2.3e）； 专规
+          1.3a：地图印刷工事永久且不可降低（共
           {{ workbench.printedHedgehogPositions.length }} 处）。
         </p>
       </RuleNote>
@@ -724,10 +723,10 @@ const compactPanzer = computed(() => props.only === 'panzer')
         rule="16.0b / 13.8d"
       >
         <p class="muted">
-          两条执行途径（16.0b 原文「一个具有工程能力的单位也可以完成这项工作（13.8d）」）：
-          ① 原地小队＝目标格内指定的一小队单位（须在目标格内）； ②
-          工程兵（13.8d）＝具工程能力的单位在 2 格步行 MP 半径内施工（不必在目标格内），
-          并额外受 13.8d 的公共前提约束（一格一任务、本阶段未移动、半径按地形算）。
+          两条执行途径（16.0b 原文「一个具有工程能力的单位也可以完成这项工作（13.8d）」）： ①
+          原地小队＝目标格内指定的一小队单位（须在目标格内）； ② 工程兵（13.8d）＝具工程能力的单位在
+          2 格步行 MP 半径内施工（不必在目标格内）， 并额外受 13.8d
+          的公共前提约束（一格一任务、本阶段未移动、半径按地形算）。
         </p>
       </RuleNote>
       <div v-if="actsHedgehog" class="row">
@@ -952,9 +951,9 @@ const compactPanzer = computed(() => props.only === 'panzer')
       <RuleNote title="补给缓存：Shells 在炮击面板付款 / Forage 在补给阶段面板" rule="1.7 / 21.10">
         <p class="muted">
           补给缓存（1.7，来自通规 21.10，本作为标准规则）：每方每剧本开局各 2 枚，可经 1.6c
-          特殊补员追加。Shells 在炮击面板的「② 按初始列付补给」使用；Forage
-          在补给阶段面板与 12.6c 吃图上补给并列二选一（仅断补首回合的
-          HQ，覆盖其投递范围内单位）。 本栏只保留持仓与裁判补录，不再提供第二入口。
+          特殊补员追加。Shells 在炮击面板的「② 按初始列付补给」使用；Forage 在补给阶段面板与 12.6c
+          吃图上补给并列二选一（仅断补首回合的 HQ，覆盖其投递范围内单位）。
+          本栏只保留持仓与裁判补录，不再提供第二入口。
         </p>
       </RuleNote>
       <div class="row">
@@ -988,10 +987,10 @@ const compactPanzer = computed(() => props.only === 'panzer')
         rule="专规 2.2 / 专规 3.2a"
       >
         <p class="muted">
-          赤色空军限制（专规 2.2）：2.2a 苏军不得低空扫射（轴方 3.2a：天气允许时可用）；
-          2.2b 允许补给空投、不得需计划的空降（14.10b）；2.2c IL.2（Early
-          Sturmovik）只有一步； 2.2d 苏军不得在本方反应 /
-          进击阶段出击。下列为当前任务选择的预检； 权威否决在引擎宣布任务时给出。
+          赤色空军限制（专规 2.2）：2.2a 苏军不得低空扫射（轴方 3.2a：天气允许时可用）； 2.2b
+          允许补给空投、不得需计划的空降（14.10b）；2.2c IL.2（Early Sturmovik）只有一步； 2.2d
+          苏军不得在本方反应 / 进击阶段出击。下列为当前任务选择的预检；
+          权威否决在引擎宣布任务时给出。
         </p>
       </RuleNote>
       <p v-if="airAdvisory === null" class="muted">

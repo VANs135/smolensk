@@ -750,11 +750,7 @@ onBeforeUnmount(() => {
           @exit="ui.navigate('home')"
         />
         <!-- p23：战况先出 168 菜单；点什么再开对应 sheet -->
-        <StatusMenu
-          v-if="statusMenu"
-          @select="openStatusView"
-          @close="statusMenu = false"
-        />
+        <StatusMenu v-if="statusMenu" @select="openStatusView" @close="statusMenu = false" />
       </Teleport>
     </header>
 

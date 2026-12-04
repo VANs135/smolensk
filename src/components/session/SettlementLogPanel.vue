@@ -43,9 +43,15 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
 <template>
   <div class="log" aria-label="战报">
     <p class="log__stats num">
-      <span>共 <b>{{ gameSession.logBook.stats.total }}</b> 条</span>
-      <span>成功 <b>{{ gameSession.logBook.stats.ok }}</b></span>
-      <span>被拒 <b>{{ gameSession.logBook.stats.failed }}</b></span>
+      <span
+        >共 <b>{{ gameSession.logBook.stats.total }}</b> 条</span
+      >
+      <span
+        >成功 <b>{{ gameSession.logBook.stats.ok }}</b></span
+      >
+      <span
+        >被拒 <b>{{ gameSession.logBook.stats.failed }}</b></span
+      >
     </p>
 
     <p v-if="rowsNewest.length === 0" class="log__empty">—</p>
@@ -57,7 +63,9 @@ function rollsOf(entry: (typeof gameSession.logEntries)[number]): string {
           <span>{{ settlementActionShortOf(entry.action, entry.phase) }}</span>
           <span>{{ SIDE_SHORT[entry.side] ?? entry.side }}</span>
           <span class="num">{{ entry.rule }}</span>
-          <span :class="entry.ok ? 'log__ok' : 'log__fail'">{{ entry.ok ? '已结算' : '被拒' }}</span>
+          <span :class="entry.ok ? 'log__ok' : 'log__fail'">{{
+            entry.ok ? '已结算' : '被拒'
+          }}</span>
           <span class="log__rolls num" :title="rollsOf(entry)">{{ rollsOf(entry) }}</span>
           <BaseIcon :name="expanded.includes(entry.index) ? 'chevron-down' : 'chevron-right'" />
         </button>

@@ -22,11 +22,7 @@ function shortTitleOf(title: string): string {
  * @param screen 当前屏（`crt` 才走官方图表图注）
  * @param index 该屏内的序号（0 起，标题里没有页号时兜底）
  */
-export function panelScanCaptionOf(
-  scan: { title: string },
-  screen: string,
-  index: number,
-): string {
+export function panelScanCaptionOf(scan: { title: string }, screen: string, index: number): string {
   if (screen === 'crt') {
     const page = scan.title.match(OFFICIAL_PAGE)?.[1] ?? String(index + 1)
     return `官方图表 v4.3 · 第 ${page} 页`

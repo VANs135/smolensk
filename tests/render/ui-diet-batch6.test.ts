@@ -88,7 +88,7 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(view.indexOf('<h2>记录器</h2>')).toBeLessThan(view.indexOf('<h2>视图</h2>'))
     // 战报窗头也挂一枚「下载记录」：看完战报顺手存 JSONL，不必再开设置
     expect(view).toContain('data-testid="log-recorder-download"')
-    expect(view).toContain("@click=\"downloadRecording\"")
+    expect(view).toContain('@click="downloadRecording"')
     expect(view).toContain('下载记录')
   })
 
@@ -234,7 +234,8 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(home).toContain("if (online.stage === 'setup') return '继续联机初设'")
   })
 
-  it('模板正文不再出现 Markdown 双星号', () => {    const offenders: string[] = []
+  it('模板正文不再出现 Markdown 双星号', () => {
+    const offenders: string[] = []
     for (const file of walk(root).filter((path) => path.endsWith('.vue'))) {
       const lines = read(file).split('\n')
       let inComment = false

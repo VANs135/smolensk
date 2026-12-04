@@ -93,7 +93,13 @@ function run(key: string): void {
               : action.label
         }}
       </BaseButton>
-      <BaseButton v-if="actions.length === 0" variant="secondary" size="sm" class="dp__btn" disabled>
+      <BaseButton
+        v-if="actions.length === 0"
+        variant="secondary"
+        size="sm"
+        class="dp__btn"
+        disabled
+      >
         先选一枚
       </BaseButton>
     </footer>
@@ -189,4 +195,3 @@ function run(key: string): void {
   min-width: 0;
 }
 </style>
-

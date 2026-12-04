@@ -142,7 +142,9 @@ describe('战况抽屉挂载与一键预设初设唯一入口', () => {
     // p23：战况先出菜单，抽屉按 statusView 只挂一块；胜利条件是默认尾块
     expect(drawer).toContain('<ActionFeedbackStrip v-if="statusView === \'feedback\'" compact />')
     expect(drawer).toMatch(/<StatusRecordPanel v-else-if="statusView === 'record'" \/>/)
-    expect(drawer).toMatch(/<ReinforcementPanel\s+v-else-if="statusView === 'reinforcement'"\s+only="info"\s*\/>/)
+    expect(drawer).toMatch(
+      /<ReinforcementPanel\s+v-else-if="statusView === 'reinforcement'"\s+only="info"\s*\/>/,
+    )
     expect(drawer).toMatch(/<StatusVictoryPanel v-else \/>/)
   })
 

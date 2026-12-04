@@ -480,7 +480,7 @@ function sideLabel(side: Side): string {
         一键预设初设入口在地图左上角「初设」栏（本面板只读，全程序只保留这一处可点）。
       </span>
     </div>
-<p class="muted">
+    <p class="muted">
       选剧本即自动初设固定格号 / 死亡堆 / 多点位 / †（整堆落原文格，超 10 RE
       时在盘面散开）的单位（棋子按算子链接配子、SP 与运输点与空军基地
       按面额拆算子、剧本明示的军力减损已自动扣除）。其余项进下面的「初设单位 box」。初设源：{{
@@ -562,7 +562,7 @@ function sideLabel(side: Side): string {
     </div>
 
     <!-- ── ②b 编队抽签（ch10 / ch11：完成初设时自动抽取） ── -->
-<!-- ── ②c 抽签结果（§4.6）：只读清单，数据源＝台账 placements；未抽签时整区不出现 ── -->
+    <!-- ── ②c 抽签结果（§4.6）：只读清单，数据源＝台账 placements；未抽签时整区不出现 ── -->
     <section v-if="setup.setupDrawRows.length > 0" class="box" data-testid="setup-draw-result">
       <header class="box__head">
         <span class="box__title">抽签结果</span>
@@ -604,9 +604,7 @@ function sideLabel(side: Side): string {
       <p v-else class="muted">本类已全部落位（含「未设置 ⇒ 本局移除」）。</p>
     </section>
 
-    <p class="muted">
-      「完成初设」会把未落位项记为本局移除，随后进入第一阶段。
-    </p>
+    <p class="muted">「完成初设」会把未落位项记为本局移除，随后进入第一阶段。</p>
 
     <!-- ── ④ 结论与数据缺口 ── -->
     <p v-if="setup.lastAction !== null" class="num">
@@ -673,8 +671,8 @@ function sideLabel(side: Side): string {
 
       <!-- 编制抽取（★ 2026-11-11：不再选剧本自动抽；摆完初设后由玩家点按钮抽一次） -->
       <p class="muted">
-        编制抽取（ch10 / ch11）：摆完初设单位后抽取一次（骰走种子化 rng，与其余抽取同一口径）。
-        B 增援段不再有这一步 —— 抽签带来的变化（位置 / 模式 / 进死亡堆）都属初设。抽完即永久收起；
+        编制抽取（ch10 / ch11）：摆完初设单位后抽取一次（骰走种子化 rng，与其余抽取同一口径）。 B
+        增援段不再有这一步 —— 抽签带来的变化（位置 / 模式 / 进死亡堆）都属初设。抽完即永久收起；
         池成员与抽取记录仍在「记录轨与容器」的剧本抽取盒里。
       </p>
       <p v-if="drawGroups.length === 0" class="muted">
@@ -737,7 +735,7 @@ function sideLabel(side: Side): string {
           （抽中谁、本组处置、西移落点）。修前落盘只改盘面，初设这边看不见发生了什么，
           玩家得自己记住"Mtr 进了死亡堆 / Aufk 返场 / 哪几个师换了模式"。
       -->
-<hr />
+      <hr />
 
       <!-- 卡车满载指定（通规 IV-C/D + 13.2h） -->
       <!--
