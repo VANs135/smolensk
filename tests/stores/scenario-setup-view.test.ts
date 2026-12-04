@@ -145,6 +145,9 @@ describe('B10：路由接线（源码守卫）', () => {
     expect(view).toContain('setup.confirmBriefing')
     expect(view).toContain('<ScenarioBriefingDialog')
     expect(view).toContain("ui.navigate('game')")
+    // 2026-12-04：进初设即自动开记录，且两条入口都要先落记录再导航
+    expect(view).toContain('startScenarioRecording(target.id)')
+    expect(view).toContain('startScenarioRecording(targetId)')
     /*
      * 它不**调用**开局动作（开局属初设收束时的「开始游戏」）。
      * 断言写成带括号的调用形式：注释里提到 `startGameNow` 是说明性的，不算违规——

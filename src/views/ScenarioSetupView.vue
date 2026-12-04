@@ -7,12 +7,15 @@ import { ScenarioBriefingDialog } from '@/components/setup'
 import { provideUiMode } from '@/components/ui-mode'
 import { scenarios } from '@/data'
 import {
+  useAppStore,
   useGameSessionStore,
   useHotseatStore,
   useOnlineStore,
+  useRecorderStore,
   useSetupStore,
   useTutorialStore,
   useUiStore,
+  useWorkbenchStore,
 } from '@/stores'
 import {
   setTutorialAirAllInactive,
@@ -27,6 +30,9 @@ const hotseat = useHotseatStore()
 const tutorial = useTutorialStore()
 const online = useOnlineStore()
 const ui = useUiStore()
+const app = useAppStore()
+const recorder = useRecorderStore()
+const workbench = useWorkbenchStore()
 
 const onlineActive = computed<boolean>(() => online.active)
 const onlineModeLabel = computed<string>(() =>
@@ -208,6 +214,27 @@ function onTeamPveChange(event: Event): void {
   if (!hotseat.setTeamPve(target.checked)) target.checked = hotseat.teamPve
 }
 
+/**
+ * 进入初设即开始对局记录（用户 2026-12-04：进剧本就自动记录，方便 debug）。
+ *
+ * 只记既有事实；这里先落一版 header，真正的会话建立后 setup 侧不会重复开启。
+ * 换剧本再进会按 scenarioId 另起一份，不把上一局混进来。
+ */
+function startScenarioRecording(id: string): void {
+  const info = fullScenarios.value.get(id)
+  recorder.start({
+    appVersion: app.appVersion,
+    appCommit: app.appCommit,
+    scenarioId: id,
+    scenarioName: info?.name ?? '',
+    mode: hotseat.mode,
+    aiSide: hotseat.aiSide,
+    seed: workbench.seed,
+    turn: workbench.turn,
+    phase: workbench.phase,
+  })
+}
+
 function onEnterSetup(): void {
   const target = selected.value
   if (target === null) return
@@ -240,11 +267,15 @@ function onEnterSetup(): void {
     ui.pushToast('warning', `无法进入初设：${failure?.detail ?? '请重新选择剧本'}`)
     return
   }
-  if (result === 'setup') ui.navigate('game')
+  if (result === 'setup') {
+    startScenarioRecording(target.id)
+    ui.navigate('game')
+  }
 }
 
 /** 目标窗「确定」：确认后进入初设（窗口唯一出口） */
 function onConfirmBriefing(): void {
+  const targetId = setup.briefingPendingId ?? gameSession.scenarioId
   if (!setup.confirmBriefing()) {
     const failure = setup.lastAction
     ui.pushToast('warning', `无法进入初设：${failure?.detail ?? '请重新选择剧本'}`)
@@ -253,6 +284,7 @@ function onConfirmBriefing(): void {
   if (online.active && online.mySide !== null) online.reassertShell()
   if (pendingTutorial.value) tutorial.startFor()
   pendingTutorial.value = false
+  startScenarioRecording(targetId)
   ui.navigate('game')
 }
 

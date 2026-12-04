@@ -1,13 +1,20 @@
 import { confirmSetupForStart } from '../flows/setup-harness'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
-import { useContainersStore, useGameSessionStore, useSetupStore, useWorkbenchStore } from '@/stores'
+import {
+  useContainersStore,
+  useGameSessionStore,
+  useRecorderStore,
+  useSetupStore,
+  useWorkbenchStore,
+} from '@/stores'
 
 function boot({ start = true, confirm = true }: { start?: boolean; confirm?: boolean } = {}) {
   setActivePinia(createPinia())
   const setup = useSetupStore(),
     game = useGameSessionStore(),
-    board = useWorkbenchStore()
+    board = useWorkbenchStore(),
+    recorder = useRecorderStore()
   const containers = useContainersStore()
   setup.selectScenario('1')
   // 先确认初设；`start` 决定是否补执行抽签（autoDraw:false 复刻旧档）把局面真正开起来
@@ -16,13 +23,15 @@ function boot({ start = true, confirm = true }: { start?: boolean; confirm?: boo
     for (let guard = 0; setup.setupSideCursor !== null && guard < 3; guard++)
       expect(setup.confirmSideSetup()).toBe(true)
   if (start) expect(setup.drawSetupEffectsNow()).toBe(true)
-  return { setup, game, board, containers }
+  return { setup, game, board, containers, recorder }
 }
 
 describe('S1：初设收束与开局提交', () => {
   it('2.2：重复开始不能推进已开局的玩家环节、重掷或重复写日志', () => {
-    const { setup, game, board } = boot()
+    const { setup, game, board, recorder } = boot()
     expect(setup.startGameNow()).toBe(true)
+    expect(recorder.active).toBe(true)
+    expect(recorder.count).toBeGreaterThan(0)
     const before = JSON.stringify(game.session)
     const rng = { ...board.rng },
       draws = board.drawCount

@@ -80,6 +80,38 @@ describe('⑧ 对局记录与导出', () => {
     expect(typeof logLine!.at).toBe('string')
   })
 
+  it('下载快照不停止记录：导出后仍继续写，再导出包含新增事件', () => {
+    const { recorder } = boot()
+    expect(recorder.snapshot()).toBeNull()
+    recorder.start(metaOf())
+    recorder.note({
+      kind: 'log',
+      turn: 1,
+      phase: 'movement',
+      side: 'axis',
+      step: null,
+      text: '快照前',
+    })
+
+    const first = recorder.snapshot()!
+    expect(recorder.active).toBe(true)
+    expect(parseLines(first.text)[0]).toMatchObject({ type: 'header', entries: 1 })
+
+    recorder.note({
+      kind: 'log',
+      turn: 1,
+      phase: 'movement',
+      side: 'axis',
+      step: null,
+      text: '快照后',
+    })
+    const second = recorder.snapshot()!
+    const texts = parseLines(second.text).map((line) => line.text)
+    expect(texts).toContain('快照前')
+    expect(texts).toContain('快照后')
+    expect(recorder.active).toBe(true)
+  })
+
   it('关键结算提交也进记录（超集：action + rolls + outcome）', () => {
     const { workbench, recorder } = boot()
     recorder.start(metaOf())

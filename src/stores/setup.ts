@@ -72,6 +72,8 @@ import { counterDirOfSide, counterImageUrl } from '@/render/token-images'
 
 import { useContainersStore } from './containers'
 import { useGameSessionStore } from './session'
+import { useAppStore } from './app'
+import { useRecorderStore } from './recorder'
 import { useHotseatStore } from './hotseat'
 import { useWorkbenchStore } from './workbench'
 import { tutorialAirAllInactive } from './tutorial-settings'
@@ -332,6 +334,8 @@ export const useSetupStore = defineStore('setup', () => {
   const containers = useContainersStore()
   const game = useGameSessionStore()
   const hotseat = useHotseatStore()
+  const app = useAppStore()
+  const recorder = useRecorderStore()
 
   /* ────────────────────────────── 状态（本 store 的账本） ────────────────────────────── */
 
@@ -2562,6 +2566,29 @@ export const useSetupStore = defineStore('setup', () => {
   }
 
   /**
+   * 开局建会话后立即开启对局记录（玩家进入剧本即自动记录）。
+   *
+   * 放在 `startGame()` 之后、`recordLogHeader()` 之前：日志头与初设缺口提示都属于开局事实，
+   * 不能被"页面挂载后再开始"漏掉。已在记录中（读档 / 重新进入棋桌）则不重复开启。
+   */
+  function startGameRecording(): void {
+    if (recorder.active) return
+    const state = game.session?.state
+    if (state === undefined) return
+    recorder.start({
+      appVersion: app.appVersion,
+      appCommit: app.appCommit,
+      scenarioId: game.scenarioId,
+      scenarioName: game.scenarioInfo?.name ?? '',
+      mode: hotseat.mode,
+      aiSide: hotseat.aiSide,
+      seed: state.rng.seed ?? null,
+      turn: workbench.turn,
+      phase: workbench.phase,
+    })
+  }
+
+  /**
    * 初设确认之后的开局段（初设收束 ⇒ 开局 ⇒ 进入第一阶段）
    *
    * 用户口径：「全部设置完成后点击开始游戏进入第一个阶段」；「在初设 box 不设置的就视为从当前游戏中移除」。
@@ -2586,6 +2613,8 @@ export const useSetupStore = defineStore('setup', () => {
           reason: `startGameRejected:${game.error?.reason ?? ''}`,
         })
       }
+      // 玩家进入剧本即自动记录；须早于开局日志头，保证第一条事实不漏
+      startGameRecording()
       // E4：开局即写日志头（种子 + 算法 + 数据契约），保证一局可按种子复算
       workbench.recordLogHeader()
       // G3：首局日志登记一次（加载期已在 `notes` 里可见；此处只在建会话这一次写日志）

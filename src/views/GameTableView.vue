@@ -361,9 +361,10 @@ watch(
  * ⑧ 对局记录（用户回报 BUG 用）
  *
  * 只把**既有事实**投给记录器（日志/结算/回合阶段环节/行动方）；不写规则判断、
- * 不发网络请求、不写存档。导出走浏览器下载（桌面 WebView 同样落到下载目录）。
+ * 不发网络请求、不写存档。进入初设即自动开启（ScenarioSetupView；setup 建会话兜底），
+ * 导出走浏览器下载（桌面 WebView 同样落到下载目录），且**下载不停止记录**。
  */
-const canRecord = computed<boolean>(() => gameSession.session !== null)
+const canRecord = computed<boolean>(() => recorder.active || gameSession.session !== null)
 
 function startRecording(): void {
   const state = gameSession.session?.state
@@ -381,8 +382,12 @@ function startRecording(): void {
   })
 }
 
-function saveRecording(): void {
-  const file = recorder.stop()
+/** 下载当前快照；记录继续写，玩家可以随时反复下载 */
+function downloadRecording(): void {
+  if (!canRecord.value) return
+  // 读档等路径不一定经过 setup 的开局钩子；下载前兜底开启一次
+  if (!recorder.active) startRecording()
+  const file = recorder.snapshot()
   if (file === null) return
   try {
     const blob = new Blob([file.text], { type: 'application/jsonl;charset=utf-8' })
@@ -400,10 +405,14 @@ function saveRecording(): void {
   }
 }
 
-function toggleRecording(): void {
-  if (recorder.active) saveRecording()
-  else startRecording()
-}
+// 读档 / 非 setup 路径进入棋桌时，会话已存在但记录器还没开
+watch(
+  () => gameSession.session,
+  (session) => {
+    if (session !== null && !recorder.active) startRecording()
+  },
+  { immediate: true },
+)
 
 const mapCounterDrag = ref<string | null>(null)
 const airBoxMenu = ref<{ id: string; x: number; y: number } | null>(null)
@@ -1073,19 +1082,22 @@ onBeforeUnmount(() => {
             <OnlineRoomPanel v-else variant="game" />
           </section>
 
-          <!-- 记录器：文件名 + 单一按钮，说明不进正排 -->
+          <!-- 记录器：进入剧本自动记录，按钮只导出当前快照；说明不进正排 -->
           <section class="gt__settings" aria-label="记录器">
             <h2>记录器</h2>
             <div class="gt__setting-row">
-              <span class="gt__logfile">日志 <code>smolensk-log*.jsonl</code></span>
+              <span class="gt__logfile">
+                日志 <code>smolensk-log*.jsonl</code>
+                <em v-if="recorder.active">· 自动记录中 {{ recorder.count }} 条</em>
+              </span>
               <BaseButton
                 v-if="canRecord"
                 variant="secondary"
                 size="sm"
-                :data-testid="recorder.active ? 'recorder-stop' : 'recorder-start'"
-                @click="toggleRecording"
+                data-testid="recorder-download"
+                @click="downloadRecording"
               >
-                {{ recorder.active ? '停止并保存' : '开始记录' }}
+                下载记录
               </BaseButton>
             </div>
           </section>
@@ -1605,6 +1617,11 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--color-muted);
+}
+
+.gt__logfile em {
+  font-style: normal;
+  color: var(--color-ink);
 }
 
 .gt__layers {

@@ -134,14 +134,11 @@ export const useRecorderStore = defineStore('recorder', () => {
   }
 
   /**
-   * 停止记录并返回可保存的文本；未开启时返回 null（调用方不做任何弹窗）。
-   *
-   * 停止只"暂停写入"：**不生成新文件、不清空会话**（再次 `start()` 续写同一份），
-   * 因此关闭后再点导出不会凭空多出一份；
-   * 真要丢弃整个会话用 `cancel()`。
+   * 当前缓冲导出为可保存的文本（**不停止记录**，供玩家随时下载快照）。
+   * 尚未开启过会话时返回 null。
    */
-  function stop(): { filename: string; text: string } | null {
-    if (!active.value || meta === null) return null
+  function snapshot(): { filename: string; text: string } | null {
+    if (meta === null) return null
     const now = new Date()
     const header = {
       type: 'header',
@@ -162,9 +159,22 @@ export const useRecorderStore = defineStore('recorder', () => {
     const safeMode = (meta.mode ?? 'unset').replace(/[^a-z0-9-]/gi, '')
     const filename = `smolensk-log-${safeMode}-${meta.scenarioId}-${stampOf(now)}.jsonl`
     const text = `${lines.join('\n')}\n`
+    return { filename, text }
+  }
+
+  /**
+   * 停止记录并返回可保存的文本；未开启时返回 null（调用方不做任何弹窗）。
+   *
+   * 停止只"暂停写入"：**不生成新文件、不清空会话**（再次 `start()` 续写同一份），
+   * 因此关闭后再点导出不会凭空多出一份；
+   * 真要丢弃整个会话用 `cancel()`。
+   */
+  function stop(): { filename: string; text: string } | null {
+    if (!active.value || meta === null) return null
+    const file = snapshot()
     active.value = false
     count.value = entries.length
-    return { filename, text }
+    return file
   }
 
   /** 放弃本次记录（不生成文件） */
@@ -177,5 +187,5 @@ export const useRecorderStore = defineStore('recorder', () => {
     seq = 0
   }
 
-  return { active, count, startedAt, start, note, stop, cancel }
+  return { active, count, startedAt, start, note, snapshot, stop, cancel }
 })

@@ -78,6 +78,9 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(view).toContain('<h2>记录器</h2>')
     expect(view).not.toContain('gt__recorder-hint')
     expect(view).toContain('smolensk-log*.jsonl')
+    expect(view).toContain('data-testid="recorder-download"')
+    expect(view).toContain('下载记录')
+    expect(view).not.toContain("'停止并保存'")
     expect(view).not.toContain('<RuleTip rule="记录器">')
   })
 
