@@ -1,5 +1,6 @@
 import { DATA_VERSION } from '@/data'
 
+import type { GameSession } from '@/engine/state-types'
 import type { useGameSessionStore } from './session'
 import type { useHotseatStore } from './hotseat'
 import type { useSetupStore } from './setup'
@@ -216,10 +217,22 @@ export function applyOnlineState(
   options: { observer?: boolean } = {},
 ): void {
   assertOnlineState(state, state.scenarioId)
+  /*
+   * 会话本体走**整份替换**（`adoptSession`），其余会话层字段仍按字段合并。
+   *
+   * `$patch` 会把 `session.session.status` 深合并进本机旧会话：实测 PVP 换手后接收端的
+   * 副本出现过 `status` 只剩 `{ form:'awaiting' }`、`question` 整块消失的情况，它再发布
+   * 就把房间里的 2.3 先手待答抹掉，双端都无从作答。会话是引擎产物，不该被合并规则改写。
+   */
+  const { session: sessionBody, ...sessionRest } = state.session as {
+    session?: GameSession | null
+    [key: string]: unknown
+  }
   stores.session.$patch({
-    ...state.session,
+    ...sessionRest,
     scenarioId: state.scenarioId,
   })
+  stores.session.adoptSession(sessionBody ?? null)
   stores.workbench.$patch(state.workbench)
   stores.setup.$patch(state.setup)
   if (options.observer === true) {

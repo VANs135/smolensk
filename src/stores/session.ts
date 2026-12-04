@@ -922,6 +922,34 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     }
   }
 
+  /**
+   * 联机同步：**整份替换**会话对象
+   *
+   * `applyOnlineState` 原先用 `$patch` 把房间里的会话深合并进本机。深合并在
+   * `status` 这一层会把 `{ form:'awaiting', question }` 按字段并进去——实测 PVP 换手后
+   * 接收端（本机副本）出现过 `status` 只剩 `{ form:'awaiting' }`、`question` 整个消失的副本，
+   * 它再发布就把房间里的 2.3 先手待答抹掉，双端都没得答。
+   * 会话是引擎产物、不是可合并的表单状态，按整份替换才不会丢嵌套键。
+   */
+  function adoptSession(next: GameSession | null): void {
+    session.value = next
+  }
+
+  /**
+   * 联机同步：把**房间里已有的待答题**补回本机会话
+   *
+   * 只在“本机是 awaiting 但 question 没了、而房间里同一步仍有 question”时生效；
+   * 不凭空造题，也不把已答过的题复活（本机已 advancing 时直接返回）。
+   */
+  function restorePendingQuestion(question: SessionQuestion): boolean {
+    const current = session.value
+    if (current === null) return false
+    if (current.status.form !== 'awaiting') return false
+    if (current.status.question !== undefined) return false
+    session.value = { ...current, status: { form: 'awaiting', question } }
+    return true
+  }
+
   /** 重置：清空会话（保留剧本选择） */
   function resetGame(preserveConsensus = false): void {
     session.value = null
@@ -1246,6 +1274,8 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     advanceToNextStop,
     answerNow,
     resetGame,
+    adoptSession,
+    restorePendingQuestion,
     // W6 D1：存档
     storage,
     slot,

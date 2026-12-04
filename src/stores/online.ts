@@ -214,6 +214,19 @@ export const useOnlineStore = defineStore('online', () => {
   const mySide = ref<OnlineSide | null>(null)
   const seq = ref(0)
   const lastHash = ref('')
+  /**
+   * 本地改动计数 / 已同步到的计数（**不持久化，只管“有没有还没发出去的一手”**）
+   *
+   * 写权 `canWrite` 是**动作后**求值的：应答方确认完那一步，环节可能立刻翻给对方
+   * （10.0a 的"横移确认"→掷骰、交棒步等），于是"我这一手"的包在落地前就丢了写权、
+   * 被 `canPublish` 静默吞掉 ⇒ 房间停在上一环节（2026-12-05 PVP 炮击实测：B 端横移确认
+   * 返 ok、本地已到 dice，A 端 6 s 后仍停在 shifts）。
+   *
+   * 现在只要**本机在最后一次同步之后还改过盘面**，就允许把这一包补发出去；收包/发成功
+   * 都会把 `syncedRev` 追平，故不会反复重发，也不会覆盖对方的新局面（hash 相同直接跳过）。
+   */
+  const localRev = ref(0)
+  const syncedRev = ref(0)
   const status = ref<OnlineStatus>('idle')
   const error = ref<string | null>(null)
   const notice = ref<string | null>(null)
@@ -444,8 +457,39 @@ export const useOnlineStore = defineStore('online', () => {
     if (!setup.finished) return isSetupSeat.value && setup.setupSideCursor === side
     // 交互席在交互期间拥有写权，不再套主窗口/当前环节阵营判据。
     if (isTeamRoom.value && teamInteraction.value !== null) return true
-    if (session.question !== null) return session.question.responder === side
+    // `question` 为 `undefined`（本体丢了题）时不该抛，按"没有题"继续往下判。
+    const pending = session.question
+    if (pending != null) return pending.responder === side
     if (workbench.combatState !== null || workbench.barrageState !== null) {
+      /*
+       * 9.5：**战斗补给是双方同时表态**的一步（攻方：付图上补给 / 动用部队储备 / 减少参战单位；
+       * 守方：付补给，或声明不付、以一半战斗值防御）。修前这一步只按 `engagementDecisionRole`
+       * 放行——该步恒为 `attacker` ⇒ 守方既丢了写权、又被 `onlineWaiting` 摘掉整个会话面板，
+       * 连自己那句"付/不付"都没地方点，也发不出去 ⇒ 房间永远停在 combatSupply，双端一起卡死
+       * （2026-12-05 PVP 实测：A 端只剩「确认攻方补给」，B 端一个战斗按钮都没有）。
+       *
+       * 这一步对**参战双方**同时放行；具体能点哪些块仍由 `viewerCombatRoles` /
+       * `canActCombatRole` 按攻守角色收口，非参战方（roles 为空）依旧只读。
+       */
+      if (
+        workbench.combatState !== null &&
+        !workbench.combatState.finished &&
+        workbench.combatState.step === 'combatSupply'
+      ) {
+        return mapView.viewerCombatRoles.length > 0
+      }
+      /*
+       * 10.0a：**打战斗单位**的炮击里，「列横移确认 / 结果确认」两步由受炸方表态
+       * （`engagementDecisionRole` 返 defender）。修前这里一律走 `viewerCombatRoles`，
+       * 而该集合只从 `combatState` 推攻守阵营——炮击期间没有战斗会话 ⇒ 集合里只剩轰炸方
+       * 一侧，受炸方拿不到写权、`onlineWaiting` 又把整个会话面板摘掉 ⇒ 10.0a 双端一起卡死。
+       * 改为按**炮击会话自己记的阵营**放行：宣布方全程可写，另一方只在这两步可写。
+       */
+      if (workbench.barrageState !== null && !workbench.barrageState.finished) {
+        const b = workbench.barrageState
+        if (b.side === side) return true
+        return b.targetKind === 'combatUnits' && (b.step === 'shifts' || b.step === 'outcome')
+      }
       return mapView.viewerCombatRoles.includes(workbench.engagementDecisionRole)
     }
     return (workbench.segmentGateQuery.side ?? workbench.activeSide) === side
@@ -519,7 +563,13 @@ export const useOnlineStore = defineStore('online', () => {
      * 判据改为“本机是房间当前记录的写方”：只有刚合法操作过的一方能补这一包；
      * 对方拿到写权后写一次即成新 writerSide，本机随即失去资格。
      */
-    return room.value !== null && room.value.writerSide === side
+    if (room.value !== null && room.value.writerSide === side) return true
+    /*
+     * 应答方那一手（2026-12-05 PVP 炮击实测）：写权在**动作后**才翻给对方，于是
+     * “横移确认 / 交棒确认”这类一步到位的动作，本地已经推进、包却被这里吞掉。
+     * 只要本机在最后一次同步之后确实改过盘面（`localRev > syncedRev`），就允许补发。
+     */
+    return localRev.value > syncedRev.value
   })
 
   const turnLabel = computed<string>(() => {
@@ -886,6 +936,8 @@ export const useOnlineStore = defineStore('online', () => {
     seq.value = record.seq
     lastHash.value = record.stateHash
     room.value = record
+    // 收到对方这一包后，本机与房间同版；本地未发的一手到此为止
+    syncedRev.value = localRev.value
     if (!isOnlineLiveState(record.state)) {
       status.value = 'synced'
       if (note !== undefined) notice.value = note
@@ -963,6 +1015,18 @@ export const useOnlineStore = defineStore('online', () => {
     let state: OnlineState
     let hash: string
     try {
+      /*
+       * 房间里还没被答掉的题是**权威**：本机副本若已降级成 `{form:'awaiting'}`（丢 question），
+       * 直接发布就会把对方的 2.3 先手待答抹掉，双端一起没法作答（2026-12-05 PVP 实测：
+       * A 端 seq 48 用 `{form:'awaiting'}` 覆盖了 B 端 seq 47 带题的正确包）。
+       * 只补回房间里已有的那道题，不凭空造题；本机已 advancing（已作答）时不动。
+       */
+      const prevSession = (room.value?.state as { session?: { session?: unknown } } | undefined)
+        ?.session?.session as { status?: { form?: string; question?: unknown } } | null | undefined
+      const prevQuestion = prevSession?.status?.form === 'awaiting' ? prevSession.status.question : null
+      if (prevQuestion != null) {
+        session.restorePendingQuestion(prevQuestion as Parameters<typeof session.restorePendingQuestion>[0])
+      }
       state = captureOnlineState({
         session,
         workbench,
@@ -979,6 +1043,7 @@ export const useOnlineStore = defineStore('online', () => {
     if (hash === lastHash.value) {
       teamInteractionDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
+      syncedRev.value = localRev.value
       return
     }
     publishing = true
@@ -999,6 +1064,7 @@ export const useOnlineStore = defineStore('online', () => {
       room.value = record
       seq.value = record.seq
       lastHash.value = record.stateHash
+      syncedRev.value = localRev.value
       status.value = 'synced'
       error.value = null
       teamInteractionDraft.value = null
@@ -1013,6 +1079,7 @@ export const useOnlineStore = defineStore('online', () => {
           room.value = latest
           seq.value = latest.seq
           lastHash.value = latestHash
+          syncedRev.value = localRev.value
           status.value = 'synced'
           teamInteractionDraft.value = null
           if (finishingSetup) pendingSetupWriteSide.value = null
@@ -1097,12 +1164,21 @@ export const useOnlineStore = defineStore('online', () => {
   function attachWatchers(): void {
     if (attached) return
     attached = true
-    const workbenchStop = workbench.$subscribe(() => schedulePublish(), {
+    /*
+     * 每次**本地**盘面变动记一手（`localRev`），给 `canPublish` 判“还有没发出去的一手”。
+     * 远端补丁期间 `applyingRemote` 为真，不计；补丁落地后 `acceptLatest` 会把
+     * `syncedRev` 追平，所以远端改动不会把本地误判成“欠一手”。
+     */
+    const track = () => {
+      if (!applyingRemote.value) localRev.value += 1
+      schedulePublish()
+    }
+    const workbenchStop = workbench.$subscribe(track, {
       detached: true,
       deep: true,
     })
-    const sessionStop = session.$subscribe(() => schedulePublish(), { detached: true, deep: true })
-    const setupStop = setup.$subscribe(() => schedulePublish(), { detached: true, deep: true })
+    const sessionStop = session.$subscribe(track, { detached: true, deep: true })
+    const setupStop = setup.$subscribe(track, { detached: true, deep: true })
     detachWatchers = [workbenchStop, sessionStop, setupStop]
   }
 
@@ -2139,6 +2215,8 @@ export const useOnlineStore = defineStore('online', () => {
     isObserver.value = false
     seq.value = 0
     lastHash.value = ''
+    localRev.value = 0
+    syncedRev.value = 0
     pendingSetupWriteSide.value = null
     teamInteractionDraft.value = null
     status.value = 'idle'
