@@ -151,6 +151,11 @@ describe('右键：12.5 加油（用户 2026-11-10：唯一入口＝右键菜单
 
     const keys = menuKeys(s, 't1')
     expect(keys).toContain('supply.fuel:singleUnit')
+    // 12.5c 三种加油法统一收在「加油」组，不再挂在「移动」组下
+    const fuelAction = s.mapView.contextOptions
+      .find((item) => item.id === 't1')
+      ?.actions.find((item) => item.key === 'supply.fuel:singleUnit')
+    expect(fuelAction?.group).toBe('加油')
     // 旧键（不带方法）不再出现：入口必须落到"某一法"
     expect(keys).not.toContain('supply.fuel')
 

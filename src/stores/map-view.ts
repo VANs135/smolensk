@@ -3440,7 +3440,7 @@ export const useMapViewStore = defineStore('mapView', () => {
           rule: '12.5c',
           panel: 'unit',
           only: `fuel:${choice.method}`,
-          group: '移动',
+          group: '加油',
           disabledReason: null,
         })
       }
