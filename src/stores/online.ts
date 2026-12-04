@@ -467,6 +467,27 @@ export const useOnlineStore = defineStore('online', () => {
     { immediate: true, flush: 'sync' },
   )
 
+  /*
+   * 联机视角钉在本席位（用户 2026-12-05 实测）
+   *
+   * `hotseat.resetModeLock()` 是换剧本/新局的入口，`setup.enterSetup` 里会走到它；它清
+   * `viewerLockedTo` 后紧跟 `lockMode()` → `syncViewerToDefault()`，而 `pvp` 的默认视角是
+   * `workbench.activeSide`（开局前恒为 axis）。房主若是苏联，初设一开始视角就跑到轴心，
+   * 战雾投影、可点判据、开局闸口里的 `peer` 全部按错的一方算。
+   *
+   * 盯锁本身而不是盯 `mySide`：锁被清或写成别的阵营时立刻钉回；`lockViewer` 会同步校正
+   * `viewerSide`，回写后再触发一次即相等返回，不成环。
+   */
+  watch(
+    () => hotseat.viewerLockedTo,
+    (locked) => {
+      const side = mySide.value
+      if (!active.value || isObserver.value || side === null) return
+      if (locked !== side) hotseat.lockViewer(side)
+    },
+    { flush: 'sync' },
+  )
+
   /**
    * 当前是否允许把本机状态写进房间
    *
@@ -488,7 +509,17 @@ export const useOnlineStore = defineStore('online', () => {
       if (!isWindowSeat.value) return false
       return setup.setupSideCursor === side || pendingSetupWriteSide.value === side
     }
-    return canWrite.value
+    if (canWrite.value) return true
+    /*
+     * 交棒尾包（2026-12-05 PVP 实测）：把回合交给对方的那一步，落盘后 `activeSide` /
+     * `segmentGate.side` 已指向对方 ⇒ `canWrite` 立即翻成 false。若仍按它卡发布，
+     * "我结束回合"这一包永远发不出去，房间停在上一环节，等待方卡死（实测 A 端已在
+     * 轴心改装、B 端仍停在苏联清场 6 s 不追）。
+     *
+     * 判据改为“本机是房间当前记录的写方”：只有刚合法操作过的一方能补这一包；
+     * 对方拿到写权后写一次即成新 writerSide，本机随即失去资格。
+     */
+    return room.value !== null && room.value.writerSide === side
   })
 
   const turnLabel = computed<string>(() => {
@@ -1175,6 +1206,12 @@ export const useOnlineStore = defineStore('online', () => {
       seatAgentSecrets.value = {}
       setSeatAgentSecrets(record.code, {})
       mySide.value = input.side
+      /*
+       * 落座即锁视角（用户 2026-12-05 实测）：lobby 阶段不锁的话，`viewerSide` 会停在
+       * 模式默认值（行动方），房主进初设时视角与自己席位不一致——迷雾按对方阵营裁、
+       * 底栏「开始对局」也按错的一方算待落位。
+       */
+      hotseat.lockViewer(input.side)
       roomPassword.value = password
       rememberResume(record.code, password, mode === 'team-pvp' ? record.seatId : undefined)
       seq.value = record.seq
@@ -1295,6 +1332,10 @@ export const useOnlineStore = defineStore('online', () => {
         hotseat.adoptObserverShell()
         // 首次进入观察席时落到房主阵营作起点；后续轮询不覆盖，观察者可自行切双方视角。
         hotseat.setViewerSide(side)
+      } else {
+        // lobby 阶段同样要锁视角：初设还没开始＝没有任何远端包能触发 `lockViewer`，
+        // 不锁就会停在默认行动方，与本机席位不符（2026-12-05 实测）。
+        hotseat.lockViewer(side)
       }
       if (!isOnlineLiveState(record.state)) {
         // lobby 阶段不碰本机盘面：对方还没进入初设/开局，加入只是占座等待。

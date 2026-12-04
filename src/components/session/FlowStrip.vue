@@ -247,7 +247,8 @@ const stages = Object.entries(workbench.PHASE_LABELS).map(([id, label]) => ({
 const advanceLabel = computed(() => {
   if (gameSession.terminated) return '已结束'
   if (gameSession.awaiting) return '待应答'
-  if (flow.value.nextActionTarget === 'setup') return '定位初设'
+  // 初设期本组件不给按钮（收束点在底栏），这里只留一句状态，不再写「定位初设」免得像第二个出口
+  if (flow.value.nextActionTarget === 'setup') return '初设进行中'
   if (flow.value.nextActionTarget === 'scenario') return '选择剧本'
   return flow.value.nextActionLabel
 })
@@ -267,7 +268,14 @@ const showAdvance = computed(
     flow.value.canAdvance &&
     liveBlock.value === null &&
     !aiTurnHidden.value &&
-    !(online.active && !online.canWrite),
+    !(online.active && !online.canWrite) &&
+    /*
+     * 初设进行中不摆这枚按钮（2026-12-05 用户：「只需要一个开始对局按钮，初设时的按钮不能重复功能」）：
+     * 未建会话时它只会导航去聚焦底栏初设窗（`onAdvance` 的 setup 分支），而底栏那枚
+     * 「开始对局 / 完成初设」才是真收束点；两枚同屏 = 同一件事的两个出口。初设窗常驻，
+     * 收掉不影响可达性。未进初设时仍给「选择剧本」（`nextActionTarget === 'scenario'`）。
+     */
+    flow.value.nextActionTarget !== 'setup',
 )
 
 /** 联机且轮到对方：按钮位置改显等待态，不让本方代对手结束环节。 */

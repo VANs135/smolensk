@@ -109,9 +109,12 @@ function decisionRole(input: FlowGuideInput): string {
 }
 
 function startHint(input: FlowGuideInput): string {
-  return input.setupApplied && !input.setupFinished
-    ? '去初设队列（完成初设即开局）'
-    : '去选剧本 / 共识'
+  if (!input.setupApplied) return '去选剧本 / 共识'
+  /*
+   * 初设已收束但此刻没有待决会话（对局中的常态）⇒ 这一枚就是"连跑到下一个玩家环节"。
+   * 修前这里落到"去选剧本 / 共识"，点下去会把人送回剧本页（2026-12-05 实测）。
+   */
+  return input.setupFinished ? '进入下一环节' : '去初设队列（完成初设即开局）'
 }
 
 function advanceLabel(input: FlowGuideInput): string {
@@ -172,10 +175,16 @@ export function buildFlowGuide(input: FlowGuideInput): FlowGuide {
     !input.awaiting &&
     (!input.sessionExists || input.form === 'created' || input.form === 'advancing')
 
+  /*
+   * 没有待决会话时的去向：还没选剧本 → 剧本页；初设未收束 → 初设窗；
+   * 初设已收束（对局中无会话的常态）→ 推进（`onAdvance` 走 `advanceSegmentNow`）。
+   */
   const nextActionTarget: FlowGuide['nextActionTarget'] = !input.sessionExists
-    ? input.setupApplied && !input.setupFinished
-      ? 'setup'
-      : 'scenario'
+    ? !input.setupApplied
+      ? 'scenario'
+      : input.setupFinished
+        ? 'advance'
+        : 'setup'
     : 'advance'
 
   const segmentLabel = (() => {

@@ -35,6 +35,18 @@ export function useOnlineStartGate(): {
     const peer: 'axis' | 'soviet' = hotseat.viewerSide === 'axis' ? 'soviet' : 'axis'
     const peerName = peer === 'axis' ? '轴心国' : '苏联'
     const peerConfirmed = setup.setupSideConfirmed[peer] === true
+    /*
+     * 游标还在对方身上：此刻房主的按钮只能是「等对方布设」。
+     * 不能先报「本方还有待落位项」——后手方此时本就没轮到，那样提示会让人以为
+     * 现在该自己落位（2026-12-05 实测：房主是苏联、轴心先布时被误报）。
+     */
+    if (setup.setupSideCursor === peer) {
+      return {
+        kind: 'waiting',
+        label: '等待对方布设…',
+        note: `${peerName}正在布设本方；对方确认后这里会变成「开始对局」`,
+      }
+    }
     // 本方还有待落位项（含本方飞机/卡车/SP 归属）⇒ 不能开局
     const mySide = hotseat.viewerSide
     if (mySide !== null && setup.sidePendingCount(mySide) > 0) {
