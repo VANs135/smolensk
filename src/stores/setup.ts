@@ -4351,13 +4351,24 @@ export const useSetupStore = defineStore('setup', () => {
     )
   }
 
-  const initialPlacementsComplete = computed(
+  /**
+   * 全部待落位项都已落满（不看分方游标）
+   *
+   * ★ 用户 2026-12-04（初设无法确认）：footer 的「确认」按这一条出现。
+   *   修前 UI 拿 `initialPlacementsComplete` 当 `allPlaced`，而它内含
+   *   `setupSideCursor === null` ⇒ 游标还停在当前布设方时永远为 false，
+   *   「确认」按钮在落满后也不出现，双方都会卡在初设。
+   */
+  const placementsComplete = computed(
     () =>
       !boardResetPending.value &&
-      setupSideCursor.value === null &&
-      // ch10：抽签是初设单位摆完**之后**的一次性动作，不算"初设未完成"
-      setupPlacementComplete.value &&
+      // 与「确认本方」同一把闸：shift / truckLoad / spOwnership 未完成即挡；
+      // sideConfirmation 自身与 draw: 不算放置未完成。
+      currentSideSetupBlocker.value === null &&
       pendingPlacement.value.every((item) => item.remaining === 0),
+  )
+  const initialPlacementsComplete = computed(
+    () => placementsComplete.value && setupSideCursor.value === null,
   )
 
   function captureSetup(): unknown {
@@ -4541,6 +4552,7 @@ export const useSetupStore = defineStore('setup', () => {
     // P4 / UI1-b：已完成项（只读投影；不参与任何判定）
     completedPlacements,
     initialPlacementsComplete,
+    placementsComplete,
     finished,
     beginSelfPlacement,
     beginAirPlacement,

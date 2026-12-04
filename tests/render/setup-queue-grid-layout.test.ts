@@ -112,6 +112,12 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     expect(queue).toContain('{{ pendingTotal }} 待落位')
     // 确认动作仍只走 store 的分方收束，不在 UI 里绕过待落位
     expect(queue).toContain('setup.confirmSideSetup()')
+    /*
+     * ★ 2026-12-04：`allPlaced` 不能复用 `initialPlacementsComplete` —— 后者含
+     *   `setupSideCursor === null`，游标停在本方时恒为 false ⇒ 落满后「确认」永不出现。
+     */
+    expect(queue).toContain('const allPlaced = computed(() => setup.placementsComplete)')
+    expect(queue).not.toContain('setup.initialPlacementsComplete')
   })
 
   it('★ 撤回图标常显：无可撤操作只压暗待命（aria-disabled），整枚不消失', () => {

@@ -106,7 +106,7 @@ describe('B38 / v32：初设框钉右侧整高 sheet + 落满给「完成初设�
   })
 
   it('★ 落满（`allPlaced`）⇒ 收起列表、就地给「完成初设」按钮（调 `startGameNow`）', () => {
-    expect(queue).toContain('const allPlaced = computed(() => setup.initialPlacementsComplete)')
+    expect(queue).toContain('const allPlaced = computed(() => setup.placementsComplete)')
     expect(queue).toContain('v-show="!allPlaced"')
     expect(queue).toContain('@click="setup.startGameNow()"')
     expect(queue).toContain('完成初设')

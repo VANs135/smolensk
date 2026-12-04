@@ -303,7 +303,7 @@ const pendingTotal = computed(() => stacks.value.reduce((total, stack) => total 
 const placing = computed(() => setup.placing)
 
 /** 是否**全部落位完毕**（落满 ⇒ 队列收起列表、就地给「完成初设」） */
-const allPlaced = computed(() => setup.initialPlacementsComplete)
+const allPlaced = computed(() => setup.placementsComplete)
 
 /**
  * M3（用户 2026-11-16；2026-11-18 更正）：初设收束的**唯一主入口**
