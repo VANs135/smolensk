@@ -1242,13 +1242,10 @@ export function createMovementDomain(ports: MovementDomainPorts) {
         unitIds: moveUnits.value.map((unit) => unit.instanceId),
       },
     })
-    /*
-     * 用户 2026-11-18：**结束移动＝提交**。
-     * 结束之后关窗、再点撤销都不得回滚位置/MP；本段装卸账同时封存（SP 也不退）。
-     */
+    // 2026-11-18：结束移动＝提交：关窗后再撤销不回滚位置/MP；本段装卸账封存（SP 不退）。
     sealTransportHandlingForCommit()
-    // H7：不自动收窗 —— 留成"点下一支己方堆叠"
-    moveLinger.value = true
+    // 用户 2026-12-04：结束移动即收窗，不留「点下一支己方堆叠」
+    moveLinger.value = false
     return true
   }
 

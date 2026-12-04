@@ -234,7 +234,7 @@ describe('Ⓒ 移动链路端到端（6.1：选子 → 范围 → 逐格 → 结
     expect(store.combatAttackerIds).toContain(unit.instanceId)
   })
 
-  it('6.1：C 段逐格移动落 MP；未结束时取消整段可回滚，结束后关窗不回滚', () => {
+  it('6.1：C 段逐格移动落 MP；未结束时取消整段可回滚，结束即收窗', () => {
     const store = newConsole()
     store.setPhase('movement')
     const unit = placeGround(store, legCombat(), CORE_HEX, 'axis', 'a1')
@@ -284,13 +284,14 @@ describe('Ⓒ 移动链路端到端（6.1：选子 → 范围 → 逐格 → 结
     expect(unit.mpSpent).toBe(mpAfterEnd)
     expect(store.moveInteraction?.finished).toBe(true)
 
-    // ④ 关窗只关窗：会话收起，单位仍停在结束时的格与 MP（不再走取消/退选分支）
+    // ④ 结束即收窗：会话自动消失，单位仍停在结束时的格与 MP（不再靠“关窗”收束）
     const mapView = useMapViewStore()
-    expect(mapView.cancelSession()).toBe(true)
+    expect(mapView.session).toBeNull()
+    expect(mapView.cancelSession()).toBe(false)
     expect(unit.hex).toEqual(hexAfterEnd)
     expect(unit.mpSpent).toBe(mpAfterEnd)
     expect(unit.movementEnded).toBe(true)
-    expect(store.moveInteraction).toBeNull()
+    expect(store.moveInteraction?.finished).toBe(true)
   })
 
   it('6.3a / 11.0a：E 段与 G 段由引擎按「谁可动」拦下不合格单位', () => {

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-
 import { describe, expect, it } from 'vitest'
 
 import { useSetupStore } from '@/stores'
@@ -48,11 +46,13 @@ describe('E2：结束移动不产生伪步', () => {
 
     expect(wb.moveInteraction!.finished).toBe(true)
     expect(wb.lastStep).toBeNull()
-    expect(wb.moveLinger).toBe(true)
+    // 用户 2026-12-04：结束即收窗，不再留「点下一支己方堆叠」的滞留态
+    expect(wb.moveLinger).toBe(false)
   })
 
-  it('面板在结束态给中性提示「已结束本次移动」', () => {
-    const src = readFileSync('src/components/move/MovePanel.vue', 'utf8')
-    expect(src).toContain('已结束本次移动')
+  it('结束移动后不再留结束态面板（会话立即消失）', () => {
+    const { wb } = started()
+    wb.finishMove()
+    expect(wb.moveLinger).toBe(false)
   })
 })

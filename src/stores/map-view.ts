@@ -4608,20 +4608,10 @@ export const useMapViewStore = defineStore('mapView', () => {
       }
     }
     /*
-     * H7（用户 2026-11-16）：**结束一次移动后不立刻收窗**
-     *
-     * 移动工具仍就绪 ⇒ 会话留在"点下一支己方堆叠"，连续同类操作不被打断。
-     * 放在所有具体会话之后：战斗 / 补给 / 专规等窗开着时它不抢；
-     * 点 × / Esc 由 `cancelSession` 收掉（`dismissMoveLinger`）。
+     * ★ 用户 2026-12-04（UI 口径纠正）：删掉 H7 的"移动工具就绪 · 点下一支己方堆叠"滞留窗。
+     *   移动会话只属于「点了具体单位 / 正在开拔」这一串动作；结束即收，
+     *   要动下一支就重新点那一支单位，不靠常驻工具窗连续操作。
      */
-    if (workbench.moveLinger && workbench.actionAllowedNow('move.order')) {
-      return {
-        kind: 'move',
-        title: '移动工具就绪（6.1）· 点下一支己方堆叠',
-        rule: '6.1',
-        width: 'min(430px, 94%)',
-      }
-    }
     return null
   })
 

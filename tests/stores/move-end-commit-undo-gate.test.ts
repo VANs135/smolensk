@@ -13,7 +13,7 @@ import type { Workbench } from '../flows/sop-harness'
  *   ② 若移动的是运输点数并装了 SP，回滚后 SP 仍留在车上 ⇒ 装载白拿；
  *   ③ 经过任何掷骰结算后，「撤销一步 / 放弃本次移动」必须直接不可用。
  *
- * 口径：结束移动即提交；关窗只关窗，不动单位位置与 MP；装卸与移动同一本账；
+ * 口径：结束移动即提交并立即收窗；单位位置、MP、装卸都不再变化；
  *       本步/本段只要掷过骰，撤销入口不再出现，强行调用也不改盘面。
  */
 
@@ -76,7 +76,7 @@ beforeEach(() => {
 })
 
 describe('结束移动即提交，关窗不得回滚', () => {
-  it('普通单位：结束移动后关窗，位置与 MP 都不动，会话收起', () => {
+  it('普通单位：结束移动即提交并收窗，位置与 MP 都不动', () => {
     const s = stores()
     enterMovement(s.workbench)
     const unit = placeInfantry(s.workbench)
@@ -89,14 +89,15 @@ describe('结束移动即提交，关窗不得回滚', () => {
     expect(s.workbench.canUndoStep).toBe(false)
     expect(s.workbench.canAbortMove).toBe(false)
 
-    expect(s.mapView.cancelSession()).toBe(true)
+    // 用户 2026-12-04：结束即收窗，不再需要手动关
+    expect(s.mapView.session).toBeNull()
     expect(unit.hex).toEqual(here)
     expect(unit.mpSpent).toBe(mpAfterStep)
-    expect(s.workbench.moveInteraction).toBeNull()
+    expect(s.workbench.moveInteraction?.finished).toBe(true)
     expect(s.workbench.log[0]?.text).not.toContain('取消本次移动')
   })
 
-  it('运输点数：结束移动后关窗，装载的 SP、MP、位置一起保留', () => {
+  it('运输点数：结束移动即提交并收窗，装载的 SP、MP、位置一起保留', () => {
     const s = stores()
     enterMovement(s.workbench)
     const point = placeTransport(s.workbench)
@@ -107,13 +108,13 @@ describe('结束移动即提交，关窗不得回滚', () => {
     expect(point.loadedSpT).toBe(4)
 
     s.workbench.finishMove()
-    expect(s.mapView.cancelSession()).toBe(true)
+    expect(s.mapView.session).toBeNull()
 
     expect(point.hex).toEqual(here)
     expect(point.mpSpent).toBe(mpAfterLoad)
     expect(point.loadedSpT).toBe(4)
     expect(s.workbench.spDumps.find((item) => item.id === 'd1')).toMatchObject({ sp: 3, t: 0 })
-    expect(s.workbench.moveInteraction).toBeNull()
+    expect(s.workbench.moveInteraction?.finished).toBe(true)
   })
 })
 
