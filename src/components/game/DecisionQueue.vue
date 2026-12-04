@@ -465,7 +465,6 @@ function sideMark(side: 'axis' | 'soviet'): string {
         已落 {{ presetResult.placed }} · 剩 {{ presetResult.remaining }} · 失败
         {{ presetResult.failures.length }}
       </p>
-      <p v-else-if="pendingTotal > 0" class="queue__hint num">{{ pendingTotal }} 待处理</p>
 
       <!-- 选中行（非飞机放置）：机型 · 剩 N · 取消选格（飞机的这排在飞机阵列上方） -->
       <div v-if="placing !== null && placing.kind !== 'air'" class="queue__active">
@@ -762,7 +761,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
             <span v-if="item.formation" class="queue__formation num">{{ item.formation }}</span>
           </component>
         </div>
-        <p v-else class="queue__empty">本段没有待落位的算子。</p>
+        <p v-else class="queue__empty" aria-label="本段没有待落位的算子">—</p>
       </div>
     </template>
 
@@ -809,14 +808,19 @@ function sideMark(side: 'axis' | 'soviet'): string {
         {{ setupPrimary.label }}
       </button>
       <button
-        v-else-if="cursorWindowForViewer && cursorSide !== null && setup.currentSideSetupBlocker === null"
+        v-else-if="
+          cursorWindowForViewer &&
+          cursorSide !== null &&
+          setup.currentSideSetupBlocker === null &&
+          allPlaced
+        "
         type="button"
         class="queue__foot-btn queue__foot-btn--main"
         @click="setup.confirmSideSetup()"
       >
         确认
       </button>
-      <span v-else class="queue__foot-note num">{{ pendingTotal }} 待处理</span>
+      <span v-else class="queue__foot-note num">{{ pendingTotal }} 待落位</span>
     </footer>
   </section>
 </template>
@@ -1034,17 +1038,17 @@ function sideMark(side: 'axis' | 'soviet'): string {
 }
 
 .queue__group {
-  border-top: 1px solid var(--color-rule);
+  border-top: 1px solid var(--color-cold-line);
 }
 
 .queue__group-title {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   margin: 0;
-  min-height: var(--control-height-sm);
-  font-size: var(--text-xs);
-  font-weight: 700;
+  min-height: 26px;
+  font-size: 10px;
+  color: var(--color-cold-mute);
   cursor: pointer;
   list-style: none;
 }
@@ -1054,7 +1058,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
 }
 
 .queue__group-title::before {
-  color: var(--color-command-teal);
+  color: var(--color-cold-brass);
   content: '+';
 }
 
@@ -1064,7 +1068,8 @@ function sideMark(side: 'axis' | 'soviet'): string {
 
 .queue__group-count {
   margin-left: auto;
-  color: var(--color-muted);
+  color: var(--color-cold-mute);
+  font-size: 10px;
 }
 
 .queue__issue {
@@ -1410,26 +1415,26 @@ function sideMark(side: 'axis' | 'soviet'): string {
 }
 
 .queue__empty {
-  margin: 0 0 var(--space-1);
-  color: var(--color-muted);
-  font-size: var(--text-xs);
+  margin: 4px 0;
+  color: var(--color-cold-mute);
+  font-size: 10px;
 }
 
 .queue__hint {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: 4px;
   margin: 0;
-  font-size: var(--text-xs);
-  color: var(--color-muted);
+  font-size: 10px;
+  color: var(--color-cold-mute);
 }
 
 /* 2026-11-18：轮到对手（PVE 的 AI / PVP 的对方）布设时只留这一行 */
 .queue__wait {
-  margin: var(--space-2) 0;
-  font-size: var(--text-sm);
-  color: var(--color-muted);
+  margin: 6px 0;
+  font-size: 10px;
+  color: var(--color-cold-mute);
 }
 
 .queue__chunk {

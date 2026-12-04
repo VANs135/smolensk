@@ -101,8 +101,16 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     expect(setupPanel).toContain("dimmed: row.face.status === 'inactive'")
   })
 
+  it('★ 还有待落位项时 footer 不给「确认」，显示待落位数（v32 收口回归）', () => {
+    expect(queue).toMatch(
+      /v-else-if="[\s\S]*?setup\.currentSideSetupBlocker === null[\s\S]*?allPlaced[\s\S]*?"/,
+    )
+    expect(queue).toContain('{{ pendingTotal }} 待落位')
+    // 确认动作仍只走 store 的分方收束，不在 UI 里绕过待落位
+    expect(queue).toContain('setup.confirmSideSetup()')
+  })
+
   it('★ 撤回图标常显：无可撤操作只压暗待命（aria-disabled），整枚不消失', () => {
-    // 初设框动作列不再放撤回
     expect(queue).not.toContain('撤回上一步')
     // 2026-12-02（v8 重排）：撤回进顶栏图标带、常显；存读档收进设置菜单（退出必须最后）
     const band = table.slice(table.indexOf('<header class="gt__band"'))
