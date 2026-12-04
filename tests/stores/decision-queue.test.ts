@@ -253,7 +253,8 @@ describe('B11：飞机逐枚落位（备忘 #1：放进机场后数量要减）'
     expect(setup.placeAtHex(hexToUse)).toBe(true)
     expect(workbench.airUnits.length).toBe(airBefore + 2)
     if (total === 2) {
-      expect(setup.placing).toBeNull()
+      // 这一型已从队列消失；若还有别的可落机型，杆会自动握过去（同型连放→跨型接续）
+      expect(setup.placing === null || setup.placing.entryIndex !== entryIndex).toBe(true)
       expect(
         setup.decisionQueue
           .flatMap((stack) => stack.items)

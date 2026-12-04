@@ -83,7 +83,10 @@ describe('初设飞机四栏：状态与减损同下标', () => {
         previousFace = setup.placing!.faceIndex
       }
     }
-    expect(setup.placing).toBeNull()
+    // 同型落满 ⇒ 自动握到另一型（不必回栏重选）
+    expect(setup.placing).not.toBeNull()
+    expect(setup.placing!.entryIndex).not.toBe(row!.entryIndex)
+    expect(setup.placing!.remaining).toBeGreaterThan(0)
   })
 
   it('入盒：同型连点入盒，盒数一路累加', () => {
@@ -105,7 +108,10 @@ describe('初设飞机四栏：状态与减损同下标', () => {
         expect(setup.placing?.remaining).toBe(row!.count - placed)
       }
     }
-    expect(setup.placing).toBeNull()
+    // 同型入盒落满 ⇒ 自动握下一型
+    expect(setup.placing).not.toBeNull()
+    expect(setup.placing!.entryIndex).not.toBe(row!.entryIndex)
+    expect(setup.placing!.remaining).toBeGreaterThan(0)
   })
 
   it('「入盒」按 faceIndex 放指定那一枚（不再只按机型放下一枚）', () => {

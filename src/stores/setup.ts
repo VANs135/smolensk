@@ -1045,6 +1045,64 @@ export const useSetupStore = defineStore('setup', () => {
       })
   }
 
+  /**
+   * 把某一型的**当前下一面**握到杆上（不做可落性判断）
+   *
+   * 同型连放与跨型接续共用：只负责让 `placing` 指向该型还剩的第一面。
+   */
+  function armAirRow(side: Side, entryIndex: number): boolean {
+    const row = airPlanOf(side)?.placements.find((item) => item.entryIndex === entryIndex)
+    if (row === undefined) return false
+    const placed = placedAirInstances.value[airProgressKey(side, entryIndex)] ?? 0
+    if (placed >= row.count) return false
+    const faceOrder = airFaceOrderOf(side, entryIndex, row.count)
+    placing.value = {
+      kind: 'air',
+      entryIndex,
+      faceIndex: faceOrder[placed],
+      side,
+      label: row.name,
+      raw: row.aircraftId,
+      count: row.count,
+      total: row.count,
+      placed,
+      remaining: Math.max(0, row.count - placed),
+      chunk: 1,
+      candidates: row.candidates.map((hex) => ({ col: hex.col, row: hex.row })),
+      category: 'air',
+      // 第六批条 1（S1）：机型图档
+      imageUrl: imageUrlOfAircraftId(row.aircraftId),
+      blockedReason: null,
+    }
+    return true
+  }
+
+  /**
+   * 同型落满后**自动握下一型**
+   *
+   * 从刚落的这一型之后按计划顺序环形找第一型「还有剩余、且当下真能落」的：
+   * 有基地格，或允许入盒。两者都没有的（基地未落且不能入盒）跳过，
+   * 免得杆指到一个点不动的型。都找不到才松开选中。
+   */
+  function armNextAirRow(side: Side, fromEntryIndex: number): void {
+    const rows = airPlanOf(side)?.placements ?? []
+    if (rows.length === 0) {
+      placing.value = null
+      return
+    }
+    const found = rows.findIndex((item) => item.entryIndex === fromEntryIndex)
+    const start = found < 0 ? 0 : found
+    for (let step = 1; step <= rows.length; step += 1) {
+      const row = rows[(start + step) % rows.length]
+      if (row === undefined) continue
+      const placed = placedAirInstances.value[airProgressKey(side, row.entryIndex)] ?? 0
+      if (placed >= row.count) continue
+      if (row.candidates.length === 0 && !row.offMapAllowed) continue
+      if (armAirRow(side, row.entryIndex)) return
+    }
+    placing.value = null
+  }
+
   /** 开始在地图上放置**某一型飞机**（候选＝本方空军基地格；`wanted`＝从哪一栏点的） */
   function beginAirPlacement(
     side: Side,
@@ -1098,27 +1156,9 @@ export const useSetupStore = defineStore('setup', () => {
     }
     // 用户 2026-11-18：开始布别的项 ⇒ 收起上一枚的 ±1 选中态
     stackDisperse.value = null
-    const faceOrder = airFaceOrderOf(side, entryIndex, row.count)
-    placing.value = {
-      kind: 'air',
-      entryIndex,
-      faceIndex: faceOrder[placed],
-      side,
-      label: row.name,
-      raw: row.aircraftId,
-      count: row.count,
-      total: row.count,
-      placed,
-      remaining: Math.max(0, row.count - placed),
-      chunk: 1,
-      candidates: row.candidates.map((hex) => ({ col: hex.col, row: hex.row })),
-      category: 'air',
-      // 第六批条 1（S1）：机型图档
-      imageUrl: imageUrlOfAircraftId(row.aircraftId),
-      blockedReason: null,
-    }
-    lastAction.value = null
-    return true
+    const armed = armAirRow(side, entryIndex)
+    if (armed) lastAction.value = null
+    return armed
   }
 
   /** 取消地图点选（不改任何已落盘的东西） */
@@ -1359,9 +1399,14 @@ export const useSetupStore = defineStore('setup', () => {
       current.kind === 'air'
         ? (placedAirInstances.value[airProgressKey(current.side, current.entryIndex)] ?? 0)
         : selfPlacedOf(current.entryIndex)
-    // 飞机落一枚后，卡片要指向**下一枚**的面；否则「入盒」会仍停在已落位的那一枚上
+    // 飞机落一枚后，卡片要指向**下一枚**的面；否则「入盒」会仍停在已落位的那一枚上。
+    // 同型落满 ⇒ 直接握下一型，玩家不必回栏重选。
+    if (current.kind === 'air' && key >= current.total) {
+      armNextAirRow(current.side, current.entryIndex)
+      return true
+    }
     const nextFace =
-      current.kind === 'air' && key < current.total
+      current.kind === 'air'
         ? airFaceOrderOf(current.side, current.entryIndex, current.total)[key]
         : undefined
     placing.value =
@@ -1501,17 +1546,19 @@ export const useSetupStore = defineStore('setup', () => {
     const current = placing.value
     if (current?.kind === 'air' && current.side === side && current.entryIndex === entryIndex) {
       const placed = placedAirInstances.value[airProgressKey(side, entryIndex)] ?? 0
-      const nextFace =
-        row === undefined ? undefined : airFaceOrderOf(side, entryIndex, row.count)[placed]
-      placing.value =
-        placed >= current.total
-          ? null
-          : {
-              ...current,
-              placed,
-              remaining: current.total - placed,
-              ...(nextFace === undefined ? {} : { faceIndex: nextFace }),
-            }
+      if (placed >= current.total) {
+        // 同型入盒落满 ⇒ 自动握下一型，下一枚不必回栏重选
+        armNextAirRow(side, entryIndex)
+      } else {
+        const nextFace =
+          row === undefined ? undefined : airFaceOrderOf(side, entryIndex, row.count)[placed]
+        placing.value = {
+          ...current,
+          placed,
+          remaining: current.total - placed,
+          ...(nextFace === undefined ? {} : { faceIndex: nextFace }),
+        }
+      }
     }
     // B1：飞机进盒与地面落位同一撤回栈
     recordPlacementUndo(`${row?.name ?? `飞机${String(entryIndex)}`} → 地图外盒`, undoSnapshot)
