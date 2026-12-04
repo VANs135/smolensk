@@ -361,10 +361,16 @@ watch(
  * ⑧ 对局记录（用户回报 BUG 用）
  *
  * 只把**既有事实**投给记录器（日志/结算/回合阶段环节/行动方）；不写规则判断、
- * 不发网络请求、不写存档。进入初设即自动开启（ScenarioSetupView；setup 建会话兜底），
+ * 不写对局存档、不发网络请求。日志按段落在 localStorage，刷新后自动恢复；
+ * 进入初设即自动开启（ScenarioSetupView；setup 建会话兜底），
  * 导出走浏览器下载（桌面 WebView 同样落到下载目录），且**下载不停止记录**。
  */
-const canRecord = computed<boolean>(() => recorder.active || gameSession.session !== null)
+const canRecord = computed<boolean>(
+  () => recorder.hasLog || recorder.active || gameSession.session !== null,
+)
+const recordStatus = computed<string>(() =>
+  recorder.active ? `自动记录中 ${recorder.count} 条` : `已保留 ${recorder.count} 条`,
+)
 
 function startRecording(): void {
   const state = gameSession.session?.state
@@ -1088,7 +1094,7 @@ onBeforeUnmount(() => {
             <div class="gt__setting-row">
               <span class="gt__logfile">
                 日志 <code>smolensk-log*.jsonl</code>
-                <em v-if="recorder.active">· 自动记录中 {{ recorder.count }} 条</em>
+                <em v-if="recorder.hasLog">· {{ recordStatus }} · 刷新不丢</em>
               </span>
               <BaseButton
                 v-if="canRecord"
