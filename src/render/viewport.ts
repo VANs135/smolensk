@@ -210,6 +210,61 @@ export function fitViewport(
   }
 }
 
+/** 把视口约束在一个世界矩形内（教学模式「只看这一片」）：可见区域始终落在 rect 里 */
+export function clampViewportToRect(
+  viewport: ViewportTransform,
+  rect: Rect,
+  viewSize: Size,
+): ViewportTransform {
+  const scaledWidth = rect.width * viewport.scale
+  const scaledHeight = rect.height * viewport.scale
+  const centerX = (viewSize.width - scaledWidth) / 2 - rect.x * viewport.scale
+  const centerY = (viewSize.height - scaledHeight) / 2 - rect.y * viewport.scale
+  // 该轴整幅比视口小：怎么摆都会露边 ⇒ 居中；否则只许在矩形内部平移
+  const offsetX =
+    scaledWidth <= viewSize.width
+      ? centerX
+      : Math.min(
+          Math.max(viewport.offsetX, viewSize.width - (rect.x + rect.width) * viewport.scale),
+          -rect.x * viewport.scale,
+        )
+  const offsetY =
+    scaledHeight <= viewSize.height
+      ? centerY
+      : Math.min(
+          Math.max(viewport.offsetY, viewSize.height - (rect.y + rect.height) * viewport.scale),
+          -rect.y * viewport.scale,
+        )
+  return { scale: viewport.scale, offsetX, offsetY }
+}
+
+/** 把一个世界矩形铺满视口（留 `padding`）并居中——教学开局把视野收到剧本用的地块上 */
+export function fitViewportToRect(
+  rect: Rect,
+  viewSize: Size,
+  padding = FIT_PADDING_PX,
+): ViewportTransform {
+  const usableWidth = Math.max(viewSize.width - padding * 2, 1)
+  const usableHeight = Math.max(viewSize.height - padding * 2, 1)
+  const scale = clampScale(
+    Math.min(usableWidth / Math.max(rect.width, 1), usableHeight / Math.max(rect.height, 1)),
+  )
+  return {
+    scale,
+    offsetX: (viewSize.width - rect.width * scale) / 2 - rect.x * scale,
+    offsetY: (viewSize.height - rect.height * scale) / 2 - rect.y * scale,
+  }
+}
+
+/** 以某世界点为中心（保持倍率）——把屏外的目标格拉回来 */
+export function centerViewportOn(point: Point, scale: number, viewSize: Size): ViewportTransform {
+  return {
+    scale,
+    offsetX: viewSize.width / 2 - point.x * scale,
+    offsetY: viewSize.height / 2 - point.y * scale,
+  }
+}
+
 /**
  * 允许把地图边缘拉到视口里面，方便避开浮窗。各轴至少保留一段可见地图。
  */

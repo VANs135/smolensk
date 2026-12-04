@@ -5,10 +5,13 @@ import {
   MAX_SCALE,
   MIN_SCALE,
   ZOOM_STEP,
+  centerViewportOn,
   clampScale,
   clampViewport,
+  clampViewportToRect,
   expandRect,
   fitViewport,
+  fitViewportToRect,
   identityViewport,
   panBy,
   rectContainsPoint,
@@ -176,5 +179,59 @@ describe('适应窗口与平移约束', () => {
   it('倍率不变：约束只动平移量', () => {
     const clamped = clampViewport({ scale: 0.42, offsetX: 10, offsetY: 10 }, WORLD, VIEW)
     expect(clamped.scale).toBe(0.42)
+  })
+})
+
+/**
+ * 教学可视区（2026-12-04）：视口收在剧本用到的地块上
+ *
+ * 两条性质：① 范围内整幅小于视口 ⇒ 居中（怎么拖都回中间）；
+ *          ② 范围大于视口 ⇒ 只许在范围内平移，边界处不露出范围外。
+ */
+describe('教学可视区约束', () => {
+  // 两个方向都大于视口，才谈得上“边界不越出”；缩小到 0.4 则两个方向都小于视口
+  const LIMIT = { x: 400, y: 300, width: 1800, height: 1400 }
+
+  it('范围小于视口：拖到哪里都居中', () => {
+    const scale = 0.4
+    const wanted = clampViewportToRect({ scale, offsetX: 9999, offsetY: -9999 }, LIMIT, VIEW)
+    expect(wanted.offsetX).toBeCloseTo((VIEW.width - LIMIT.width * scale) / 2 - LIMIT.x * scale, 6)
+    expect(wanted.offsetY).toBeCloseTo(
+      (VIEW.height - LIMIT.height * scale) / 2 - LIMIT.y * scale,
+      6,
+    )
+    // 反复拖也不会跑：同倍率下再次约束结果不变
+    expect(clampViewportToRect(wanted, LIMIT, VIEW)).toEqual(wanted)
+  })
+
+  it('范围大于视口：四边都不越出范围', () => {
+    const scale = 1
+    const far = clampViewportToRect({ scale, offsetX: -99_999, offsetY: -99_999 }, LIMIT, VIEW)
+    expect(far.offsetX + LIMIT.x + LIMIT.width).toBeCloseTo(VIEW.width, 6)
+    expect(far.offsetY + LIMIT.y + LIMIT.height).toBeCloseTo(VIEW.height, 6)
+
+    const near = clampViewportToRect({ scale, offsetX: 99_999, offsetY: 99_999 }, LIMIT, VIEW)
+    expect(near.offsetX + LIMIT.x).toBeCloseTo(0, 6)
+    expect(near.offsetY + LIMIT.y).toBeCloseTo(0, 6)
+  })
+
+  it('适应一块范围：四角都进视口且居中', () => {
+    const fitted = fitViewportToRect(LIMIT, VIEW)
+    const left = worldToScreen({ x: LIMIT.x, y: LIMIT.y }, fitted)
+    const right = worldToScreen({ x: LIMIT.x + LIMIT.width, y: LIMIT.y + LIMIT.height }, fitted)
+    expect(left.x).toBeGreaterThanOrEqual(0)
+    expect(left.y).toBeGreaterThanOrEqual(0)
+    expect(right.x).toBeLessThanOrEqual(VIEW.width)
+    expect(right.y).toBeLessThanOrEqual(VIEW.height)
+    expect(left.x).toBeCloseTo(VIEW.width - right.x, 6)
+    expect(left.y).toBeCloseTo(VIEW.height - right.y, 6)
+  })
+
+  it('居中到某点：该点落在视口正中', () => {
+    const point = { x: 1000, y: 500 }
+    const centered = centerViewportOn(point, 0.8, VIEW)
+    const screen = worldToScreen(point, centered)
+    expect(screen.x).toBeCloseTo(VIEW.width / 2, 6)
+    expect(screen.y).toBeCloseTo(VIEW.height / 2, 6)
   })
 })

@@ -15,6 +15,12 @@ import { useTutorialStore, useUiStore } from '@/stores'
 const props = defineProps<{
   /** 地图格 → 窗口坐标（由对局台的地图桥提供；没有时不画格子环） */
   hexToWindow?: (hex: HexRef) => { x: number; y: number } | null
+  /**
+   * 把这一格带进视口（教学模式限定看教学区时，目标格可能本来在屏外）
+   *
+   * 只在该步第一次出现时请求一次：玩家自己平移走后不抢操控。
+   */
+  revealHex?: (hex: HexRef) => void
 }>()
 
 const tutorial = useTutorialStore()
@@ -122,7 +128,27 @@ function ringFrom(node: HTMLElement): void {
   }
 }
 
+/** 已经请求过“带进视口”的目标格（同一格只在首次出现时拉一次） */
+let revealedKey = ''
+
+/**
+ * 目标格若在视口外就把它带进来
+ *
+ * 教学把视野限定在剧本用的地块上（其余地图压暗），个别步骤的目标格可能落在当前画面之外；
+ * 不处理的话环会画在屏幕外，玩家只看到卡片说“点某格”却找不到。
+ */
+function revealTargetHex(): void {
+  const hex = tutorial.currentStep?.target.hex
+  if (!tutorial.active || hex === undefined || props.revealHex === undefined) return
+  const key = `${String(hex.col)}.${String(hex.row)}`
+  if (key === revealedKey) return
+  revealedKey = key
+  props.revealHex(hex)
+}
+
 function refresh(): void {
+  if (!tutorial.active) revealedKey = ''
+  revealTargetHex()
   const step = tutorial.currentStep
   if (!tutorial.active || step === null) {
     ring.value = null

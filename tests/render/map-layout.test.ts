@@ -12,9 +12,11 @@ import {
   hexCanvasCorners,
   hexCanvasPoint,
   hexCalibrationPoint,
+  hexRangeCanvasRect,
   hexsideCanvasSegment,
   hitTestHex,
   isBoardHex,
+  unionHexRange,
 } from '@/render/map-layout'
 
 /**
@@ -214,5 +216,69 @@ describe('格边与邻格', () => {
     expect(isBoardHex({ col: 1, row: 0 })).toBe(false)
     // 半格属正常图内格（★ 用户裁定 2026-09-13）
     expect(isBoardHex({ col: 2, row: 0 })).toBe(true)
+  })
+})
+
+/**
+ * 教学可视区用的格区矩形（2026-12-04）
+ *
+ * 断言的是几何推论：范围内每个格心都落在框内，四边各留一个外接半径（格边与格号不被切）。
+ */
+describe('格区外接矩形', () => {
+  const RANGE = { minCol: 3, maxCol: 21, minRow: 24, maxRow: 30 }
+
+  it('包含范围内每个格心，且左右各外扩一个半径', () => {
+    const rect = hexRangeCanvasRect(RANGE)
+    for (let col = RANGE.minCol; col <= RANGE.maxCol; col += 1) {
+      for (let row = RANGE.minRow; row <= RANGE.maxRow; row += 1) {
+        const point = hexCanvasPoint({ col, row })
+        expect(point.x).toBeGreaterThanOrEqual(rect.x)
+        expect(point.x).toBeLessThanOrEqual(rect.x + rect.width)
+        expect(point.y).toBeGreaterThanOrEqual(rect.y)
+        expect(point.y).toBeLessThanOrEqual(rect.y + rect.height)
+      }
+    }
+    expect(rect.width).toBeCloseTo(
+      (RANGE.maxCol - RANGE.minCol) * HEX_COL_SPACING_PX + HEX_RADIUS_PX * 2,
+      6,
+    )
+    // 最左列的格心正好离左边一个半径
+    expect(hexCanvasPoint({ col: RANGE.minCol, row: RANGE.minRow }).x - rect.x).toBeCloseTo(
+      HEX_RADIUS_PX,
+      6,
+    )
+  })
+})
+
+/**
+ * 格区并集（2026-12-04）
+ *
+ * 教学视野要把作战区与当前目标格（增援补给源在教学区之外的 1.3）并起来，
+ * 矩形才会罩住那个边缘格；否则环落在压暗区外面。
+ */
+describe('格区并集', () => {
+  const AREA = { minCol: 3, maxCol: 21, minRow: 24, maxRow: 30 }
+  const EDGE = { minCol: 1, maxCol: 1, minRow: 3, maxRow: 3 }
+
+  it('把单格并进来后，矩形罩住该格且不裁掉原范围', () => {
+    const union = unionHexRange(AREA, EDGE)
+    expect(union).toEqual({ minCol: 1, maxCol: 21, minRow: 3, maxRow: 30 })
+    const rect = hexRangeCanvasRect(union)
+    for (const hex of [
+      { col: 1, row: 3 },
+      { col: 3, row: 24 },
+      { col: 21, row: 30 },
+    ]) {
+      const point = hexCanvasPoint(hex)
+      expect(point.x).toBeGreaterThanOrEqual(rect.x)
+      expect(point.x).toBeLessThanOrEqual(rect.x + rect.width)
+      expect(point.y).toBeGreaterThanOrEqual(rect.y)
+      expect(point.y).toBeLessThanOrEqual(rect.y + rect.height)
+    }
+  })
+
+  it('范围在内部时并集不变（幂等）', () => {
+    expect(unionHexRange(AREA, { minCol: 5, maxCol: 5, minRow: 27, maxRow: 27 })).toEqual(AREA)
+    expect(unionHexRange(AREA, AREA)).toEqual(AREA)
   })
 })

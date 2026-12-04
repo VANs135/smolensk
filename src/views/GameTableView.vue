@@ -1,7 +1,7 @@
 <!-- 对局台宿主：地图 / 抽屉 / 会话同屏；拆分另案 -->
 <script setup lang="ts">
 /* eslint-disable max-lines */
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 
 import { BaseButton, PANEL_FLAT } from '@/components/base'
 import { AirPanel } from '@/components/air'
@@ -64,9 +64,13 @@ import {
   useRecorderStore,
   useSetupStore,
   useThemeStore,
+  useTutorialStore,
   useUiStore,
   useWorkbenchStore,
 } from '@/stores'
+import { TUTORIAL_VIEW_RANGE } from '@/stores/tutorial'
+import { unionHexRange } from '@/render/map-layout'
+import type { HexRange } from '@/render/map-layout'
 
 import type { AiControlMode } from '@/ai/policy'
 import { createAiPlayLoop } from './ai-play'
@@ -106,6 +110,7 @@ function openSaveFromMenu(): void {
 const workbench = useWorkbenchStore()
 const mapView = useMapViewStore()
 const containers = useContainersStore()
+const tutorial = useTutorialStore()
 const hotkeys = useHotkeyStore()
 const setup = useSetupStore()
 const gameSession = useGameSessionStore()
@@ -163,6 +168,8 @@ interface MapBridge {
   zoomOut: () => void
   fitToWindow: () => void
   hexToWindow: (hex: HexRef) => { x: number; y: number }
+  /** 把某格带进画面（教学换步时用；已在画面内则不动） */
+  ensureHexVisible: (hex: HexRef) => void
 }
 
 type TableDrawer = 'status' | 'charts' | 'log' | 'settings' | 'box'
@@ -207,6 +214,35 @@ const flowStrip = ref<InstanceType<typeof FlowStrip> | null>(null)
 function tutorialHexToWindow(hex: HexRef): { x: number; y: number } | null {
   return mapRef.value?.hexToWindow(hex) ?? null
 }
+
+/**
+ * 教学视野：只铺本模式实际用到的那片地图（2026-12-04 用户第 3 条）
+ *
+ * 非教学局给 null ⇒ 地图照旧整幅适配；教学局把范围外的地块压暗，也限制视口不越界。
+ * 增援段的补给是从地图边缘的补给源进场的（1.3 一带），在作战区之外；只铺作战区会让
+ * 那一步的高亮格落在压暗区外面，环画到屏外、玩家也无处可点 ⇒ 把当前目标格并进范围。
+ */
+const tutorialViewRange = computed<HexRange | null>(() => {
+  if (!tutorial.active) return null
+  const hex = tutorial.currentStep?.target.hex
+  if (hex === undefined) return TUTORIAL_VIEW_RANGE
+  return unionHexRange(TUTORIAL_VIEW_RANGE, {
+    minCol: hex.col,
+    maxCol: hex.col,
+    minRow: hex.row,
+    maxRow: hex.row,
+  })
+})
+
+/** 教学换步时把目标格拉进画面（已在画面内则不动） */
+function tutorialRevealHex(hex: HexRef): void {
+  mapRef.value?.ensureHexVisible(hex)
+}
+
+// 进/出教学时重新取景（教学区 = 只铺这块地图；退出即回整幅）
+watch(tutorialViewRange, () => {
+  void nextTick(() => mapRef.value?.fitToWindow())
+})
 
 const mapLayerToggles = reactive({ ...DEFAULT_MAP_LAYERS })
 const drawer = ref<TableDrawer>('status')
@@ -785,6 +821,7 @@ onBeforeUnmount(() => {
         <MapCanvas
           ref="mapRef"
           fill
+          :view-range="tutorialViewRange"
           :board-color="theme.mode === 'dark' ? '#141712' : undefined"
           :layers="mapLayerToggles"
           :highlight-hex="workbench.hoverHex"
@@ -1168,7 +1205,11 @@ onBeforeUnmount(() => {
     <QuestionPrompt />
     <!-- 用户 2026-11-18 第 2 条：Vitebsk 教学模式（逐步指到格子/算子/盒/按钮） -->
     <!-- 安卓壳已把教学卡内联进顶部流程条（见 #trail），桌面保留独立悬浮卡 -->
-    <TutorialGuide v-if="!androidUi" :hex-to-window="tutorialHexToWindow" />
+    <TutorialGuide
+      v-if="!androidUi"
+      :hex-to-window="tutorialHexToWindow"
+      :reveal-hex="tutorialRevealHex"
+    />
 
     <!-- 读档后模式未设置：选齐前挡在盘面前，AI 不接管、热坐不按 PVP 遮屏 -->
     <Teleport to="body">

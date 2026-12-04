@@ -1804,6 +1804,39 @@ export function hitHexToken(input: {
   return hitCollapsedToken(others, point, scale)
 }
 
+/** 格号比较（对象坐标不便用 === 比） */
+function sameHex(a: HexRef | null, b: HexRef | null): boolean {
+  if (a === null || b === null) return a === b
+  return a.col === b.col && a.row === b.row
+}
+
+/**
+ * 该格该点上那一枚令牌的**全称提示**（无 tip 或没命中 ⇒ null）
+ *
+ * 命中与绘制同源：格内常态摊开（≥2 枚走扇面布局），单枚走折叠堆叠——
+ * 与右键菜单的命中（store 的 `counterForBoxAt`）一致。
+ */
+export function tokenTipOf(
+  overlay: MovementOverlay | null | undefined,
+  hex: HexRef,
+  world: { x: number; y: number },
+  scale: number,
+): string | null {
+  if (overlay === null || overlay === undefined) return null
+  const tokens = overlay.tokens.filter((token) => sameHex(token.hex, hex))
+  if (tokens.length === 0) return null
+  const expanded = overlay.expandedStack ?? null
+  // 批 E：设施在左下角常显 ⇒ 命中统一走 `hitHexToken`（与 store 右键命中同源）
+  const token = hitHexToken({
+    hex,
+    group: tokens,
+    page: expanded !== null && sameHex(expanded.hex, hex) ? expanded.page : 0,
+    point: world,
+    scale,
+  })
+  return token?.tip ?? null
+}
+
 /** 格内翻页角标与图面独立命中。 */
 function drawStackPageBadge(
   ctx: CanvasRenderingContext2D,

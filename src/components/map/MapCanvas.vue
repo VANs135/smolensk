@@ -14,7 +14,13 @@ import {
   dragMove,
   type DragGesture,
 } from '@/render/drag-gesture'
-import { BOARD_SIZE_PX, hexCanvasPoint, hexLineBetween, hitTestHex } from '@/render/map-layout'
+import {
+  BOARD_SIZE_PX,
+  hexCanvasPoint,
+  hexLineBetween,
+  hitTestHex,
+  type HexRange,
+} from '@/render/map-layout'
 // 军事沙盘：安卓壳把画布"桌面"填深色，与地图纸分层；桌面端不传、观感不变
 import { isAndroidPlatform } from '@/shared/platform'
 // B18a：手势归属（浮层是容器的子节点 ⇒ 必须按事件源判断，否则点面板会同时点到地图）
@@ -40,15 +46,22 @@ import {
 } from '@/render/token-images'
 import {
   overlayImageUrls,
-  hitHexToken,
+  tokenTipOf,
   TOKEN_SIZE_PX,
   type MovementOverlay,
 } from '@/render/token-layer'
+import {
+  constrainViewportToLimit,
+  drawViewLimitShade,
+  viewLimitRectOf,
+  viewportShowingHex,
+} from '@/render/view-limit'
 import {
   FIT_PADDING_PX,
   ZOOM_STEP,
   clampViewport,
   fitViewport,
+  fitViewportToRect,
   panBy,
   pinchViewport,
   screenToWorld,
@@ -179,6 +192,8 @@ const props = withDefaults(
      * 点击由本组件按 `edgeBandRect`（与绘制同源）单独判，命中即 `emit('edgeBandClick', …)`。
      */
     edgeBands?: readonly EdgeBandPiece[] | null
+    /** 教学模式：只许看这一块格区（范围外压暗、视口不越界；null = 整幅照旧） */
+    viewRange?: HexRange | null
   }>(),
   {
     fill: false,
@@ -199,6 +214,7 @@ const props = withDefaults(
     constructionMarkers: null,
     markers: null,
     edgeBands: null,
+    viewRange: null,
   },
 )
 
@@ -570,21 +586,38 @@ function render(): void {
     markers: props.markers,
     edgeBands: props.edgeBands,
   })
-}
+  const limit = viewLimit.value
+  if (limit !== null) drawViewLimitShade(context, limit, viewport.value, ratio)
+} /* ── 视口变更（统一出口：变更 → 约束 → 重绘） ── */
 
-/* ── 视口变更（统一出口：变更 → 约束 → 重绘） ── */
+const viewLimit = computed(() => viewLimitRectOf(props.viewRange))
 
 function applyViewport(next: ViewportTransform): void {
-  viewport.value = clampViewport(next, BOARD_SIZE_PX, viewSize.value)
+  const limit = viewLimit.value
+  viewport.value =
+    limit === null
+      ? clampViewport(next, BOARD_SIZE_PX, viewSize.value)
+      : constrainViewportToLimit(next, limit, viewSize.value)
   scheduleRender()
 }
 
-/** 适应窗口：整幅地图进视口并居中 */
+/** 适应窗口：整幅地图进视口并居中；教学模式下改成「只铺教学区」 */
 function fitToWindow(): void {
   if (!canDraw(viewSize.value)) return
   userAdjusted = false
-  viewport.value = fitViewport(BOARD_SIZE_PX, viewSize.value, FIT_PADDING_PX)
+  const limit = viewLimit.value
+  viewport.value =
+    limit === null
+      ? fitViewport(BOARD_SIZE_PX, viewSize.value, FIT_PADDING_PX)
+      : fitViewportToRect(limit, viewSize.value, FIT_PADDING_PX)
   render()
+}
+
+function ensureHexVisible(hex: HexRef): void {
+  const next = viewportShowingHex(viewport.value, hex, viewSize.value)
+  if (next === null) return
+  userAdjusted = true
+  applyViewport(next)
 }
 
 /** 以视口中心为锚点放大/缩小一档 */
@@ -679,24 +712,10 @@ function hitAtLocal(point: { x: number; y: number }): {
 /**
  * 该格该点上那一枚令牌的**全称提示**（无 tip 或没命中 ⇒ null）
  *
- * 命中与绘制同源：格内常态摊开（≥2 枚走扇面布局 `stackFanLayout` / `hitStackFan`），
- * 单枚走折叠堆叠（`hitCollapsedToken`）——与右键菜单的命中（store 的 `counterForBoxAt`）一致。
+ * 命中与绘制同源，规则见 `token-layer#tokenTipOf`。
  */
 function tokenTipAt(hex: HexRef, world: { x: number; y: number }): string | null {
-  const overlay = props.overlay
-  if (overlay === null || overlay === undefined) return null
-  const tokens = overlay.tokens.filter((token) => sameHex(token.hex, hex))
-  if (tokens.length === 0) return null
-  const expanded = overlay.expandedStack ?? null
-  // 批 E：设施在左下角常显 ⇒ 命中统一走 `hitHexToken`（与 store 右键命中同源）
-  const token = hitHexToken({
-    hex,
-    group: tokens,
-    page: expanded !== null && sameHex(expanded.hex, hex) ? expanded.page : 0,
-    point: world,
-    scale: viewport.value.scale,
-  })
-  return token?.tip ?? null
+  return tokenTipOf(props.overlay, hex, world, viewport.value.scale)
 }
 
 /**
@@ -1109,6 +1128,8 @@ defineExpose({
   fitToWindow,
   hexToLocal,
   hexToWindow,
+  /** 教学：把当前步的目标格带进画面（在画面内则不动） */
+  ensureHexVisible,
   /** 视口尺寸（CSS 像素）——供覆盖层做上下避让，避免贴边被 `overflow: hidden` 裁掉 */
   viewportSize: (): Size => ({ ...viewSize.value }),
 })

@@ -3,6 +3,8 @@ import type { HexRef } from '@/data'
 
 import { neighbor } from '@/engine/hex-geometry'
 
+import type { Rect } from './viewport'
+
 /**
  * 地图版式（U0 骨架操作台用）——**纯几何**，无状态写入
  *
@@ -292,4 +294,56 @@ export const BOARD_HEX_KEYS: ReadonlySet<string> = new Set(
 /** 该格是否在图内（格清单判据，与引擎 isOnMap 同源） */
 export function isBoardHex(hex: HexRef): boolean {
   return BOARD_HEX_KEYS.has(`${hex.col}.${hex.row}`)
+}
+
+/** 一块矩形格区（列/行闭区间） */
+export interface HexRange {
+  minCol: number
+  maxCol: number
+  minRow: number
+  maxRow: number
+}
+
+/**
+ * 两个格区的并集
+ *
+ * 教学视野默认只铺作战区，但个别步骤（增援的家余补给从地图边缘的补给源进场）
+ * 目标格在作战区之外；把该格并进范围，视野才会包含它，否则环落在压暗区外面。
+ */
+export function unionHexRange(a: HexRange, b: HexRange): HexRange {
+  return {
+    minCol: Math.min(a.minCol, b.minCol),
+    maxCol: Math.max(a.maxCol, b.maxCol),
+    minRow: Math.min(a.minRow, b.minRow),
+    maxRow: Math.max(a.maxRow, b.maxRow),
+  }
+}
+
+/**
+ * 格号范围 → 世界矩形（画布坐标）
+ *
+ * 教学模式用它把视野收到剧本实际用到的地块上：取范围内所有格心的包围盒，
+ * 再向外扩一个外接半径，保证格边与格号都完整落在框里。
+ */
+export function hexRangeCanvasRect(range: HexRange): Rect {
+  let minX = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+  for (let col = range.minCol; col <= range.maxCol; col += 1) {
+    for (let row = range.minRow; row <= range.maxRow; row += 1) {
+      const point = hexCanvasPoint({ col, row })
+      minX = Math.min(minX, point.x)
+      maxX = Math.max(maxX, point.x)
+      minY = Math.min(minY, point.y)
+      maxY = Math.max(maxY, point.y)
+    }
+  }
+  const pad = HEX_RADIUS_PX
+  return {
+    x: minX - pad,
+    y: minY - pad,
+    width: maxX - minX + pad * 2,
+    height: maxY - minY + pad * 2,
+  }
 }

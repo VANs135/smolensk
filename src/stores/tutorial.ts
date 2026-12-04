@@ -121,6 +121,19 @@ const CITY_HEX: HexRef = { col: 19, row: 27 }
 const BOMB_HEX: HexRef = { col: 19, row: 28 }
 /** 13.5 重建教学：补员就落在 39 军 HQ 这一格（5.27）⇒ 重建也在同格（13.5a 补员同格） */
 const REBUILD_HEX: HexRef = { col: 5, row: 27 }
+
+/**
+ * 教学视野（2026-12-04 用户第 3 条）
+ *
+ * 本模式真正用到的地块：5.27 的重建点 + 14–19 列 26–28 行的作战区，两侧各留一格。
+ * 棋桌据此把视野收到这一片、把其余地图压暗——整幅图（几十列）在这个剧本里用不上。
+ */
+export const TUTORIAL_VIEW_RANGE = {
+  minCol: 3,
+  maxCol: 21,
+  minRow: 24,
+  maxRow: 30,
+} as const
 /** 教学用的侦察营：Intro 剧本没有它 ⇒ 重建前后可用“盘面是否出现该型”判定 */
 const AX_RECON_ID = 'ax-arm_rec-ge-14-mtr-14-arm-rec'
 const TUTORIAL_RECON_ID = 'tutorial-axis-recon'
@@ -767,9 +780,19 @@ export const useTutorialStore = defineStore('tutorial', () => {
       case 'advance-rebuild':
         return { buttonTexts: ['进入下一环节'], texts: ['重建'] }
       case 'rebuild-open':
-        return { texts: ['Arm Rec', '死亡堆'] }
+        return {
+          texts: ['Arm Rec', '死亡堆'],
+          note: '卡面展开后点这辆侦察营；若只看到卡头，先点顶栏「死亡堆 · 轴」。',
+        }
       case 'rebuild-place':
-        return { hex: REBUILD_HEX, texts: ['重建'] }
+        /*
+         * 只指格子：`texts: ['重建']` 会先命中有重建字样的面板控件（右栏候选卡 title 里就带
+         * “重建”），把环从 5.27 这格上抢走；落位这一手真正要点的是地图格。
+         */
+        return {
+          hex: REBUILD_HEX,
+          note: '点地图上列佩利的高亮格；没看到环就先回死亡堆点这辆侦察车。',
+        }
       case 'fuel': {
         if (!phaseAtLeast(workbench.phase, 'movement')) return { buttonTexts: ['进入下一环节'] }
         // 12.5c-A：右键「加油」组里点的是「编队法（12.5c-A）」这一项，不是单独单位法
@@ -984,7 +1007,11 @@ export const useTutorialStore = defineStore('tutorial', () => {
         hint: '霍特：盒 → 死亡堆，点这辆侦察营；点中即自动进入落位。',
         intro:
           '先前那一仗，我部伤亡很重。后方预备队已经调上来，把缺额补回我部，花 1 Eq 就能重建建制。',
-        done: () => workbench.deadPilePickId === TUTORIAL_RECON_ID,
+        done: () =>
+          workbench.deadPilePickId === TUTORIAL_RECON_ID ||
+          // 右栏「可重建」阵列点卡片也进 13.5a（`beginDeadPileRebuildNow` 只写这个字段），
+          // 只认 deadPilePickId 会把从阵列进的玩家卡在这一步
+          workbench.rebuildPickUnitId === TUTORIAL_RECON_ID,
       },
       {
         id: 'rebuild-place',

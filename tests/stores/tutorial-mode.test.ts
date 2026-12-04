@@ -763,6 +763,44 @@ describe('教学模式：Vitebsk', () => {
     expect(source).not.toContain("reaction.value === 'skipped'")
   })
 
+  it('重建：从右栏可重建阵列进入也放行（只写 rebuildPickUnitId 那条路）', async () => {
+    const ctx = fresh()
+    const tutorial = useTutorialStore()
+    tutorial.stop()
+    setTutorialAirAllInactive(true)
+    setTutorialFixedReinforcement(true)
+    tutorial.startFor()
+    expect(ctx.setup.enterSetup('Intro')).toBe(true)
+    expect(ctx.g.setFirstWeatherChoice('normal', 'Intro')).toBe(true)
+    await placeTutorialSetup(ctx)
+    expect(ctx.setup.startGameNow(), ctx.setup.lastAction?.detail).toBe(true)
+    await nextTick()
+    expect(useContainersStore().activateAirBox('axis')).toBe(true)
+
+    ctx.w.advanceSegmentNow()
+    ctx.w.advanceSegmentNow()
+    expect(ctx.w.applySupplyArrivalsNow()).toBe(true)
+    expect(ctx.w.rollVariableReplNow()).toBe(true)
+    expect(ctx.w.beginReplPlaceHexPickNow('eq')).toBe(true)
+    expect(ctx.w.pickHexFor({ col: 5, row: 27 })).toBe(true)
+    expect(ctx.w.beginReplPlaceHexPickNow('pax')).toBe(true)
+    expect(ctx.w.pickHexFor({ col: 5, row: 27 })).toBe(true)
+    for (let n = 0; n < 4 && ctx.w.segmentStep?.id !== 'reinforcement.rebuild'; n += 1) {
+      expect(ctx.w.advanceSegmentNow()).not.toBeNull()
+    }
+    expect(tutorial.currentStep?.id).toBe('rebuild-open')
+
+    /*
+     * 右栏「可重建」阵列的卡片走 `beginDeadPileRebuildNow`：只写 rebuildPickUnitId，
+     * 不写 deadPilePickId。引导若只认后者，玩家从阵列进来就会卡在「拣出装甲侦察车」。
+     */
+    ctx.w.rebuildPickUnitId = 'tutorial-axis-recon'
+    await nextTick()
+    expect(ctx.w.deadPilePickId).toBe('')
+    expect(tutorial.currentStep?.id).toBe('rebuild-place')
+    tutorial.stop()
+  }, 20_000)
+
   it('引导文案：霍特口径短句、单位介绍与按钮级目标齐备', async () => {
     const ctx = fresh()
     const tutorial = useTutorialStore()
@@ -855,6 +893,15 @@ describe('教学模式：Vitebsk', () => {
     expect(source).toContain("buttonTexts: ['补员表 · Eq']")
     // 侦察营：停下即过（不再死认 18.26 一格）
     expect(source).toContain('scoutMoved')
+    /*
+     * 2026-12-04：重建落位只指地图格。
+     * `texts: ['重建']` 会先命中有重建字样的面板控件（右栏候选卡 title 里就带“重建”），
+     * 把环从 5.27 抢走 —— 这一步真正要点的是地图格。
+     */
+    const placeTarget = steps.find((step) => step.id === 'rebuild-place')?.target
+    expect(placeTarget?.hex).toEqual({ col: 5, row: 27 })
+    expect(placeTarget?.texts).toBeUndefined()
+    expect(placeTarget?.buttonTexts).toBeUndefined()
     // 12.5a：加油步必须要求「堆里每个战斗单位都加过油」，否则 MC 没油开不动会把引导卡死
     expect(source).toContain('stackCombatFuelled')
     expect(source).toContain('scout.mpSpent > 0')
