@@ -77,7 +77,8 @@ interface SegmentRow {
 const segmentRows = computed<readonly SegmentRow[]>(() =>
   SEGMENTS.map((segment) => {
     const stack = stacks.value.find((item) => item.key === segment.key)
-    const truck = segment.key === 'ground' ? stacks.value.find((item) => item.key === TRUCK_KEY) : undefined
+    const truck =
+      segment.key === 'ground' ? stacks.value.find((item) => item.key === TRUCK_KEY) : undefined
     return {
       key: segment.key,
       label: segment.label,
@@ -402,13 +403,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
 </script>
 
 <template>
-  <section
-    class="queue"
-    aria-label="初设"
-    :inert="online.isObserver"
-    @click.stop
-    @wheel.stop
-  >
+  <section class="queue" aria-label="初设" :inert="online.isObserver" @click.stop @wheel.stop>
     <!-- v32 窗头：主标题 + 规则号（两段式），当前方与进度压在右侧 -->
     <header class="queue__head">
       <span class="queue__title">初设与开局</span>
@@ -449,321 +444,324 @@ function sideMark(side: 'axis' | 'soviet'): string {
     </nav>
 
     <div class="queue__body">
-    <p v-if="!cursorWindowForViewer" class="queue__wait" role="status">
-      {{ waitingSideName }}正在初设，等当前方完成后自动轮到你。
-    </p>
-    <p v-else-if="waitingTeamRoster" class="queue__wait" role="status">
-      2v2 需要四席全部落座，等待空席加入后才能开始游戏。
-    </p>
-    <p v-else-if="waitingOnlineHost" class="queue__wait" role="status">
-      双方初设已确认，等待房主完成初设并开局。
-    </p>
-    <template v-else>
-      <!-- 分段状态（v32：正文只留当前决定；动作统一在底栏） -->
-      <p v-if="presetResult !== null" class="queue__hint num">
-        已落 {{ presetResult.placed }} · 剩 {{ presetResult.remaining }} · 失败
-        {{ presetResult.failures.length }}
+      <p v-if="!cursorWindowForViewer" class="queue__wait" role="status">
+        {{ waitingSideName }}正在初设，等当前方完成后自动轮到你。
       </p>
+      <p v-else-if="waitingTeamRoster" class="queue__wait" role="status">
+        2v2 需要四席全部落座，等待空席加入后才能开始游戏。
+      </p>
+      <p v-else-if="waitingOnlineHost" class="queue__wait" role="status">
+        双方初设已确认，等待房主完成初设并开局。
+      </p>
+      <template v-else>
+        <!-- 分段状态（v32：正文只留当前决定；动作统一在底栏） -->
+        <p v-if="presetResult !== null" class="queue__hint num">
+          已落 {{ presetResult.placed }} · 剩 {{ presetResult.remaining }} · 失败
+          {{ presetResult.failures.length }}
+        </p>
 
-      <!-- 选中行（非飞机放置）：机型 · 剩 N · 取消选格（飞机的这排在飞机阵列上方） -->
-      <div v-if="placing !== null && placing.kind !== 'air'" class="queue__active">
-        <strong class="queue__label" :title="placing.label">{{ placing.label }}</strong>
-        <span class="queue__pending num">剩 {{ placing.remaining }}</span>
-        <BaseButton variant="ghost" size="sm" @click="setup.cancelPlacement()">取消选格</BaseButton>
-        <div v-if="placing.category === 'supply'" class="queue__chunks">
-          <button
-            v-for="c in setup.placingChunkChoices"
-            :key="c"
-            type="button"
-            class="queue__chunk"
-            :class="{ 'queue__chunk--on': placing.chunk === c }"
-            :aria-pressed="placing.chunk === c"
-            @click="setup.setPlacingChunk(c)"
+        <!-- 选中行（非飞机放置）：机型 · 剩 N · 取消选格（飞机的这排在飞机阵列上方） -->
+        <div v-if="placing !== null && placing.kind !== 'air'" class="queue__active">
+          <strong class="queue__label" :title="placing.label">{{ placing.label }}</strong>
+          <span class="queue__pending num">剩 {{ placing.remaining }}</span>
+          <BaseButton variant="ghost" size="sm" @click="setup.cancelPlacement()"
+            >取消选格</BaseButton
           >
-            {{ c }}
-          </button>
+          <div v-if="placing.category === 'supply'" class="queue__chunks">
+            <button
+              v-for="c in setup.placingChunkChoices"
+              :key="c"
+              type="button"
+              class="queue__chunk"
+              :class="{ 'queue__chunk--on': placing.chunk === c }"
+              :aria-pressed="placing.chunk === c"
+              @click="setup.setPlacingChunk(c)"
+            >
+              {{ c }}
+            </button>
+          </div>
         </div>
-      </div>
 
-      <!--
+        <!--
       3.4b：摆一个确认一个 —— 刚落下的德军 SP / 地图上点中的未归属 SP，二选一常驻在初设栏。
       修前这份二选一只在「初设与开局」面板（对局台不挂载）⇒ 勾了 3.4b 的初设会卡在
       「必做事项：SP 归属」且没有任何可点入口。此处与面板同源（`pendingSpChoice`）。
     -->
-      <div
-        v-if="axisWindow && setup.spOwnershipEntryVisible && setup.pendingSpChoice !== null"
-        class="queue__row-actions"
-      >
-        <span class="queue__hint num">
-          {{ setup.pendingSpChoice.hexText }}（{{ setup.pendingSpChoice.points }} SP）
-        </span>
-        <BaseButton variant="primary" size="sm" @click="setup.choosePendingSpGroup('guderian')">
-          Guderian
-        </BaseButton>
-        <BaseButton variant="primary" size="sm" @click="setup.choosePendingSpGroup('hoth')">
-          Hoth
-        </BaseButton>
-      </div>
+        <div
+          v-if="axisWindow && setup.spOwnershipEntryVisible && setup.pendingSpChoice !== null"
+          class="queue__row-actions"
+        >
+          <span class="queue__hint num">
+            {{ setup.pendingSpChoice.hexText }}（{{ setup.pendingSpChoice.points }} SP）
+          </span>
+          <BaseButton variant="primary" size="sm" @click="setup.choosePendingSpGroup('guderian')">
+            Guderian
+          </BaseButton>
+          <BaseButton variant="primary" size="sm" @click="setup.choosePendingSpGroup('hoth')">
+            Hoth
+          </BaseButton>
+        </div>
 
-      <!--
+        <!--
       ★ 用户 2026-11-10：满载名单已达剧本要求 ⇒ 整行**隐藏**（不灰显）；
       `beginTruckPick()` 用同一判据拒绝，界面不会出现「点了没反应」的按钮。
     -->
-      <div
-        v-if="axisWindow && setup.truckLoadSummary.mode === 'choose_loaded' && !setup.truckFullDone"
-        class="queue__row-actions"
-      >
-        <span class="queue__hint num">
-          满载 {{ setup.truckLoadSummary.fullCount }}/{{ setup.requiredFullTrucks }}
-        </span>
-        <BaseButton
-          variant="secondary"
-          size="sm"
-          @click="setup.truckPickActive ? setup.cancelTruckPick() : setup.beginTruckPick()"
+        <div
+          v-if="
+            axisWindow && setup.truckLoadSummary.mode === 'choose_loaded' && !setup.truckFullDone
+          "
+          class="queue__row-actions"
         >
-          {{ setup.truckPickActive ? '收起高亮' : '点图指定满载' }}
-        </BaseButton>
-      </div>
+          <span class="queue__hint num">
+            满载 {{ setup.truckLoadSummary.fullCount }}/{{ setup.requiredFullTrucks }}
+          </span>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            @click="setup.truckPickActive ? setup.cancelTruckPick() : setup.beginTruckPick()"
+          >
+            {{ setup.truckPickActive ? '收起高亮' : '点图指定满载' }}
+          </BaseButton>
+        </div>
 
-      <!--
+        <!--
       ★ 用户 2026-11-10：同格多辆编内卡车 ⇒ 先按实例 id 列候选，点哪一辆装哪一辆
       （同型卡车同名同图，只靠格号分不出是哪一辆）。
     -->
-      <div v-if="axisWindow && setup.truckPickPending !== null" class="queue__row-actions">
-        <span class="queue__hint num">{{ setup.truckPickPending.rows.length }} 辆</span>
-        <BaseButton
-          v-for="row in setup.truckPickPending.rows"
-          :key="row.instanceId"
-          variant="secondary"
-          size="sm"
-          @click="setup.pickTruckInstance(row.instanceId)"
-        >
-          {{ row.name }}（{{ row.full ? '已满载' : '空载' }}）
-        </BaseButton>
-        <BaseButton variant="ghost" size="sm" @click="setup.cancelTruckPick()">取消</BaseButton>
-      </div>
+        <div v-if="axisWindow && setup.truckPickPending !== null" class="queue__row-actions">
+          <span class="queue__hint num">{{ setup.truckPickPending.rows.length }} 辆</span>
+          <BaseButton
+            v-for="row in setup.truckPickPending.rows"
+            :key="row.instanceId"
+            variant="secondary"
+            size="sm"
+            @click="setup.pickTruckInstance(row.instanceId)"
+          >
+            {{ row.name }}（{{ row.full ? '已满载' : '空载' }}）
+          </BaseButton>
+          <BaseButton variant="ghost" size="sm" @click="setup.cancelTruckPick()">取消</BaseButton>
+        </div>
 
-      <p
-        v-if="setup.lastAction !== null && !setup.lastAction.ok"
-        class="queue__error"
-        role="status"
-        :title="`§${setup.lastAction.rule}`"
-      >
-        {{ setup.lastAction.detail }}
-      </p>
-
-      <!-- P4 / UI1-b：三组只读分组（必做事项 / 可自主放弃项 / 已完成项） -->
-      <details v-if="setup.sideSetupIssues.length > 0" class="queue__group">
-        <summary class="queue__group-title">
-          <span>必做事项</span>
-          <span class="queue__group-count num">{{ setup.sideSetupIssues.length }}</span>
-        </summary>
         <p
-          v-for="issue in setup.sideSetupIssues"
-          :key="issue.id"
-          class="queue__hint queue__issue"
-          :title="issue.rule"
+          v-if="setup.lastAction !== null && !setup.lastAction.ok"
+          class="queue__error"
+          role="status"
+          :title="`§${setup.lastAction.rule}`"
         >
-          {{ issue.detail }}
+          {{ setup.lastAction.detail }}
         </p>
-      </details>
 
-      <details
-        v-if="canFinishOnlineSetup && cursorSide === null && setup.omittablePlacements.length > 0"
-        class="queue__group"
-      >
-        <summary class="queue__group-title">
-          <span>可自主放弃项</span>
-          <span class="queue__group-count num">{{ setup.omittablePlacements.length }}</span>
-        </summary>
-        <div class="queue__done">
-          <ul class="queue__cards">
-            <li
-              v-for="item in setup.omittablePlacements"
-              :key="item.kind + ':' + item.side + ':' + item.entryIndex"
-              class="queue__placed-row"
+        <!-- P4 / UI1-b：三组只读分组（必做事项 / 可自主放弃项 / 已完成项） -->
+        <details v-if="setup.sideSetupIssues.length > 0" class="queue__group">
+          <summary class="queue__group-title">
+            <span>必做事项</span>
+            <span class="queue__group-count num">{{ setup.sideSetupIssues.length }}</span>
+          </summary>
+          <p
+            v-for="issue in setup.sideSetupIssues"
+            :key="issue.id"
+            class="queue__hint queue__issue"
+            :title="issue.rule"
+          >
+            {{ issue.detail }}
+          </p>
+        </details>
+
+        <details
+          v-if="canFinishOnlineSetup && cursorSide === null && setup.omittablePlacements.length > 0"
+          class="queue__group"
+        >
+          <summary class="queue__group-title">
+            <span>可自主放弃项</span>
+            <span class="queue__group-count num">{{ setup.omittablePlacements.length }}</span>
+          </summary>
+          <div class="queue__done">
+            <ul class="queue__cards">
+              <li
+                v-for="item in setup.omittablePlacements"
+                :key="item.kind + ':' + item.side + ':' + item.entryIndex"
+                class="queue__placed-row"
+              >
+                <span class="queue__side num">{{ sideMark(item.side) }}</span>
+                <span class="queue__label" :title="item.label">{{ item.label }}</span>
+                <span class="num">× {{ item.remaining }}</span>
+              </li>
+            </ul>
+            <label class="queue__check">
+              <input v-model="omitConfirmed" type="checkbox" /> 放弃以上未布设单位
+            </label>
+            <BaseButton
+              v-if="omitConfirmed && !setup.omitDiscardBlocked"
+              variant="primary"
+              size="sm"
+              @click="setup.startGameNow()"
             >
-              <span class="queue__side num">{{ sideMark(item.side) }}</span>
-              <span class="queue__label" :title="item.label">{{ item.label }}</span>
-              <span class="num">× {{ item.remaining }}</span>
+              确认放弃并开局
+            </BaseButton>
+          </div>
+        </details>
+
+        <details v-if="viewerCompleted.length > 0" class="queue__group">
+          <summary class="queue__group-title">
+            <span>已完成项</span>
+            <span class="queue__group-count num">{{ viewerCompleted.length }}</span>
+          </summary>
+          <ul class="queue__placed">
+            <li
+              v-for="placement in viewerCompleted"
+              :key="placement.key"
+              class="queue__placed-row"
+              :title="placement.label"
+            >
+              <span v-if="placement.imageUrl !== null" class="queue__counter">
+                <img :src="placement.imageUrl" :alt="placement.label" class="queue__counter-img" />
+              </span>
+              <span class="queue__side num">{{ sideMark(placement.side) }}</span>
+              <!-- 用户 2026-11-11：有算子图就不再用文字重复名称（图上已印） -->
+              <span v-if="placement.imageUrl === null" class="queue__label">{{
+                placement.label
+              }}</span>
+              <span class="queue__badge num">{{ placement.placed }}/{{ placement.total }}</span>
             </li>
           </ul>
-          <label class="queue__check">
-            <input v-model="omitConfirmed" type="checkbox" /> 放弃以上未布设单位
-          </label>
-          <BaseButton
-            v-if="omitConfirmed && !setup.omitDiscardBlocked"
-            variant="primary"
-            size="sm"
-            @click="setup.startGameNow()"
-          >
-            确认放弃并开局
-          </BaseButton>
-        </div>
-      </details>
+        </details>
 
-      <details v-if="viewerCompleted.length > 0" class="queue__group">
-        <summary class="queue__group-title">
-          <span>已完成项</span>
-          <span class="queue__group-count num">{{ viewerCompleted.length }}</span>
-        </summary>
-        <ul class="queue__placed">
-          <li
-            v-for="placement in viewerCompleted"
-            :key="placement.key"
-            class="queue__placed-row"
-            :title="placement.label"
-          >
-            <span v-if="placement.imageUrl !== null" class="queue__counter">
-              <img :src="placement.imageUrl" :alt="placement.label" class="queue__counter-img" />
-            </span>
-            <span class="queue__side num">{{ sideMark(placement.side) }}</span>
-            <!-- 用户 2026-11-11：有算子图就不再用文字重复名称（图上已印） -->
-            <span v-if="placement.imageUrl === null" class="queue__label">{{
-              placement.label
-            }}</span>
-            <span class="queue__badge num">{{ placement.placed }}/{{ placement.total }}</span>
-          </li>
-        </ul>
-      </details>
-
-      <!-- 当前段手牌：只有这一段铺开，其余段收在段条里 -->
-      <div v-show="!allPlaced" class="queue__hand" :data-hand="activeRow.key">
-        <!--
+        <!-- 当前段手牌：只有这一段铺开，其余段收在段条里 -->
+        <div v-show="!allPlaced" class="queue__hand" :data-hand="activeRow.key">
+          <!--
           飞机：四个面分区（激活/未激活 × 完好/减损）。
           点某一枚 ⇒ 地图高亮合法基地格，且该枚上方出现「入盒」；点格落位，点「入盒」进图外盒。
         -->
-        <div v-if="activeRow.key === 'air'" class="queue__air">
-          <!--
+          <div v-if="activeRow.key === 'air'" class="queue__air">
+            <!--
             合并行（2026-11-20 用户定稿）：**在飞机阵列上方** ——
             入盒 · 取消选格 · 机型 · 剩 N · 说明文字，一路从左排到右；
             两枚按钮固定在最左侧，文案在按钮右边。恒占位（"突变影响操作"）。
           -->
-          <div
-            class="queue__air-pickbar"
-            :class="{ 'queue__air-pickbar--idle': airPickedChip === null }"
-          >
-            <template v-if="airPickedChip !== null && placing !== null">
-              <BaseButton variant="primary" size="sm" @click="sendAirToBox(airPickedChip)">
-                入盒
-              </BaseButton>
-              <BaseButton variant="ghost" size="sm" @click="setup.cancelPlacement()">
-                取消选格
-              </BaseButton>
-              <strong class="queue__label" :title="placing.label">{{ placing.label }}</strong>
-              <span class="queue__pending num">剩 {{ placing.remaining }}</span>
-              <span
-                v-if="placing.candidates.length === 0"
-                class="queue__hint"
-                title="无基地格（14.1a）：入盒或点高亮的基地格"
-              >
-                无基地格（14.1a）：点「入盒」
-              </span>
-            </template>
-            <template v-else>
-              <BaseButton
-                variant="primary"
-                size="sm"
-                class="queue__air-pickbar-btn--idle"
-                :aria-disabled="true"
-                @click="airPickedChip !== null && sendAirToBox(airPickedChip)"
-              >
-                入盒
-              </BaseButton>
-              <BaseButton
-                variant="ghost"
-                size="sm"
-                class="queue__air-pickbar-btn--idle"
-                :aria-disabled="true"
-                @click="placing !== null && setup.cancelPlacement()"
-              >
-                取消选格
-              </BaseButton>
-              <span class="queue__hint">点下方一枚飞机——落基地格或「入盒」</span>
-            </template>
-          </div>
-          <div
-            v-for="group in airFaceSections"
-            :key="group.key"
-            class="queue__air-col"
-            :data-face="group.key"
-          >
-            <div class="queue__air-col-head">
-              <span>{{ group.label }}</span>
-              <span class="num">{{ group.count }}</span>
-            </div>
-            <div class="queue__air-array">
-              <div v-for="chip in group.chips" :key="chip.key" class="queue__air-slot">
-                <button
-                  type="button"
-                  class="queue__air-chip"
-                  :class="{ 'queue__air-chip--on': isAirChipPicked(chip) }"
-                  :title="`${group.label} · ${chip.item.label}（${chip.item.placed}/${chip.item.total}）`"
-                  @click="pickAir(chip.item, chip)"
+            <div
+              class="queue__air-pickbar"
+              :class="{ 'queue__air-pickbar--idle': airPickedChip === null }"
+            >
+              <template v-if="airPickedChip !== null && placing !== null">
+                <BaseButton variant="primary" size="sm" @click="sendAirToBox(airPickedChip)">
+                  入盒
+                </BaseButton>
+                <BaseButton variant="ghost" size="sm" @click="setup.cancelPlacement()">
+                  取消选格
+                </BaseButton>
+                <strong class="queue__label" :title="placing.label">{{ placing.label }}</strong>
+                <span class="queue__pending num">剩 {{ placing.remaining }}</span>
+                <span
+                  v-if="placing.candidates.length === 0"
+                  class="queue__hint"
+                  title="无基地格（14.1a）：入盒或点高亮的基地格"
                 >
-                  <img
-                    v-if="chip.imageUrl !== null"
-                    :src="chip.imageUrl"
-                    alt=""
-                    draggable="false"
-                  />
-                  <span v-if="chip.reduced" class="queue__air-flag num">减</span>
-                </button>
+                  无基地格（14.1a）：点「入盒」
+                </span>
+              </template>
+              <template v-else>
+                <BaseButton
+                  variant="primary"
+                  size="sm"
+                  class="queue__air-pickbar-btn--idle"
+                  :aria-disabled="true"
+                  @click="airPickedChip !== null && sendAirToBox(airPickedChip)"
+                >
+                  入盒
+                </BaseButton>
+                <BaseButton
+                  variant="ghost"
+                  size="sm"
+                  class="queue__air-pickbar-btn--idle"
+                  :aria-disabled="true"
+                  @click="placing !== null && setup.cancelPlacement()"
+                >
+                  取消选格
+                </BaseButton>
+                <span class="queue__hint">点下方一枚飞机——落基地格或「入盒」</span>
+              </template>
+            </div>
+            <div
+              v-for="group in airFaceSections"
+              :key="group.key"
+              class="queue__air-col"
+              :data-face="group.key"
+            >
+              <div class="queue__air-col-head">
+                <span>{{ group.label }}</span>
+                <span class="num">{{ group.count }}</span>
+              </div>
+              <div class="queue__air-array">
+                <div v-for="chip in group.chips" :key="chip.key" class="queue__air-slot">
+                  <button
+                    type="button"
+                    class="queue__air-chip"
+                    :class="{ 'queue__air-chip--on': isAirChipPicked(chip) }"
+                    :title="`${group.label} · ${chip.item.label}（${chip.item.placed}/${chip.item.total}）`"
+                    @click="pickAir(chip.item, chip)"
+                  >
+                    <img
+                      v-if="chip.imageUrl !== null"
+                      :src="chip.imageUrl"
+                      alt=""
+                      draggable="false"
+                    />
+                    <span v-if="chip.reduced" class="queue__air-flag num">减</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- 地面 / SP / 卡车：算子网格（32px 可点） -->
-        <div v-else-if="activeRow.items.length > 0" class="queue__grid">
-          <component
-            :is="cardBlocked(item) ? 'div' : 'button'"
-            v-for="item in activeRow.items"
-            :key="`${item.kind}:${item.side}:${item.entryIndex}:${item.formationId ?? item.instanceId ?? ''}`"
-            :type="cardBlocked(item) ? undefined : 'button'"
-            class="queue__cell"
-            :class="{
-              'queue__cell--on': isActive(item),
-              'queue__cell--blocked': item.blockedReason !== null,
-            }"
-            :title="
-              item.offMapAllowed === true
-                ? '点卡后点基地放入；飞机另有逐枚「入盒」按钮'
-                : (item.blockedReason ?? `${item.raw}（${sideName(item.side)}）`)
-            "
-            :aria-pressed="cardBlocked(item) ? undefined : isActive(item)"
-            :aria-disabled="cardBlocked(item) ? 'true' : undefined"
-            @click="onCardClick(item)"
-          >
-            <span class="queue__counter">
-              <img
-                v-if="item.imageUrl !== null"
-                :src="item.imageUrl"
-                :alt="item.label"
-                class="queue__counter-img"
-                draggable="false"
-              />
-              <!-- 用户 2026-11-11：有算子图就不再用文字重复名称；无图才退回文字 -->
-              <span v-if="item.imageUrl === null" class="queue__label">{{ item.label }}</span>
-              <span class="queue__side num">{{ sideMark(item.side) }}</span>
-              <span class="queue__badge num">
-                {{
-                  item.kind === 'truck'
-                    ? item.placed > 0
-                      ? '满载'
-                      : '空载'
-                    : `${item.placed}/${item.total}`
-                }}
+          <!-- 地面 / SP / 卡车：算子网格（32px 可点） -->
+          <div v-else-if="activeRow.items.length > 0" class="queue__grid">
+            <component
+              :is="cardBlocked(item) ? 'div' : 'button'"
+              v-for="item in activeRow.items"
+              :key="`${item.kind}:${item.side}:${item.entryIndex}:${item.formationId ?? item.instanceId ?? ''}`"
+              :type="cardBlocked(item) ? undefined : 'button'"
+              class="queue__cell"
+              :class="{
+                'queue__cell--on': isActive(item),
+                'queue__cell--blocked': item.blockedReason !== null,
+              }"
+              :title="
+                item.offMapAllowed === true
+                  ? '点卡后点基地放入；飞机另有逐枚「入盒」按钮'
+                  : (item.blockedReason ?? `${item.raw}（${sideName(item.side)}）`)
+              "
+              :aria-pressed="cardBlocked(item) ? undefined : isActive(item)"
+              :aria-disabled="cardBlocked(item) ? 'true' : undefined"
+              @click="onCardClick(item)"
+            >
+              <span class="queue__counter">
+                <img
+                  v-if="item.imageUrl !== null"
+                  :src="item.imageUrl"
+                  :alt="item.label"
+                  class="queue__counter-img"
+                  draggable="false"
+                />
+                <!-- 用户 2026-11-11：有算子图就不再用文字重复名称；无图才退回文字 -->
+                <span v-if="item.imageUrl === null" class="queue__label">{{ item.label }}</span>
+                <span class="queue__side num">{{ sideMark(item.side) }}</span>
+                <span class="queue__badge num">
+                  {{
+                    item.kind === 'truck'
+                      ? item.placed > 0
+                        ? '满载'
+                        : '空载'
+                      : `${item.placed}/${item.total}`
+                  }}
+                </span>
               </span>
-            </span>
-            <!-- 批 H（用户 2026-11-16）：地面单位卡补**番号**（编队 / 师属标识），不加描述 -->
-            <span v-if="item.formation" class="queue__formation num">{{ item.formation }}</span>
-          </component>
+              <!-- 批 H（用户 2026-11-16）：地面单位卡补**番号**（编队 / 师属标识），不加描述 -->
+              <span v-if="item.formation" class="queue__formation num">{{ item.formation }}</span>
+            </component>
+          </div>
+          <p v-else class="queue__empty" aria-label="本段没有待落位的算子">—</p>
         </div>
-        <p v-else class="queue__empty" aria-label="本段没有待落位的算子">—</p>
-      </div>
-    </template>
-
+      </template>
     </div>
 
     <!--
