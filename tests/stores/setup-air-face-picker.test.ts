@@ -60,6 +60,54 @@ describe('初设飞机四栏：状态与减损同下标', () => {
     expect(air?.steps).toBe(printed - 1)
   })
 
+  it('落基地格：同型连点不必回栏重选，杆自动握下一面', () => {
+    const { setup, workbench } = stores()
+    const plan = setup.airPlanOf('axis')!
+    const row = plan.placements.find((item) => item.count > 1 && item.candidates.length > 0)
+    expect(row, '剧本 3 轴心应有可落基地格的多枚机型').toBeDefined()
+    const before = workbench.airUnits.length
+    expect(setup.beginAirPlacement('axis', row!.entryIndex)).toBe(true)
+
+    let previousFace = setup.placing!.faceIndex
+    for (let i = 0; i < row!.count; i += 1) {
+      // 每一下都还在同一型上，不需要回栏重选
+      expect(setup.placing?.entryIndex).toBe(row!.entryIndex)
+      expect(setup.placeAtHex(row!.candidates[0]!)).toBe(true)
+      const placed = i + 1
+      expect(workbench.airUnits.length).toBe(before + placed)
+      if (placed < row!.count) {
+        expect(setup.placing?.entryIndex).toBe(row!.entryIndex)
+        expect(setup.placing?.remaining).toBe(row!.count - placed)
+        // 杆上的面已经换到下一枚，不会停在这一枚上
+        expect(setup.placing?.faceIndex).not.toBe(previousFace)
+        previousFace = setup.placing!.faceIndex
+      }
+    }
+    expect(setup.placing).toBeNull()
+  })
+
+  it('入盒：同型连点入盒，盒数一路累加', () => {
+    const { setup, workbench } = stores()
+    const plan = setup.airPlanOf('axis')!
+    const row = plan.placements.find((item) => item.count > 1 && item.offMapAllowed)
+    expect(row, '剧本 3 轴心应有可入盒的多枚机型').toBeDefined()
+    const before = workbench.airUnits.length
+    expect(setup.beginAirPlacement('axis', row!.entryIndex)).toBe(true)
+
+    for (let i = 0; i < row!.count; i += 1) {
+      const face = setup.placing!.faceIndex
+      expect(setup.placeAirInOffMapBoxNow('axis', row!.entryIndex, face)).toBe(true)
+      const placed = i + 1
+      expect(workbench.airUnits.length).toBe(before + placed)
+      expect(workbench.airBoxMembers).toContain(workbench.airUnits.at(-1)!.instanceId)
+      if (placed < row!.count) {
+        expect(setup.placing?.entryIndex).toBe(row!.entryIndex)
+        expect(setup.placing?.remaining).toBe(row!.count - placed)
+      }
+    }
+    expect(setup.placing).toBeNull()
+  })
+
   it('「入盒」按 faceIndex 放指定那一枚（不再只按机型放下一枚）', () => {
     const { setup, workbench } = stores()
     const plan = setup.airPlanOf('axis')!
