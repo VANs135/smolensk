@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { HexRef } from '@/data'
 import { areAdjacent, neighbor } from '@/engine/hex-geometry'
-import { toConsoleUnit, unitChoices, useWorkbenchStore, type ConsoleUnit } from '@/stores'
+import {
+  toConsoleUnit,
+  unitChoices,
+  useMapViewStore,
+  useWorkbenchStore,
+  type ConsoleUnit,
+} from '@/stores'
 
 /**
  * 混合堆叠进入敌方 ZOC 后的突袭参与范围（8.1 / 8.1g / 8.1h；4.5a-A）
@@ -168,6 +174,36 @@ describe('混合堆叠进入 ZOC：突袭参与范围按 8.1（不按移动力�
     // 把已耗 MP 推高来制造该局面
     for (const unit of store.units.filter((item) => item.side === 'axis')) unit.mpSpent += 99
     expect(store.overrunTargetHexes.some((hex) => same(hex, enemyHex))).toBe(false)
+  })
+
+  it('★ 栏里点掉 ZOC 停车的轮式单位 ⇒ 该枚按 4.5a-A 结束移动、退出候选；其余单位照常突袭', () => {
+    const { truck, walker, enemyHex } = setupMixedZocEnter(store)
+    const mapView = useMapViewStore()
+    // 停车 ≠ 失去突袭资格（4.5a-A 后一半）⇒ 它此刻仍列在候选与堆叠栏里
+    expect(mapView.stackTrayMovingIds.map((id) => id)).toContain(truck.instanceId)
+
+    // 玩家点它＝选「结束移动」这一支（不参突），修前这里是"点了没反应"
+    expect(mapView.selectStackChip(truck.instanceId)).toBe(true)
+    expect(truck.movementEnded).toBe(true)
+    expect(store.overrunCandidateUnits.map((unit) => unit.instanceId)).toEqual([walker.instanceId])
+    // 同格其余单位照常走、照常突袭（8.1h 留驻）；本场移动不收束
+    expect(store.moveInteraction?.finished).toBe(false)
+    expect(store.overrunTargetHexes.some((hex) => same(hex, enemyHex))).toBe(true)
+    expect(store.overrunNow(enemyHex)).toBe(true)
+    expect([...store.overrunContext!.participantIds]).toEqual([walker.instanceId])
+    store.cancelCombat()
+  })
+
+  it('★ 放下最后一个可走者后，ZOC 停车者仍可突袭 ⇒ 本次移动不收束', () => {
+    const { truck, walker, enemyHex } = setupMixedZocEnter(store)
+    expect(store.dropUnitFromMove(walker.instanceId)).toBe(true)
+    expect(store.activeMoveUnits).toHaveLength(0)
+    // 修前只按「没有仍在移动者」收束 ⇒ 把卡车 4.5a-A 的突袭一支提前关死
+    expect(store.moveInteraction?.finished).toBe(false)
+    expect(store.overrunCandidateUnits.map((unit) => unit.instanceId)).toEqual([truck.instanceId])
+    expect(store.overrunNow(enemyHex)).toBe(true)
+    expect([...store.overrunContext!.participantIds]).toEqual([truck.instanceId])
+    store.cancelCombat()
   })
 
   it('★ 非 ZOC 路径（`overrunTargets`）同样按合格者取参突集，DG 不阻塞', () => {

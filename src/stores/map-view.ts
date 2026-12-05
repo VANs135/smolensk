@@ -2309,10 +2309,10 @@ export const useMapViewStore = defineStore('mapView', () => {
     const unit = workbench.units.find((item) => item.instanceId === id)
     if (unit === undefined) return false
     stackSelection.value = []
-    if (unit.movementEnded) {
-      if (workbench.activeMoveUnits.length === 0) workbench.finishMove()
-      return true
-    }
+    /*
+     * 4.5a-A：已被迫停车的轮式单位仍挂突袭资格（有 MP 仍可突袭，8.1a）——点它＝选
+     * 「结束移动」这一支，由 `dropUnitFromMove` 销掉 ZOC 账本、退出候选；同格其余单位照常走。
+     */
     return workbench.dropUnitFromMove(id)
   }
 

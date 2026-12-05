@@ -1272,13 +1272,9 @@ export function createMovementDomain(ports: MovementDomainPorts) {
   }
 
   /**
-   * 6.1f：把某一枚从**正在移动的堆叠**里「放下」（就地停住，其余继续走）
-   *
-   * 规则依据：6.1f「离开堆叠即不得再移动」——移动中的堆叠本就允许「走不动的留下、其余继续」
-   * （`planStep` 的 `droppedIds` 就是这条），本函数是玩家**主动**的那一版：走到半路把某几枚留在当前格。
-   *
-   * 实现只做一件事：把该单位的 `movementEnded` 置真。引擎侧无需新规则——
-   * `reachableForMove` 的 `activeUnitIds` 本就按 `ended` 过滤，故它自动退出后续移动与突袭资格。
+   * 6.1f：把某一枚从**正在移动的堆叠**里「放下」（就地停住，其余继续走）。
+   * 规则：「离开堆叠即不得再移动」——本函数是玩家主动版，`planStep` 的 `droppedIds` 是引擎自动版。
+   * 4.5a-A：进 ZOC 停车者仍挂突袭资格，点它＝选「结束移动」⇒ 销账后退出候选。
    */
   function dropUnitFromMove(instanceId: string): boolean {
     if (!groundMovement.mayMutate()) return false
@@ -1294,8 +1290,14 @@ export function createMovementDomain(ports: MovementDomainPorts) {
     const unit = units.value.find((item) => item.instanceId === instanceId)
     if (unit === undefined) return false
     if (unit.movementEnded) {
-      pushLog('info', `${unit.name} 本次移动已经结束，无需再放下`)
-      return false
+      if (!zocStoppedMoveUnitIds.value.includes(instanceId)) {
+        pushLog('info', `${unit.name} 本次移动已经结束，无需再放下`)
+        return false
+      }
+      zocStoppedMoveUnitIds.value = zocStoppedMoveUnitIds.value.filter((id) => id !== instanceId)
+      pushLog('success', `${unit.name} 选择就地结束移动（不参突，4.5a-A）`, '4.5a-A')
+      if (!activeMoveUnits.value.length && !zocStoppedMoveUnitIds.value.length) finishMove()
+      return true
     }
     unit.movementEnded = true
     pushLog(
@@ -1309,8 +1311,8 @@ export function createMovementDomain(ports: MovementDomainPorts) {
       rule: '6.1f',
       data: { stage: 'drop', unitId: instanceId, hex: { ...unit.hex } },
     })
-    // 全部放完 ⇒ 本次移动就地收束（不必再点「结束移动」）
-    if (activeMoveUnits.value.length === 0) finishMove()
+    // 全部放完（且没有 ZOC 停车者还挂突袭资格）⇒ 本次移动就地收束
+    if (!activeMoveUnits.value.length && !zocStoppedMoveUnitIds.value.length) finishMove()
     return true
   }
 
