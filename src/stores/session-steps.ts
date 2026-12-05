@@ -261,6 +261,16 @@ function barrageItems(facts: NonNullable<SessionStepFacts['barrage']>): SessionS
   }
 }
 
+/** 空军「选飞机发起任务」卡：未宣布（`!facts.declared`）与 `step === 'declare'` 是同一步的两个入口 */
+function airDeclareItem(): SessionStepItem {
+  return item(
+    'air:declare',
+    '选飞机发起任务',
+    '任务类型与任务格已定，等待挑选参战机。',
+    '点选参战机，然后发起任务。',
+  )
+}
+
 /** 空军任务：货物损失优先，然后按引擎步骤 */
 function airItems(facts: NonNullable<SessionStepFacts['air']>): SessionStepItem[] {
   const items: SessionStepItem[] = []
@@ -275,26 +285,12 @@ function airItems(facts: NonNullable<SessionStepFacts['air']>): SessionStepItem[
     )
   }
   if (!facts.declared) {
-    items.push(
-      item(
-        'air:declare',
-        '选飞机发起任务',
-        '任务类型与任务格已定，等待挑选参战机。',
-        '点选参战机，然后发起任务。',
-      ),
-    )
+    items.push(airDeclareItem())
     return items
   }
   switch (facts.step) {
     case 'declare':
-      items.push(
-        item(
-          'air:declare',
-          '选飞机发起任务',
-          '任务类型与任务格已定，等待挑选参战机。',
-          '点选参战机，然后发起任务。',
-        ),
-      )
+      items.push(airDeclareItem())
       break
     /*
      * `air:move` 是死项：任务机在 B 步没有玩家决定，自动连跑会直接进 C 步
