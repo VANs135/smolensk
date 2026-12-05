@@ -5,6 +5,7 @@ import {
   PROBE_DEFAULT_OUT,
   PROBE_DEFAULT_PORT,
   PROBE_DEFAULT_SCENARIO,
+  PROBE_MODES,
   assertDistReady,
   parseArgs,
 } from '../../scripts/probe-ui.mjs'
@@ -18,7 +19,7 @@ import {
  *   ③ `assertDistReady` 在没 build 过时明确报「先 build」，不替人 build。
  */
 describe('UI 探针：参数解析与前置检查', () => {
-  it('★ 默认值：dist / 端口 / 输出名 / 剧本留空 / 教学模式', () => {
+  it('★ 默认值：dist / 端口 / 输出名 / 剧本留空 / 组织方式 solo', () => {
     const options = parseArgs([])
     expect(options.dist).toBe('dist')
     expect(options.out).toBe(PROBE_DEFAULT_OUT)
@@ -26,7 +27,7 @@ describe('UI 探针：参数解析与前置检查', () => {
     expect(options.port).not.toBe(5173)
     expect(options.port).not.toBe(5174)
     expect(options.scenario).toBe(PROBE_DEFAULT_SCENARIO)
-    expect(options.mode).toBe(2)
+    expect(options.mode).toBe('solo')
     expect(options.preset).toBe(false)
     expect(options.zoom).toBe(0)
     expect(options.focus).toBeNull()
@@ -43,7 +44,7 @@ describe('UI 探针：参数解析与前置检查', () => {
       '--scenario',
       'Short Campaign',
       '--mode',
-      '1',
+      'pve',
       '--preset',
       '--zoom',
       '6',
@@ -58,7 +59,7 @@ describe('UI 探针：参数解析与前置检查', () => {
     expect(options.dist).toBe('E:/tmp/dist-x')
     expect(options.out).toBe('E:/tmp/shot.png')
     expect(options.scenario).toBe('Short Campaign')
-    expect(options.mode).toBe(1)
+    expect(options.mode).toBe('pve')
     expect(options.preset).toBe(true)
     expect(options.zoom).toBe(6)
     expect(options.focus).toEqual({ x: 820, y: 520 })
@@ -67,13 +68,20 @@ describe('UI 探针：参数解析与前置检查', () => {
     expect(options.keepOpen).toBe(true)
   })
 
-  it('★ 错参不静默：未知参数 / 缺值 / 模式越界 / focus 少一个数 都抛错', () => {
+  it('★ 错参不静默：未知参数 / 缺值 / 组织方式不认识 / focus 少一个数 都抛错', () => {
     expect(() => parseArgs(['--nope'])).toThrow(/未知参数/)
     expect(() => parseArgs(['--out'])).toThrow(/需要一个值/)
     expect(() => parseArgs(['--out', '--preset'])).toThrow(/需要一个值/)
-    expect(() => parseArgs(['--mode', '9'])).toThrow(/1–4/)
+    expect(() => parseArgs(['--mode', '9'])).toThrow(/solo \/ pvp \/ pve/)
+    expect(() => parseArgs(['--mode', 'teaching'])).toThrow(/solo \/ pvp \/ pve/)
     expect(() => parseArgs(['--focus', '820'])).toThrow(/x,y/)
     expect(() => parseArgs(['--zoom', '-1'])).toThrow(/非负整数/)
+  })
+
+  it('★ --mode 收大小写混写，落成 `hotseat.mode` 的小写同名值', () => {
+    for (const mode of PROBE_MODES) {
+      expect(parseArgs(['--mode', mode.toUpperCase()]).mode).toBe(mode)
+    }
   })
 
   it('★ --help 只置标志，不触发解析报错', () => {

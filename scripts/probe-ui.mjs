@@ -40,6 +40,9 @@ export const PROBE_DEFAULT_OUT = 'probe-ui.png'
 /** 默认剧本卡片的匹配文本（首张卡；留空＝点第一张） */
 export const PROBE_DEFAULT_SCENARIO = 'Short Campaign'
 
+/** 组织方式（与 `hotseat.mode` 同名；教学剧本的模式栏是锁死的，点不到就跳过） */
+export const PROBE_MODES = ['solo', 'pvp', 'pve']
+
 export const HELP_TEXT = `UI 探针：把生产包开到对局台并按需截图
 
 用法：
@@ -49,7 +52,7 @@ export const HELP_TEXT = `UI 探针：把生产包开到对局台并按需截图
   --dist <目录>        生产包目录（默认 dist）
   --out <文件>         截图路径（默认 ${PROBE_DEFAULT_OUT}）
   --scenario <文本>    剧本卡片文本片段（默认 Short Campaign）
-  --mode <1|2|3>       模式项序号（默认 2＝教学模式）
+  --mode <solo|pvp|pve> 组织方式（默认 solo；教学剧本锁死则跳过）
   --preset             进入对局后执行「脚本落初设 + 开始游戏」
   --zoom <次数>        在 --focus 处滚轮放大次数（默认 0）
   --focus <x,y>        缩放焦点（CSS 像素，默认画布中心）
@@ -69,7 +72,7 @@ export function parseArgs(argv) {
     dist: 'dist',
     out: PROBE_DEFAULT_OUT,
     scenario: PROBE_DEFAULT_SCENARIO,
-    mode: 2,
+    mode: 'solo',
     preset: false,
     zoom: 0,
     focus: null,
@@ -99,9 +102,9 @@ export function parseArgs(argv) {
         options.scenario = next()
         break
       case '--mode': {
-        const mode = Number(next())
-        if (!Number.isInteger(mode) || mode < 1 || mode > 4) {
-          throw new Error('--mode 只接受 1–4')
+        const mode = next().trim().toLowerCase()
+        if (!PROBE_MODES.includes(mode)) {
+          throw new Error(`--mode 只接受 ${PROBE_MODES.join(' / ')}`)
         }
         options.mode = mode
         break
@@ -157,38 +160,60 @@ export function assertDistReady(distDir) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
-/** 从「新建对局」走到「对局台」；找不到剧本卡片时抛错并列出候选文本 */
+/**
+ * 从「新建对局」走到**棋桌（初设）**；找不到剧本卡片时抛错并列出候选文本
+ *
+ * v32 起开始台是一页「战役部署」：剧本卡 `.scard` 左列、组织方式 `label.mini`（SOLO/PVP/PVE）右列，
+ * 点「进入初设 →」先出「任务目标 / 胜利条件」窗，窗上「确定」才真正落盘并进棋桌。
+ * 教学剧本（Intro Vitebsk）的模式栏是锁死的（`slock`），此时跳过模式点击。
+ */
 export async function enterMatch(page, options) {
   await page.getByRole('button', { name: /新建对局/ }).click()
   await sleep(400)
-  const cards = page.locator('button.scenario__card')
-  const count = await cards.count()
-  if (count === 0) throw new Error('剧本列表为空：页面上没有 button.scenario__card')
+  const cards = page.locator('button.scard')
+  try {
+    await cards.first().waitFor({ state: 'visible', timeout: 8000 })
+  } catch {
+    throw new Error('剧本列表为空：页面上没有 button.scard')
+  }
   const wanted = options.scenario.trim()
-  const card = wanted === '' ? cards.first() : cards.filter({ hasText: wanted }).first()
-  if ((await card.count()) === 0) {
-    const texts = await cards.allInnerTexts()
+  // 卡面是几段 span 拼的（`Intro` + `Vitebsk` 之间没有空格），故两边都去掉空白再比
+  const squash = (text) => text.replace(/\s+/g, '')
+  const texts = await cards.allInnerTexts()
+  const hit = wanted === '' ? 0 : texts.findIndex((text) => squash(text).includes(squash(wanted)))
+  if (hit < 0) {
     throw new Error(`没有匹配“${wanted}”的剧本卡片；候选：${texts.join(' / ')}`)
   }
-  await card.click({ force: true })
-  await sleep(250)
-  const modes = page.locator('label.modes__item')
-  // 有的剧本卡片点开后没有模式栏（例如需要先选方的剧本）——8 秒内没出来就明确报错，
-  // 不要让人对着 30 秒超时猜是不是探针坏了
-  try {
-    await modes.first().waitFor({ state: 'visible', timeout: 8000 })
-  } catch {
-    const texts = await cards.allInnerTexts()
-    throw new Error(
-      `剧本“${wanted || '第一张'}”点开后没有模式栏（label.modes__item）；换 --scenario，候选：${texts.join(' / ')}`,
-    )
+  await cards.nth(hit).click({ force: true })
+  await sleep(350)
+
+  // 组织方式：有 radio 才点（教学 / 纯 PVE 剧本锁死时只有一条 slock 文案）
+  const modeLabel = page
+    .locator('label.mini')
+    .filter({ hasText: new RegExp(`^${options.mode.toUpperCase()}$`) })
+    .first()
+  if ((await modeLabel.count()) > 0) {
+    await modeLabel.click({ force: true })
+    await sleep(250)
   }
-  await modes.nth(options.mode - 1).click()
-  await sleep(400)
+  // PVE 还要点一次 AI 控制方（默认空，不点会被 2.2 挡住）
+  if (options.mode === 'pve') {
+    const aiSide = page
+      .locator('label.mini')
+      .filter({ hasText: /^AI 打/ })
+      .first()
+    if ((await aiSide.count()) > 0 && (await aiSide.locator('input:checked').count()) === 0) {
+      await aiSide.click({ force: true })
+      await sleep(250)
+    }
+  }
+
   await page.getByRole('button', { name: /进入初设/ }).click()
-  await sleep(900)
-  if ((await page.getByRole('dialog').count()) > 0) {
-    await page.getByRole('dialog').locator('button').last().click({ force: true })
+  await sleep(700)
+  // 任务目标窗：唯一出口是「确定」（× 只是关窗，不会进初设）
+  const confirm = page.getByRole('button', { name: '确定' }).first()
+  if ((await confirm.count()) > 0) {
+    await confirm.click({ force: true })
     await sleep(900)
   }
 }
