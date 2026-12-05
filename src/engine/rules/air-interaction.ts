@@ -1556,44 +1556,6 @@ export function resolveAirCargoDrop(input: {
   })
 }
 
-/**
- * 14.10d：任务流程 **F 步（结算任务）** 的空投/空运检定入口
- *
- * 调用后状态停留在 `resolveMission` 步（与 `confirmMissionStep` 配合使用）。
- */
-export function resolveAirCargoStep(
-  state: AirInteractionState,
-  input: {
-    friendlyAtPhaseStart: boolean
-    closedTerrain: boolean
-    glider?: boolean
-    optionalTerrainDrm?: number
-    enemyCombatUnitInHex?: boolean
-    dice: readonly number[]
-  },
-): RuleOutcome<{ state: AirInteractionState; cargo: AirCargoResolution }> {
-  if (state.step !== 'resolveMission')
-    return fail('14.2f-F', `notAtResolveMissionStep:${state.step}`)
-  if (state.kind !== 'air_transport' && state.kind !== 'air_drop')
-    return fail('14.10d', `missionHasNoCargo:${state.kind}`)
-  const cargo = resolveAirCargoDrop({
-    cargo: state.assignment.cargo,
-    side: state.side,
-    friendlyAtPhaseStart: input.friendlyAtPhaseStart,
-    closedTerrain: input.closedTerrain,
-    ...(input.glider === undefined ? {} : { glider: input.glider }),
-    ...(input.optionalTerrainDrm === undefined
-      ? {}
-      : { optionalTerrainDrm: input.optionalTerrainDrm }),
-    ...(input.enemyCombatUnitInHex === undefined
-      ? {}
-      : { enemyCombatUnitInHex: input.enemyCombatUnitInHex }),
-    dice: input.dice,
-  })
-  if (!cargo.ok) return cargo
-  return succeed('14.10d', { state: { ...state, cargo: cargo.data }, cargo: cargo.data })
-}
-
 /* ────────────────────────────── ⑦ 整备额度（15.1 / 15.2B / 14.2a） ────────────────────────────── */
 
 export interface BaseRefitPlan {

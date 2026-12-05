@@ -163,7 +163,6 @@ export function scanZeroCallExports(input) {
  * ★ 纪律：**只允许删，不允许加**。要加一条，必须在本注释里写清「为什么它不是缺陷」。
  */
 export const ZERO_CALL_WHITELIST = [
-  'src/engine/rules/air-interaction.ts\tresolveAirCargoStep',
   'src/engine/rules/air-interaction.ts\tAIR_INTERACTION_SEQUENCE',
   'src/engine/rules/air.ts\tAIRCRAFT_STEPS',
   'src/engine/rules/air.ts\tAIR_COMBAT_LOSS_STEP_LOSS_MIN_DICE',
