@@ -6231,6 +6231,16 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     } else {
       overrunLeftBehindNotice.value = null
     }
+    /*
+     * 8.1h ＋ 项目口径（2026-11-12）：**其余未参突的同行者**（MP 不足 3、DG、不可攻击…）视同
+     * 6.1f「移动中放下」——留原格、本次移动结束。8.1g 只允许参突者随堆叠移动，留下的人不能再走；
+     * MP 分文不动、不受战斗结果影响（8.1h）。只处理本次移动里的单位，别把同格旁观者一起停掉。
+     */
+    const stayerIds = split.stayIds.filter(
+      (id) => movingIds.includes(id) && !leftBehind.includes(id),
+    )
+    for (const unit of units.value)
+      if (stayerIds.includes(unit.instanceId)) unit.movementEnded = true
 
     // 记下突袭前状态（结算后据此记账；撤销一步也能整步还原）
     overrunContext.value = {

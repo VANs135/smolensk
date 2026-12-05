@@ -194,6 +194,19 @@ describe('混合堆叠进入 ZOC：突袭参与范围按 8.1（不按移动力�
     store.cancelCombat()
   })
 
+  it('★ 发起突袭时 MP 不足的同行者留原格、本次移动结束（8.1h/6.1f）；轮式参突者照常突袭', () => {
+    const { truck, walker, enemyHex } = setupMixedZocEnter(store)
+    walker.mpSpent += 99 // 剩余不足 3 MP ⇒ 8.1a 不能参突，只能留驻
+    expect(store.overrunNow(enemyHex)).toBe(true)
+    expect([...store.overrunContext!.participantIds]).toEqual([truck.instanceId])
+    // 修前：留驻者仍挂在「移动中」，突袭后还能把它拉去再走（8.1g 只许参突者随堆叠移动）
+    expect(walker.movementEnded).toBe(true)
+    expect(store.overrunCandidateUnits.map((unit) => unit.instanceId)).not.toContain(
+      walker.instanceId,
+    )
+    store.cancelCombat()
+  })
+
   it('★ 放下最后一个可走者后，ZOC 停车者仍可突袭 ⇒ 本次移动不收束', () => {
     const { truck, walker, enemyHex } = setupMixedZocEnter(store)
     expect(store.dropUnitFromMove(walker.instanceId)).toBe(true)
