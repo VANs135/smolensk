@@ -6215,9 +6215,18 @@ export const useWorkbenchStore = defineStore('workbench', () => {
      * `moveRuntime` 是由单位派生的 computed，改 `movementEnded` 即同步。
      */
     const leftBehind = (picked?.entryExcludedIds ?? []).filter((id) => movingIds.includes(id))
+    /* 2026-12-06：8.1b / 8.1h 的「本次移动结束」在此之前就是终态，但突袭构成仍可能被引擎拒；
+       拒了要原样退回，不能留下“没开打却被冻住”的单位。 */
+    const unfreeze: { unit: ConsoleUnit; was: boolean }[] = []
+    const freezeEnded = (ids: readonly string[]) => {
+      for (const unit of units.value) {
+        if (!ids.includes(unit.instanceId)) continue
+        unfreeze.push({ unit, was: unit.movementEnded })
+        unit.movementEnded = true
+      }
+    }
     if (leftBehind.length > 0) {
-      for (const unit of units.value)
-        if (leftBehind.includes(unit.instanceId)) unit.movementEnded = true
+      freezeEnded(leftBehind)
       const names = leftBehind.map((id) => nameOf(id)).join('、')
       overrunLeftBehindNotice.value =
         `8.1b：${names} 没跟上——留在 ${hexLabel(from)}，本次移动结束` +
@@ -6239,8 +6248,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const stayerIds = split.stayIds.filter(
       (id) => movingIds.includes(id) && !leftBehind.includes(id),
     )
-    for (const unit of units.value)
-      if (stayerIds.includes(unit.instanceId)) unit.movementEnded = true
+    freezeEnded(stayerIds)
 
     // 记下突袭前状态（结算后据此记账；撤销一步也能整步还原）
     overrunContext.value = {
@@ -6277,6 +6285,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       '突袭构成',
     )
     if (composed === null) {
+      // 构成被拒：8.1b / 8.1h 还没真正发生，把刚才写下的「本次移动结束」原样退回
+      for (const item of unfreeze) item.unit.movementEnded = item.was
+      overrunLeftBehindNotice.value = null
       overrunContext.value = null
       clearOverrunSelectionAfterConclusion()
       return false

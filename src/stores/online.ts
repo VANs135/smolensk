@@ -277,6 +277,14 @@ export const useOnlineStore = defineStore('online', () => {
   let publishTimer: ReturnType<typeof setTimeout> | null = null
   let publishing = false
   let pendingPublish = false
+  /**
+   * 发布队列：`publishNow` 并发的两包按调用顺序串起来，而不是把后一包丢掉
+   * （2026-12-06：等 `publishNow` 的调用方必须能确定“我这一手真的进房了”）。
+   */
+  let publishTail: Promise<void> = Promise.resolve()
+  /** 在途轮询的收尾闸：`refreshNow` 撞上后台 500ms 轮询时等它落地再补读一次。 */
+  let pollGate: Promise<void> | null = null
+  let releasePollGate: (() => void) | null = null
   let polling = false
   let attached = false
   let detachWatchers: (() => void)[] = []
@@ -986,7 +994,7 @@ export const useOnlineStore = defineStore('online', () => {
    * `asSeat` 只由 AI 席循环使用：房主客户端替 AI 席出牌后，必须按**该席凭证**写房，
    * 否则服务端会按窗口闸门退回，或把 AI 的动作错记到房主自己那一席。
    */
-  async function publishNow(asSeat?: OnlineSeatId): Promise<void> {
+  async function publishOnce(asSeat?: OnlineSeatId): Promise<void> {
     const current = room.value
     const side = mySide.value
     if (current === null || side === null) return
@@ -1008,12 +1016,17 @@ export const useOnlineStore = defineStore('online', () => {
     const writerSide = writingAs === null ? side : ONLINE_SEAT_META[writingAs].side
     const epoch = lifecycleEpoch
     const finishingSetup = asSeat === undefined && pendingSetupWriteSide.value === side
-    if (publishing) {
-      pendingPublish = true
-      return
-    }
     let state: OnlineState
     let hash: string
+    /*
+     * 拍快照时的“版本”：`captureOnlineState` 之后还要 await 哈希（整份局面的 SHA-256），
+     * 这段时间里本地再推进一步、或对方先写了一包，本包就成了过期货。过期货若照写，
+     * `expectedSeq` 是**哈希之后**才读的 ⇒ 它能抢到下一个序号，把房间写回上一步
+     * （2026-12-06 抓到的联机回退：房主已到 9.12 撤退，守方发布后被旧 package 顶回
+     * 9.12 选项，随后 confirmCombatRetreats 被 `notAtRetreatStep` 拒）。
+     */
+    let capturedSeq = -1
+    let capturedRev = -1
     try {
       /*
        * 房间里还没被答掉的题是**权威**：本机副本若已降级成 `{form:'awaiting'}`（丢 question），
@@ -1030,6 +1043,8 @@ export const useOnlineStore = defineStore('online', () => {
           prevQuestion as Parameters<typeof session.restorePendingQuestion>[0],
         )
       }
+      capturedSeq = seq.value
+      capturedRev = localRev.value
       state = captureOnlineState({
         session,
         workbench,
@@ -1043,6 +1058,11 @@ export const useOnlineStore = defineStore('online', () => {
       return
     }
     if (!isSameRoom(current.code, epoch)) return
+    if (seq.value !== capturedSeq || localRev.value !== capturedRev) {
+      // 本包已过期：让新状态自己发一次，绝不拿旧局面去抢下一个序号
+      schedulePublish(0)
+      return
+    }
     if (hash === lastHash.value) {
       teamInteractionDraft.value = null
       if (finishingSetup) pendingSetupWriteSide.value = null
@@ -1107,11 +1127,37 @@ export const useOnlineStore = defineStore('online', () => {
     }
   }
 
+  /**
+   * 把本机状态写进房间（对外入口）
+   *
+   * 串行化：上一包还在途时，这一包**排在它后面**再发一次，而不是静默 return ——
+   * 否则 `await publishNow()` 的调用方（补发、同步按钮、联机测试的逐步收敛）会误以为
+   * “已经发出去了”，而房间其实还差一手。状态取自真正开跑的那一刻，故不会写入旧快照。
+   */
+  function publishNow(asSeat?: OnlineSeatId): Promise<void> {
+    const run = publishTail.then(() => publishOnce(asSeat))
+    publishTail = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return publishTail
+  }
+
   async function pollOnce(force = false): Promise<void> {
+    if (room.value === null) return
+    if (polling) {
+      // 后台 500ms 轮询在途：普通的定时轮询让位，强制刷新等它收尾后自己再读一次
+      if (!force) return
+      const gate = pollGate
+      if (gate !== null) await gate
+    }
+    if (polling || room.value === null) return
     const current = room.value
-    if (current === null || polling) return
     const epoch = lifecycleEpoch
     polling = true
+    pollGate = new Promise<void>((resolve) => {
+      releasePollGate = resolve
+    })
     try {
       // 带上本机已读游标：房间无变化时服务端回 204（本机通道回 null），不再传整包状态。
       const latest = await transport.readRoom(
@@ -1152,6 +1198,11 @@ export const useOnlineStore = defineStore('online', () => {
       if (cause instanceof OnlineError) error.value = cause.message
     } finally {
       polling = false
+      if (releasePollGate !== null) {
+        releasePollGate()
+        releasePollGate = null
+        pollGate = null
+      }
     }
   }
 
