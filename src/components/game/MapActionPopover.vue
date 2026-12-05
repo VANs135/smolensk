@@ -663,7 +663,7 @@ const ruleTags = computed<string>(() => {
 
 .context-action__why {
   font-size: var(--text-xs);
-  color: var(--color-text-dim);
+  color: var(--color-muted);
 }
 
 .context-reason {

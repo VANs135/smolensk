@@ -280,7 +280,8 @@ function onEnterSetup(): void {
     const failure = setup.lastAction
     pendingTutorial.value = false
     // 未选对局模式：提示直接在模式组下方显示，浮层 toast 会盖住事实区（用户 2026-12-04）
-    if (failure?.rule === '2.2' && failure.detail === hotseat.modeIssue) {
+    // 判据取 `hotseat.modeIssue`（store 侧闸门），视图里不比较规则号
+    if (hotseat.modeIssue !== null) {
       modeError.value = true
       return
     }
