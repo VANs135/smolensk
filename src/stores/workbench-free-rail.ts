@@ -20,7 +20,7 @@ import { planFreeRailArrivals } from '@/engine/rules'
 import type { FreeRailCandidate, FreeRailPlan } from '@/engine/rules'
 import { hexLabel, type PendingHexPick } from './workbench-model'
 
-/** 到货 SP 落点域的端口（5 项，2026-11-30 实测）。 */
+/** 到货 SP 落点域的端口（4 项，2026-11-30 实测；面额档放在 facade，见 `supplyArrivalChunkChoices`）。 */
 export interface FreeRailDeps {
   /** 运行期 13.3c 的可卸货格（含货物版，U17 不接延补队） */
   cargoDetrainableHexes: ComputedRef<HexRef[]>
@@ -30,8 +30,6 @@ export interface FreeRailDeps {
   supplyArrivalSp: Ref<number>
   /** 地图点格拾取（facade 的 `function beginHexPick`） */
   beginHexPick: (pick: PendingHexPick) => void
-  /** 本方 SP 算子的印值面额（1/2/3/5…；与初设 `setup.spDenominations` 同源） */
-  spDenominations: ComputedRef<number[]>
 }
 
 /** 余额拆分的一处：图边补给源格 + 该处 SP（每处 ≥ 1） */
@@ -133,14 +131,6 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
    * 缺省 1 ⇒ 每点一格落 1 枚；要整笔落完就点「其余」那一档。
    */
   const supplyArrivalChunk = ref(1)
-
-  /** 到货 SP 的面额（≤ 未落点数；含「其余」＝全部剩余） */
-  const supplyArrivalChunkChoices = computed<number[]>(() => {
-    const unplaced = supplyUnplaced.value
-    if (unplaced <= 0) return []
-    const choices = new Set<number>([...deps.spDenominations.value, unplaced])
-    return [...choices].filter((value) => value > 0 && value <= unplaced).sort((a, b) => a - b)
-  })
 
   /** 设定这一下放几（钳到 [1, 未落点数]） */
   function setSupplyArrivalChunk(n: number): void {
@@ -375,7 +365,6 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     freeRailError,
     supplyUnplaced,
     supplyArrivalChunk,
-    supplyArrivalChunkChoices,
     setSupplyArrivalChunk,
     placeSupplyArrivalSpOneNow,
     beginSupplyArrivalSpPickNow,

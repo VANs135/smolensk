@@ -12625,7 +12625,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     openSupplySourceHexes,
     supplyArrivalSp,
     beginHexPick,
-    spDenominations,
   })
   const {
     freeRailCityHexes,
@@ -12644,10 +12643,22 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     freeRailPlan,
     freeRailError,
     supplyArrivalChunk,
-    supplyArrivalChunkChoices,
     setSupplyArrivalChunk,
     beginSupplyArrivalSpPickNow,
   } = freeRailDomain
+
+  /**
+   * 到货 SP 的面额档（≤ 未落点数；含「其余」＝全部剩余）
+   *
+   * 放在 facade 而不是落点域里：面额来自算子库（`spDenominations`），
+   * 不为此给 `FreeRailDeps` 再开一个端口（端口宽度棘轮只许降）。
+   */
+  const supplyArrivalChunkChoices = computed<number[]>(() => {
+    const unplaced = freeRailDomain.supplyUnplaced.value
+    if (unplaced <= 0) return []
+    const choices = new Set<number>([...spDenominations.value, unplaced])
+    return [...choices].filter((value) => value > 0 && value <= unplaced).sort((a, b) => a - b)
+  })
 
   /** 3.6：本回合补给列车给的额外 SP（未掷或非该结果即 0） */
   const supplyTrainSp = computed<number>(() =>

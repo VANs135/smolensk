@@ -4,7 +4,7 @@
   "files": {
     "workbench-air-barrage-chain.ts": 32,
     "workbench-air-facility.ts": 17,
-    "workbench-air-mission-actions.ts": 23,
+    "workbench-air-mission-actions.ts": 24,
     "workbench-air-mission-derived.ts": 13,
     "workbench-air-primitives.ts": 6,
     "workbench-air-reduction-ledger.ts": 10,
@@ -15,6 +15,7 @@
     "workbench-barrage.ts": 50,
     "workbench-combat-advance.ts": 20,
     "workbench-combat-ignore.ts": 5,
+    "workbench-combat-model.ts": 21,
     "workbench-combat-options.ts": 9,
     "workbench-combat-settle.ts": 15,
     "workbench-construction.ts": 8,
