@@ -2353,13 +2353,39 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (token === undefined || token.hiddenStack === true) return false
     // 只认堆叠栏里真正列出来的那一批（战斗单位 / 编内卡车，且为本方）
     if (!stackTraySelectableIds.value.includes(id)) return false
+    /*
+     * ★ 2026-12-06（用户「彻底解决」）：**作业被显式关掉之后再点这一枚 ⇒ 就地重新立起来**
+     *
+     * Esc / × / 换格 会把 `movePick` 整个销毁（那是对的：作业不在了）。但玩家随后又点回
+     * 同一格的那一枚时，若只补 `stackSelection`，`movePickHere` / 预览交互 / 移动会话都不成立
+     * ——栏里图标亮着、地图上没有可落点、点相邻格也走不动，等于一条死路。
+     * 这里在**移动环节**（闸门 + 显示判据同源）把作业按这一枚重建，恢复「点回来即重新选上」。
+     */
+    if (
+      workbench.movePick === null &&
+      workbench.moveRangeDisplayLive &&
+      workbench.actionAllowedNow('move.order')
+    ) {
+      workbench.beginMovePick(hex, [id])
+      /*
+       * 作业一立起来就会话随之出现，而 `watch(session)` 会把同屏的小窗收掉（两框不同屏）。
+       * 栏的格锚不能只靠那个小窗 ⇒ 同时把这一格**展开**：从此栏跟的是"这一格"，
+       * 会话出现/收起都不再影响它在不在。
+       */
+      if (workbench.movePick !== null && expandedStack.value === null) {
+        expandedStack.value = { hex: { col: hex.col, row: hex.row }, page: 0 }
+      }
+    }
     stackSelection.value = toggleSelection(stackSelection.value, id)
     if (movePickHere(hex)) workbench.setMovePickIds(stackSelection.value)
     /*
-     * 2026-12-05（用户）：「取消选中就停下」——待开拔清单被点空 ⇒ 这一堆本次不开拔，
-     * 移动会话随之收起（栏仍留着，点回来即重新选上）。
+     * 2026-12-05（用户）：「取消选中就停下」——待开拔清单点空 ＝ 这一堆本次不开拔。
+     *
+     * ★ 2026-12-06：**点空只清名单，不销毁作业**。作业（`movePick` 连同它的锚点格）一旦被
+     *   `cancelMovePick()` 销毁，`movePickHere` / `movePickPreviewInteraction` / 移动会话三处
+     *   全断，玩家点回来只剩"图标亮、不能走"（修前实测）。空集是合法状态（再点即恢复），
+     *   销毁只由 Esc / × / 换格这类显式动作触发（见 `cancelSession` 的 move 分支）。
      */
-    if (movePickHere(hex) && (workbench.movePick?.ids.length ?? 0) === 0) workbench.cancelMovePick()
     if (combatSelectionLive.value) workbench.syncCombatParticipants(hex, stackSelection.value)
     if (workbench.barrageActive) workbench.syncBarrageParticipants(hex, stackSelection.value)
     return true
@@ -4711,7 +4737,12 @@ export const useMapViewStore = defineStore('mapView', () => {
       const count = workbench.movePick.ids.length
       return {
         kind: 'move',
-        title: `移动准备 · ${count} 枚`,
+        /*
+         * ★ 2026-12-06：**空集不是"没有作业"**——作业在、名单空时仍然给这条会话，
+         *   标题说"未选单位"，玩家在堆叠栏点回一枚即恢复可落点（见 `selectStackChip`）。
+         *   修前这里随 `ids` 空而整条消失，玩家没有任何入口知道"这一格还开着"。
+         */
+        title: count > 0 ? `移动准备 · ${count} 枚` : '移动准备 · 未选单位',
         rule: '6.1',
         // 2026-12-05（用户）：取子只在下方堆叠栏点，本窗缩成一条收束条
         width: 'min(240px, 72%)',

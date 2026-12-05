@@ -215,6 +215,10 @@ export function createStackPickDomain(ports: StackPickDomainPorts) {
    *
    * 与 `toggleMovePick` 的差别：这里**允许空集**。地图上把最后一枚也点掉是合法操作
    * （玩家只是把这一格全放掉），空集时「确认开拔」按 6.1 给出提示，而不是静默改回"全选"。
+   *
+   * ★ 2026-12-06：**空集不销毁作业**——只把 `ids` 清空，`hex` 与对象都留着。作业的
+   *   存在性（`movePickHex` / 预览交互 / 移动会话）与名单内容解耦以后，"点空再点回"是
+   *   一次普通的状态往返，不需要重建。销毁走 `cancelMovePick()`（Esc / × / 换格）。
    */
   function setMovePickIds(ids: readonly string[]): void {
     const pick = movePick.value
@@ -224,7 +228,12 @@ export function createStackPickDomain(ports: StackPickDomainPorts) {
     pick.ids = [...ids].filter((id) => here.includes(id))
     applyFormationFuelCoverageToIds(pick.ids)
   }
-  /** 放弃取子（不移动任何人） */
+  /**
+   * 放弃取子（不移动任何人）——**唯一的销毁入口**
+   *
+   * 只给显式动作调用：Esc / ×（`map-view.cancelSession`）、换格（`expandStackAt` 重建前）、
+   * 开拔成功（`confirmMovePick` 内部）。点空名单**不**走这里（见 `setMovePickIds`）。
+   */
   function cancelMovePick(): void {
     movePick.value = null
   }

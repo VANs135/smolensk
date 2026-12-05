@@ -109,18 +109,56 @@ describe('堆叠栏跟随移动中的这一堆', () => {
     expect(mapView.stackTrayMovingIds).toEqual([])
   })
 
-  it('★ 待开拔清单被点空 ⇒ 移动会话收起（不开拔）', () => {
+  it('★ 待开拔清单被点空 ⇒ 只清名单、作业还在；点回即恢复（2026-12-06）', () => {
     const { workbench, mapView } = newStores()
     const a = place(workbench, legRecord('axis'), START, 'axis', 'a1')
     mapView.onHexClick(START, { x: 400, y: 300 })
     expect(mapView.session?.kind).toBe('move')
     expect(workbench.movePick?.ids).toEqual([a.instanceId])
 
+    /*
+     * 点空：名单空、**作业与锚点格都还在**、会话仍在（标题转「未选单位」）、可落点撤掉。
+     * 修前这里 `cancelMovePick()` 把作业整个毁掉 ⇒ 后续点回来只剩"图标亮、不能走"。
+     */
     expect(mapView.selectStackChip(a.instanceId)).toBe(true)
-    expect(workbench.movePick).toBeNull()
+    expect(workbench.movePick?.ids).toEqual([])
+    expect(workbench.movePick?.hex).toEqual(START)
     expect(workbench.moveInteraction).toBeNull()
+    expect(mapView.session?.kind).toBe('move')
+    expect(mapView.session?.title).toBe('移动准备 · 未选单位')
+    expect(workbench.groupReachable.hexes).toEqual([])
+
+    // 点回：名单恢复、可落点回来、仍是同一份作业（同一格）
+    expect(mapView.selectStackChip(a.instanceId)).toBe(true)
+    expect(workbench.movePick?.ids).toEqual([a.instanceId])
+    expect(workbench.movePick?.hex).toEqual(START)
+    expect(mapView.session?.title).toBe('移动准备 · 1 枚')
+    expect(workbench.groupReachable.hexes.length).toBeGreaterThan(0)
+
+    // 而且真的能走：点相邻可到达格即开拔
+    const step = workbench.groupReachable.hexes.find((node) => areAdjacent(START, node.hex))?.hex
+    if (step === undefined) throw new Error('起点没有相邻的可到达格')
+    workbench.clickHex(step)
+    expect(workbench.moveInteraction).not.toBeNull()
+    expect(a.hex).toEqual(step)
+  })
+
+  it('★ 作业被 × / Esc 显式关掉后，点回该枚 ⇒ 就地重建，不落进死路', () => {
+    const { workbench, mapView } = newStores()
+    const a = place(workbench, legRecord('axis'), START, 'axis', 'a1')
+    mapView.onHexClick(START, { x: 400, y: 300 })
+    expect(mapView.session?.kind).toBe('move')
+
+    // × 是显式销毁（唯一该销毁的入口）
+    expect(mapView.cancelSession()).toBe(true)
+    expect(workbench.movePick).toBeNull()
     expect(mapView.session).toBeNull()
-    // 栏仍留着（点回来即重新选上），不是整条消失
-    expect(mapView.stackTrayTokens.map((token) => token.id)).toEqual([a.instanceId])
+
+    // 但栏里还列着这一枚：点回来要把作业立起来，而不是只亮个图标
+    expect(mapView.selectStackChip(a.instanceId)).toBe(true)
+    expect(workbench.movePick?.ids).toEqual([a.instanceId])
+    expect(workbench.movePick?.hex).toEqual(START)
+    expect(mapView.session?.kind).toBe('move')
+    expect(workbench.groupReachable.hexes.length).toBeGreaterThan(0)
   })
 })
