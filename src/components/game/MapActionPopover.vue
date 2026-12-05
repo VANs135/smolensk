@@ -321,7 +321,8 @@ const ruleTags = computed<string>(() => {
           v-if="
             target.actions.some(
               (item) =>
-                item.group === group && (item.disabledReason === null || item.alwaysListed === true),
+                item.group === group &&
+                (item.disabledReason === null || item.alwaysListed === true),
             )
           "
           class="context-group"

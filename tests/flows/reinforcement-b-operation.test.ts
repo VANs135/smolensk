@@ -257,10 +257,7 @@ describe('B 增援段操作级实测（剧本 1）', () => {
       expect(w.supplyTableUnplaced).toBe(sp - 1)
     }
     const edges = w.openSupplySourceHexes.filter(
-      (hex) =>
-        city === undefined ||
-        hex.col !== city.hex.col ||
-        hex.row !== city.hex.row,
+      (hex) => city === undefined || hex.col !== city.hex.col || hex.row !== city.hex.row,
     )
     expect(edges.length).toBeGreaterThanOrEqual(2)
     const edgeA = edges[0]!

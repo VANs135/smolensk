@@ -307,7 +307,9 @@ describe('PVP 战斗 9.11 / 9.12 的写权与跨端落盘', () => {
           for (const row of plan.units) {
             const destination = row.destinations[0]
             if (destination === undefined) continue
-            expect(writer.workbench.setRetreatDestinationNow(row.unitId, destination.hex)).toBe(true)
+            expect(writer.workbench.setRetreatDestinationNow(row.unitId, destination.hex)).toBe(
+              true,
+            )
           }
         }
         expect(writer.workbench.confirmCombatRetreats()).toBe(true)
@@ -387,17 +389,3 @@ describe('PVP 战斗 9.11 / 9.12 的写权与跨端落盘', () => {
     guest.online.leaveRoom()
   })
 })
-
-
-
-
-
-
-
-
-
-
-
-
-
-

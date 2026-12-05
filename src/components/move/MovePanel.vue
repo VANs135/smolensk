@@ -28,7 +28,10 @@ const workbench = useWorkbenchStore()
 
 /** 允许移动的环节名（取 `ACTION_GATES` 投影，不在模板里写死） */
 const segmentLabels = computed(() =>
-  workbench.segmentLabelsOfAction('move.order').map((label) => `「${label}」`).join('、'),
+  workbench
+    .segmentLabelsOfAction('move.order')
+    .map((label) => `「${label}」`)
+    .join('、'),
 )
 
 /**
@@ -39,7 +42,8 @@ const segmentLabels = computed(() =>
 const status = computed<string | null>(() => {
   if (workbench.settlementInProgress !== null)
     return `${workbench.settlementInProgress.rule} 结算中，暂不可移动`
-  if (!workbench.actionAllowedNow('move.order')) return `本环节不可移动（仅 ${segmentLabels.value}）`
+  if (!workbench.actionAllowedNow('move.order'))
+    return `本环节不可移动（仅 ${segmentLabels.value}）`
   const block = workbench.movePickBlockNote
   if (block !== null && workbench.moveInteraction === null) return `${block.rule} ${block.text}`
   const held = workbench.overrunZocHeld
@@ -60,7 +64,10 @@ const canPauseTransport = computed(() => {
   if (interaction === null || interaction.finished) return false
   return workbench.moveUnits.some(
     (unit) =>
-      !unit.movementEnded && !unit.isCombat && unit.noncombatTransport > 0 && unit.noncombatKind !== 'organic_truck',
+      !unit.movementEnded &&
+      !unit.isCombat &&
+      unit.noncombatTransport > 0 &&
+      unit.noncombatKind !== 'organic_truck',
   )
 })
 </script>

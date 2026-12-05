@@ -160,7 +160,6 @@ describe('B14d：运输点数阵列（13.2c 合并 / 拆分）', () => {
     // 账本 / 引擎验证页不传 subject ⇒ 照旧全显
     expect(store.transportPointGroupsFor(null)).toHaveLength(4)
   })
-
 })
 
 describe('B14d：付款补给站的点选/取消（12.3b）', () => {

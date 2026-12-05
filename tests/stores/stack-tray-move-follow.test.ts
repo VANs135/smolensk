@@ -124,4 +124,3 @@ describe('堆叠栏跟随移动中的这一堆', () => {
     expect(mapView.stackTrayTokens.map((token) => token.id)).toEqual([a.instanceId])
   })
 })
-

@@ -1268,8 +1268,7 @@ export const useMapViewStore = defineStore('mapView', () => {
      * 2026-11-15 G 段核对：提示与右键入口同源——没有已释放的预备炮兵、也没有航程够的轰炸机时
      * `barrageTargetsNow` 为空，右键敌方格既无菜单也无反馈，hint 不能再教这一步（与 E/F 同处理）。
      */
-    if (workbench.segmentStep?.id === 'exploitation.movement')
-      return '进击移动（11.0a）'
+    if (workbench.segmentStep?.id === 'exploitation.movement') return '进击移动（11.0a）'
     if (workbench.segmentStep?.id === 'exploitation.barrage') {
       if (workbench.barrageTargetsNow.length === 0)
         return '进击轰炸：本环节没有可宣布的轰炸（没有已释放的预备炮兵，也没有航程够的轰炸机）（11.0 / 10.0d）'
@@ -2168,7 +2167,9 @@ export const useMapViewStore = defineStore('mapView', () => {
         if (tokens.has(id)) continue
         const unit = workbench.units.find((item) => item.instanceId === id)
         if (unit === undefined) continue
-        const token = stackTokensAt({ col: unit.hex.col, row: unit.hex.row }).find((item) => item.id === id)
+        const token = stackTokensAt({ col: unit.hex.col, row: unit.hex.row }).find(
+          (item) => item.id === id,
+        )
         if (token !== undefined) tokens.set(id, token)
       }
       return [...tokens.values()]

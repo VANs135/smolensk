@@ -50,6 +50,6 @@ describe('堆叠窗右键：小窗落在地图可视区内', () => {
     expect(src).not.toContain('v-long-press')
     const store = read('src/stores/map-view.ts')
     expect(store).toContain('openUnitContext(hex, token.id, anchor)')
-    expect(store).toContain("fromStackWindow")
+    expect(store).toContain('fromStackWindow')
   })
 })

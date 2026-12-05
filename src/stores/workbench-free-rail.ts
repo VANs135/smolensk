@@ -139,9 +139,7 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     const unplaced = supplyUnplaced.value
     if (unplaced <= 0) return []
     const choices = new Set<number>([...deps.spDenominations.value, unplaced])
-    return [...choices]
-      .filter((value) => value > 0 && value <= unplaced)
-      .sort((a, b) => a - b)
+    return [...choices].filter((value) => value > 0 && value <= unplaced).sort((a, b) => a - b)
   })
 
   /** 设定这一下放几（钳到 [1, 未落点数]） */

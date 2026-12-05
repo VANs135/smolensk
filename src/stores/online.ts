@@ -1023,9 +1023,12 @@ export const useOnlineStore = defineStore('online', () => {
        */
       const prevSession = (room.value?.state as { session?: { session?: unknown } } | undefined)
         ?.session?.session as { status?: { form?: string; question?: unknown } } | null | undefined
-      const prevQuestion = prevSession?.status?.form === 'awaiting' ? prevSession.status.question : null
+      const prevQuestion =
+        prevSession?.status?.form === 'awaiting' ? prevSession.status.question : null
       if (prevQuestion != null) {
-        session.restorePendingQuestion(prevQuestion as Parameters<typeof session.restorePendingQuestion>[0])
+        session.restorePendingQuestion(
+          prevQuestion as Parameters<typeof session.restorePendingQuestion>[0],
+        )
       }
       state = captureOnlineState({
         session,

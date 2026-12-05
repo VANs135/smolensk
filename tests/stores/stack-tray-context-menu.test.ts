@@ -33,7 +33,10 @@ function infantryRecord() {
 }
 
 /** 非移动环节：左键点格＝只读查看 + 摊开（堆叠栏因此有内容） */
-function showStackTray(mapView: ReturnType<typeof stores>['mapView'], workbench: ReturnType<typeof stores>['workbench']) {
+function showStackTray(
+  mapView: ReturnType<typeof stores>['mapView'],
+  workbench: ReturnType<typeof stores>['workbench'],
+) {
   workbench.setPhase('aircraftRefit')
   expect(workbench.setSegmentStepIndex(0)).toBe(true)
   mapView.onHexClick(HEX, { x: 10, y: 10 })
