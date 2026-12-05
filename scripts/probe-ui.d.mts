@@ -8,6 +8,8 @@ import type { Browser, Page } from 'playwright-core'
 export const PROBE_DEFAULT_PORT: number
 export const PROBE_DEFAULT_OUT: string
 export const PROBE_DEFAULT_SCENARIO: string
+/** 组织方式，与 `hotseat.mode` 同名 */
+export const PROBE_MODES: readonly ['solo', 'pvp', 'pve']
 export const HELP_TEXT: string
 
 /** 命令行参数解析结果 */
@@ -15,7 +17,7 @@ export interface ProbeOptions {
   dist: string
   out: string
   scenario: string
-  mode: number
+  mode: 'solo' | 'pvp' | 'pve'
   preset: boolean
   zoom: number
   focus: { x: number; y: number } | null

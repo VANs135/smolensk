@@ -142,7 +142,7 @@ describe('Pre-Turn：先手判定作答即自动推进到 A 段（2.3，用户 2
 describe('Pre-Turn：显示口径与界面其余处一致（中文段名 / 天气）', () => {
   it('结算记录的阶段名用中文「回合准备 / 准备」，不混英文 Pre-Turn', () => {
     const columns = readFileSync('src/render/settlement-log-columns.ts', 'utf8')
-    const workbench = readStoreSource('workbench')
+    const workbench = readStoreSource()
     expect(columns).toContain("preTurn: '准备'")
     expect(workbench).toContain("preTurn: '回合准备'")
     expect(columns).not.toContain("preTurn: 'Pre-Turn'")
