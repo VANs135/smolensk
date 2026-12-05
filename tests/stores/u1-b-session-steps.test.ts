@@ -415,8 +415,12 @@ describe('U1-b 源码守卫：只在门里出一件，旧判定不留两份', ()
     }
 
     const move = read('components/move/MovePanel.vue')
-    for (const id of ['move:pick', 'move:continue']) {
-      expect(move).toContain(`item="${id}"`)
+    /*
+     * 2026-12-05（用户）：「移动窗只留一个小窗口、两个按钮」⇒ 取子（move:pick）与收束（move:continue）
+     * 不再拆成两道门，窗里只有一条状态 + 收束键；分步门一个都不该有。
+     */
+    for (const dead of ['move:pick', 'move:continue']) {
+      expect(move, `仍残留分步门 ${dead}`).not.toContain(`item="${dead}"`)
     }
     // 用户 2026-11-10：加油入口改为右键 ⇒ 移动准备窗不再有「支付燃料」步
     expect(move).not.toContain('item="move:fuel"')

@@ -29,7 +29,7 @@ import type { StatusView } from '@/components/game/status-view'
 import { statusHeadTitleOf } from '@/components/game/status-view'
 import type { AuxCardView } from '@/stores/containers'
 import { MapCanvas, MapDock } from '@/components/map'
-import { MovePanel, MoveSettlementDock } from '@/components/move'
+import { MovePanel } from '@/components/move'
 import OnlineRoomPanel from '@/components/online/OnlineRoomPanel.vue'
 import { FuelPanel } from '@/components/fuel'
 import { BreakoutPanel } from '@/components/breakout'
@@ -44,7 +44,7 @@ import { SupplyPanel } from '@/components/supply'
 import SupplyPhasePanel from '@/components/supply/SupplyPhasePanel.vue'
 import { TutorialGuide } from '@/components/tutorial'
 import { provideUiMode } from '@/components/ui-mode'
-import { useBoxRail, useTopBoxRail } from '@/components/game/box-rail'
+import { useBoxRail, useTopBoxRail, type TopBoxButton } from '@/components/game/box-rail'
 import { useOnlineTableIsolation } from '@/components/game/online-isolation'
 import { VictoryDialog } from '@/components/victory'
 import type { HexRef } from '@/data'
@@ -265,30 +265,10 @@ const airStageTitle = computed(() => {
   return '选飞机发起任务'
 })
 /**
- * p48：只把「已开拔、无突袭待决」的单纯移动压成 430 结算抽屉；
- * 开拔勾选、突袭参战、ZOC 处置仍走完整 MovePanel，避免把分支入口压没。
+ * 2026-12-05（用户）：「移动窗只留一个小窗口、两个按钮」——
+ * 移动/突袭不再分「430 结算抽屉」与「完整操作链」两套，统一收成一条收束条
+ * （`MovePanel`）；取子、放下、参突拆分都在下方堆叠栏里点。
  */
-const moveSettlementCompact = computed(
-  () =>
-    session.value?.kind === 'move' &&
-    workbench.moveInteraction !== null &&
-    workbench.overrunZocHeld === null &&
-    workbench.overrunContext === null &&
-    /*
-     * 2026-12-03：这里原来判 `overrunCandidateUnits.length === 0`，但它列出的是
-     * **仍在移动的单位**——只要还在走就非空，p48 紧凑窗因此永远不出现，实战里一直
-     * 落到完整 MovePanel。真正的「没有突袭待决」是**没有可突袭目标**。
-     */
-    workbench.overrunTargets.length === 0,
-)
-const moveSettlementTitle = computed(() => {
-  const names = workbench.moveUnits
-    .filter((unit) => !unit.movementEnded)
-    .map((unit) => unit.name)
-    .join(' + ')
-  return names === '' ? '移动结算（6.1）' : `移动结算（6.1）· ${names}`
-})
-
 const sessionTitle = computed(() => {
   const current = session.value
   if (current === null) return ''
@@ -298,7 +278,6 @@ const sessionTitle = computed(() => {
    * 「炮击（10.1） · 格 10.28 · 选飞机发起任务」。ops 自带「格 X · 任务」标题，不再加副题。
    */
   if (current.kind === 'air') return `${current.title} · ${airStageTitle.value}`
-  if (current.kind === 'move' && moveSettlementCompact.value) return moveSettlementTitle.value
   return current.title
 })
 
@@ -361,20 +340,15 @@ function toggleDrawer(next: TableDrawer): void {
   openDrawer(next)
 }
 
-/** p49/p50：顶栏盒按钮 → 已有盒卡则开贴图窗；没有独立卡的盒（损毁池 / 特殊补员 / 剧本抽取 / 图边）开单盒抽屉 */
-function openTopBox(button: { key: string; label: string; box: { id: string } | null }): void {
-  const cardKind: Record<string, string> = { deadPile: 'dead_pile', airBox: 'air_box' }
-  const kind = cardKind[button.key]
-  if (kind !== undefined) {
-    const card = containers.cardViewsOf(topBoxRail.side.value).find((item) => item.boxKind === kind)
-    if (card !== undefined) {
-      containers.setPopupCard(card.id)
-      return
-    }
-  }
-  boxSheetId.value = button.box?.id ?? null
-  boxSheetTitle.value = button.label
-  openDrawer('box')
+/**
+ * 2026-12-05：顶栏只剩三枚盒，全部落在**盒卡**上（死人堆 / 地图外空军盒 / 地图外盒）。
+ * 点开＝`setPopupCard`；死人堆卡里点单位 → 重建环节照旧可放到图上（行为未改）。
+ */
+function openTopBox(button: TopBoxButton): void {
+  const card = containers
+    .cardViewsOf(topBoxRail.side.value)
+    .find((item) => item.boxKind === button.cardKind)
+  if (card !== undefined) containers.setPopupCard(card.id)
 }
 
 /** 抽屉标题：普通抽屉取 `drawers`，单盒抽屉取当次点的盒名 */
@@ -974,7 +948,6 @@ onBeforeUnmount(() => {
               />
               <UnitPanel v-else-if="session.kind === 'unit'" />
               <FuelPanel v-else-if="session.kind === 'fuel'" />
-              <MoveSettlementDock v-else-if="moveSettlementCompact" />
               <MovePanel v-else />
             </MapDock>
           </template>

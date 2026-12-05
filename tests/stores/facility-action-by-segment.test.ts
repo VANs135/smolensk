@@ -206,6 +206,17 @@ describe('设施 × 环节：能不能"对它操作"由规则书定', () => {
     expect(mapView.unitActionAvailableAt('tp-1')).toBe(false)
   })
 
+  it('★ 13.2c 末句：编内卡车不是可拆并的点数面额 ⇒ 不出合并/拆分，也不出转延补队（13.2g）', () => {
+    const { workbench, mapView } = s
+    place(workbench, 'organic_truck', 'ot-1')
+    enter(workbench, 'movement', 'movement.modeAndMovement')
+    const keys = mapView.unitActionOptions('ot-1').map((item) => item.key)
+    // 13.2c：不同类型永不可合并，"这一限制也包括编内卡车"
+    expect(keys).not.toContain('move.transportMerge')
+    // 13.2g：编内卡车不能合并为延补队
+    expect(keys).not.toContain('move.extenderConvert')
+  })
+
   it('★ 运输点：同格没货、车也空 ⇒ 13.2f 不列（只余 13.2c 合并拆分）', () => {
     const { workbench, mapView } = s
     place(workbench, 'transport_point', 'tp-1')

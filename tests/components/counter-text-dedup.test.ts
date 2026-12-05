@@ -10,13 +10,19 @@ const read = (path: string): string => readFileSync(path, 'utf8')
  * 名字 / A·AR·MA 等印值不再平铺成一行文字；图上没有的状态（DG / 已动完）只作角标或悬停。
  */
 describe('算子图与文字去重', () => {
-  it('左键堆叠窗：chip 不再有文字行，信息走 title 与角标', () => {
-    const src = read('src/components/game/MapActionPopover.vue')
-    expect(src).not.toContain('chip__label')
-    expect(src).toContain(':title="chipTitle(unit, unit.id)"')
-    expect(src).toContain('chip__flag')
-    // 飞机 chip 也不写字，机名只在 title
-    expect(src).toContain(':title="air.name"')
+  it('堆叠栏：chip 不再有文字行，信息走 title 与角标', () => {
+    /*
+     * 2026-12-05（用户）：算子清单只剩下方堆叠栏一条 ⇒ 这条口径的落点从
+     * `MapActionPopover.vue` 搬家到 `StackTray.vue`（窗内已不列算子）。
+     */
+    const popover = read('src/components/game/MapActionPopover.vue')
+    expect(popover).not.toContain('chip__label')
+    const tray = read('src/components/game/StackTray.vue')
+    expect(tray).not.toContain('chip__label')
+    expect(tray).toContain(':title="chipTip(token)"')
+    expect(tray).toContain('tray__chip--off')
+    // 机名 / 印值只在 title，不铺文字行
+    expect(tray).not.toContain('{{ token.name }}')
   })
 
   it('选炮击 / 轰炸单位：只留图与图上没有的瞄距角标', () => {
@@ -39,6 +45,7 @@ describe('算子图与文字去重', () => {
   it('决策队列：有图就不再用文字重复名称，无图才退回文字', () => {
     const src = read('src/components/game/DecisionQueue.vue')
     expect(src).toContain('v-if="item.imageUrl === null" class="queue__label"')
-    expect(src).toContain('v-if="placement.imageUrl === null" class="queue__label"')
+    // 2026-12-05 v32：已落项清单（旧 roster 行）已删 ⇒ 只剩阵列卡这一处文字回退
+    expect(src).not.toContain('placement.imageUrl')
   })
 })

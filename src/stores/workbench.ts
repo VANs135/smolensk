@@ -14,7 +14,7 @@ import { createAirBarrageChainDomain } from './workbench-air-barrage-chain'
 import { createRootState } from './root-state'
 import { pvpViewerLocked } from './pvp-gate'
 import { createMovementDomain } from './workbench-move'
-import { createStackPickDomain } from './workbench-stack-pick'
+import { createStackPickDomain, overrunCandidatesOfPick } from './workbench-stack-pick'
 import { createFuelDomain } from './workbench-fuel'
 import { createCombatOptionsDomain } from './workbench-combat-options'
 import { createCombatSettleDomain } from './workbench-combat-settle'
@@ -46,6 +46,7 @@ import {
   rulesConstants,
   scenarios,
   unitsAxis,
+  unitsSoviet,
 } from '@/data'
 import {
   HEX_DIRECTIONS,
@@ -5504,7 +5505,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (view === null)
       return {
         rule: '6.1',
-        text: '该格不在所选单位的可到达范围内（6.1）：点地图高亮格开拔',
+        text: '该格不在所选单位的可到达范围内（6.1）',
       }
     const direct = evaluateStep(moveContext.value, view.id, hex)
     // 单步判定对「远处的格」只会回 notAdjacent（那不是原因，是距离）⇒ 继续做最后一格分析
@@ -5528,7 +5529,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     return {
       rule: '6.1a',
-      text: `走不到 ${hex.col}.${hex.row}：MA 不足或路线被地形截断（6.1a）：点地图高亮格开拔`,
+      text: `走不到 ${hex.col}.${hex.row}：MA 不足或路线被地形截断（6.1a）`,
     }
   }
 
@@ -5554,27 +5555,23 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    *   但 4.5a-A 明写这一枚「要么结束移动、要么进行突袭」⇒ 停车**不等于**丧失突袭资格。
    *   （反过来，因 6.1f 主动放下、8.1f 选项撤退、走完 MA 等而结束的单位**不在**账本里 ⇒ 不再可突袭。）
    */
-  const overrunCandidateUnits = computed<ConsoleUnit[]>(() =>
-    moveUnits.value.filter(
+  const overrunCandidateUnits = computed<ConsoleUnit[]>(() => {
+    const live = moveUnits.value.filter(
       (unit) => !unit.movementEnded || zocStoppedMoveUnitIds.value.includes(unit.instanceId),
-    ),
-  )
-
+    )
+    if (live.length > 0) return live
+    const pick = movePick.value
+    if (pick === null || !moveRangeDisplayLive.value || !actionAllowedNow('move.order')) return []
+    return overrunCandidatesOfPick(pick.ids, movePickPoolAt(pick.hex))
+  })
   /**
    * 突袭发起格（4.5a-A：停车后仍在原地 ⇒ 取候选里第一枚的当前格）
    *
-   * ★ 8.1g：已锁定参突者（`overrunParticipantIds`）时**以它们所在格为准**——
-   *   参突者必须同格（8.1 的资格判据之一），而候选里第一枚未必是被锁定的那一枚
-   *   （例：混编堆叠里步行单位走到了别处，停车的轮式单位才是要突袭的那一批）。
-   *   不按参突者取格的话，"进 ZOC 后立即突袭"这一路会从错误的格子发起（第六批 BUG ①）。
+   * 2026-12-05（用户）：参突名单不再单独勾选——仍在移动者就是参突者，要留驻就在堆叠栏把它点掉
+   * （`dropUnitFromMove`，它随即退出候选）⇒ 这里就是候选第一枚的所在格。
    */
   const overrunStackHex = computed<HexRef | null>(() => {
-    const pinned = overrunParticipantIds.value
-    const pool =
-      pinned.length > 0
-        ? moveUnits.value.filter((unit) => pinned.includes(unit.instanceId))
-        : overrunCandidateUnits.value
-    const unit = pool[0]
+    const unit = overrunCandidateUnits.value[0]
     return unit === undefined ? null : { col: unit.hex.col, row: unit.hex.row }
   })
 
@@ -5800,19 +5797,16 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   )
 
   /**
-   * 8.1g：本次突袭的**参突单位**（空数组 ＝ 仍在移动的全部单位）
+   * 8.1g：本次突袭的**参突单位**（＝此刻仍在移动的那一批）
    *
-   * 「一个堆叠进行突袭时，堆叠中的**部分单位**可以留在原地（8.1h：它们仍计入 4.8a，
-   *  但不参突、也不受结果影响）」——故这是一份显式选择，而不是「整堆叠一律参突」。
+   * 规则原文允许「堆叠中部分单位留在原地」（8.1h），但**不留了怎么办**只有一条：
+   * 不参突的单位必须在原地停下（6.1f「离开堆叠即不得再移动」）。故 2026-12-05（用户）
+   * 不再提供"参突勾选"这份额外设置——玩家在堆叠栏（或地图上）点掉某一枚，它就停下、
+   * 随之退出候选；仍在移动的就是参突的。
    */
-  const overrunParticipantIds = ref<string[]>([])
-
-  /** 8.1g：勾选/取消一个参突单位 */
-  function toggleOverrunParticipant(instanceId: string): void {
-    overrunParticipantIds.value = overrunParticipantIds.value.includes(instanceId)
-      ? overrunParticipantIds.value.filter((id) => id !== instanceId)
-      : [...overrunParticipantIds.value, instanceId]
-  }
+  const overrunParticipantIds = computed<string[]>(() =>
+    overrunCandidateUnits.value.map((unit) => unit.instanceId),
+  )
 
   /**
    * 8.1b：本次突袭里**没跟上的单位**那一行提示（没有落下者 ⇒ null）
@@ -5826,12 +5820,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const overrunSplitNow = computed(() => {
     const hex = overrunStackHex.value
     if (hex === null) return null
-    // 4.5a-A：同上 —— 停车者仍可作为参突者被勾选
+    // 4.5a-A：同上 —— 停车者仍可作为参突者
     const movingIds = overrunCandidateUnits.value.map((unit) => unit.instanceId)
-    const chosen =
-      overrunParticipantIds.value.length > 0
-        ? overrunParticipantIds.value.filter((id) => movingIds.includes(id))
-        : movingIds
     return splitOverrunStack({
       side: actingSide.value,
       friendlyUnits: unitsAt(hex).map((unit) => ({
@@ -5839,7 +5829,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         re: unit.re,
         isCombat: unit.isCombat,
       })),
-      participantIds: chosen,
+      participantIds: movingIds,
     })
   })
 
@@ -5954,15 +5944,13 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    *
    * 候选＝**当前格的相邻敌方格**（8.1d：每次针对一个相邻敌方格）。资格一律交给
    * `engine/rules/overrun.ts#overrunEligibility`（本层不重算规则），界面据此画紫环，
-   * 玩家点它即发起突袭。
+   * 玩家点它即发起突袭——**待开拔时也铺**：点环＝同一击开拔并突袭（2026-12-05）。
    *
-   * R12（K2）：修前还把「悬停/预览终点相邻的敌方格」作为虚线环塞进集合，注释称点它会
-   * “先沿路径走过去再突袭”，但 `overrunNow` 从不执行走路，且指针移到该环上时预览终点
-   * 改变、环随即消失，点击落到普通移动分支报 6.3b。该入口不可实现（8.1b 的进格费与
-   * 8.1 的起突位置都以“此刻相邻”为前提），故只保留相邻环。
+   * R12（K2）：修前还把「预览终点相邻的敌方格」当虚线环塞进集合，注释称点它会“先沿路径走过去
+   * 再突袭”，但 `overrunNow` 从不执行走路。8.1b 的进格费与 8.1 的起突位置都以“此刻相邻”为前提。
    */
   const overrunTargets = computed<WorkbenchOverrunTarget[]>(() => {
-    const interaction = moveInteraction.value
+    const interaction = moveInteraction.value ?? movePickPreviewInteraction.value
     const from = overrunStackHex.value
     if (interaction === null || from === null) return []
     // 用户 2026-11-13：战斗会话进行中不铺紫环（含突袭自己这一场）；收束（finished）即恢复
@@ -6093,20 +6081,17 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * 发起突袭（8.0 / 8.1a）
    *
    * 流程：资格判定（引擎）→ 记下突袭前状态 → 以 `attackType:'overrun'` 走 9.2 九步流程
-   * （与常规战斗同一条路，只是奇袭表用 9.8 的 overrun 行、且 9.13b-B 不给进击标记）；
-   * 结算到推进步时再由 `settleOverrunMove` 把 3 MP 与进格记回移动交互。
-   *
-   * ★ **8.1g / 8.1h 的堆叠拆分**：参突单位由 `overrunParticipantIds` 指定（缺省＝仍在移动的全部
-   *   单位，此时行为与修前一致）；未被指定的单位**留在原格**（8.1h：仍计入 4.8a，但不参突、
-   *   也不受突袭结果影响）。拆分口径的唯一实现是引擎的 `splitOverrunStack`。
+   * （与常规战斗同一条路，奇袭表用 9.8 的 overrun 行、9.13b-B 不给进击标记）；3 MP 与进格
+   * 到推进步再由 `settleOverrunMove` 记回移动交互。
+   * ★ 8.1g / 8.1h 的堆叠拆分见引擎 `splitOverrunStack`；未指定者留原格（仍计 4.8a）。待开拔时也
+   *   受理——突袭可以就是本次移动的第一个操作（2026-12-05）。
    */
   function overrunNow(hex: HexRef): boolean {
     if (!canReplaceCombat() || !canReplaceBarrage()) return false
     if (!requireAction('move.overrun', '突袭')) return false
-    const interaction = moveInteraction.value
     // 4.5a-A：发起格取突袭候选（含"进 ZOC 停车但仍可突袭"者），不是 `activeMoveUnits`
     const from = overrunStackHex.value
-    if (interaction === null || from === null) {
+    if (from === null) {
       pushLog('warning', '先选中己方单位/堆叠并开始移动，再点相邻敌方格发起突袭（8.0）', '8.0')
       return false
     }
@@ -6131,9 +6116,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
 
     /*
-     * 8.1g / 8.1h：参突单位是**仍在移动（含因进 ZOC 停车）的单位中合格的一批**。
-     *   未显式勾选时＝全部合格者；不合格者（DG 5.10b / MP<3 8.1a / 不可攻击）不参突，
-     *   也不得阻塞其余单位（8.1h 允许其留驻、仍计 4.8a）。
+     * 8.1g / 8.1h：参突单位＝**仍在移动（含因进 ZOC 停车）的单位中合格的一批**（引擎判定）。
+     *   不合格者（DG 5.10b / MP<3 8.1a / 不可攻击）不参突，也不得阻塞其余单位（8.1h 允许其留驻、仍计 4.8a）。
+     *   要"留驻"就在堆叠栏点掉它（`dropUnitFromMove` ⇒ 已结束移动、退出候选），不再另设勾选面。
      * 拆分（谁参突 / 谁留驻 / 原格战斗 RE）的唯一实现是引擎的 `splitOverrunStack`。
      */
     const candidates = overrunCandidateUnits.value
@@ -6149,10 +6134,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       defenders: defenders.map((unit) => ({ id: unit.instanceId, isCombat: unit.isCombat })),
       mpRemainingOf,
     })
-    const chosen =
-      overrunParticipantIds.value.length > 0
-        ? overrunParticipantIds.value.filter((id) => movingIds.includes(id))
-        : (picked?.participantIds ?? [])
+    const chosen = picked?.participantIds ?? []
     const split = splitOverrunStack({
       side: actingSide.value,
       friendlyUnits: unitsAt(from).map((unit) => ({
@@ -6223,6 +6205,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       )
       return false
     }
+    // 待开拔：8.1/8.1a/8.1b 全部判过才开拔（2026-12-05），拒绝时不留下"开拔了却打不了"的 0 步移动
+    if (moveInteraction.value === null && !confirmMovePick()) return false
 
     /*
      * 8.1b（用户 2026-11-13 裁定）：进格费不够的单位被**落下**——留原格、本次移动结束。
@@ -6629,11 +6613,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   /**
    * ②b：突袭收束/放弃 ⇒ 作废本场战斗的**临时选择器**
    *
-   * 只清选择器（参突 pin 8.1g / 攻方 9.1b / 跟随撤退 9.12d），不动已锁进 `combatState`
-   * 的构成与结算结果。修前这三个 ref 会跨场存活，导致下一场突袭沿用上一场的 id。
+   * 只清选择器（攻方 9.1b / 跟随撤退 9.12d），不动已锁进 `combatState` 的构成与结算结果。
+   * 参突名单已是"仍在移动者"的投影（2026-12-05），没有可清的 pin。
    */
   function clearOverrunSelectionAfterConclusion(): void {
-    overrunParticipantIds.value = []
     combatAttackerIds.value = []
     combatTagalongIds.value = []
   }
@@ -6657,8 +6640,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     lastStep.value = null
     // H7：撤回 / 中止后不再留"移动工具就绪"
     moveLinger.value = false
-    // ②b：上一轮移动里的参突勾选不带到下一轮（否则新堆叠的突袭会沿用旧 id）
-    overrunParticipantIds.value = []
     // 8.1b：本次移动已收束 ⇒ 上一场的「落下名单」提示不再挂
     overrunLeftBehindNotice.value = null
     // 4.5a-A：本次移动已收束 ⇒ 停车账本随之作废
@@ -12629,11 +12610,22 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const supplyTrainHex = ref<HexRef | null>(null)
   /** 最近一次落账结论（供界面回显） */
   const lastFreeRailPlan = ref<FreeRailPlan | null>(null)
+  /**
+   * 本方 SP 算子的印值面额（到货 SP「这一下放几」的可选档；与初设 `setup.spDenominations` 同源）
+   */
+  const spDenominations = computed<number[]>(() => {
+    const library = activeSide.value === 'axis' ? unitsAxis.units : unitsSoviet.units
+    return library
+      .filter((unit) => unit.noncombatKind === 'sp')
+      .map((unit) => unit.noncombatDetails?.spValue ?? 0)
+  })
+
   const freeRailDomain = createFreeRailDomain({
     cargoDetrainableHexes,
     openSupplySourceHexes,
     supplyArrivalSp,
     beginHexPick,
+    spDenominations,
   })
   const {
     freeRailCityHexes,
@@ -12651,6 +12643,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     clearFreeRailEdgeSplit,
     freeRailPlan,
     freeRailError,
+    supplyArrivalChunk,
+    supplyArrivalChunkChoices,
+    setSupplyArrivalChunk,
+    beginSupplyArrivalSpPickNow,
   } = freeRailDomain
 
   /** 3.6：本回合补给列车给的额外 SP（未掷或非该结果即 0） */
@@ -12985,6 +12981,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     clearFreeRailEdgeSplit()
     freeRailEdgeHex.value = null
     supplyArrivalSp.value = 0
+    supplyArrivalChunk.value = 1
     clearArrivalSpGroups()
     return true
   }
@@ -13940,19 +13937,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   /**
-   * 到货 SP 里**还没指定落点**的点数
-   *
-   * 指定了图边余额格 ⇒ 其余全部按 2.1 落到那一格，视为已指定；
-   * 否则＝到货数 − 已勾选的城市格（每格 1 SP）。
+   * 到货 SP 里**还没指定落点**的点数（实现与面额/分放同在 `workbench-free-rail` 域）
    */
-  const supplyTableUnplaced = computed<number>(() => {
-    const sp = Math.max(0, Math.trunc(supplyArrivalSp.value))
-    if (sp === 0) return 0
-    if (freeRailEdgeHex.value !== null) return 0
-    return Math.max(0, sp - freeRailPicked.value.length - freeRailEdgeSplitSp.value)
-  })
+  const supplyTableUnplaced = freeRailDomain.supplyUnplaced
 
-  /** 到货 SP：点地图落 1 SP（城市格每格 1 SP；图边源格＝余额全落那里） */
+  /** 到货 SP：点地图落 SP（城市格每格 1 SP；图边源格＝按面额落这一份，其余仍在默认主落点） */
   function beginSupplyArrivalSpHexPickNow(): boolean {
     if (!rollPlacementOpen.value) {
       pushLog(
@@ -13962,44 +13951,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       )
       return false
     }
-    if (supplyTableUnplaced.value <= 0) return false
-    const picked = new Set(freeRailPicked.value.map((item) => hexLabel(item)))
-    const candidates: HexRef[] = [
-      ...freeRailCityCandidates.value
-        .filter((item) => !picked.has(hexLabel(item.hex)))
-        .map((item) => ({ ...item.hex })),
-      ...openSupplySourceHexes.value.map((item) => ({ ...item })),
-    ]
-    if (candidates.length === 0) {
+    if (!beginSupplyArrivalSpPickNow()) {
       pushLog('warning', '没有可落 SP 的格（13.3c 城市格与图边补给源格都不可用）', '专规 2.1')
       return false
     }
-    beginHexPick({
-      label: '到货 SP 落点（城市格 1 SP；图边源格＝其余全部）',
-      rule: '专规 2.1 / 3.1',
-      candidates,
-      apply: (hex) => placeSupplyArrivalSpOneNow(hex),
-    })
     return true
-  }
-
-  function placeSupplyArrivalSpOneNow(hex: HexRef): boolean {
-    if (supplyTableUnplaced.value <= 0) return false
-    const city = freeRailCityCandidates.value.find(
-      (item) => item.hex.col === hex.col && item.hex.row === hex.row,
-    )
-    if (city !== undefined) {
-      const picked = freeRailPicked.value.some((item) => hexLabel(item) === hexLabel(hex))
-      if (picked) return false
-      toggleFreeRailPick(hex)
-      return true
-    }
-    if (openSupplySourceHexes.value.some((item) => item.col === hex.col && item.row === hex.row)) {
-      pickFreeRailEdgeHex(hex)
-      return true
-    }
-    pushLog('warning', `${hexLabel(hex)} 不能落到货 SP（2.1/3.1）`, '专规 2.1 / 3.1')
-    return false
   }
 
   /** 统一手牌的一条（判据与角标都由 store 给，面板只画） */
@@ -14086,7 +14042,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
             ? '到货 SP（1.6b 补给表 + 2.3c 方面军 2 SP）'
             : '到货 SP（1.6b 补给表）',
         rule: '专规 2.1 / 3.1',
-        detail: '点一下 → 城市格每格 1 SP；点图边补给源格＝其余全落那里（还可再拆到别的图边源格）',
+        detail: '点一下 → 城市格每格 1 SP；图边源格按「这一下放几」的份数落，其余可再分到别的源格',
         count: supplyTableUnplaced.value,
         blocked:
           cityCount === 0 && openSupplySourceHexes.value.length === 0
@@ -21329,7 +21285,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     combatDefenderArChoices,
     nkvdArRequiredNow,
     overrunParticipantIds,
-    toggleOverrunParticipant,
     overrunLeftBehindNotice,
     overrunSplitNow,
     combatDefenderTerrainOptions,
@@ -21648,6 +21603,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     freeRailError,
     lastFreeRailPlan,
     applySupplyArrivalsNow,
+    supplyArrivalChunk,
+    supplyArrivalChunkChoices,
+    setSupplyArrivalChunk,
     arrivalSpGroups,
     arrivalSpGroupTargets,
     setArrivalSpGroup,

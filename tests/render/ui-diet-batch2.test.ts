@@ -58,7 +58,14 @@ describe('批 2：窗内只留当前决定与控件', () => {
     absent('src/components/game/MapActionPopover.vue', '本环节无可用动作')
     absent('src/components/game/MapActionPopover.vue', '这一格正是')
     absent('src/components/game/MapActionPopover.vue', '（9.14：')
-    absent('src/components/game/MapActionPopover.vue', ':disabled="item.disabledReason !== null"')
+    /*
+     * 2026-12-05（用户："专规规定的工程标记入口没了"）：仍只列「这一项此刻能做」的动作，
+     * 唯一例外是 `alwaysListed` 的项（专规 3.5 的两枚建造标记）——它们置灰留一行，
+     * 免得"先结束移动"这种临时状态把整组工程吞掉。除此之外不得按 `disabled` 反选列项。
+     */
+    const menu = templateOf('src/components/game/MapActionPopover.vue')
+    expect(menu).toContain('item.disabledReason === null || item.alwaysListed === true')
+    expect(menu).not.toMatch(/filter\(\s*\(?\w*\)?\s*=>\s*\w+\.disabledReason\s*!==\s*null/)
   })
 
   it('战斗窗删掉一次性结算说明与按钮里的条款号', () => {

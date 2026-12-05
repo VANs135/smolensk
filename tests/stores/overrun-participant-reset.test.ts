@@ -22,13 +22,10 @@ import {
  *   3. 结算里参战的却是 A 单位；
  *   4. 此后无法在该堆叠中改选其它单位。
  *
- * 病灶：`overrunParticipantIds`（8.1g 的参突勾选）在上一场突袭**收束后没有清空**。
- *   · `overrunStackHex` 仍按上一场的参突者取发起格 ⇒ B 的突袭从 A 的格子算；
- *   · `chosen` 仍是 A 的 id（若 A 已结束移动则被过滤成空 ⇒ 6.1g「没有仍在移动中的单位」）；
- *   · 界面按同一份 pin 列候选 ⇒ 在 B 的堆叠里改选不动。
- *
- * 本组只钉三件事：① 收束后参突 pin 与攻方名单清空；② B 再突袭时参战集合只有 B；
- * ③ 普通战斗/炮击不共用这两个选择器（不出现同串号）。
+ * 病灶（当时）：`overrunParticipantIds`（8.1g 的参突勾选）在上一场突袭**收束后没有清空**。
+ *   2026-12-05（用户）**这份勾选面已整体撤掉**——参突名单改成"此刻仍在移动者"的投影，
+ *   要留驻就在堆叠栏点掉那一枚（6.1f 停下）。于是"上一场的 pin 带到下一场"结构上不可能再发生；
+ *   本组保留原来的验收线：B 再突袭时参战集合只有 B、普通战斗不共用突袭的选择器。
  */
 
 const newStore = () => {
@@ -241,8 +238,7 @@ function startOverrun(
     )
     return null
   }
-  // ★ 复现用户路径：玩家先在「突袭参战」里勾过 A（这正是会被带到下一场的 pin）
-  store.toggleOverrunParticipant(attackerId)
+  // 8.1g：参突名单就是"仍在移动者"（2026-12-05 起不再有单独勾选，点掉即停）
   return mover
 }
 
@@ -255,7 +251,7 @@ describe('②b 突袭参战单位串号（用户实测复现）', () => {
     store.resetAll(1)
   })
 
-  it('A 突袭收束 ⇒ 参突 pin 与攻方选择清空（不得留给下一场）', () => {
+  it('A 突袭收束 ⇒ 攻方名单清空；A 仍在移动 ⇒ 仍在参突候选（点掉才停）', () => {
     const pair = pairs[0]!
     const mover = startOverrun(store, pair, 'ov-a', 'def-a')
     expect(mover).not.toBeNull()
@@ -266,8 +262,8 @@ describe('②b 突袭参战单位串号（用户实测复现）', () => {
     if (store.combatState?.step === 'advance') expect(store.confirmCombatAdvance()).toBe(true)
 
     expect(store.combatState?.finished).toBe(true)
-    // 收束后：上一场的参突 pin / 攻方名单都不得残留
-    expect(store.overrunParticipantIds).toEqual([])
+    // 收束后：攻方名单不得残留；A 没被点掉 ⇒ 仍在移动 ⇒ 仍是参突候选（不突袭只能停下）
+    expect(store.overrunParticipantIds).toEqual(['ov-a'])
     expect(store.combatAttackerIds).toEqual([])
     expect(store.combatTagalongIds).toEqual([])
   })
@@ -342,7 +338,6 @@ describe('②b 突袭参战单位串号（用户实测复现）', () => {
     expect(store.overrunNow(first.defender)).toBe(true)
     store.cancelCombat() // 尚未提交补给 ⇒ 允许放弃
     expect(store.combatState).toBeNull()
-    expect(store.overrunParticipantIds).toEqual([])
     expect(store.combatAttackerIds).toEqual([])
     if (store.moveInteraction !== null && store.moveInteraction.finished !== true)
       store.finishMove()

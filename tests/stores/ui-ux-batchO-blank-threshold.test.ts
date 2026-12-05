@@ -19,9 +19,11 @@ import type { Workbench } from '../flows/sop-harness'
 /**
  * 堆叠与格内显示（用户 2026-11-18）
  *
- * ① 点空白：格内地面**能完整显示**（不重叠）的枚数 ≤ 4 ⇒ 整堆全选、不开窗；
- *    > 4 ⇒ 摊开堆叠窗，默认全选战斗单位 + 编内卡车。
+ * ① 点空白：整堆全选、**不开堆叠窗**（满堆也只用下方堆叠栏）；
  * ③ 飞机不进地面堆叠；点空军基地 / 整备段点格 ⇒ 摊开**飞机堆叠窗**。
+ *
+ * 2026-12-05（用户「点格只看下方堆叠栏」）：`IN_HEX_GROUND_CAPACITY` 这条阈值不再决定
+ * "开不开窗"——修前 >4 枚就弹「格 X」大窗挡屏幕，故 ①② 改为"任何枚数都不开窗"。
  */
 
 const HEX: HexRef = { col: 15, row: 10 }
@@ -80,15 +82,15 @@ describe('① 点空白的阈值＝能完整摆下的枚数', () => {
     expect([...(workbench.movePick?.ids ?? [])].sort()).toEqual(['a1', 'a2', 'a3', 'truck'])
   })
 
-  it('> 4 枚：摊开堆叠窗，默认全选战斗单位 + 编内卡车', () => {
+  it('> 4 枚：也只摊开、全选；不开窗（名单交给下方堆叠栏）', () => {
     const { workbench, mapView } = stores()
     for (const id of ['a1', 'a2', 'a3', 'a4', 'a5']) placeInf(workbench, id)
     placeTruck(workbench, 'truck')
 
     clickBlank(mapView)
 
-    expect(mapView.popup).not.toBeNull()
-    expect(mapView.popup?.hex).toEqual(HEX)
+    expect(mapView.popup).toBeNull()
+    expect(mapView.expandedStack?.hex).toEqual(HEX)
     expect([...(workbench.movePick?.ids ?? [])].sort()).toEqual([
       'a1',
       'a2',
@@ -97,9 +99,10 @@ describe('① 点空白的阈值＝能完整摆下的枚数', () => {
       'a5',
       'truck',
     ])
+    expect(mapView.stackTrayTokens.length).toBe(6)
   })
 
-  it('阈值与扇面/页号无关：把该格翻到别的页后，5 枚仍走开窗分支', () => {
+  it('满堆翻到别的页再点空白：同样不开窗', () => {
     const { workbench, mapView } = stores()
     for (const id of ['a1', 'a2', 'a3', 'a4', 'a5']) placeInf(workbench, id)
     mapView.expandStackAt(HEX)
@@ -108,13 +111,13 @@ describe('① 点空白的阈值＝能完整摆下的枚数', () => {
     const center = hexCanvasPoint(HEX)
     mapView.onHexClick(HEX, { x: 10, y: 10 }, { x: center.x, y: center.y + 50 }, 1)
 
-    expect(mapView.popup).not.toBeNull()
+    expect(mapView.popup).toBeNull()
     expect((workbench.movePick?.ids ?? []).length).toBe(5)
   })
 })
 
 describe('③ 飞机不进地面堆叠，基地/整备开飞机窗', () => {
-  it('点空军基地格空白 ⇒ 飞机堆叠窗（airFocus），地面仍全选', () => {
+  it('移动环节点空军基地格空白 ⇒ 飞机窗让路：只摊开、不开窗（下方堆叠栏列地面）', () => {
     const { workbench, mapView } = stores()
     for (const id of ['a1', 'a2']) placeInf(workbench, id)
     placeGround(workbench, airBaseRecord(1), HEX, 'axis', 'base-1')
@@ -122,9 +125,9 @@ describe('③ 飞机不进地面堆叠，基地/整备开飞机窗', () => {
 
     clickBlank(mapView)
 
-    expect(mapView.popup?.airFocus).toBe(true)
-    expect((mapView.popupContent?.airUnits ?? []).map((air) => air.instanceId)).toEqual(['f1'])
+    expect(mapView.popup).toBeNull()
     expect([...(workbench.movePick?.ids ?? [])].sort()).toEqual(['a1', 'a2'])
+    expect(mapView.stackTrayTokens.length).toBe(2)
   })
 
   it('整备段点格 ⇒ 同一张飞机堆叠窗（带 15.1 整备入口）', () => {

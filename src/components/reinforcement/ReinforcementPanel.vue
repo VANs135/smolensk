@@ -1163,6 +1163,29 @@ function beginTotalPlacement(handId: string | null): void {
               </BaseButton>
             </label>
           </div>
+          <!--
+            专规 2.1 / 3.1（用户 2026-12-05「增援的 SP 能同初设的一样分开放置」）：
+            城市格恒 1 SP；图边源格按这一份落 —— 选面额后点源格，余额可继续分到别的源格。
+            联机/对局里的会话窗（embedded）也要给这一排，否则面额只能在面板外定。
+          -->
+          <div
+            v-if="workbench.supplyArrivalChunkChoices.length > 0"
+            class="row"
+            data-testid="roll-sp-chunk"
+          >
+            <span class="muted num">
+              到货 SP 这一下放几 · 余 {{ workbench.supplyTableUnplaced }}
+            </span>
+            <BaseButton
+              v-for="choice in workbench.supplyArrivalChunkChoices"
+              :key="`sp-chunk:${choice}`"
+              :variant="workbench.supplyArrivalChunk === choice ? 'primary' : 'secondary'"
+              size="sm"
+              @click="workbench.setSupplyArrivalChunk(choice)"
+            >
+              {{ choice === workbench.supplyTableUnplaced ? `其余 ${choice}` : choice }}
+            </BaseButton>
+          </div>
           <!-- 已落位的算子：右键收回（只在本段有效）；SP 落点是账本，仍在下一行点收回 -->
           <div v-if="!embedded && placedRollCards.length > 0" class="row">
             <span class="muted num">{{
@@ -1194,8 +1217,9 @@ function beginTotalPlacement(handId: string | null): void {
           </div>
           <div
             v-if="
-              !embedded &&
-              (workbench.freeRailPicked.length > 0 || workbench.freeRailEdgeHex !== null)
+              workbench.freeRailPicked.length > 0 ||
+              workbench.freeRailEdgeHex !== null ||
+              workbench.freeRailEdgeSplit.length > 0
             "
             class="row"
             data-testid="roll-hand-sp-placed"
@@ -1217,6 +1241,15 @@ function beginTotalPlacement(handId: string | null): void {
               @click="workbench.pickFreeRailEdgeHex(null)"
             >
               图边 {{ hexLabel(workbench.freeRailEdgeHex) }}（余额）↺
+            </BaseButton>
+            <BaseButton
+              v-for="item in workbench.freeRailEdgeSplit"
+              :key="`sp-split:${hexLabel(item.hex)}`"
+              variant="ghost"
+              size="sm"
+              @click="workbench.setFreeRailEdgeSplitSp(item.hex, 0)"
+            >
+              图边 {{ hexLabel(item.hex) }} {{ item.sp }} SP ↺
             </BaseButton>
           </div>
           <!-- 专规 2.1/3.1：余额允许拆成多处落到图边源格（单机/联机同一条路径） -->

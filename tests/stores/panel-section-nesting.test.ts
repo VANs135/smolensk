@@ -206,41 +206,28 @@ describe('分段块的**结构**不变量（空块 / 段错位都会红）', () 
     }
   })
 
-  it('★ MovePanel：每块都挂在**本环节闸门**上，且块内确有正文', () => {
+  it('★ MovePanel：一条收束条，仍按本环节闸门说话，不再有分块', () => {
     const panel = readFileSync('src/components/move/MovePanel.vue', 'utf8')
     /*
-     * ★ 用户 2026-10-25「每个阶段/环节只能出现该环节可用 UI」：
-     *   修前移动面板一屏铺开（改模式 / 开始移动 / 释放预备 / 燃料 / 收束），
-     *   在 B 增援、D 补给、F 战斗等环节照旧全显 —— 点了才被闸门拒。
-     *   现在每块问 `actionAllowedNow(...)`：6.1/8.0/12.5 跟 C/E/G 移动环节。
-     *   5.4a 改模式、5.7b 释放预备均已从本面板移除（唯一入口＝右键菜单）。
+     * ★ 用户 2026-10-25「每个阶段/环节只能出现该环节可用 UI」；
+     *   2026-12-05（用户）「移动窗只留一个小窗口」⇒ 从"每块问闸门的一屏"收成**一条状态 + 收束键**：
+     *   不可移动时状态行明说（`actionAllowedNow('move.order')`），不再按块收敛。
      */
-    for (const flag of ['canMove', 'canOverrun']) {
-      expect(panel, `MovePanel 缺 ${flag} 投影`).toContain(flag)
-    }
+    expect(panel, 'MovePanel 没问 move.order 的闸门').toContain("actionAllowedNow('move.order')")
     expect(panel, 'MovePanel 不得再有改模式入口').not.toContain('canChangeMode')
-    for (const key of ['move.order', 'move.overrun']) {
-      expect(panel, `MovePanel 没问 ${key} 的闸门`).toContain(`actionAllowedNow('${key}')`)
-    }
     expect(panel, '释放预备只留右键入口，移动窗不得再挂').not.toContain(
       "actionAllowedNow('reserve.release')",
     )
-    /*
-     * ★ 用户 2026-11-10：加油唯一入口＝右键 ⇒ 付款区已移出移动准备窗；
-     *   这里反向钉住"移动窗不再挂供应闸门、不再有付款按钮"。
-     */
+    /* 用户 2026-11-10：加油唯一入口＝右键 ⇒ 移动窗不挂供应闸门、没有付款按钮 */
     expect(panel).not.toContain("actionAllowedNow('supply.fuel')")
     expect(panel).not.toContain('workbench.payFuel()')
     const fuelPanel = readFileSync('src/components/fuel/FuelPanel.vue', 'utf8')
     expect(fuelPanel).toContain('workbench.payFuel()')
 
-    const blocks = blocksOf(panel, 'can')
-    expect(blocks.length, '移动面板应有若干按闸门收敛的块').toBeGreaterThanOrEqual(2)
-    for (const block of blocks) {
-      expect(
-        block.body.length,
-        `${block.expr}（第 ${block.openLine} 行，<${block.tag}>）是空段`,
-      ).toBeGreaterThan(minBody(block) - 1)
+    // 收束条：不再有分块容器（空段 / 段错位无从发生）
+    expect(panel).not.toContain('class="block"')
+    for (const block of blocksOf(panel, 'can')) {
+      expect(block.body.length, `${block.expr}（第 ${block.openLine} 行）是空段`).toBeGreaterThan(0)
     }
   })
 

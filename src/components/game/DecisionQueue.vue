@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { BaseButton, BaseIcon } from '@/components/base'
+import { BaseButton } from '@/components/base'
 import { onlineTeamSeatOccupied } from '@/net/online-types'
 import { useOnlineStartGate } from './use-online-start-gate'
 import {
@@ -110,22 +110,6 @@ watch(
   { immediate: true },
 )
 
-/** 头部的进度 chip（已落 / 应落）：来源＝各段卡片的 placed/total + 已完成项 */
-const progressTotal = computed(
-  () =>
-    stacks.value.reduce(
-      (total, stack) => total + stack.items.reduce((sum, item) => sum + item.total, 0),
-      0,
-    ) + setup.completedPlacements.reduce((total, item) => total + item.total, 0),
-)
-const progressDone = computed(
-  () =>
-    stacks.value.reduce(
-      (total, stack) => total + stack.items.reduce((sum, item) => sum + item.placed, 0),
-      0,
-    ) + setup.completedPlacements.reduce((total, item) => total + item.placed, 0),
-)
-
 /** 当前轮到哪一方布设（null = 不分方 / 两方都已确认） */
 const cursorSide = computed(() => setup.setupSideCursor)
 
@@ -178,12 +162,6 @@ const teamBalanceCount = computed(
 )
 /** 轴心专属义务（ch10 西移 / 专规 3.4b SP 归属 / 13.2h 卡车满载）只在轴心窗口露出 */
 const axisWindow = computed(() => cursorSide.value === null || cursorSide.value === 'axis')
-/** 已完成项也按游标切方，避免苏联窗口里混着轴心的布置清单 */
-const viewerCompleted = computed(() =>
-  cursorSide.value === null
-    ? setup.completedPlacements
-    : setup.completedPlacements.filter((item) => item.side === cursorSide.value),
-)
 
 function sideName(side: 'axis' | 'soviet'): string {
   return side === 'axis' ? '轴心国' : '苏联'
@@ -237,7 +215,7 @@ const airFaceSections = computed<readonly AirFaceSection[]>(() => {
   }).filter((group) => group.count > 0)
 })
 
-/** 点某一栏的某一枚 ⇒ 让 store 把**这一枚**换到待落位位，并高亮地图基地格 */
+/** 点某一栏的某一枚 ⇒ 让 store 把**这一枚**换进当前落位，并高亮地图基地格 */
 function pickAir(item: SetupPlacing, chip: AirChip): void {
   if (cardBlocked(item)) return
   setup.beginAirPlacement(item.side, item.entryIndex, chip.status, chip.reduced)
@@ -268,32 +246,13 @@ function sendAirToBox(chip: AirChip): void {
   setup.placeAirInOffMapBoxNow(chip.item.side, chip.item.entryIndex, chip.faceIndex)
 }
 
-const setupBoxSide = computed(() => (setup.finished ? null : setup.setupSideCursor))
-const setupBoxAircraft = computed(() =>
-  workbench.airUnits.filter(
-    (air) => air.side === setupBoxSide.value && workbench.airBoxMembers.includes(air.instanceId),
-  ),
-)
-const rosterOpen = ref(false)
-watch([setupBoxSide, () => setup.scenarioId], () => {
-  rosterOpen.value = false
+/** 地图外空军盒里本方现有的飞机（飞机段选中杆右缘 `盒 N` 用） */
+const setupBoxAircraft = computed(() => {
+  const side = setup.finished ? null : setup.setupSideCursor
+  return workbench.airUnits.filter(
+    (air) => air.side === side && workbench.airBoxMembers.includes(air.instanceId),
+  )
 })
-
-/**
- * 点空军槽（原 `GameTableView.pickAirBox` 同一套判据，搬到面板内）：
- * ① 正在放的那一枚是飞机且可入盒 ⇒ 直接入盒（专规 1.4a）；② 否则展开/收起名册。
- */
-function onSlotClick(): void {
-  const item = setup.placing
-  if (item?.kind === 'air' && setup.canPlaceAirInOffMapBox(item.side, item.entryIndex)) {
-    setup.placeAirInOffMapBoxNow(item.side, item.entryIndex, item.faceIndex)
-    return
-  }
-  rosterOpen.value = !rosterOpen.value
-}
-
-/** 还没落位的**总枚数**（段条与头部共用） */
-const pendingTotal = computed(() => stacks.value.reduce((total, stack) => total + stack.count, 0))
 
 /** 当前正在地图上选落点的那一项（null = 没在放） */
 const placing = computed(() => setup.placing)
@@ -402,14 +361,13 @@ function sideMark(side: 'axis' | 'soviet'): string {
 
 <template>
   <section class="queue" aria-label="初设" :inert="online.isObserver" @click.stop @wheel.stop>
-    <!-- v32 窗头：主标题 + 规则号（两段式），当前方与进度压在右侧 -->
+    <!-- v32 窗头：主标题 + 规则号（两段式）；当前方压在右侧（枚数只在段条上说，窗头不再报总数） -->
     <header class="queue__head">
       <span class="queue__title">初设与开局</span>
       <i class="queue__rule">IV / 2.2</i>
       <span v-if="cursorSide !== null" class="queue__current" :data-side="cursorSide">
         {{ sideName(cursorSide) }}
       </span>
-      <span class="queue__progress num">{{ progressDone }} / {{ progressTotal }}</span>
     </header>
 
     <div v-if="teamSetupLive" class="queue__team" data-testid="queue-team-seats">
@@ -453,11 +411,6 @@ function sideMark(side: 'axis' | 'soviet'): string {
       </p>
       <template v-else>
         <!-- 分段状态（v32：正文只留当前决定；动作统一在底栏） -->
-        <p v-if="presetResult !== null" class="queue__hint num">
-          已落 {{ presetResult.placed }} · 剩 {{ presetResult.remaining }} · 失败
-          {{ presetResult.failures.length }}
-        </p>
-
         <!-- 选中行（非飞机放置）：机型 · 剩 N · 取消选格（飞机的这排在飞机阵列上方） -->
         <div v-if="placing !== null && placing.kind !== 'air'" class="queue__active">
           <strong class="queue__label" :title="placing.label">{{ placing.label }}</strong>
@@ -483,7 +436,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
         <!--
       3.4b：摆一个确认一个 —— 刚落下的德军 SP / 地图上点中的未归属 SP，二选一常驻在初设栏。
       修前这份二选一只在「初设与开局」面板（对局台不挂载）⇒ 勾了 3.4b 的初设会卡在
-      「必做事项：SP 归属」且没有任何可点入口。此处与面板同源（`pendingSpChoice`）。
+      「SP 归属」一项且没有任何可点入口。此处与面板同源（`pendingSpChoice`）。
     -->
         <div
           v-if="axisWindow && setup.spOwnershipEntryVisible && setup.pendingSpChoice !== null"
@@ -549,80 +502,10 @@ function sideMark(side: 'axis' | 'soviet'): string {
           {{ setup.lastAction.detail }}
         </p>
 
-        <!-- P4 / UI1-b：三组只读分组（必做事项 / 可自主放弃项 / 已完成项） -->
-        <details v-if="setup.sideSetupIssues.length > 0" class="queue__group">
-          <summary class="queue__group-title">
-            <span>必做事项</span>
-            <span class="queue__group-count num">{{ setup.sideSetupIssues.length }}</span>
-          </summary>
-          <p
-            v-for="issue in setup.sideSetupIssues"
-            :key="issue.id"
-            class="queue__hint queue__issue"
-            :title="issue.rule"
-          >
-            {{ issue.detail }}
-          </p>
-        </details>
-
-        <details
-          v-if="canFinishOnlineSetup && cursorSide === null && setup.omittablePlacements.length > 0"
-          class="queue__group"
-        >
-          <summary class="queue__group-title">
-            <span>可自主放弃项</span>
-            <span class="queue__group-count num">{{ setup.omittablePlacements.length }}</span>
-          </summary>
-          <div class="queue__done">
-            <ul class="queue__cards">
-              <li
-                v-for="item in setup.omittablePlacements"
-                :key="item.kind + ':' + item.side + ':' + item.entryIndex"
-                class="queue__placed-row"
-              >
-                <span class="queue__side num">{{ sideMark(item.side) }}</span>
-                <span class="queue__label" :title="item.label">{{ item.label }}</span>
-                <span class="num">× {{ item.remaining }}</span>
-              </li>
-            </ul>
-            <label class="queue__check">
-              <input v-model="omitConfirmed" type="checkbox" /> 放弃以上未布设单位
-            </label>
-            <BaseButton
-              v-if="omitConfirmed && !setup.omitDiscardBlocked"
-              variant="primary"
-              size="sm"
-              @click="setup.startGameNow()"
-            >
-              确认放弃并开局
-            </BaseButton>
-          </div>
-        </details>
-
-        <details v-if="viewerCompleted.length > 0" class="queue__group">
-          <summary class="queue__group-title">
-            <span>已完成项</span>
-            <span class="queue__group-count num">{{ viewerCompleted.length }}</span>
-          </summary>
-          <ul class="queue__placed">
-            <li
-              v-for="placement in viewerCompleted"
-              :key="placement.key"
-              class="queue__placed-row"
-              :title="placement.label"
-            >
-              <span v-if="placement.imageUrl !== null" class="queue__counter">
-                <img :src="placement.imageUrl" :alt="placement.label" class="queue__counter-img" />
-              </span>
-              <span class="queue__side num">{{ sideMark(placement.side) }}</span>
-              <!-- 用户 2026-11-11：有算子图就不再用文字重复名称（图上已印） -->
-              <span v-if="placement.imageUrl === null" class="queue__label">{{
-                placement.label
-              }}</span>
-              <span class="queue__badge num">{{ placement.placed }}/{{ placement.total }}</span>
-            </li>
-          </ul>
-        </details>
+        <!--
+          v32 / §3.2 / 样稿 p114：正文只有「段条 → 算子阵列」，不写分组说明句
+          （原三组折叠块已删）；放弃未布设单位的两段式改挂底行。
+        -->
 
         <!-- 当前段手牌：只有这一段铺开，其余段收在段条里 -->
         <div v-show="!allPlaced" class="queue__hand" :data-hand="activeRow.key">
@@ -656,27 +539,17 @@ function sideMark(side: 'axis' | 'soviet'): string {
                 >
                   无基地格（14.1a）：点「入盒」
                 </span>
+                <span class="queue__air-box num" data-counter-box="air">
+                  盒 {{ setupBoxAircraft.length }}
+                </span>
               </template>
               <template v-else>
-                <BaseButton
-                  variant="primary"
-                  size="sm"
-                  class="queue__air-pickbar-btn--idle"
-                  :aria-disabled="true"
-                  @click="airPickedChip !== null && sendAirToBox(airPickedChip)"
-                >
-                  入盒
-                </BaseButton>
-                <BaseButton
-                  variant="ghost"
-                  size="sm"
-                  class="queue__air-pickbar-btn--idle"
-                  :aria-disabled="true"
-                  @click="placing !== null && setup.cancelPlacement()"
-                >
-                  取消选格
-                </BaseButton>
-                <span class="queue__hint">点下方一枚飞机——落基地格或「入盒」</span>
+                <!--
+                  v32 / §3.2：未选中时杆收成 22dp，只留右缘 `盒 N`（不摆灰钮、不写说明句）。
+                -->
+                <span class="queue__air-box num" data-counter-box="air">
+                  盒 {{ setupBoxAircraft.length }}
+                </span>
               </template>
             </div>
             <div
@@ -743,49 +616,43 @@ function sideMark(side: 'axis' | 'soviet'): string {
                 <!-- 用户 2026-11-11：有算子图就不再用文字重复名称；无图才退回文字 -->
                 <span v-if="item.imageUrl === null" class="queue__label">{{ item.label }}</span>
                 <span class="queue__side num">{{ sideMark(item.side) }}</span>
-                <span class="queue__badge num">
-                  {{
-                    item.kind === 'truck'
-                      ? item.placed > 0
-                        ? '满载'
-                        : '空载'
-                      : `${item.placed}/${item.total}`
-                  }}
+                <!-- §3.2：卡上不标余数（剩几枚只看段头计数与「剩 N」行）；卡车只标满载状态 -->
+                <span v-if="item.kind === 'truck'" class="queue__badge num">
+                  {{ item.placed > 0 ? '满载' : '空载' }}
                 </span>
               </span>
               <!-- 批 H（用户 2026-11-16）：地面单位卡补**番号**（编队 / 师属标识），不加描述 -->
               <span v-if="item.formation" class="queue__formation num">{{ item.formation }}</span>
             </component>
           </div>
-          <p v-else class="queue__empty" aria-label="本段没有待落位的算子">—</p>
+          <p v-else class="queue__empty" aria-label="本段没有算子">—</p>
         </div>
       </template>
     </div>
 
     <!--
-      底栏（v32 定稿）：名册内联 + 空军槽在左，自动放置（定宽）与唯一主键钉底。
-      主键按当前状态取「完成初设 / 确认 / 开始游戏」，同屏不出现第二个同名出口。
+      底行（v32 定稿 · 样稿 p114）：只有「自动放置」与唯一主键。
+      主键按当前状态取「完成初设 / 确认 / 开始游戏」，同屏不出现第二个同名出口；
+      落不完时的「放弃以上未布设单位 → 确认放弃并开局」两段式也钉在这一行。
     -->
     <footer class="queue__foot">
-      <ul v-if="rosterOpen" class="queue__roster" aria-label="地图外空军盒名册">
-        <li v-if="setupBoxAircraft.length === 0">空盒</li>
-        <li v-for="air in setupBoxAircraft" :key="air.instanceId">
-          <span class="queue__roster-name">{{ air.name }}</span>
-          <span class="num">{{ air.airStatus === 'active' ? '激活' : '非激活' }}</span>
-        </li>
-      </ul>
-      <button
-        type="button"
-        class="queue__slot"
-        data-counter-box="air"
-        :aria-label="`地图外空军盒（${setupBoxAircraft.length} 枚）`"
-        :aria-expanded="rosterOpen"
-        title="地图外空军盒（专规 1.4a）：点已选中的飞机＝直接入盒；否则展开名册"
-        @click="onSlotClick()"
+      <div
+        v-if="canFinishOnlineSetup && cursorSide === null && setup.omittablePlacements.length > 0"
+        class="queue__foot-omit"
       >
-        <BaseIcon name="plane" size="20px" />
-        <span class="queue__slot-count num">{{ setupBoxAircraft.length }}</span>
-      </button>
+        <label class="queue__check num">
+          <input v-model="omitConfirmed" type="checkbox" />
+          放弃以上 {{ setup.omittablePlacements.length }} 项未布设单位
+        </label>
+        <button
+          v-if="omitConfirmed && !setup.omitDiscardBlocked"
+          type="button"
+          class="queue__foot-btn queue__foot-btn--main"
+          @click="setup.startGameNow()"
+        >
+          确认放弃并开局
+        </button>
+      </div>
       <button
         v-if="hotseat.canPreset && !setup.finished && !tutorial.active"
         type="button"
@@ -826,7 +693,6 @@ function sideMark(side: 'axis' | 'soviet'): string {
       >
         确认
       </button>
-      <span v-else class="queue__foot-note num">{{ pendingTotal }} 待落位</span>
     </footer>
   </section>
 </template>
@@ -1099,7 +965,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
   background: var(--color-bg-2);
 }
 
-/* 「可自主放弃项」的只读清单（不是待落位网格） */
+/* 算子卡列表容器（v32 起只服务段内网格的纵排，旧的只读清单已删） */
 .queue__cards {
   margin: 0;
   padding: 0;
@@ -1125,7 +991,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
   min-height: 0;
 }
 
-/* 待落位算子：40dp 方卡阵列 */
+/* 算子卡：40dp 方卡阵列 */
 .queue__grid {
   display: flex;
   flex-wrap: wrap;
@@ -1464,6 +1330,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
 /* ── 底栏：空军槽 + 自动放置 + 唯一主键（v32 钉底） ── */
 .queue__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   flex: none;
@@ -1472,71 +1339,21 @@ function sideMark(side: 'axis' | 'soviet'): string {
   border-top: 1px solid var(--color-cold-line);
 }
 
-.queue__roster {
-  position: absolute;
-  left: 8px;
-  bottom: 52px;
-  z-index: 2;
-  width: 210px;
-  max-height: 160px;
-  margin: 0;
-  padding: 6px 8px;
-  overflow: auto;
-  border: 1px solid var(--color-cold-line);
-  background: var(--color-window-glass, var(--color-frame-glass));
-  list-style: none;
-  font-size: var(--text-xs);
-  line-height: 1.35;
-}
-
-.queue__roster li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 20px;
-}
-
-.queue__roster-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* 飞机段的「盒 N」：右缘计数（未选中时杆上只剩这一个） */
+.queue__air-box {
+  margin-left: auto;
+  color: var(--color-cold-mute);
+  font-size: 10px;
   white-space: nowrap;
 }
 
-/* 落点槽：30×30、虚线 1px、深底浅字 */
-.queue__slot {
-  position: relative;
-  flex: none;
-  width: 30px;
-  height: 30px;
+/* 落不完时的两段式：独占一行（勾选框 → 主按钮） */
+.queue__foot-omit {
+  flex: 1 0 100%;
   display: flex;
   align-items: center;
-  justify-content: center;
-  border: 1px dashed var(--color-cold-line);
-  border-radius: 0;
-  background: #12140f;
-  color: var(--color-cold-ink);
-  cursor: pointer;
-}
-
-.queue__slot:hover {
-  border-color: var(--color-cold-brass);
-}
-
-.queue__slot-count {
-  position: absolute;
-  right: -5px;
-  top: -5px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 2px;
-  border-radius: 999px;
-  background: var(--color-cold-ink);
-  color: #12140f;
-  font-size: 10px;
-  line-height: 14px;
-  text-align: center;
+  gap: 6px;
+  min-height: 22px;
 }
 
 .queue__foot-btn {

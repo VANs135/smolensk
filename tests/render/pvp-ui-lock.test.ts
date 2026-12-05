@@ -116,9 +116,10 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(decisionQueue).toContain(':inert="online.isObserver"')
   })
 
-  it('只读小窗只保留图面：芯片不可点，特殊战斗/整备/转场段不渲染', () => {
+  it('只读小窗只保留图面：特殊战斗/整备/转场段不渲染', () => {
     expect(popover).toContain('defineProps<{ readOnly?: boolean }>()')
-    expect(popover).toContain('if (readOnly.value) return false')
+    // 2026-12-05：窗内不再列算子（堆叠只在下方堆叠栏），只读端因此没有"芯片可点"这回事
+    expect(popover).not.toContain('chipPickable')
     expect(popover).toContain('v-if="special !== null && !readOnly"')
     expect(popover).toContain('v-if="variant === \'context\' && !readOnly"')
     expect(popover).toContain('refitAllowedHere && !readOnly')

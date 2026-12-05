@@ -99,14 +99,13 @@ describe('堆叠窗内右键：某一枚 ⇒ 它自己的菜单', () => {
     expect(s.mapView.contextOptions.some((item) => item.id === first.instanceId)).toBe(false)
   })
 
-  it('源码守卫：窗内 chip 的右键绑定到该枚自己的 id', () => {
+  it('源码守卫：地图上按某一枚右键仍出该枚自己的菜单', () => {
+    // 2026-12-05：堆叠窗内的 chip 已删；右键入口只剩地图（`onHexContext` 命中具体算子）
     const popover = readFileSync('src/components/game/MapActionPopover.vue', 'utf8')
-    expect(popover).toContain('@contextmenu.prevent.stop="onChipContext($event, unit.id)"')
-    expect(popover).toContain('@contextmenu.prevent.stop="onChipContext($event, air.instanceId)"')
-    // 批 F：入口统一为 `openStackChipContext`（多选时出交集共用菜单，单选时回到该枚自己的菜单）
-    expect(popover).toMatch(/mapView\.openStackChipContext\(\s*hex,\s*unitId/)
+    expect(popover).not.toContain('onChipContext')
     const store = readFileSync('src/stores/map-view.ts', 'utf8')
     expect(store).toContain('return openUnitContext(hex, id, anchor, { fromStackWindow: true })')
+    expect(store).toContain('openUnitContext(hex, token.id, anchor)')
   })
 
   it('源码守卫：窗内分支只过硬闸、不因动作列表为空拒开', () => {

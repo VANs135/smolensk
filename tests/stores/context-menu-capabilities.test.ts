@@ -71,6 +71,22 @@ function menuKeys(s: ReturnType<typeof stores>, instanceId: string): string[] {
   return (target?.actions ?? []).map((item) => item.key)
 }
 
+/** 右键该格该枚算子后，菜单里的完整动作项（要看 disabledReason / alwaysListed 时用） */
+function menuActions(
+  s: ReturnType<typeof stores>,
+  instanceId: string,
+): { key: string; group: string; disabledReason: string | null; alwaysListed?: boolean }[] {
+  s.workbench.selectedId = instanceId
+  s.mapView.onHexContext(HEX, { x: 0, y: 0 }, { x: 0, y: 0 })
+  const target = s.mapView.contextOptions.find((item) => item.id === instanceId)
+  return (target?.actions ?? []).map((item) => ({
+    key: item.key,
+    group: item.group,
+    disabledReason: item.disabledReason,
+    alwaysListed: item.alwaysListed,
+  }))
+}
+
 describe('④ 右键菜单：按能力分类的既有入口', () => {
   let s: ReturnType<typeof stores>
 
@@ -100,6 +116,26 @@ describe('④ 右键菜单：按能力分类的既有入口', () => {
     place(workbench, recordOf(false), 'rifle-1')
     expect(menuKeys(s, 'gun-1')).not.toContain('barrage.declare')
     expect(menuKeys(s, 'rifle-1')).not.toContain('barrage.declare')
+  })
+
+  it('★ 专规 3.5：建造标记在「工程」组里常驻（置灰也列出），不因临时状态整组消失', () => {
+    const { workbench } = s
+    const infantry = place(workbench, recordOf(false), 'inf-1')
+    workbench.setConstructionMarkersNow(2)
+    enter(workbench, 'movement', 'movement.modeAndMovement')
+    expect(infantry.hex).toEqual(HEX)
+    const actions = menuActions(s, 'inf-1')
+    const bridge = actions.find((item) => item.key === 'move.marker.bridge')
+    const strip = actions.find((item) => item.key === 'move.marker.airStrip')
+    expect(bridge?.group).toBe('工程')
+    expect(strip?.group).toBe('工程')
+    // 2026-12-05：`alwaysListed` ⇒ 置灰时也留一行（菜单不再把它整项吞掉）
+    expect(bridge?.alwaysListed).toBe(true)
+    expect(strip?.alwaysListed).toBe(true)
+    // 未开拔 ⇒ 可直接点
+    expect(bridge?.disabledReason).toBeNull()
+    expect(s.mapView.openContextAction('inf-1', 'move.marker.bridge')).toBe(true)
+    expect(workbench.constructionMarkerKind).toBe('bridge')
   })
 
   it('★ 10.0 第二段：C 段移动环节与轰炸环节都不给地面火炮「炮击」', () => {

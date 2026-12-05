@@ -32,6 +32,26 @@ import type { HexRef, Side } from '@/data'
 import { canMoveInPhase } from '@/engine/rules/modes'
 import type { MoveStepRecord } from '@/engine/rules/move-interaction'
 
+/**
+ * 8.1 突袭候选：**待开拔的取子清单**（用户 2026-12-05：突袭可以是本次移动的第一个操作）
+ *
+ * 8.0 只要求「从相邻格发起、攻方不入格」；8.1a 的 3 MP 与 8.1b 的「进入格 ≤3」都按**开拔时**的
+ * MP 算，与是否先落一步无关。故玩家点选单位后（`movePick` 在、`moveInteraction` 还没建）就该
+ * 给出紫环，点它＝同一击开拔并突袭。
+ *
+ * 候选仍按**可开拔池**收口（未勾选、池外的算子不得混入），已结束移动者剔除。
+ * 调用方负责环节闸门：其他环节也用 `movePick` 装参战 / 参炸名单。
+ */
+export function overrunCandidatesOfPick(
+  pickIds: readonly string[],
+  pool: readonly ConsoleUnit[],
+): ConsoleUnit[] {
+  const byId = new Map(pool.map((unit) => [unit.instanceId, unit]))
+  return pickIds
+    .map((id) => byId.get(id))
+    .filter((unit): unit is ConsoleUnit => unit !== undefined && !unit.movementEnded)
+}
+
 /** C5 堆叠取子的端口。12 项按值解构、1 项走 ports（见文件头）。 */
 export interface StackPickDomainPorts {
   /** ── 按值：建域点之前声明的状态/派生 ── */

@@ -329,6 +329,52 @@ describe('堆叠右键：目标集合', () => {
   })
 })
 
+/**
+ * 2026-12-05（用户第二次收口）：**右键不设突袭组**
+ *
+ * 「堆叠栏已经承载了选择单位的作用，玩家只要点堆叠栏的单位就能让单位停下不参与突袭，
+ * 不用额外设置，因为按规则堆叠中单位不突袭就只能停下」+「其他的不要加进右键」。
+ * 于是 8.1g/h 的参突 / 留驻不再有菜单项：堆叠栏点掉某一枚＝它就地停下（6.1f）。
+ */
+describe('堆叠右键：不设突袭组，点堆叠栏即留驻', () => {
+  let s: ReturnType<typeof stores>
+
+  beforeEach(() => {
+    s = stores()
+    s.workbench.setPhase('movement')
+    goToActionStep(s.workbench, 'move.modeChange')
+    placeGround(s.workbench, infantryRecord(), HEX, 'soviet', 'a', 'move')
+    placeGround(s.workbench, infantryRecord(), HEX, 'soviet', 'b', 'move')
+    // 6.1：整堆叠一起开拔（两枚都在 moveUnits 里 ⇒ 都是突袭候选）
+    s.workbench.clickHex(HEX)
+    s.workbench.stackSelect = true
+    s.workbench.clickHex(HEX)
+    expect(s.workbench.confirmMovePick()).toBe(true)
+    expect(s.workbench.overrunCandidateUnits.map((unit) => unit.instanceId).sort()).toEqual([
+      'a',
+      'b',
+    ])
+  })
+
+  it('★ 单位菜单里没有「突袭」组，也没有参突 / 留驻这一项', () => {
+    const rows = [...actionsIn(s, 'a'), ...actionsIn(s, 'b')]
+    expect(rows.some((item) => item.key === 'overrun.participate')).toBe(false)
+    expect(rows.some((item) => (item.group as string) === '突袭')).toBe(false)
+  })
+
+  it('★ 堆叠栏点掉一枚 ⇒ 这一枚就地停下（退出突袭候选）；点掉最后一枚 ⇒ 本次移动收束', () => {
+    expect(s.mapView.selectStackChip('b')).toBe(true)
+    expect(s.workbench.units.find((unit) => unit.instanceId === 'b')?.movementEnded).toBe(true)
+    expect(s.workbench.overrunCandidateUnits.map((unit) => unit.instanceId)).toEqual(['a'])
+    // 参突名单＝仍在移动者：b 已停 ⇒ 只剩 a
+    expect(s.workbench.overrunParticipantIds).toEqual(['a'])
+
+    expect(s.mapView.selectStackChip('a')).toBe(true)
+    expect(s.workbench.moveInteraction?.finished).toBe(true)
+    expect(s.workbench.overrunParticipantIds).toEqual([])
+  })
+})
+
 describe('源码守卫', () => {
   it('★ 全站拦掉 WebView 原生右键菜单（输入框保留系统菜单）', () => {
     const app = readFileSync('src/App.vue', 'utf8')
@@ -341,9 +387,9 @@ describe('源码守卫', () => {
     expect(app).toContain('isContentEditable')
     expect(app).toContain("addEventListener('contextmenu'")
     expect(app).toContain("removeEventListener('contextmenu'")
-    // 窗内 chip 仍自带 prevent.stop（双保险）
+    // 2026-12-05：窗内 chip 阵列已删（堆叠内容只落下条堆叠栏）⇒ 这里不再有第二处 prevent.stop
     const popover = readFileSync('src/components/game/MapActionPopover.vue', 'utf8')
-    expect(popover).toContain('@contextmenu.prevent.stop="onChipContext')
+    expect(popover).not.toContain('onChipContext')
   })
 
   it('★ 菜单一级是分组入口 + 子菜单容器；MapPopover 放行溢出', () => {

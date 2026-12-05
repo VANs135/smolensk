@@ -54,12 +54,11 @@ describe('#7 说明文字下屏，只留单位与按钮', () => {
     expect(text).not.toContain('<RuleNote')
   })
 
-  it('★ 收束步只留按钮：`abortMoveNow` 之后到段末不再挂 muted 说明块', () => {
+  it('★ 收束条只留一行状态与按钮：没有分步门、没有说明块', () => {
     const text = movePanel()
-    const start = text.indexOf('workbench.abortMoveNow()')
-    const end = text.indexOf('</SessionStep>', start)
-    expect(end).toBeGreaterThan(start)
-    expect(text.slice(start, end)).not.toContain('class="muted"')
+    // 2026-12-05（用户）：窗口缩成一条收束条 ⇒ 不再有 SessionStep 分步与 muted 段落
+    expect(text).not.toContain('<SessionStep')
+    expect(text).not.toContain('class="muted"')
   })
 
   it('★ 加油窗的规则原文不再进窗内（v32：不做规则查询入口）', () => {

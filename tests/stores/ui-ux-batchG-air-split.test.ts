@@ -96,7 +96,8 @@ describe('批 G：界面（源码守卫）', () => {
     expect(source).toContain('queue__air-pickbar')
     expect(source).toContain('取消选格')
     // 旧入口彻底删掉：下拉选「放入图外盒…」不再存在
-    expect(source).not.toContain('queue__air-box')
+    // v32 / §3.2（2026-12-05）：盒数改走飞机段右缘 `盒 N` 一条，不再单独开图外盒清单
+    expect(source).toContain('setupBoxAircraft.length')
     expect(source).not.toContain('放入图外盒')
     expect(source).not.toContain('airCardText')
     expect(source).not.toContain('airStatusText')

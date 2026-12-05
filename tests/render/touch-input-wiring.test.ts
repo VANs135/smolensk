@@ -85,10 +85,15 @@ describe('其余右键入口：长按等价', () => {
   const panels = [
     'src/components/game/BoxCardFace.vue',
     'src/components/game/CounterPicker.vue',
-    'src/components/game/MapActionPopover.vue',
     'src/components/containers/ContainersPanel.vue',
     'src/components/reinforcement/ReinforcementPanel.vue',
   ]
+
+  it('2026-12-05 堆叠窗不再列算子：动作窗里也没有右键 / 长按入口（堆叠内容只落下条栏）', () => {
+    const source = read('src/components/game/MapActionPopover.vue')
+    expect(source).not.toContain('@contextmenu')
+    expect(source).not.toContain('v-long-press')
+  })
 
   it.each(panels)('%s 同时接了右键与长按', (path) => {
     const source = read(path)

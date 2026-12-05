@@ -48,13 +48,11 @@ import { constructionMarkerBadges } from '@/render/map-render'
 import {
   defaultSelectionOf,
   hitStackFan,
-  IN_HEX_GROUND_CAPACITY,
   isNoncombatTokenLike,
   stackFanLayout,
   toggleSelection,
 } from '@/render/stack-fan'
 import {
-  OVERRUN_MP_COST,
   exertsZoc,
   projectsZoc,
   zocHexes,
@@ -125,6 +123,12 @@ interface CounterAction {
   only: string | null
   group: ContextGroup
   disabledReason: string | null
+  /**
+   * 2026-12-05（用户："专规规定的工程标记入口没了"）：
+   *  置灰时**仍然列出来**（菜单里显示禁用态 + 原因），而不是整项消失。
+   *  只用于"此刻做不了、但玩家必须知道有这条路"的规则动作（现为专规 3.5 的两枚建造标记）。
+   */
+  alwaysListed?: boolean
 }
 
 /**
@@ -1145,7 +1149,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    *
    * 用户 2026-09-16：「**地图窗口上方不应该有消息栏**」⇒ 这一行从地图上方搬进**流程条**
    * （紧跟在"环节"那行下面）。放这里而不是视图里：`map-view` 手上既有 `workbench` 又有本店的
-   * `specialHint / retreatHint / overrunHint`，是唯一能同时看到这三类待决的地方；
+   * `specialHint / retreatHint`，是唯一能同时看到这两类待决的地方；
    * 视图与流程条都只读它，不会再各写一份"现在该干什么"。
    */
   /**
@@ -1211,7 +1215,6 @@ export const useMapViewStore = defineStore('mapView', () => {
     // 9.14：待决的位移落点次优先（它必须收束，其余动作都被它挡住）
     if (specialHint.value !== '') return specialHint.value
     if (retreatHint.value !== '') return retreatHint.value
-    if (overrunHint.value !== '') return overrunHint.value
     if (workbench.airActive && workbench.airMissionAirIds.length > 0)
       return '已选飞机：点地图上任意一格即定任务格（14.2f-B），再在会话框里选任务并宣布'
     /*
@@ -1221,7 +1224,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (workbench.combatState !== null && workbench.combatState.finished !== true)
       return '战斗中：按会话框逐步结算（9.2）；地图只显示本步的落点与目标（9.12）'
     if (workbench.moveInteraction !== null && workbench.moveInteraction.finished !== true)
-      return '移动中：点可到达格逐格走（6.1）；点紫环敌方格＝突袭（8.1a）；Enter 结束移动'
+      return '移动中（6.1 / 8.1a）'
     /*
      * G1（用户 2026-11-17 实走）：待开拔清单有选中、但一格也走不进去时，
      * 提示不能再教「点地图高亮格开拔」——原因（12.5a 未加油 / 四周无可进入的格）由 store 给。
@@ -1266,7 +1269,7 @@ export const useMapViewStore = defineStore('mapView', () => {
      * `barrageTargetsNow` 为空，右键敌方格既无菜单也无反馈，hint 不能再教这一步（与 E/F 同处理）。
      */
     if (workbench.segmentStep?.id === 'exploitation.movement')
-      return '进击移动：点己方算子＝显示可移动范围（11.0a）；点紫环敌方格＝突袭（8.1a）'
+      return '进击移动（11.0a）'
     if (workbench.segmentStep?.id === 'exploitation.barrage') {
       if (workbench.barrageTargetsNow.length === 0)
         return '进击轰炸：本环节没有可宣布的轰炸（没有已释放的预备炮兵，也没有航程够的轰炸机）（11.0 / 10.0d）'
@@ -1444,16 +1447,6 @@ export const useMapViewStore = defineStore('mapView', () => {
       (candidate) => candidate.col === hex.col && candidate.row === hex.row,
     )
   }
-
-  /** 图上是否有可突袭目标（界面给一行提示用） */
-  const hasOverrunTargets = computed(() => workbench.overrunTargets.length > 0)
-
-  /** 突袭代价文案（8.1a：每次 3 MP） */
-  const overrunHint = computed(() =>
-    hasOverrunTargets.value
-      ? `可突袭 ${workbench.overrunTargets.length} 处（每次 ${OVERRUN_MP_COST} MP，8.1a）`
-      : '',
-  )
 
   /* ────────────────────── 9.12 撤退：谁在选、选哪一格 ────────────────────── */
 
@@ -2143,6 +2136,62 @@ export const useMapViewStore = defineStore('mapView', () => {
   }
 
   /**
+   * 下方堆叠栏（`StackTray`）摆的是什么 —— **全系统的唯一一份算子清单**
+   *
+   * 2026-12-05（用户）：「非具体任务时，给玩家展示的堆叠栏只需要下方一条」。
+   * 于是本栏必须**列全**该格算子（含没被选中的），未选者由组件压暗、点一枚即勾选
+   * ——否则一旦取消勾选，这一枚就从栏里消失，再也点不回来（6.1 取子会断）。
+   *
+   * 口径与原先的堆叠窗一致（批 F）：**战斗单位 + 编内卡车**（13.2g）；补员不算（13.5）；
+   * 敌方照列（4.9a 已裁到可见），只是不可选。空军不进地面栏（14.2a 走空军面板）。
+   */
+  /**
+   * 2026-12-05（用户）：「选中堆叠移动时，下方堆叠栏就该是**那一堆**的单位；取消选中就停下」
+   *
+   * 移动交互在跑时，栏里摆的**不是**起始格的"全部算子"，而是本次移动里还能动的这一批
+   * （`overrunCandidateUnits` 已经把"因 4.5a 停车但仍可突袭"者算进来）。
+   */
+  const stackTrayMovingIds = computed<string[]>(() => {
+    if (workbench.moveInteraction === null || workbench.moveInteraction.finished) return []
+    return workbench.overrunCandidateUnits.map((unit) => unit.instanceId)
+  })
+
+  const stackTrayTokens = computed<UnitToken[]>(() => {
+    /*
+     * 移动中：按**这些单位此刻所在的格**取令牌（堆叠走了一格就不再在起始格里）。
+     * 拿到后按移动顺序排列，不按格子顺序——栏里就是这一堆的名单。
+     */
+    const movingIds = stackTrayMovingIds.value
+    if (movingIds.length > 0) {
+      const tokens = new Map<string, UnitToken>()
+      for (const id of movingIds) {
+        if (tokens.has(id)) continue
+        const unit = workbench.units.find((item) => item.instanceId === id)
+        if (unit === undefined) continue
+        const token = stackTokensAt({ col: unit.hex.col, row: unit.hex.row }).find((item) => item.id === id)
+        if (token !== undefined) tokens.set(id, token)
+      }
+      return [...tokens.values()]
+    }
+    const hex = expandedStack.value?.hex ?? popup.value?.hex ?? null
+    if (hex === null) return []
+    return stackTokensAt(hex).filter(
+      (token) =>
+        token.hiddenStack !== true &&
+        token.air !== true &&
+        (token.noncombatKind === 'organic_truck' ||
+          (token.combat === true && (token.replKind ?? null) === null)),
+    )
+  })
+
+  /** 堆叠栏里可点选的那一批（本方；敌方与设施只作查看） */
+  const stackTraySelectableIds = computed<string[]>(() =>
+    stackTrayTokens.value
+      .filter((token) => token.side === hotseat.viewerSide)
+      .map((token) => token.id),
+  )
+
+  /**
    * 该 id 所对应的算子**是否参与本环节**（B9 的核心接线）
    *
    * 用户口径：「**不参与环节的算子无法点击**」——判据是 B7 的 `participatesIn`（唯一谓词），
@@ -2241,37 +2290,77 @@ export const useMapViewStore = defineStore('mapView', () => {
   }
 
   /**
+   * 2026-12-05（用户第二次收口）：**点这一枚＝它停下**（堆叠栏与地图上那一枚同一入口）
+   *
+   * 用户口径：「玩家在移动时，如果单位停在某个格子时，玩家点击该单位堆叠栏或者地图上的
+   * 图片即可停止移动，突袭也是……玩家只要点堆叠栏的单位就能让单位停下不参与突袭，
+   * 不用额外设置，因为按规则堆叠中单位不突袭就只能停下」。
+   *
+   *   · 仍能走的 ⇒ 6.1f 就地放下（其余继续走），全部放完即本次移动收束（不再另设结束键）；
+   *   · 4.5a-A 已被迫停车的那一枚 ⇒ 点它＝在「结束移动」这一支上收工（它本就 `movementEnded`），
+   *     最后一枚停稳后同样收束。
+   */
+  function stopMovingUnitNow(id: string): boolean {
+    if (onlineViewerReadOnly.value) return false
+    const interaction = workbench.moveInteraction
+    if (interaction === null || interaction.finished) return false
+    if (!workbench.overrunCandidateUnits.some((unit) => unit.instanceId === id)) return false
+    const unit = workbench.units.find((item) => item.instanceId === id)
+    if (unit === undefined) return false
+    stackSelection.value = []
+    if (unit.movementEnded) {
+      if (workbench.activeMoveUnits.length === 0) workbench.finishMove()
+      return true
+    }
+    return workbench.dropUnitFromMove(id)
+  }
+
+  /**
    * 批 F（用户 2026-11-16）：**堆叠栏里直接点选单位**
    *
    * 与地图上点算子共用同一份选中集（`stackSelection`），不再要求先展开/先进 6.1 取子。
    * 有取子清单的格同步回引擎（6.1f），战斗/炮击环节同步参与者 —— 三处仍是同一口径。
    */
   function selectStackChip(id: string): boolean {
-    // 联机只读：堆叠窗可查看，但不能把任何算子加入选择集/任务。
+    // 联机只读：堆叠栏可查看，但不能把任何算子加入选择集/任务。
     if (onlineViewerReadOnly.value) return false
-    const state = popup.value
-    if (state === null) return false
+    /*
+     * 2026-12-05（用户）：「取消选中就停下」「点堆叠栏的单位就能让单位停下不参与突袭」——
+     * 已开拔、正在移动时，栏里点掉一枚＝这一枚**就地放下**（6.1f；也是 8.1g/h 的"留驻"），
+     * 点掉最后一枚＝这一堆不再移动（本次移动收束）。不再走"只改选中集"那一路，
+     * 否则栏里压暗了、盘面上却还在走（状态与画面两套）。
+     */
+    if (stackTrayMovingIds.value.includes(id)) return stopMovingUnitNow(id)
+    /*
+     * 2026-12-05（用户）：堆叠清单只剩下方一条 ⇒ 以**摊开的那一格**为准；
+     * 没有摊开时退回小窗那一格（两处指向同格，切换不会串格）。
+     */
+    const hex = expandedStack.value?.hex ?? popup.value?.hex ?? null
+    if (hex === null) return false
     /*
      * 用户 2026-11-18：飞机堆叠窗里的 chip **可选中**——选中即进 14.2 的任务飞机名单
      * （逐架过 14.1a / 14.2a / 14.2e / 14.2f 的既有闸门）。整备段的勾选仍走 15.1 的复选框。
      */
-    const air = workbench
-      .airUnitsAt(state.hex, hotseat.viewerSide)
-      .find((item) => item.instanceId === id)
+    const air = workbench.airUnitsAt(hex, hotseat.viewerSide).find((item) => item.instanceId === id)
     if (air !== undefined) {
       if (workbench.phase === 'aircraftRefit') return false
       workbench.toggleAirMissionUnit(id)
       stackSelection.value = workbench.airMissionAirIds.includes(id) ? [id] : []
       return true
     }
-    const token = stackTokensAt(state.hex).find((item) => item.id === id)
+    const token = stackTokensAt(hex).find((item) => item.id === id)
     if (token === undefined || token.hiddenStack === true) return false
     // 只认堆叠栏里真正列出来的那一批（战斗单位 / 编内卡车，且为本方）
-    if (!(popupContent.value?.selectableIds ?? []).includes(id)) return false
+    if (!stackTraySelectableIds.value.includes(id)) return false
     stackSelection.value = toggleSelection(stackSelection.value, id)
-    if (movePickHere(state.hex)) workbench.setMovePickIds(stackSelection.value)
-    if (combatSelectionLive.value) workbench.syncCombatParticipants(state.hex, stackSelection.value)
-    if (workbench.barrageActive) workbench.syncBarrageParticipants(state.hex, stackSelection.value)
+    if (movePickHere(hex)) workbench.setMovePickIds(stackSelection.value)
+    /*
+     * 2026-12-05（用户）：「取消选中就停下」——待开拔清单被点空 ⇒ 这一堆本次不开拔，
+     * 移动会话随之收起（栏仍留着，点回来即重新选上）。
+     */
+    if (movePickHere(hex) && (workbench.movePick?.ids.length ?? 0) === 0) workbench.cancelMovePick()
+    if (combatSelectionLive.value) workbench.syncCombatParticipants(hex, stackSelection.value)
+    if (workbench.barrageActive) workbench.syncBarrageParticipants(hex, stackSelection.value)
     return true
   }
 
@@ -2695,9 +2784,15 @@ export const useMapViewStore = defineStore('mapView', () => {
       case 'supply_point':
         return ['move.dumpBlow']
       case 'transport_point':
-      case 'organic_truck':
         // 13.2c 合并/拆分（只在移动阶段）＋ 13.2f 装卸 ＋ 12.7a/d 转延补队
         return ['move.transportMerge', 'move.loadUnload', 'move.extenderConvert']
+      /*
+       * 13.2c 末句：「不同类型的运输点数永远不能合并为同一个算子，**这一限制也包括编内卡车**」
+       * ⇒ 编内卡车不是可拆并的点数面额（算子库里也没有 organic 面额可换），不列 13.2c；
+       * 12.7a/d 同理（13.2g：编内卡车**不能合并为延补队**）⇒ 只剩 13.2f 装卸。
+       */
+      case 'organic_truck':
+        return ['move.loadUnload']
       case 'supply_extender':
         // 12.7d 翻回运输点数 / 9.14d 主动崩溃（延补队不能合并拆分，13.2c 也不适用）
         return ['move.extenderConvert']
@@ -3436,21 +3531,32 @@ export const useMapViewStore = defineStore('mapView', () => {
     }
     /*
      * 专规 3.5（2026-11-26 用户口径「一个操作一个窗口」）：
-     *   · 入口条件补齐原文前提——**本阶段尚无单位移动**（含空运）且盘面上**有轴方战斗单位**的格；
+     *   · 入口条件补齐原文前提——**本阶段尚无单位移动**（含空运）且**该格有轴方战斗单位**；
      *   · 右键只负责**开窗**（`only='marker'`），桥 / 简易机场两个菜单项各开各的窗；
      *     真正落位在窗里按「点地图选格 → 放置建设标记（3.5）」完成。
+     *
+     * 2026-12-05 修（用户："专规规定的工程标记入口没了，加回对应的工程菜单里"）：
+     *   修前判据是**被右键的那一枚单位** `unit.side === 'axis'` —— 原文只要求"格内有轴方战斗单位"，
+     *   于是堆叠里点到卡车/非战斗枚、或点格面时这一组整个不出现（"入口没了"）。
+     *   现在按**格**判（`hexAxisCombat`），并把"本阶段尚无移动"只算轴方单位：
+     *   苏方/已动完的敌方单位不该把轴方的 3.5 入口吞掉。
      */
+    const hexAxisCombat = workbench.units.some(
+      (item) =>
+        item.side === 'axis' &&
+        item.isCombat === true &&
+        item.hex.col === hex.col &&
+        item.hex.row === hex.row,
+    )
     if (
-      unit !== undefined &&
-      unit.side === 'axis' &&
       workbench.activeSide === 'axis' &&
       workbench.constructionMarkers > 0 &&
       workbench.actionAllowedNow('move.construction') &&
-      workbench.units.every(
-        (item) => !hasUnitMovementThisPhase(item.mpSpent, item.airTransportThisPhase),
-      ) &&
-      !workbench.airUnitCargoManifest.some((item) => item.fate === 'aboard') &&
-      workbench.units.some((item) => item.side === 'axis' && item.isCombat === true)
+      hexAxisCombat &&
+      workbench.units
+        .filter((item) => item.side === 'axis')
+        .every((item) => !hasUnitMovementThisPhase(item.mpSpent, item.airTransportThisPhase)) &&
+      !workbench.airUnitCargoManifest.some((item) => item.fate === 'aboard')
     ) {
       const markerBlocked = moving ? '先结束移动' : null
       actions.push({
@@ -3461,6 +3567,7 @@ export const useMapViewStore = defineStore('mapView', () => {
         only: 'marker',
         group: '工程',
         disabledReason: markerBlocked,
+        alwaysListed: true,
       })
       actions.push({
         key: 'move.marker.airStrip',
@@ -3470,6 +3577,7 @@ export const useMapViewStore = defineStore('mapView', () => {
         only: 'marker',
         group: '工程',
         disabledReason: markerBlocked,
+        alwaysListed: true,
       })
     }
     if (unit !== undefined && workbench.canCreateBreakdownNow(id)) {
@@ -3547,8 +3655,14 @@ export const useMapViewStore = defineStore('mapView', () => {
     /*
      * 用户 2026-11-09：不满足就不出现、**不灰按钮** ⇒ 滤掉 `add()` 标了"先结束移动 / 限某环节"的项。
      * 真正能否做仍由各入口（引擎 / store 谓词）再判一次，这里只管"菜单里不摆点不动的按钮"。
+     *
+     * 2026-12-05：`alwaysListed` 的项是**例外**——它们要做的事规则上必须先于移动（专规 3.5 建造标记），
+     * 而"先结束移动"只是暂态；整项消失会让玩家以为这条路不存在（用户实测："工程标记入口没了"）。
+     * 这类项保留下来由菜单置灰显示原因。
      */
-    return actions.filter((action) => action.disabledReason === null)
+    return actions.filter(
+      (action) => action.disabledReason === null || action.alwaysListed === true,
+    )
   }
 
   /** 共用菜单的伪目标 id（只有"选中多枚"时出现；单枚仍用该枚 id） */
@@ -4029,6 +4143,20 @@ export const useMapViewStore = defineStore('mapView', () => {
     contextTargets.value = [instanceId]
     openPopup(hex, anchor.x, anchor.y, 'context')
     return true
+  }
+
+  /**
+   * 2026-12-05（用户）：**堆叠栏右键某一枚 ⇒ 这一枚自己的菜单**
+   *
+   * 堆叠栏是全系统唯一一份算子清单，但修前只有左键（勾选/取消），右键被 `App` 的全局
+   * "禁原生菜单"吃掉、什么也不发生。菜单内容与"地图上命中这一枚""窗内右键这一枚"同源
+   * （`openUnitContext`），不再按整格/整堆叠泛化；没有可执行项时也出它自己的空态菜单。
+   */
+  function openStackTrayContext(instanceId: string, anchor: { x: number; y: number }): boolean {
+    const token = stackTrayTokens.value.find((item) => item.id === instanceId)
+    const hex = token?.hex ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
+    if (hex === null) return false
+    return openUnitContext(hex, instanceId, anchor, { fromStackWindow: true })
   }
 
   /** 地图右键的**选中集合**：优先取同格的取子清单（6.1f），否则按既有回退链 */
@@ -4543,19 +4671,26 @@ export const useMapViewStore = defineStore('mapView', () => {
     }
     const moving = workbench.moveInteraction
     if (moving !== null && !moving.finished) {
-      const names = workbench.moveUnits.map((unit) => unit.name).join(' + ')
+      /*
+       * 2026-12-05（用户）：「移动窗只留一个小窗口」——标题不再把整叠名字铺开
+       * （下方堆叠栏就是这一堆的名单），只报枚数；突袭进行中仍带 8.1a。
+       */
       const overrun = workbench.overrunContext !== null
+      const count = workbench.activeMoveUnits.length
       return {
         kind: 'move',
-        title: `移动结算（6.1）· ${names === '' ? '未选单位' : names}${overrun ? '（突袭进行中，8.1a）' : ''}`,
+        // 「6.1」已在标题右侧条款徽标里，标题只留枚数（240 宽放不下长串）
+        title: `移动 · ${count} 枚${overrun ? '（突袭中，8.1a）' : ''}`,
         rule: overrun ? '8.1a' : '6.1',
-        width: 'min(430px, 94%)',
+        // 2026-12-05（用户）：窗口只留一条收束条，不再占 430 宽（挡地图）
+        width: 'min(240px, 72%)',
       }
     }
     /*
-     * 条 10（M1）：移动准备——移动段内已选单位待开拔（尚未真正开始移动），含已选但缺燃料需先付。
-     * 旧口径「点格即开始移动」已作废，这里让取子清单活跃时即弹出移动会话，
-     * 玩家在会话里勾选 / 改模式 / 付燃料后点「开始移动」才开拔。
+     * 条 10（M1）：移动准备——移动段内已选单位待开拔（尚未真正开始移动）。
+     * 2026-12-05（用户）：**「开始移动」按钮已删**——取子清单活跃时地图直接铺可落点高亮，
+     * 点高亮格＝同一击开拔并落子（突袭也可是第一个操作）。本会话只留待开拔清单的
+     * 「全选 / 取消」与 12.5a 缺油拒绝原因，故标题不再写「开始移动」这句已不存在的动作。
      * 仅在**移动环节**出现：其它环节（战斗 / 轰炸 / 补给 / 重建 / 突围 …）也经 `expandStackAt`
      * 建了 `movePick`，但那是各自的参战 / 参炸选择集，不应触发移动会话。
      * ★ #6（用户 2026-11-10）：判据从「阶段＝movement」改成**闸门 `move.order`**——
@@ -4575,9 +4710,10 @@ export const useMapViewStore = defineStore('mapView', () => {
       const count = workbench.movePick.ids.length
       return {
         kind: 'move',
-        title: `移动准备（6.1）：已选 ${count} 枚待开拔 · 开始移动`,
+        title: `移动准备 · ${count} 枚`,
         rule: '6.1',
-        width: 'min(430px, 94%)',
+        // 2026-12-05（用户）：取子只在下方堆叠栏点，本窗缩成一条收束条
+        width: 'min(240px, 72%)',
       }
     }
     /*
@@ -4930,6 +5066,22 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (containers.popupCardId !== null) containers.setPopupCard(null)
     if (popup.value?.variant === 'context') closePopup()
   })
+
+  /*
+   * 2026-12-05（用户「点格只要下方堆叠栏，别再拿窗挡屏幕」）：
+   *   初设收尾（"确认并继续"/"开始对局"）那一刻，布设时开着的格子窗与展开态不该带到对局里。
+   *   修前开局就有一个「格 X」大窗钉在地图中央，玩家点哪都以为是自己点出来的。
+   *   只清显示态，不碰盘面与选择集之外的任何东西。
+   */
+  watch(
+    () => setup.finished,
+    (finished) => {
+      if (!finished) return
+      closePopup()
+      expandedStack.value = null
+      stackSelection.value = []
+    },
+  )
 
   /*
    * 用户 2026-12-04（UI 泄露）：**单框接管即作废旧上下文**。
@@ -5391,13 +5543,14 @@ export const useMapViewStore = defineStore('mapView', () => {
      * 联机只读：这一击只允许“查看这一格”，不得进入任何动作分派。
      *
      * 必须排在突围/初设/待决/选源/摊开之前——那些分派都会写盘面或改选择集。
-     * 只读查看仍给堆叠窗（`content`），窗内动作段由 `MapActionPopover` 的 readOnly 收起。
+     * 2026-12-05（用户）：堆叠窗已删，只看这一格也走**下方堆叠栏**——
+     * 把该格可见算子放进同一份 `stackSelection`（不碰 movePick，不写盘面）。
      */
     if (onlineViewerReadOnly.value) {
       const observerStack = stackTokensAt(hex).filter((token) => token.hiddenStack !== true)
-      if (anchor !== undefined && observerStack.length > 0)
-        openPopup(hex, anchor.x, anchor.y, 'content')
-      else closePopup()
+      stackSelection.value = observerStack.map((token) => token.id)
+      expandedStack.value = observerStack.length > 0 ? { hex, page: 0 } : null
+      closePopup()
       return
     }
     /*
@@ -5521,6 +5674,21 @@ export const useMapViewStore = defineStore('mapView', () => {
     )
       return
     if (!modalPickLive && world !== undefined && handleStackClick(hex, world, scale, anchor)) return
+    /*
+     * 2026-12-05（用户第二次收口）：移动中点**这一枚自己**＝它停下（与堆叠栏点同一枚同源）。
+     * 合法落点优先——点别的格是「走过去」（`moveDestinationAt`）；点自己所在的这一格、
+     * 且命中的是一枚仍在本次移动里的算子，才按"停"处理。
+     */
+    if (world !== undefined && workbench.moveInteraction !== null && !moveDestinationAt(hex)) {
+      const movingHit = hitHexToken({
+        hex,
+        group: stackTokensAt(hex),
+        page: stackFanPageAt(hex),
+        point: world,
+        scale,
+      })
+      if (movingHit !== null && stopMovingUnitNow(movingHit.id)) return
+    }
     // 初设 †：已选中堆叠里的某一枚 ⇒ 点目标格即散开（越界/超堆叠由 store 拒绝并留原因）
     if (setup.stackDisperse !== null && setup.moveStackUnitAtHex(hex)) {
       closePopup()
@@ -5742,9 +5910,14 @@ export const useMapViewStore = defineStore('mapView', () => {
           expandStackAt(hex)
         }
         if (ownGround.length > 0) {
-          const crowded = ownGround.length > IN_HEX_GROUND_CAPACITY
-          if (crowded) openPopup(hex, anchor?.x ?? 0, anchor?.y ?? 0)
-          else if (airWindow)
+          /*
+           * 2026-12-05（用户「点格只看下方堆叠栏，别再拿窗挡屏幕」）：
+           *   修前 >4 枚就弹「格 X」大窗（"地面摆不下所以要窗"的理由已不成立——
+           *   堆叠栏按页横向排、能一直滚，玩家在那儿点枚/右键即可）；基地格也一样：
+           *   只要**飞机此刻真能操作**（14.x 空军工具开着 / 15.1 整备段）才开飞机窗，
+           *   其余环节点基地格也只摊开、看下方堆叠栏（基地卡从右键菜单进）。
+           */
+          if (airWindow && (workbench.phase === 'aircraftRefit' || workbench.airActive))
             openPopup(hex, anchor?.x ?? 0, anchor?.y ?? 0, 'content', { airFocus: true })
           return
         }
@@ -5849,8 +6022,6 @@ export const useMapViewStore = defineStore('mapView', () => {
     // B17a-3：专规动作会话的开关（顶栏按钮打开）
     exclusiveOpen,
     setExclusiveOpen,
-    hasOverrunTargets,
-    overrunHint,
     fogVisibleTokens,
     // 4.5：ZOC 覆盖层（默认关；开启后铺出双方的 ZOC 覆盖格）
     zocLayerVisible,
@@ -5875,6 +6046,10 @@ export const useMapViewStore = defineStore('mapView', () => {
     // B3：就地展开堆叠（点格摊开 / 点枚切换 / 收起）
     expandedStack,
     stackSelection,
+    /** 2026-12-05：下方堆叠栏是唯一一份算子清单（列全 + 未选压暗） */
+    stackTrayTokens,
+    stackTraySelectableIds,
+    stackTrayMovingIds,
     expandStackAt,
     collapseStack,
     clearStackSelection,
@@ -5906,6 +6081,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     contextOptions,
     onHexContext,
     openUnitContext,
+    openStackTrayContext,
     counterForBoxAt,
     counterForMoveDragAt,
     dropMovingCounterAt,

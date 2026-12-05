@@ -168,31 +168,40 @@ describe('左键堆叠窗：选中集只有 movePick 一份', () => {
     ])
   })
 
-  it('★ 组件接线：旧开拔清单已删，chip 直接绑 movePick', () => {
+  it('★ 组件接线：堆叠窗不再列算子，逐枚勾选改由下方堆叠栏承担', () => {
     const popover = readFileSync('src/components/game/MapActionPopover.vue', 'utf8')
     expect(popover).not.toContain('选择要一起开拔的单位')
     expect(popover).not.toContain('stackPickIds')
     expect(popover).not.toContain('toggleStackPick')
-    expect(popover).toContain('@click="toggleChip(unit.id)"')
-    expect(popover).toContain('workbench.toggleMovePick(id)')
-    expect(popover).toContain('movePickIds.value.includes(id)')
+    // 2026-12-05：窗内阵列已删（否则就是与下方堆叠栏重复的第二份）
+    expect(popover).not.toContain('toggleChip(unit.id)')
+    expect(popover).not.toContain('toggleMovePick')
+    /*
+     * 2026-12-05（用户）「堆叠栏只需要下方一条」：开拔取子也搬到下方堆叠条，
+     * 移动面板不再自己列一排「待开拔单位」（那是同一格算子的第二份）。
+     */
+    const panel = readFileSync('src/components/move/MovePanel.vue', 'utf8')
+    expect(panel).not.toContain('title="待开拔单位')
+    expect(panel).not.toContain('workbench.toggleMovePick($event)')
+    const tray = readFileSync('src/components/game/StackTray.vue', 'utf8')
+    expect(tray).toContain('mapView.selectStackChip(token.id)')
   })
 
-  it('★ 堆叠窗极简：只有算子与勾选，开拔单入口在移动会话（2026-11-16 M1 收口）', () => {
+  it('★ 堆叠窗极简：窗内只剩"这一格要做的动作"，开拔单入口在移动会话（2026-11-16 M1 收口）', () => {
     const popover = readFileSync('src/components/game/MapActionPopover.vue', 'utf8')
     /*
      * 用户 2026-11-16（批 M1）：「开始移动」确认步已删 —— 勾选后地图直接铺高亮，
-     * 点高亮格即开拔。堆叠窗仍只负责勾选，不开拔。
+     * 点高亮格即开拔。堆叠窗不开拔；2026-12-05 起它连算子也不再列（只留下条堆叠栏）。
      */
     expect(popover).not.toContain('workbench.confirmMovePick()')
     const panel = readFileSync('src/components/move/MovePanel.vue', 'utf8')
     expect(panel).not.toContain('workbench.confirmMovePick()')
-    expect(panel).toContain('点地图高亮格开拔')
+    // 2026-12-05（用户）：操作面板不留提示段落 ⇒ 「已选 N 枚 · 点地图高亮格开拔」整行已删
+    expect(panel).not.toContain('已选 {{ workbench.movePick')
     // 旧的"发起战斗"只显示攻方数量的信息块（无按钮）已删
     expect(popover).not.toContain('<h4 class="block__title">发起战斗</h4>')
-    // 选中集默认全选：取子格 chip 选中态读 movePick.ids；其它格读地图共用选中集（批 F）
-    expect(popover).toContain('movePickIds.value.includes(id)')
-    expect(popover).toContain('mapView.stackSelection.includes(id)')
+    // 没有动作就不开窗（纯看堆叠走下方堆叠栏）
+    expect(popover).toContain('const hasBody = computed<boolean>')
   })
 })
 
@@ -305,9 +314,10 @@ describe('堆叠窗口收口：列全、默认全选、同格展开、删说明'
     // 窗口＝该格全列（含卡车），否则玩家不知道它跟着谁
     expect(s.mapView.popup?.variant).toBe('content')
     expect(s.mapView.popupContent?.units.map((unit) => unit.id)).toContain('truck')
-    // 组件层：按 `formation` 给 chip 追加「随 <编队>」标注（不是说明段落）
-    const popover = popoverSource()
-    expect(popover).toContain('truckFormationOf')
-    expect(popover).toContain("noncombatKind !== 'organic_truck'")
+    // 组件层：13.2g 的「随 <编队>」随行提示挪到下方堆叠栏的悬停提示（窗口已不再列算子）
+    const tray = readFileSync('src/components/game/StackTray.vue', 'utf8')
+    expect(tray).toContain('chipTip')
+    expect(tray).toContain("noncombatKind !== 'organic_truck'")
+    expect(tray).toContain('随 ${formation}')
   })
 })

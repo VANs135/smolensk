@@ -38,9 +38,18 @@ describe('堆叠窗右键：小窗落在地图可视区内', () => {
     expect(src.match(/:bounds="mapArea"/g)?.length).toBe(2)
   })
 
-  it('★ 芯片仍绑定到该枚自己的 id（右键入口未被改动）', () => {
+  it('★ 堆叠窗不再列算子 ⇒ 窗内右键入口整段移除（右键只在地图层）', () => {
+    /*
+     * 2026-12-05（用户："只留下方的堆叠栏，右侧两个重复的窗口都去掉"）：
+     * 窗内阵列已删，`onChipContext` 这层"窗内右键→开小窗"的转发随之失效；
+     * 地图右键仍是唯一入口（`onHexContext` → `openUnitContext`）。
+     */
     const src = read('src/components/game/MapActionPopover.vue')
-    expect(src).toContain('@contextmenu.prevent.stop="onChipContext($event, unit.id)"')
-    expect(src).toContain('@contextmenu.prevent.stop="onChipContext($event, air.instanceId)"')
+    expect(src).not.toContain('onChipContext')
+    expect(src).not.toContain('chips chips--stack')
+    expect(src).not.toContain('v-long-press')
+    const store = read('src/stores/map-view.ts')
+    expect(store).toContain('openUnitContext(hex, token.id, anchor)')
+    expect(store).toContain("fromStackWindow")
   })
 })

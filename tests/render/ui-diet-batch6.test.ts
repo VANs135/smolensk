@@ -56,7 +56,8 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(read('src/components/map/MapDock.vue')).toContain('<BaseIcon name="close"')
     expect(read('src/views/GameTableView.vue')).toContain('<svg viewBox="0 0 24 24"')
     expect(read('src/components/game/BoxCard.vue')).toContain('<BaseIcon')
-    expect(read('src/components/game/DecisionQueue.vue')).toContain('<BaseIcon')
+    // 2026-12-05 v32：初设窗底行只剩「自动放置 + 主键」，纸飞机图标随空军槽一并删 ⇒ 该文件已无图标
+    expect(read('src/components/game/DecisionQueue.vue')).not.toContain('<BaseIcon')
     expect(read('src/components/game/MapActionPopover.vue')).toContain('<BaseIcon')
     expect(read('src/components/map/MapCanvas.vue')).toContain('<BaseIcon name="minus"')
     // 2026-11-25：开始台的「读取存档」入口随存档两入口收敛一并删掉，
@@ -116,22 +117,26 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(css).toContain('opacity: 0.55')
   })
 
-  it('p47 / p48 保持 430 动作窗口径，并各自只有一个挂载分支', () => {
+  it('p47 / p48 的动作窗口径：死亡堆仍是独立窗，移动收成一条收束条', () => {
     const dead = read('src/components/containers/DeadPileActionDock.vue')
     expect(dead).toContain('盒内动作')
     expect(dead).toContain('永久移除')
     expect(dead).toContain('重建')
 
-    const move = read('src/components/move/MoveSettlementDock.vue')
-    expect(move).toContain('撤销一步')
-    expect(move).toContain('结束移动')
-    expect(move).toContain('放弃本次移动')
+    /*
+     * 2026-12-05（用户）：「移动窗只留一个小窗口、两个按钮，现在的窗口挡屏幕太严重」——
+     * p48 的 430 结算抽屉（`MoveSettlementDock`）已删，移动只剩一条收束条。
+     * 同日晚：**「结束移动」键也撤了**——点堆叠栏/地图上那一枚即停，收束条不再摆这个键。
+     */
+    const move = read('src/components/move/MovePanel.vue')
+    const template = move.slice(move.indexOf('<template'), move.indexOf('<style'))
+    expect(template).toContain('撤销一步')
+    expect(template).not.toContain('结束移动')
 
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('<DeadPileActionDock v-else-if="deadPileDock"')
-    expect(view).toContain('<MoveSettlementDock v-else-if="moveSettlementCompact"')
-    // 2026-12-03：p48 紧凑窗的判据是「没有可突袭目标」，不是「没有仍在移动的单位」
-    expect(view).toContain('workbench.overrunTargets.length === 0')
+    expect(view).toContain('<MovePanel v-else />')
+    expect(view).not.toContain('MoveSettlementDock')
     expect(read('src/stores/map-view.ts')).toContain("'盒内动作：死亡堆'")
   })
 
@@ -182,15 +187,19 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(view).toContain('padding-bottom: 11px;')
   })
 
-  it('p49 / p50 顶栏只列当前方盒组，表收进设置菜单', () => {
+  it('2026-12-05 顶栏只留三枚盒：死人堆 / 地图外空军盒 / 地图外盒', () => {
     const rail = read('src/components/game/box-rail.ts')
     expect(rail).toContain('export function useTopBoxRail')
     expect(rail).toContain('hotseat.decisionSide')
     expect(rail).toContain('online.active ? hotseat.viewerSide : hotseat.decisionSide')
-    expect(rail).toContain("side.value === 'axis'")
-    expect(rail).toContain('scenarioDrawBox')
-    expect(rail).toContain('edge-northeast')
-    expect(rail).toContain('edge-southeast')
+    // 三枚盒都是 aux 卡（点开＝setPopupCard），不再有损毁池 / 特殊补员 / 剧本抽取 / 图边盒
+    expect(rail).toContain("cardKind: 'dead_pile'")
+    expect(rail).toContain("cardKind: 'air_box'")
+    expect(rail).toContain("cardKind: 'offboard'")
+    expect(rail).not.toContain('scenarioDrawBox')
+    expect(rail).not.toContain('edge-northeast')
+    expect(rail).not.toContain('edge-southeast')
+    expect(rail).not.toContain('breakdownBox')
 
     const view = read('src/views/GameTableView.vue')
     expect(view).toContain('v-for="item in topBoxButtons"')
@@ -207,24 +216,42 @@ describe('批 6：字号 / 数字 / 图标 / 设置分组 / 空态', () => {
     expect(menu).toContain('>表</button>')
   })
 
-  it('p26 堆叠窗阵列固定六列 × 四行，纯堆叠态落成 320 整高 sheet', () => {
+  it('2026-12-05 堆叠内容只落下条堆叠栏：窗内不再列算子、不再有右侧 sheet', () => {
     const popover = read('src/components/game/MapActionPopover.vue')
-    expect(popover).toContain('class="chips chips--stack"')
-    expect(popover).toContain('grid-template-columns: repeat(6, 40px)')
-    expect(popover).toContain('max-height: 172px')
+    // 列算子的阵列已删（否则就是与 StackTray 重复的第二份）
+    expect(popover).not.toContain('class="chips chips--stack"')
+    expect(popover).not.toContain(':sheet="stackSheet"')
+    expect(popover).not.toContain('苏军炮兵合并齐射须全部同堆叠')
+    // 没有动作就不开窗（纯看堆叠不弹窗）
+    expect(popover).toContain('const hasBody = computed<boolean>')
+    expect(popover).toContain(':open="open && hasBody"')
+    // 抬头仍按内容说话
     expect(popover).toContain("'攻方单位'")
     expect(popover).toContain("'飞机堆叠'")
-    expect(popover).toContain(':sheet="stackSheet"')
-    expect(popover).toContain("stackSheet ? '320px' : '330px'")
-    expect(popover).toContain('outline-color: var(--color-cold-ink)')
-    expect(popover).toContain('苏军炮兵合并齐射须全部同堆叠')
-    // 页脚只给「真有苏军炮兵」的堆叠：纯飞机 / 纯步兵 / 纯 HQ 不能挂炮兵提示
-    expect(popover).toContain('consoleUnitOf(unit.id)?.faces.combat.barrage !== undefined')
+
+    const tray = read('src/components/game/StackTray.vue')
+    // 2026-12-05（用户）：非任务态只留下方这一条 —— 该格算子全列、未选压暗、点一枚即勾选
+    expect(tray).toContain('mapView.stackTrayTokens')
+    expect(tray).toContain('mapView.selectStackChip(token.id)')
+    expect(tray).toContain('tray__chip--off')
+    // 移动面板不再自己列一排待开拔单位（与这条重复）
+    expect(read('src/components/move/MovePanel.vue')).not.toContain('title="待开拔单位')
 
     const shell = read('src/components/map/MapPopover.vue')
     expect(shell).toContain('sheet?: boolean')
-    expect(shell).toContain("'popover--sheet': props.sheet")
-    expect(shell).toContain('height: `${area.bottom - area.top}px`')
+  })
+
+  it('2026-12-05 工程组：建造标记置灰也列出（不让临时状态把整组吞掉）', () => {
+    const popover = read('src/components/game/MapActionPopover.vue')
+    // 组入口与叶子都按 alwaysListed 放行，禁用项标原因
+    expect(popover).toContain('item.alwaysListed === true')
+    expect(popover).toContain(':title="item.disabledReason ?? item.rule"')
+    expect(popover).toContain('context-action__why')
+    const store = read('src/stores/map-view.ts')
+    expect(store).toContain('alwaysListed: true')
+    expect(store).toContain("const markerBlocked = moving ? '先结束移动' : null")
+    // 店层滤网也要放行：否则 `alwaysListed` 到不了渲染层（用户实测"入口没了"的正因）
+    expect(store).toContain('action.disabledReason === null || action.alwaysListed === true')
   })
 
   it('p66 首页联机中：中间 CTA 换「继续联机对局」', () => {

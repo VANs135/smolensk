@@ -133,12 +133,14 @@ describe('M1：勾选后点高亮格直接开拔', () => {
 })
 
 describe('M1 接线：面板不再有「开始移动」确认', () => {
-  it('移动准备窗删掉确认按钮，改为点地图高亮格', () => {
+  it('移动窗没有确认按钮，也不铺操作说明（点地图高亮格即开拔）', () => {
     const panel = readFileSync(
       new URL('../../src/components/move/MovePanel.vue', import.meta.url),
       'utf8',
     )
     expect(panel).not.toContain('confirmMovePick()')
-    expect(panel).toContain('点地图高亮格')
+    expect(panel).not.toContain('开始移动')
+    // 2026-12-05（用户）：窗里只留一条状态与收束键，操作说明一律不进窗
+    expect(panel).not.toContain('点地图高亮格')
   })
 })

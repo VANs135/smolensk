@@ -44,6 +44,21 @@ export interface TransportPointsDeps {
   transportKindOf: (unit: ConsoleUnit) => string
 }
 
+/**
+ * 12.7e：同格同型同规模、已耗 MP 也相同 ⇒ 面板里合并显示为一条（角标 ×N）
+ *
+ * `kind` 是 13.2c 的**型号**（truck / wagon）：面板按"点进来的那一枚"收口候选时要用它，
+ * 同格不同类型永不可合并（末句），故候选只列同型。取值与分组键同源（`transportKindOf`）。
+ */
+export interface TransportPointGroup {
+  key: string
+  ids: string[]
+  unit: ConsoleUnit
+  count: number
+  points: number
+  kind: string
+}
+
 export function createTransportPointsDomain(deps: TransportPointsDeps) {
   const { activeSide, phase, units, pushLog, requireAction, transportKindOf } = deps
 
@@ -93,22 +108,8 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
   }>({ mergeIds: [], splitId: null, splitSizesText: '', convertId: null })
 
   /** 12.7e（用户 2026-11-13 裁定）：同格同型同规模、**已耗 MP 也相同**的运输点数可合并显示为一条 */
-  const transportPointGroupsOfSide = computed<
-    readonly {
-      key: string
-      ids: string[]
-      unit: ConsoleUnit
-      count: number
-      points: number
-    }[]
-  >(() => {
-    const groups: {
-      key: string
-      ids: string[]
-      unit: ConsoleUnit
-      count: number
-      points: number
-    }[] = []
+  const transportPointGroupsOfSide = computed<readonly TransportPointGroup[]>(() => {
+    const groups: TransportPointGroup[] = []
     for (const unit of transportPointsOfSide.value) {
       // MP 不同 ⇒ 各自能走的步数不同 ⇒ 不能合并显示（各点独立移动/拆分/翻回）
       const key = [
@@ -126,6 +127,7 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
           unit,
           count: 1,
           points: unit.noncombatTransport,
+          kind: transportKindOf(unit),
         })
       } else {
         existing.ids.push(unit.instanceId)
@@ -142,6 +144,29 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
       ...transportPointInputs.value,
       mergeIds: current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     }
+  }
+
+  /**
+   * 13.2c：**从某一枚运输点进窗**时的候选 —— 只列"它自己那一格 + 同一型号"
+   *
+   * 原文两条硬约束：合并/拆分"所有涉及的运输点数必须在**同一格**内"，
+   * 且"**不同类型的运输点数永远不能合并**为同一个算子"（末句，含编内卡车）。
+   * 修前面板把全 side 的点数（跨格、跨型）都摆出来，玩家选了必被引擎以
+   * `differentHexesCannotMerge` / `differentTypesCannotMerge` 拒。
+   * `subjectId = null`（账本 / 引擎验证页）⇒ 照旧全显。
+   */
+  function transportPointGroupsFor(subjectId: string | null): readonly TransportPointGroup[] {
+    const groups = transportPointGroupsOfSide.value
+    if (subjectId === null) return groups
+    const subject = transportPointsOfSide.value.find((unit) => unit.instanceId === subjectId)
+    if (subject === undefined) return groups
+    const kind = transportKindOf(subject)
+    return groups.filter(
+      (group) =>
+        group.unit.hex.col === subject.hex.col &&
+        group.unit.hex.row === subject.hex.row &&
+        group.kind === kind,
+    )
   }
 
   /** 按型号与规模找算子库里的运输点数记录（13.2c 的「游戏提供算子的数量限制内」） */
@@ -324,6 +349,7 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
     transportPointsOfSide,
     transportLoadPointsOfSide,
     transportPointGroupsOfSide,
+    transportPointGroupsFor,
     transportPointInputs,
     toggleTransportMerge,
     mergeTransportPointsNow,
@@ -335,6 +361,7 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
     transportLoadPointsOfSide,
     transportPointInputs,
     transportPointGroupsOfSide,
+    transportPointGroupsFor,
     toggleTransportMerge,
     transportRecordFor,
     mergeTransportPointsNow,

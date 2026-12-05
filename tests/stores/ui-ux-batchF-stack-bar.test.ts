@@ -161,8 +161,10 @@ describe('批 F：多选右键＝交集共用菜单', () => {
     // 交集：每一位成员都能用才保留
     expect(view).toContain('rest.every((list) => list.some((item) => item.key === action.key))')
     const popover = readFileSync('src/components/game/MapActionPopover.vue', 'utf8')
-    expect(popover).toContain('selectableIds')
-    expect(popover).toContain('mapView.selectStackChip(id)')
-    expect(popover).toContain('mapView.openStackChipContext(hex, unitId')
+    // 2026-12-05：堆叠窗不再列算子（只在下方堆叠栏看），逐枚勾选也归到同一条栏
+    expect(popover).not.toContain('selectableIds')
+    const tray = readFileSync('src/components/game/StackTray.vue', 'utf8')
+    expect(tray).toContain('mapView.selectStackChip(token.id)')
+    expect(tray).toContain('tray__chip--off')
   })
 })

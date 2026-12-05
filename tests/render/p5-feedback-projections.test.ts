@@ -11,15 +11,17 @@ import { describe, expect, it } from 'vitest'
  *   ③ `CombatPanel` / `BarragePanel`：「须完成结算」（`combatCancelBlocker` / `barrageCancelBlocker`）。
  */
 describe('P5：对局台反馈投影（源码守卫）', () => {
-  it('MovePanel：读 store 的额度 / 悬停 / 单步预览，不自己算额度', () => {
+  it('MovePanel：一条状态行只读 store 投影，不自己算额度 / 路径', () => {
     const movePanel = readFileSync('src/components/move/MovePanel.vue', 'utf8')
-    expect(movePanel).toContain('workbench.moveBudgetRows')
-    expect(movePanel).toContain('workbench.hoverNode')
-    expect(movePanel).toContain('workbench.stepPreview')
-    expect(movePanel).toContain('剩余')
-    expect(movePanel).toContain('预览不扣 MP')
+    // 2026-12-05（用户）：面板缩成一条收束条 ⇒ 只留"最该知道的那一件"，
+    // 且那一件必须是 store 算好的投影（上一步结论 / 12.5a 挡因），不在组件里重算。
+    expect(movePanel).toContain('workbench.lastStep')
+    expect(movePanel).toContain('workbench.movePickBlockNote')
+    expect(movePanel).toContain('workbench.overrunZocHeld')
     // 额度判据的唯一定义在引擎 `availableMaOf`（store 投影）；组件不得再算一份
     expect(movePanel).not.toContain('availableMaOf(')
+    // 悬停/预览的账不再进这个小窗（进窗只会挡地图）
+    expect(movePanel).not.toContain('workbench.stepPreview')
   })
 
   it('SupplyPanel：结果摘要显示付款后余额（结构化字段，不是只贴 detail 文本）', () => {

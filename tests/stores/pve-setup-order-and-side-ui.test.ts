@@ -91,10 +91,11 @@ describe('PVE 初设：交棒与单方窗口', { timeout: 30_000 }, () => {
     expect(setup.setupSideCursor).toBeNull()
   })
 
-  it('初设窗源码守卫：按游标只画一方，并把必做事项切成单方投影', () => {
+  it('初设窗源码守卫：按游标只画一方（v32 起以段条计数代替必做事项清单）', () => {
     const queue = readFileSync('src/components/game/DecisionQueue.vue', 'utf8')
     expect(queue).toContain('cursorWindowForViewer')
-    expect(queue).toContain('setup.sideSetupIssues')
+    expect(queue).toContain('setup.sideQueue')
+    expect(queue).toContain('cursorSide')
     expect(queue).toContain('queue__wait')
   })
 })

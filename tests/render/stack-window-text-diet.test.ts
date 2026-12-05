@@ -41,7 +41,6 @@ describe('堆叠窗只留标题、按钮、算子', () => {
   it('★ 条款号只从标题的 `?` 出（按当前出现的块拼）', () => {
     const src = popover()
     expect(src).toContain(':rule="ruleTags"')
-    expect(src).toContain("rules.push('8.1g / 8.1h')")
     expect(src).toContain("rules.push('15.1')")
     expect(src).toContain("rules.push('14.11 / 1.4a')")
     expect(src).toContain("if (special.value !== null) return '9.14'")

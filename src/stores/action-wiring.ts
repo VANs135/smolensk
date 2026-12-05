@@ -226,7 +226,6 @@ const BULK: readonly { kind: UngatedKind; why: string; names: readonly string[] 
       'toggleCombatSupplyAttacker',
       'toggleCombatTagalong',
       'toggleFreeRailPick',
-      'toggleOverrunParticipant',
       'toggleRefitAircraft',
       'toggleSupplyPayDump',
       'toggleTransportMerge',
@@ -344,6 +343,11 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
   selectTransportLoadPointNow: {
     kind: 'draft',
     why: '只改装卸窗的待提交输入（pointId / loadAmount / unloadAmount），不落盘；落账发生在 loadTransportPointNow / unloadTransportPointNow',
+  },
+  // 专规 2.1/3.1：到货 SP「这一下放几」的面额，只改落位面额，落账仍在 applySupplyArrivalsNow
+  setSupplyArrivalChunk: {
+    kind: 'draft',
+    why: '只改到货 SP 落到图边源格的面额（supplyArrivalChunk），不落盘；落账发生在 applySupplyArrivalsNow',
   },
 
   // 专规 2.4：原文只写"按此表动员"，**未给时机** ⇒ 不加环节闸（v7.1：累计解锁，见下）

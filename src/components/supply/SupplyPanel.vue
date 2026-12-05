@@ -275,15 +275,26 @@ function pickTransportSplit(key: string): void {
   workbench.transportPointInputs.splitId = group.ids[0]!
 }
 
+/**
+ * 13.2c：**从某一枚运输点进窗**时（`subjectId` 由 `UnitPanel` 传），候选只列
+ * "它自己那一格 + 同一型号"——判据在 store（`transportPointGroupsFor`），本组件不另算；
+ * 账本段 / 引擎验证页不传 subject ⇒ 全显。
+ */
+const transportScopedGroups = computed(() =>
+  props.only === 'transport'
+    ? workbench.transportPointGroupsFor(props.subjectId)
+    : workbench.transportPointGroupsOfSide,
+)
+
 const transportMergeItems = computed<readonly CounterPickerItem[]>(() =>
-  workbench.transportPointGroupsOfSide.map((group) => ({
+  transportScopedGroups.value.map((group) => ({
     ...transportItem(group),
     selected: group.ids.every((id) => workbench.transportPointInputs.mergeIds.includes(id)),
   })),
 )
 
 const transportSplitItems = computed<readonly CounterPickerItem[]>(() =>
-  workbench.transportPointGroupsOfSide.map((group) => ({
+  transportScopedGroups.value.map((group) => ({
     ...transportItem(group),
     selected: group.ids.includes(workbench.transportPointInputs.splitId ?? ''),
   })),
@@ -772,8 +783,8 @@ const showsLedger = computed(
               拆分
             </BaseButton>
           </div>
-          <p v-if="workbench.transportPointsOfSide.length === 0" class="muted">
-            （当前方图上没有运输点数算子）
+          <p v-if="transportScopedGroups.length === 0" class="muted">
+            （{{ only === 'transport' ? '本格没有同型' : '当前方图上没有' }}运输点数算子）
           </p>
         </template>
         <template v-if="showsLoadUnload">

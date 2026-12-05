@@ -84,7 +84,8 @@ describe('B15a：移动会话的路由与取消', () => {
     const session = mapView.session
     expect(session?.kind).toBe('move')
     expect(session?.rule).toBe('6.1')
-    expect(session?.title).toContain('6.1')
+    // 2026-12-05（用户「窗只留一条」）：标题只报枚数，条款号走右侧徽标
+    expect(session?.title).toContain('1 枚')
   })
 
   it('★ 会话取消 ⇒ `cancelWholeMove`（放弃整次移动、全部还原），不是"把工具关掉"', () => {
@@ -182,33 +183,31 @@ describe('B15a：操作链（撤销一步 / 放下 / 结束移动）真的接线
 describe('B15a：移动面板的接线（源码守卫）', () => {
   const panel = readFileSync('src/components/move/MovePanel.vue', 'utf8')
 
-  it('动作都直连 store（面板不自己算规则）', () => {
-    for (const call of [
-      'workbench.undoLastStep()',
-      'workbench.finishMove()',
-      'workbench.abortMoveNow()',
-      'workbench.dropUnitFromMove($event)',
-      'workbench.setHoverHex',
-    ]) {
+  it('收束条只剩 store 动作（面板不自己算规则）', () => {
+    for (const call of ['workbench.undoLastStep()', 'workbench.pauseTransportMove()']) {
       expect(panel).toContain(call)
     }
+    // 2026-12-05 晚（用户）：结束移动的按钮也撤了——点堆叠栏/地图上那一枚即停
+    expect(panel).not.toContain('workbench.finishMove()')
     // 5.4a 改模式只在右键菜单 →「模式改变」，本面板不得再有第二个入口
     expect(panel).not.toContain('switchUnitMode')
     // 规则计算不在组件里：面板不导入引擎
     expect(panel).not.toContain("from '@/engine")
+    /*
+     * 2026-12-05（用户）：「移动窗只留一个小窗口、两个按钮」——
+     * 6.1f 放下搬到堆叠栏（`selectStackChip`），放弃本次移动到窗上 × / Esc（`cancelSession`），
+     * 两者都不该再在本面板里出现第二个按钮。
+     */
+    expect(panel).not.toContain('dropUnitFromMove')
+    expect(panel).not.toContain('abortMoveNow')
   })
 
-  it('★ D5：会话进行中「当前选中」跟本次移动主语，不取地图残留 selectedUnit', () => {
-    const start = panel.indexOf('const selected = computed')
-    const end = panel.indexOf('const selectedBudget')
-    expect(start).toBeGreaterThan(-1)
-    expect(end).toBeGreaterThan(start)
-    const block = panel.slice(start, end)
-    // 移动会话进行中 ⇒ 取 moveUnits（会话主语）；地图残留选中只在没有会话时兜底
-    expect(block).toContain('workbench.moveInteraction !== null')
-    expect(block).toContain('moveUnits[0]')
-    // 兜底句必须在会话分支之后（不是无条件取 selectedUnit）
-    expect(block.indexOf('moveUnits[0]')).toBeLessThan(block.lastIndexOf('workbench.selectedUnit'))
+  it('★ 放弃本次移动仍可达：窗上 × / Esc 落到 `cancelSession` → `abortMoveNow`', () => {
+    const store = readFileSync('src/stores/map-view.ts', 'utf8')
+    const start = store.indexOf('function cancelSession')
+    const end = store.indexOf('function ', start + 10)
+    const block = store.slice(start, end)
+    expect(block).toContain('workbench.abortMoveNow()')
   })
 
   it('★ `MapDock` 的 else 分支挂的是移动面板（会话种类与视图一一对应）', () => {
@@ -217,6 +216,8 @@ describe('B15a：移动面板的接线（源码守卫）', () => {
     expect(view).toContain("session.kind === 'barrage'")
     expect(view).toContain('<MovePanel v-else />')
     expect(view).toContain("from '@/components/move'")
+    // 2026-12-05：430 结算抽屉删掉，移动只剩这一条收束条
+    expect(view).not.toContain('MoveSettlementDock')
   })
 
   it('路由与取消都在 `map-view` 里（视图不自己拼"关掉面板"的语义）', () => {

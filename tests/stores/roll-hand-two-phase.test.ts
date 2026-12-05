@@ -124,6 +124,8 @@ describe('v7.1 第二段：判定阶段 → 放置阶段', () => {
     const edge = store.openSupplySourceHexes[0]
     expect(edge).toBeDefined()
     expect(store.beginRollHandEntryNow('sp:arrival')).toBe(true)
+    // 2026-12-05（用户「同初设的一样分开放置」）：面额＝余额才整笔落这一格
+    store.setSupplyArrivalChunk(store.supplyTableUnplaced)
     expect(store.pickHexFor(edge!)).toBe(true)
     expect(store.supplyTableUnplaced).toBe(0)
     // 只是"指定了落点"，还没写补给账本

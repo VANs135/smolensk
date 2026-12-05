@@ -48,33 +48,30 @@ describe('8.1g / 8.1h：突袭堆叠的拆分（引擎唯一实现）', () => {
     expect(split.rule).toBe('8.1g')
   })
 
-  it('store：不勾选时＝仍在移动的全部单位（与修前行为一致）', () => {
+  it('store：全部仍在移动 ⇒ 全部参突、无人留驻（8.1g 要留驻就在堆叠栏点掉它）', () => {
     const store = newStore()
     const record = combatRecord('axis')
     const a = placeGround(store, record, CORE_HEX, 'axis', 'a1')
     const b = placeGround(store, record, CORE_HEX, 'axis', 'a2')
     store.moveInteraction = { unitIds: ['a1', 'a2'], records: [], step: 'moving' } as never
-    // 未勾选任何人 ⇒ 拆分里全部参突、无人留驻
     const split = store.overrunSplitNow
     expect(split).not.toBeNull()
     expect(split!.participantIds.sort()).toEqual([a.instanceId, b.instanceId].sort())
     expect(split!.stayIds).toEqual([])
   })
 
-  it('store：勾选其一 ⇒ 只有它参突，另一枚留驻（8.1g）', () => {
+  it('store：点掉其一（6.1f 就地停下）⇒ 只有另一枚参突，点掉的那一枚留驻（8.1g）', () => {
     const store = newStore()
     const record = combatRecord('axis')
     const a = placeGround(store, record, CORE_HEX, 'axis', 'a1')
     const b = placeGround(store, record, CORE_HEX, 'axis', 'a2')
     store.moveInteraction = { unitIds: ['a1', 'a2'], records: [], step: 'moving' } as never
-    store.toggleOverrunParticipant(a.instanceId)
+    // 用户 2026-12-05：不留驻没有再勾选面——点堆叠栏里那一枚即停下（`dropUnitFromMove` 的结果）
+    store.units.find((unit) => unit.instanceId === b.instanceId)!.movementEnded = true
 
     const split = store.overrunSplitNow!
     expect(split.participantIds).toEqual([a.instanceId])
     expect(split.stayIds).toEqual([b.instanceId])
-    // 再点一次取消勾选 ⇒ 回到「全部参突」
-    store.toggleOverrunParticipant(a.instanceId)
-    expect(store.overrunSplitNow!.stayIds).toEqual([])
   })
 })
 

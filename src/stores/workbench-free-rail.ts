@@ -30,6 +30,8 @@ export interface FreeRailDeps {
   supplyArrivalSp: Ref<number>
   /** 地图点格拾取（facade 的 `function beginHexPick`） */
   beginHexPick: (pick: PendingHexPick) => void
+  /** 本方 SP 算子的印值面额（1/2/3/5…；与初设 `setup.spDenominations` 同源） */
+  spDenominations: ComputedRef<number[]>
 }
 
 /** 余额拆分的一处：图边补给源格 + 该处 SP（每处 ≥ 1） */
@@ -96,11 +98,111 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     freeRailEdgeSplit.value.reduce((sum, item) => sum + item.sp, 0),
   )
 
+  /**
+   * 缺省主落点（没点过「余额落点」时拿余量的那一格）
+   *
+   * 取**还没有被拆出份占用**的第一个开放源格 ⇒ 玩家先按份点到某一格时，
+   * 余量自动让到下一格，不会与那一份同格相吞（用户 2026-12-05「分开放置」）。
+   */
+  const freeRailDefaultMainHex = computed<HexRef | null>(() => {
+    if (freeRailEdgeHex.value !== null) return freeRailEdgeHex.value
+    const used = new Set(freeRailEdgeSplit.value.map((item) => hexKey(item.hex)))
+    const free = openSupplySourceHexes.value.find((hex) => !used.has(hexKey(hex)))
+    return free ?? openSupplySourceHexes.value[0] ?? null
+  })
+
+  /**
+   * 到货 SP 里**还没指定落点**的点数
+   *
+   * 指定了图边余额格 ⇒ 其余全部按 2.1 落到那一格，视为已指定；
+   * 否则 ＝ 到货数 − 已勾选的城市格（每格 1 SP）− 已拆出的份额。
+   */
+  const supplyUnplaced = computed<number>(() => {
+    const sp = Math.max(0, Math.trunc(supplyArrivalSp.value))
+    if (sp === 0) return 0
+    if (freeRailEdgeHex.value !== null) return 0
+    return Math.max(0, sp - freeRailPicked.value.length - freeRailEdgeSplitSp.value)
+  })
+
+  /**
+   * 专规 2.1 / 3.1（用户 2026-12-05「增援的 SP 能够同初设的一样分开放置」）：
+   * 这一下落到**图边补给源格**要放几
+   *
+   * 原文城市格恒「每格 1 SP」，故面额只作用于图边余额；面额取本方 SP 算子印值
+   * （与初设 `setup.spDenominations` 同源），再拼「其余」一档。
+   * 缺省 1 ⇒ 每点一格落 1 枚；要整笔落完就点「其余」那一档。
+   */
+  const supplyArrivalChunk = ref(1)
+
+  /** 到货 SP 的面额（≤ 未落点数；含「其余」＝全部剩余） */
+  const supplyArrivalChunkChoices = computed<number[]>(() => {
+    const unplaced = supplyUnplaced.value
+    if (unplaced <= 0) return []
+    const choices = new Set<number>([...deps.spDenominations.value, unplaced])
+    return [...choices]
+      .filter((value) => value > 0 && value <= unplaced)
+      .sort((a, b) => a - b)
+  })
+
+  /** 设定这一下放几（钳到 [1, 未落点数]） */
+  function setSupplyArrivalChunk(n: number): void {
+    supplyArrivalChunk.value = Math.max(
+      1,
+      Math.min(Math.trunc(n), Math.max(1, supplyUnplaced.value)),
+    )
+  }
+
+  /**
+   * 专规 2.1/3.1：点一格落到货 SP
+   *
+   * 城市格恒 1 SP（原文每格 1）；图边补给源格按面额落：
+   *   面额 ≥ 未落点数 ⇒ 整笔落这里（旧口径「其余全落这一格」，主落点拿余量）；
+   *   否则只落这一份，余额继续留在默认主落点／可再点别的源格（走 `freeRailEdgeSplit`）。
+   */
+  function placeSupplyArrivalSpOneNow(hex: HexRef): boolean {
+    if (supplyUnplaced.value <= 0) return false
+    const city = freeRailCityCandidates.value.find(
+      (item) => item.hex.col === hex.col && item.hex.row === hex.row,
+    )
+    if (city !== undefined) {
+      if (freeRailPicked.value.some((item) => hexKey(item) === hexKey(hex))) return false
+      toggleFreeRailPick(hex)
+      return true
+    }
+    if (openSupplySourceHexes.value.some((item) => item.col === hex.col && item.row === hex.row)) {
+      const chunk = Math.max(1, Math.min(supplyArrivalChunk.value, supplyUnplaced.value))
+      if (chunk >= supplyUnplaced.value) pickFreeRailEdgeHex(hex)
+      else addFreeRailEdgeSplitSp(hex, chunk)
+      return true
+    }
+    return false
+  }
+
+  /** 到货 SP：开始点格落（false ⇒ 无可落格/无未落点数） */
+  function beginSupplyArrivalSpPickNow(): boolean {
+    if (supplyUnplaced.value <= 0) return false
+    const picked = new Set(freeRailPicked.value.map((item) => hexKey(item)))
+    const candidates: HexRef[] = [
+      ...freeRailCityCandidates.value
+        .filter((item) => !picked.has(hexKey(item.hex)))
+        .map((item) => ({ ...item.hex })),
+      ...openSupplySourceHexes.value.map((item) => ({ ...item })),
+    ]
+    if (candidates.length === 0) return false
+    beginHexPick({
+      label: '到货 SP 落点（城市格 1 SP；图边源格＝按这一份放）',
+      rule: '专规 2.1 / 3.1',
+      candidates,
+      apply: (hex) => placeSupplyArrivalSpOneNow(hex),
+    })
+    return true
+  }
+
   /** 免费铁运的落点计划（引擎判据；非法即 null，原因在 `freeRailError`） */
   const freeRailPlan = computed<FreeRailPlan | null>(() => {
     const sp = Math.max(0, Math.trunc(supplyArrivalSp.value))
     const remain = sp - freeRailPicked.value.length
-    const main = freeRailEdgeHex.value ?? openSupplySourceHexes.value[0] ?? null
+    const main = freeRailDefaultMainHex.value
     const rest = remain - freeRailEdgeSplitSp.value
     const edgePlacements = [
       ...(main !== null && rest > 0 ? [{ hex: { ...main }, sp: rest }] : []),
@@ -163,7 +265,11 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     const text = hexKey(hex)
     const keep = freeRailEdgeSplit.value.filter((item) => hexKey(item.hex) !== text)
     const want = Math.trunc(sp)
-    const main = freeRailEdgeHex.value ?? openSupplySourceHexes.value[0] ?? null
+    /*
+     * 只挡**显式指定**的主落点（`pickFreeRailEdgeHex` 那一步）；没点过时主落点是
+     * `freeRailDefaultMainHex` 自动挑的空闲源格，会随这一份让开 ⇒ 这里不能拿它当冲突。
+     */
+    const main = freeRailEdgeHex.value
     if (want <= 0 || (main !== null && hexKey(main) === text)) {
       freeRailEdgeSplit.value = keep
       return
@@ -265,9 +371,16 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     freeRailEdgeSplitPickable,
     beginFreeRailEdgeSplitPickNow,
     setFreeRailEdgeSplitSp,
+    addFreeRailEdgeSplitSp,
     clearFreeRailEdgeSplit,
     freeRailPlan,
     freeRailError,
+    supplyUnplaced,
+    supplyArrivalChunk,
+    supplyArrivalChunkChoices,
+    setSupplyArrivalChunk,
+    placeSupplyArrivalSpOneNow,
+    beginSupplyArrivalSpPickNow,
   }
 
   return { publicSurface, ...publicSurface }

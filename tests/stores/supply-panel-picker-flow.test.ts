@@ -122,6 +122,45 @@ describe('B14d：运输点数阵列（13.2c 合并 / 拆分）', () => {
     const sizes = store.transportPointsOfSide.map((unit) => unit.noncombatTransport).sort()
     expect(sizes).toEqual([2, 3])
   })
+
+  /**
+   * 2026-12-05（用户）：候选必须**只在被点单位那一格、同一型号**
+   *
+   * 13.2c 原文：合并/拆分"所有涉及的运输点数必须在**同一格**内"，
+   * "**不同类型的运输点数永远不能合并**为同一个算子"（末句）。
+   * 修前面板把全 side 的点数都摆出来 ⇒ 玩家选了跨格/跨型的组合，必被引擎拒。
+   */
+  it('★ 从某一枚进窗 ⇒ 只列"它那一格 + 同型号"；`null`（账本）仍全显', () => {
+    const store = newStore()
+    store.setPhase('movement')
+    const truck2 = placeTransportPoint(store, 'truck', 2, 'tp-t2')
+    const truck3 = placeTransportPoint(store, 'truck', 3, 'tp-t3')
+    const otherHex: HexRef = { col: CORE_HEX.col + 1, row: CORE_HEX.row }
+    const record = (kind: 'truck' | 'wagon', size: number) => {
+      const found = unitChoices('axis').find(
+        (item) =>
+          item.noncombatDetails?.transport === size &&
+          (item.noncombatDetails?.transportKind ?? null) === kind,
+      )
+      if (found === undefined) throw new Error(`单位库没有 ${kind} ${size} 运输点数算子`)
+      return found
+    }
+    const truck5 = place(store, record('truck', 5), otherHex, 'axis', 'tp-t5')
+    const wagon2 = place(store, record('wagon', 2), otherHex, 'axis', 'tp-w2')
+
+    const scoped = store.transportPointGroupsFor(truck2.instanceId)
+    expect(scoped.map((group) => group.unit.instanceId)).toEqual([
+      truck2.instanceId,
+      truck3.instanceId,
+    ])
+    expect(scoped.every((group) => group.kind === 'truck')).toBe(true)
+    // 别的格 / 别的型号一枚也不混进来
+    expect(scoped.some((group) => group.unit.instanceId === truck5.instanceId)).toBe(false)
+    expect(scoped.some((group) => group.unit.instanceId === wagon2.instanceId)).toBe(false)
+    // 账本 / 引擎验证页不传 subject ⇒ 照旧全显
+    expect(store.transportPointGroupsFor(null)).toHaveLength(4)
+  })
+
 })
 
 describe('B14d：付款补给站的点选/取消（12.3b）', () => {

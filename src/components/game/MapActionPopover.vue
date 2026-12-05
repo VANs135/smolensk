@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 
 import { BaseButton, BaseIcon } from '@/components/base'
 import { MapPopover } from '@/components/map'
-import { vLongPress } from '@/shared/long-press'
 import {
   counterImageUrlOf,
   hexLabel,
@@ -48,16 +47,31 @@ const anchor = computed(() => mapView.popup ?? { x: 0, y: 0 })
  *
  * 小窗层级低于左侧指令栏/底部托盘；贴边开窗会落到它们下面，真实鼠标事件被吃掉
  * （右键呼不出菜单）。开窗/换格时量一次地图矩形，交给 `MapPopover` 夹取。
+ *
+ * 2026-12-05（用户）：**再扣掉底部堆叠栏**——从堆叠栏右键开菜单时，锚点就在屏幕底边，
+ * 只按地图矩形夹取会把菜单的正文压在栏下（只剩标题露一条）。故下界取「地图底」与
+ * 「堆叠栏上沿」的较小者。
  */
 const mapArea = ref<{ left: number; right: number; top: number; bottom: number } | null>(null)
 watch(
   () => [mapView.popup?.x, mapView.popup?.y],
   () => {
     const rect = document.querySelector('.mapcanvas')?.getBoundingClientRect()
-    mapArea.value =
-      rect === undefined
-        ? null
-        : { left: rect.left + 6, right: rect.right - 6, top: rect.top + 6, bottom: rect.bottom - 6 }
+    if (rect === undefined) {
+      mapArea.value = null
+      return
+    }
+    const tray = document.querySelector('.tray')?.getBoundingClientRect()
+    const bottom =
+      tray !== undefined && tray.top > rect.top && tray.top < rect.bottom
+        ? Math.min(rect.bottom - 6, tray.top - 6)
+        : rect.bottom - 6
+    mapArea.value = {
+      left: rect.left + 6,
+      right: rect.right - 6,
+      top: rect.top + 6,
+      bottom,
+    }
   },
   { immediate: true, flush: 'post' },
 )
@@ -130,70 +144,17 @@ function counterImageOf(id: string): string | null {
 }
 
 /**
- * 左键堆叠窗**列全**（用户 2026-11-10）：该格可见的地面令牌全部摆出来
+ * 该格可见的地面令牌（只用来给窗口起名字；算子图本身只在下方堆叠栏里摆）
  *
- * 4.9a 已把敌方内容裁到「可见」；这里不再按「本环节参与」或「战斗单位」二次过滤
- * —— 否则玩家会看见一个缺了几枚的堆叠。能不能点，由 `chipPickable` 单独判。
+ * 4.9a 已把敌方内容裁到「可见」，这里不再按环节二次过滤。
  */
 const stackUnits = computed(() => content.value?.units ?? [])
 
-/**
- * 13.2g：**编内卡车**与所属编队的关系（窗口里要看得出它跟着谁）
- *
- * 原文：「多单位编队有时拥有特殊的附属运输点数。编内卡车**与其他运输点数基本一样**，
- * 但有几点例外……」⇒ 它就是运输点数（可单独选中/移动），只是在窗口里额外标出**随行**的归属，
- * 免得玩家以为它是一支独立编队。没有 `formation` 时给「编队」占位。
- */
-function truckFormationOf(id: string): string | null {
-  const unit = consoleUnitOf(id)
-  if (unit === null || unit.noncombatKind !== 'organic_truck') return null
-  return unit.formation === null || unit.formation === '' ? '编队' : unit.formation
-}
-
-/**
- * 用户 2026-11-11：堆叠窗**只留算子图**，名字与印值不再平铺成一行（与算子图重复）
- *
- * 图上没有的信息（DG / 已动完 / 编内卡车随行）只进悬停提示与角标，不占一行文字。
- */
-function chipTitle(
-  unit: { label: string; modeLetter: string; dg: boolean; ended: boolean },
-  id: string,
-): string {
-  const parts = [unit.label, unit.modeLetter === '' ? null : `模式 ${unit.modeLetter}`]
-  if (unit.dg) parts.push('DG')
-  if (unit.ended) parts.push('本回合已动完')
-  const formation = truckFormationOf(id)
-  if (formation !== null) parts.push(`随 ${formation}`)
-  return parts.filter((part): part is string => part !== null).join(' · ')
-}
-
-/** 同格本方飞机（只读；操作走空军面板） */
+/** 同格本方飞机（只用来判窗口标题「飞机堆叠」；操作走空军面板） */
 const stackAircraft = computed(() => content.value?.airUnits ?? [])
 
 /**
- * p26 页脚只留苏军炮兵合并齐射这一条。
- *
- * 判据必须是「堆叠里真的有苏军炮兵」，不能只看方：苏军纯飞机、纯步兵、纯 HQ 堆叠
- * 都不该挂炮兵规则。`barrage` 是火炮单位的印刷轰炸值，地面算子只有炮兵带这个字段。
- */
-const stackNote = computed<string>(() => {
-  const hasSovietArtillery = stackUnits.value.some(
-    (unit) => unit.side === 'soviet' && consoleUnitOf(unit.id)?.faces.combat.barrage !== undefined,
-  )
-  return hasSovietArtillery ? '苏军炮兵合并齐射须全部同堆叠' : ''
-})
-
-/**
- * 用户 2026-11-18：**飞机堆叠窗**
- *
- * 点空军基地 / 整备段点格 / 该格只有飞机时，窗口只摆飞机（地面栏不重复列）；
- * 地面堆叠窗（点空白 >4 枚）照旧只摆地面 + 飞机 chip 作为附带入口。
- */
-const airFocus = computed(() => mapView.popup?.airFocus === true)
-const groundChips = computed(() => (airFocus.value ? [] : stackUnits.value))
-
-/**
- * p26：堆叠窗抬头按内容说话——战斗中的攻方单位写「攻方单位 36.13」，
+ * p26：窗抬头按内容说话——战斗中的攻方单位写「攻方单位 36.13」，
  * 只有飞机写「飞机堆叠」，其余按格内单位方写「苏方 / 轴方堆叠」，没有内容才退回「格 36.13」。
  * 只读窗仍在尾巴加「只读」。
  */
@@ -217,86 +178,6 @@ const titleText = computed(() => {
   const label = `${head} ${hexLabel(mapView.popup.hex)}`
   return readOnly.value ? `${label} · 只读` : label
 })
-
-/** 飞机 chip 可选中（整备段走 15.1 的复选框，避免两套勾选） */
-function airPickable(): boolean {
-  if (readOnly.value) return false
-  return workbench.phase !== 'aircraftRefit'
-}
-
-/** 飞机 chip 选中态＝14.2 的任务飞机名单（与地图上的金环同源） */
-function airSelected(id: string): boolean {
-  return workbench.airMissionAirIds.includes(id)
-}
-
-function toggleAirChip(id: string): void {
-  if (!airPickable()) return
-  mapView.selectStackChip(id)
-}
-
-/** 6.1 取子池：只有这些 chip 能点选（敌方 / 非战斗 / 补员算子照列不可点） */
-const movableIds = computed(() => new Set(workbench.movePickChoices.map((unit) => unit.instanceId)))
-
-/**
- * 批 F（用户 2026-11-16）：堆叠栏里**直接点选单位**
- *
- * 取子格上仍以 6.1 的可开拔池为准；其他时候按 store 的 `selectableIds`（本方）——
- * 敌方令牌是 4.9a 的目标，照列但不可选。
- */
-function chipPickable(id: string): boolean {
-  if (readOnly.value) return false
-  if (isMovePickHex.value) return movableIds.value.has(id)
-  return (content.value?.selectableIds ?? []).includes(id)
-}
-
-/** 6.1：堆叠取子清单的已勾选 id（界面用；`movePick` 为空时给空数组，避免模板里做空值断言） */
-const movePickIds = computed<string[]>(() => workbench.movePick?.ids ?? [])
-
-/** 6.1f：仍在走的单位（"放下堆叠单位"的唯一入口在移动面板的移动编组里） */
-const activeMovingUnits = computed(() => workbench.activeMoveUnits)
-
-/** 6.1：小窗这一格是否正是待取子的堆叠格 ⇒ chip 直接驱动 `movePick` */
-const isMovePickHex = computed(() => {
-  const hex = mapView.popup?.hex
-  const pickHex = workbench.movePickHex
-  if (hex === undefined || pickHex === null) return false
-  return hex.col === pickHex.col && hex.row === pickHex.row
-})
-
-/** chip 选中态：待取子格读 `movePick.ids`，其它窗读地图共用的 `stackSelection` */
-function chipSelected(id: string): boolean {
-  if (!chipPickable(id)) return false
-  return isMovePickHex.value ? movePickIds.value.includes(id) : mapView.stackSelection.includes(id)
-}
-
-/**
- * 用户 2026-11-09 原在此给「开始移动」；2026-11-11 收口为**单入口**：
- * 开拔（取子 → 开始移动）只在移动会话框（`MovePanel` 的 `move:pick` 门）里落地，
- * 本堆叠窗只负责勾选，不再摆第二个「开始移动」。
- */
-
-/**
- * 用户 2026-11-09：堆叠窗内右键**这一枚** ⇒ 该单位自己的菜单（只影响这一枚）
- *
- * 与地图右键分工：那边按选中集出一份共用菜单，这里只认这一枚。
- */
-function onChipContext(event: MouseEvent, unitId: string): void {
-  if (readOnly.value) return
-  const hex = mapView.popup?.hex
-  if (hex === undefined) return
-  // 批 F：右键落在多选集合里 ⇒ 共用菜单（交集）；否则这一枚自己的菜单
-  mapView.openStackChipContext(hex, unitId, { x: event.clientX, y: event.clientY })
-}
-
-/** 点 chip＝切换该枚选中（取子格同步 6.1；其它格同步地图选中集） */
-function toggleChip(id: string): void {
-  if (!chipPickable(id)) return
-  if (isMovePickHex.value) {
-    workbench.toggleMovePick(id)
-    return
-  }
-  mapView.selectStackChip(id)
-}
 
 /* ── 15.1 整备（用户口径：点机场的整备按钮 → 勾选飞机 → 点地图上高亮的补给付款） ── */
 
@@ -362,26 +243,23 @@ const specialCounters = computed(() =>
 )
 
 /**
- * p26：只有「纯堆叠」这一态才落成整高右侧 sheet。
+ * 2026-12-05（用户）：**窗里没有动作就不开窗**。
  *
- * 一旦窗里还要摆战斗、突袭、整备、转场等操作块，就退回锚点小窗——这些块和设计里的
- * 纯堆叠窗不是同一张，不能为了贴边把按钮挤出屏幕。
+ * 堆叠内容已交给下方堆叠栏，本窗只剩"这一格此刻要做的动作"：
+ * 9.14 待决、15.1 整备、14.11 转场；8.1g/h 的参突/留驻已并进单位右键菜单。
+ * 纯粹点一下看堆叠（4.9a）不再弹窗 —— 否则就是用户说的"右侧两个重复窗口"。
  */
-const stackSheet = computed<boolean>(() => {
-  if (step.value !== null || special.value !== null) return false
-  if (activeMovingUnits.value.length > 0) return false
-  if (groundChips.value.length === 0 && stackAircraft.value.length === 0) return false
-  if (!readOnly.value) {
-    if (
-      baseAtHex.value !== null &&
-      refitBlockVisible.value &&
-      !refitDoneHere.value &&
-      refitAllowedHere.value
-    )
-      return false
-    if (transferHere.value && workbench.transferCandidates.length > 0) return false
-  }
-  return true
+const hasBody = computed<boolean>(() => {
+  if (special.value !== null) return true
+  if (
+    !readOnly.value &&
+    baseAtHex.value !== null &&
+    refitBlockVisible.value &&
+    !refitDoneHere.value &&
+    refitAllowedHere.value
+  )
+    return true
+  return !readOnly.value && transferHere.value && workbench.transferCandidates.length > 0
 })
 
 /**
@@ -408,7 +286,6 @@ const ruleDetail = computed<string>(() => {
 const ruleTags = computed<string>(() => {
   if (special.value !== null) return '9.14'
   const rules: string[] = []
-  if (activeMovingUnits.value.length > 0) rules.push('8.1g / 8.1h')
   if (refitBlockVisible.value) rules.push('15.1')
   if (transferHere.value) rules.push('14.11 / 1.4a')
   return rules.length === 0 ? '4.9a' : rules.join(' · ')
@@ -436,10 +313,17 @@ const ruleTags = computed<string>(() => {
         用户 2026-11-09：右键菜单改为**多级**——一级只摆分组入口，展开后在右侧列该组叶子，
         免得一个堆叠把所有能力平铺成一条长列表。组内没有动作时整组不渲染（沿用原来 v-if 的语义）。
         批 5：展开方式由 hover 改为**点击并保持**（再点收起；同屏只展开一组）。
+        2026-12-05（用户："专规规定的工程标记入口没了"）：`alwaysListed` 的项置灰也列出，
+        免得"先结束移动"这种临时状态把整组工程吞掉、让玩家以为没有这条路。
       -->
       <template v-for="group in actionGroups" :key="group">
         <div
-          v-if="target.actions.some((item) => item.group === group && item.disabledReason === null)"
+          v-if="
+            target.actions.some(
+              (item) =>
+                item.group === group && (item.disabledReason === null || item.alwaysListed === true),
+            )
+          "
           class="context-group"
         >
           <button
@@ -457,16 +341,23 @@ const ruleTags = computed<string>(() => {
           <div v-if="openGroup === groupKey(target.id, group)" class="context-group__submenu">
             <BaseButton
               v-for="item in target.actions.filter(
-                (action) => action.group === group && action.disabledReason === null,
+                (action) =>
+                  action.group === group &&
+                  (action.disabledReason === null || action.alwaysListed === true),
               )"
               :key="item.key"
               variant="ghost"
               size="sm"
               class="context-action"
-              :title="item.rule"
+              :class="{ 'context-action--blocked': item.disabledReason !== null }"
+              :disabled="item.disabledReason !== null"
+              :title="item.disabledReason ?? item.rule"
               @click="mapView.openContextAction(target.id, item.key)"
             >
               <span>{{ item.label }}</span>
+              <span v-if="item.disabledReason !== null" class="context-action__why">
+                {{ item.disabledReason }}
+              </span>
             </BaseButton>
           </div>
         </div>
@@ -475,15 +366,14 @@ const ruleTags = computed<string>(() => {
   </MapPopover>
   <MapPopover
     v-else
-    :open="open"
+    :open="open && hasBody"
     :x="anchor.x"
     :y="anchor.y"
     :title="titleText"
     :rule="ruleTags"
     :rule-note="ruleDetail"
     :bounds="mapArea"
-    :sheet="stackSheet"
-    :width="stackSheet ? '320px' : '330px'"
+    width="330px"
     @close="mapView.closePopup()"
   >
     <!-- ⓪ 9.14 特殊战斗：进入敌方设施格后的夺取与**位移落点选择**（优先级最高——必须收束的待决） -->
@@ -564,98 +454,15 @@ const ruleTags = computed<string>(() => {
     <!-- 无战斗流程：只摆战斗单位 + 操作按钮（不写说明文字） -->
     <template v-if="step === null">
       <!--
-        6.1f 放下堆叠单位：唯一入口在 `MovePanel` 的「移动编组」里（用户 2026-11-14 裁定）：
-        本窗不再列同名按钮，同一件事只留一处。
+        6.1f 放下堆叠单位 / 8.1g-h 的参突留驻都只在下方堆叠栏上做（2026-12-05 用户）：
+        点掉某一枚＝它就地停下、不再参突；本窗不重复摆算子，也不设突袭菜单项。
       -->
-
-      <!-- 8.1g/h：突袭的参突/留驻拆分（点算子＝切换；不点＝仍在移动的全部单位都参突） -->
-      <section v-if="activeMovingUnits.length > 0 && !readOnly" class="block block--pick">
-        <div class="chips">
-          <div
-            v-for="unit in activeMovingUnits"
-            :key="unit.instanceId"
-            class="chip chip--pickable"
-            :class="{ 'chip--off': !workbench.overrunParticipantIds.includes(unit.instanceId) }"
-            role="button"
-            tabindex="0"
-            :aria-pressed="workbench.overrunParticipantIds.includes(unit.instanceId)"
-            :title="`${unit.name} @ ${hexLabel(unit.hex)} · ${unit.re} RE`"
-            @click="workbench.toggleOverrunParticipant(unit.instanceId)"
-            @keydown.enter.prevent="workbench.toggleOverrunParticipant(unit.instanceId)"
-            @keydown.space.prevent="workbench.toggleOverrunParticipant(unit.instanceId)"
-          >
-            <img
-              v-if="counterImageOf(unit.instanceId) !== null"
-              :src="counterImageOf(unit.instanceId) ?? ''"
-              class="chip__img"
-              alt=""
-            />
-          </div>
-        </div>
-      </section>
 
       <!--
-        左键堆叠窗（用户 2026-11-10）：**列全 + 默认全选 + 地图同格展开 + 删说明文字**。
-        窗内只摆该格可见算子（地面全部 + 本方飞机）与操作按钮，不写规则解释；
-        选中集只有一份＝`workbench.movePick`，可点者仅限 6.1 可开拔池里的本方算子。
+        2026-12-05（用户）：**堆叠内容只在下方堆叠栏里看**。
+        本窗不再列该格的算子（那是下条堆叠栏的重复），只保留"这一格此刻要做的动作"。
+        选中 / 取子仍在地图上点算子与本格移动面板里完成，两边同一份 `movePick`。
       -->
-      <section v-if="groundChips.length > 0 || stackAircraft.length > 0" class="block">
-        <div class="chips chips--stack">
-          <div
-            v-for="unit in groundChips"
-            :key="unit.id"
-            v-long-press="(event) => onChipContext(event, unit.id)"
-            class="chip"
-            :class="{
-              'chip--pickable': chipPickable(unit.id),
-              'chip--off': chipPickable(unit.id) && !chipSelected(unit.id),
-            }"
-            :role="chipPickable(unit.id) ? 'button' : undefined"
-            :tabindex="chipPickable(unit.id) ? 0 : undefined"
-            :aria-pressed="chipPickable(unit.id) ? chipSelected(unit.id) : undefined"
-            :title="chipTitle(unit, unit.id)"
-            @click="toggleChip(unit.id)"
-            @contextmenu.prevent.stop="onChipContext($event, unit.id)"
-            @keydown.enter.prevent="toggleChip(unit.id)"
-            @keydown.space.prevent="toggleChip(unit.id)"
-          >
-            <img
-              v-if="counterImageOf(unit.id) !== null"
-              :src="counterImageOf(unit.id) ?? ''"
-              class="chip__img"
-              alt=""
-            />
-            <!-- 用户 2026-11-11：图上没有的状态只作角标，不再平铺成一行文字 -->
-            <span v-if="unit.dg" class="chip__flag chip__flag--dg">DG</span>
-            <span v-if="unit.ended" class="chip__flag">停</span>
-          </div>
-          <div
-            v-for="air in stackAircraft"
-            :key="air.instanceId"
-            v-long-press="(event) => onChipContext(event, air.instanceId)"
-            class="chip"
-            :class="{
-              'chip--pickable': airPickable(),
-              'chip--off': airPickable() && !airSelected(air.instanceId),
-            }"
-            :role="airPickable() ? 'button' : undefined"
-            :tabindex="airPickable() ? 0 : undefined"
-            :aria-pressed="airPickable() ? airSelected(air.instanceId) : undefined"
-            :title="air.name"
-            @click="toggleAirChip(air.instanceId)"
-            @contextmenu.prevent.stop="onChipContext($event, air.instanceId)"
-            @keydown.enter.prevent="toggleAirChip(air.instanceId)"
-            @keydown.space.prevent="toggleAirChip(air.instanceId)"
-          >
-            <img
-              v-if="counterImageOf(air.instanceId) !== null"
-              :src="counterImageOf(air.instanceId) ?? ''"
-              class="chip__img"
-              alt=""
-            />
-          </div>
-        </div>
-      </section>
 
       <!-- 15.1 整备：点机场的「整备」按钮 → 勾选飞机 → 点地图上高亮的补给付款 -->
       <section
@@ -780,9 +587,6 @@ const ruleTags = computed<string>(() => {
         </BaseButton>
       </section>
     </template>
-    <template v-if="stackSheet && stackNote !== ''" #footer>
-      <span class="stack-note">{{ stackNote }}</span>
-    </template>
   </MapPopover>
 </template>
 
@@ -849,6 +653,16 @@ const ruleTags = computed<string>(() => {
   width: 100%;
   grid-template-columns: 1fr auto;
   text-align: left;
+}
+
+.context-action--blocked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.context-action__why {
+  font-size: var(--text-xs);
+  color: var(--color-text-dim);
 }
 
 .context-reason {
@@ -942,27 +756,8 @@ const ruleTags = computed<string>(() => {
   gap: 4px;
 }
 
-/* p26：堆叠阵列固定六列 × 四行（36.13 窗），多枚往下排，超过 24 枚窗内滚动 */
-.chips--stack {
-  display: grid;
-  grid-template-columns: repeat(6, 40px);
-  align-content: start;
-  max-height: 172px;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-/* p26 设计：选中算子只换**白框**，不是命令青 */
-.chips--stack .chip--on {
-  outline-color: var(--color-cold-ink);
-}
-
-/* p26 页脚：苏军炮兵合并齐射提示，11px 弱化，不占正文决策区 */
-.stack-note {
-  font-size: var(--window-text-xs);
-  line-height: 1.4;
-  color: var(--color-cold-mute);
-}
+/* 2026-12-05：窗内堆叠阵列已整体删除（堆叠内容只在下方堆叠栏里看），
+   原先的 `.chips--stack` 六列栅格与 `.stack-note` 页脚提示随之失效，不再保留死样式。 */
 
 .chip {
   position: relative;

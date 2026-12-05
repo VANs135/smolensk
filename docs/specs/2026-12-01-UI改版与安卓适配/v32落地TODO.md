@@ -176,6 +176,15 @@ Pixso `OCS斯摩棱斯克网页版` 现场核对：v32 页共有 16 份完全同
 - 同步 7 个守卫：`move-prep-window`、`ui-ux-batchR2-rule-notes`、`panel-rule-text-folding`、`ui-copy-dedup`、`auto-dice`、`session-step-hosted`、`setup-start-entry`。
 - 验证：`npx eslint src --quiet` 退出 0；`npx vitest run --exclude "**/ai-selfplay*" --exclude "**/intro-selfplay*"` → 679 files / 6713 tests 全绿。提交 `955a494c`。
 
+## 本轮收口记录（2026-12-05）
+
+用户口径：「能在堆叠栏干的别留其他的。开局的初设窗口要严格按照设定好的样式来，并且增援的 SP 能够同初设的一样分开放置」。
+
+- **突袭不设菜单项**（2026-12-05 晚，用户第二次收口，推翻同日上一条）：右键里没有「突袭」组、没有参突 / 留驻项，`overrunParticipantIds` 改为"此刻仍在移动者"的投影（`toggleOverrunParticipant` / `setOverrunParticipantNow` 删除）；要留驻就在堆叠栏点掉那一枚、或点地图上它的算子（`map-view.stopMovingUnitNow`，6.1f 就地停下），点掉最后一枚即收束本次移动。`MovePanel` 同时撤掉「结束移动」键，只剩状态行 + `撤销一步` + 13.2a 暂停；4.5a 文案改为"不突袭就在堆叠栏点它停下"。8.1g 参突名单＝仍在移动的那一批（没有单独勾选面）。
+- 初设窗按 §3.2 / `p114` 收口（`DecisionQueue.vue`）：删三组折叠块、删窗头进度 chip、删「待落位」尾注与名册 / 空军槽，底行只剩「自动放置 + 唯一主键」，放弃未布设单位的两段式钉在同一底行；飞机段未选中杆只留右缘 `盒 N`；卡上不再标 `已落/总数`（卡车仍标满载 / 空载）。
+- 增援到货 SP 按面额分放：`supplyArrivalChunk` + 面额选择，「面额 ≥ 未落数 ⇒ 整笔落这一格，否则只落这一份」；默认主落点改为自动避开已拆出份的源格。`ReinforcementPanel` 的面额行与「已指定落点」行在会话窗（embedded）里也给。
+- 验证：`npm run test:fast` 684 files / 6737 tests 全绿；`vue-tsc` 仅存量 `pre-turn-stage.test.ts` 一错；`eslint` 改动文件无告警；`npm run build` 通过；公开面快照重生成（1085 → 1083 键）。
+
 ## 待补实机截图（72 帧）
 
 按组分批补：增援 9、初设 8、工程 7、空军 16、补给 13、战斗 15、旧战斗 4。每批落地后补一张 844×390 截图；安卓另补 1 张。

@@ -248,20 +248,41 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     expect(containers.drawSpecialRepl('axis')).toBe(true)
     expect(w.rollPlacementOpen).toBe(true)
 
-    // 免费铁运城市格（若盘面有）每格 1 SP；点图边补给源格 ⇒ 其余全部落那里
+    // 免费铁运城市格（若盘面有）每格 1 SP；图边补给源格按「这一下放几」的份数落，
+    // 余额可继续落到别的图边源格（用户 2026-12-05「同初设的一样分开放置」）
     const city = w.freeRailCityCandidates[0]
     if (city !== undefined) {
       expect(w.beginRollHandEntryNow('sp:arrival')).toBe(true)
       expect(w.pickHexFor(city.hex)).toBe(true)
       expect(w.supplyTableUnplaced).toBe(sp - 1)
     }
-    const edge = w.openSupplySourceHexes[0]!
+    const edges = w.openSupplySourceHexes.filter(
+      (hex) =>
+        city === undefined ||
+        hex.col !== city.hex.col ||
+        hex.row !== city.hex.row,
+    )
+    expect(edges.length).toBeGreaterThanOrEqual(2)
+    const edgeA = edges[0]!
+    const edgeB = edges[edges.length - 1]!
+    const rest = w.supplyTableUnplaced
+    expect(rest).toBeGreaterThanOrEqual(2)
+    // ① 面额 1 ⇒ 只落一份在这一个源格，余额仍在
     expect(w.beginRollHandEntryNow('sp:arrival')).toBe(true)
-    expect(w.pickHexFor(edge)).toBe(true)
+    w.setSupplyArrivalChunk(1)
+    expect(w.pickHexFor(edgeA)).toBe(true)
+    expect(w.supplyTableUnplaced).toBe(rest - 1)
+    expect(w.freeRailEdgeSplit).toHaveLength(1)
+    expect(w.freeRailEdgeSplit[0]!.sp).toBe(1)
+    // ② 面额＝余额 ⇒ 剩下的整笔落到另一个源格
+    expect(w.beginRollHandEntryNow('sp:arrival')).toBe(true)
+    w.setSupplyArrivalChunk(w.supplyTableUnplaced)
+    expect(w.pickHexFor(edgeB)).toBe(true)
     expect(w.supplyTableUnplaced).toBe(0)
+    expect(w.freeRailEdgeHex).toEqual({ col: edgeB.col, row: edgeB.row })
     expect(w.rollHandEntries.some((entry) => entry.id === 'sp:arrival')).toBe(false)
 
-    // 落账（12.1b）：免费铁运城市格 1 SP、余额全在那一个图边源格上
+    // 落账（12.1b）：免费铁运城市格 1 SP、edgeA 那一份 1 SP、其余整笔落在 edgeB
     const spAt = (hex: { col: number; row: number }): number =>
       w.allSpDumps
         .filter(
@@ -269,13 +290,14 @@ describe('B 增援段操作级实测（剧本 1）', () => {
         )
         .reduce((sum, item) => sum + item.sp, 0)
     const cityBefore = city === undefined ? 0 : spAt(city.hex)
-    const edgeBefore = spAt(edge)
+    const aBefore = spAt(edgeA)
+    const bBefore = spAt(edgeB)
     expect(w.applySupplyArrivalsNow()).toBe(true)
-    const sameHex = city !== undefined && city.hex.col === edge.col && city.hex.row === edge.row
     if (city !== undefined) {
       expect(spAt(city.hex) - cityBefore).toBe(1)
     }
-    expect(spAt(edge) - edgeBefore).toBe(sameHex ? sp - 1 : sp - (city === undefined ? 0 : 1))
+    expect(spAt(edgeA) - aBefore).toBe(1)
+    expect(spAt(edgeB) - bBefore).toBe(sp - (city === undefined ? 0 : 1) - 1)
   }, 60000)
 
   it('★ 1.6c：轴方抽到 Aufk/Krd（5–6）时，死亡堆里的侦察营进手牌而不是作废', async () => {
@@ -435,9 +457,10 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     expect(w.replPending.eq).toBe(0)
     expect(w.replHoldings.eq).toBe(eqBefore)
     expect(w.rollHandEntries.filter((entry) => entry.id.startsWith('repl:'))).toHaveLength(0)
-    // 1.6b 补给表 SP 也在这张手牌里：点一个图边补给源格（余额全部落那里）才清零
+    // 1.6b 补给表 SP 也在这张手牌里：点一个图边补给源格（面额＝余额 ⇒ 整笔落那里）才清零
     const edgeSpHex = w.openSupplySourceHexes[0]!
     expect(w.beginRollHandEntryNow('sp:arrival')).toBe(true)
+    w.setSupplyArrivalChunk(w.supplyTableUnplaced)
     expect(w.pickHexFor(edgeSpHex)).toBe(true)
     expect(w.rollHandPending).toBe(false)
     expect(w.rollHandPoints).toBe(0)

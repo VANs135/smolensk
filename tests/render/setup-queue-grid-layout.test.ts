@@ -56,7 +56,9 @@ describe('初设队列：box 网格布局', () => {
     // 点中的那一枚上方出「入盒」，不再用下拉选图外盒
     expect(queue).toContain('isAirChipPicked(chip)')
     expect(queue).toContain('sendAirToBox(airPickedChip)')
-    expect(queue).not.toContain('queue__air-box')
+    // v32 / §3.2：飞机段的「盒 N」是唯一盒数出口（图中外盒清单不再单开）
+    expect(queue).toContain('queue__air-box')
+    expect(queue).toContain('盒 {{ setupBoxAircraft.length }}')
   })
 
   it('★ 受损面：减损飞机用背面图档，并在算子上标「减」', () => {
@@ -79,12 +81,12 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
   const setupPanel = readFileSync('src/components/setup/SetupPanel.vue', 'utf8')
   const table = readFileSync('src/views/GameTableView.vue', 'utf8')
 
-  it('★ 飞机「入盒」在阵列上方的合并行：入盒 · 取消选格 · 机型 · 剩 N · 说明（2026-11-20）', () => {
-    // 合并行恢复在原入盒条位置（飞机阵列上方），顶部选中行不再接飞机的活
+  it('★ 飞机「入盒」在阵列上方的合并行：入盒 · 取消选格 · 机型 · 剩 N · 说明（2026-12-05 v32）', () => {
+    // 合并行留在飞机阵列上方，恒占位（"突变影响操作"）
     expect(queue).toContain('queue__air-pickbar')
     expect(queue).not.toContain('queue__air-pickbar--empty')
     expect(queue).toContain("placing !== null && placing.kind !== 'air'")
-    // 两枚按钮固定在最左侧：入盒 → 取消选格 → 文案（最左边的机型名让位）
+    // 两枚按钮固定在最左侧：入盒 → 取消选格 → 文案
     const bar = queue.slice(queue.indexOf('queue__air-pickbar'))
     const boxIndex = bar.indexOf('sendAirToBox(airPickedChip)')
     const cancelIndex = bar.indexOf('setup.cancelPlacement()')
@@ -92,9 +94,8 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     expect(boxIndex).toBeGreaterThan(-1)
     expect(cancelIndex).toBeGreaterThan(boxIndex)
     expect(labelIndex).toBeGreaterThan(cancelIndex)
-    // 未选中时两枚按钮都同款压暗待命（aria-disabled 恒真），不摆 disabled 灰按钮
-    expect(queue).toContain('queue__air-pickbar-btn--idle')
-    expect(queue).toContain(':aria-disabled="true"')
+    // v32 / §3.2：未选中时杆收成 22dp、只留右缘「盒 N」；不摆灰钮、不摆 disabled
+    expect(queue).toContain('queue__air-pickbar--idle')
     expect(queue).not.toContain(':disabled=')
   })
 
@@ -105,11 +106,17 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     expect(setupPanel).toContain("dimmed: row.face.status === 'inactive'")
   })
 
-  it('★ 还有待落位项时 footer 不给「确认」，显示待落位数（v32 收口回归）', () => {
+  it('★ 底行只剩「自动放置」与唯一主键（v32 / §3.2 / 样稿 p114）', () => {
     expect(queue).toMatch(
       /v-else-if="[\s\S]*?setup\.currentSideSetupBlocker === null[\s\S]*?allPlaced[\s\S]*?"/,
     )
-    expect(queue).toContain('{{ pendingTotal }} 待落位')
+    // 底行不再报「待落位数」、不再挂空军槽与名册
+    expect(queue).not.toContain('待落位')
+    expect(queue).not.toContain('queue__slot')
+    expect(queue).not.toContain('queue__roster')
+    expect(queue).toContain('自动放置')
+    expect(queue).toContain('runPresetSetup()')
+    expect(queue).toContain('setupPrimary')
     // 确认动作仍只走 store 的分方收束，不在 UI 里绕过待落位
     expect(queue).toContain('setup.confirmSideSetup()')
     /*
