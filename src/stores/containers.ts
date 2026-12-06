@@ -73,6 +73,8 @@ import {
   toConsoleUnit,
   unitChoices,
   isAirDeadPileEntry,
+  matchesFreeRebuildLabel,
+  airPrintedStepsOf,
   currentReOf,
   deadPileDispositionOf,
 } from './workbench-model'
@@ -1311,6 +1313,182 @@ export const useContainersStore = defineStore('containers', () => {
     }
     return ok
   }
+
+  /* ───────────────────────── 专规 2.3c 两次免费重建 ───────────────────────── */
+
+  /** 数据侧标签 → 界面短标（`IL.2` / `HQ/炮`） */
+  function frontalFreeSlotText(label: string): string {
+    return /^IL\.2$/i.test(label) ? 'IL.2' : 'HQ/炮'
+  }
+
+  /** 本批已落过的免费重建槽（按批次日期记账：下一批来了自然重新开始） */
+  const frontalFreePicks = ref<{ date: string; label: string; instanceId: string; name: string }[]>(
+    [],
+  )
+
+  /** 当前展开的槽（点一下虚线格才展开死亡堆候选；`null`＝都收起） */
+  const frontalFreeSlotOpen = ref<string | null>(null)
+
+  /**
+   * 某槽此刻可挑的死亡堆单位（图与名字与盒面同源：`counterImageUrlOf`）
+   *
+   * 判据只有一处：共享层的 `matchesFreeRebuildLabel`（与领取时列候选同一份）。
+   * 另按 13.5c 排除不可重建的条目（补员算子 / 拆分单位池 / 永久移出 / 设施）。
+   */
+  function frontalFreeCandidatesOf(
+    label: string,
+  ): { id: string; name: string; imageUrl: string | null; isAir: boolean }[] {
+    const batch = workbench.frontalReservesToday
+    if (batch === null) return []
+    return workbench.deadPile
+      .filter(
+        (entry) =>
+          entry.side === 'soviet' &&
+          matchesFreeRebuildLabel(entry, label) &&
+          (isAirDeadPileEntry(entry) || deadPileDispositionOf(entry) === 'deadPile'),
+      )
+      .map((entry) => ({
+        id: entry.instanceId,
+        name: entry.name,
+        imageUrl: counterImageUrlOf(entry),
+        isAir: isAirDeadPileEntry(entry),
+      }))
+  }
+
+  /**
+   * 专规 2.3c 的两次免费重建：`IL.2` 一次 ＋（`HQ` 或火炮）一次（玩家挑，共 1 RE）
+   *
+   * 原文「Two free rebuilds: an IL.2 air unit and either an HQ or an artillery unit (player's
+   * choice)」⇒ 两个槽各 1 次；`HQ/炮` 那槽是**二选一**，不是 HQ 与炮各一次。
+   * 只在当日这批已领取时存在；死亡堆里没有合格单位 ⇒ 当期作废（与 1.6c「no rebuild！」同）。
+   */
+  const frontalFreeOffers = computed<
+    { label: string; text: string; used: boolean; candidates: number }[]
+  >(() => {
+    const batch = workbench.frontalReservesToday
+    if (batch === null || !workbench.rollPlacementOpen) return []
+    if (!workbench.frontalReservesClaimed.includes(batch.date)) return []
+    return batch.freeRebuilds.map((label) => ({
+      label,
+      text: frontalFreeSlotText(label),
+      used: frontalFreePicks.value.some((pick) => pick.date === batch.date && pick.label === label),
+      candidates: frontalFreeCandidatesOf(label).length,
+    }))
+  })
+
+  /** 点虚线格：展开 / 收起该槽的死亡堆候选 */
+  function openFrontalFreeSlotNow(label: string | null): void {
+    frontalFreeSlotOpen.value = label !== null && frontalFreeSlotOpen.value === label ? null : label
+  }
+
+  /** 免费重建被拒（回执 / 日志两处同源） */
+  function refuseFrontalFree(reason: string): false {
+    lastAction.value = { ok: false, rule: '2.3c', detail: reason, scope: '2.3c 免费重建' }
+    workbench.pushLog('warning', `免费重建被拒：${reason}（专规 2.3c）`, '2.3c')
+    return false
+  }
+
+  /**
+   * 挑定某槽里的某一枚 → 立刻点地图选落点
+   *
+   * 落点：空军按专规 13.5f / 1.6（本方空军基地）；地面按专规 2.1（能直接拖取追溯补给的 HQ，
+   * 否则图边补给源格）——与到货补员同一条判据，不另立一套。
+   */
+  function pickFrontalFreeRebuildNow(label: string, instanceId: string): boolean {
+    const batch = workbench.frontalReservesToday
+    if (batch === null || !batch.freeRebuilds.includes(label)) {
+      return refuseFrontalFree('此刻没有这一批方面军预备队免费重建')
+    }
+    if (!workbench.frontalReservesClaimed.includes(batch.date)) {
+      return refuseFrontalFree(`本批 ${batch.date} 还没领取`)
+    }
+    if (!workbench.rollPlacementOpen) {
+      return refuseFrontalFree('放置阶段未开（判定没走完）')
+    }
+    if (frontalFreePicks.value.some((pick) => pick.date === batch.date && pick.label === label)) {
+      return refuseFrontalFree(
+        `本批 ${batch.date} 的「${frontalFreeSlotText(label)}」已经重建过（每槽只 1 次）`,
+      )
+    }
+    const unit = workbench.deadPile.find((entry) => entry.instanceId === instanceId)
+    if (unit === undefined || !matchesFreeRebuildLabel(unit, label)) {
+      return refuseFrontalFree('死亡堆里没有这一枚合格单位（当期作废）')
+    }
+    const isAir = isAirDeadPileEntry(unit)
+    const candidates = isAir
+      ? workbench.ownAirBaseHexes
+      : workbench.replInitialPlacementHexesFor.pax
+    if (candidates.length === 0) {
+      return refuseFrontalFree(
+        isAir
+          ? '盘面没有本方空军基地（专规 13.5f）'
+          : '没有可落位的格（专规 2.1：HQ 或图边补给源格）',
+      )
+    }
+    workbench.beginHexPick({
+      label: `2.3c 免费重建 · ${unit.name}`,
+      rule: '2.3c',
+      candidates: candidates.map((hex) => ({ ...hex })),
+      apply: (hex) => placeFrontalFreeRebuildNow(batch.date, label, instanceId, hex),
+    })
+    frontalFreeSlotOpen.value = null
+    return true
+  }
+
+  /**
+   * 落图：从死亡堆返场（**不扣 Pax/Eq**，满印军力）
+   *
+   * 专规 2.3c 未写"减损返场"（1.6c 才明文 −1 军力）⇒ 按满印值重建；
+   * 落位后本批该槽记为已用，当期不再出现。
+   */
+  function placeFrontalFreeRebuildNow(
+    date: string,
+    label: string,
+    instanceId: string,
+    hex: HexRef,
+  ): boolean {
+    const unit = workbench.deadPile.find((entry) => entry.instanceId === instanceId)
+    if (unit === undefined) return refuseFrontalFree('死亡堆里已找不到这一枚')
+    const ok = workbench.returnFromDeadPileNow({
+      instanceId,
+      hexText: `${hex.col}.${hex.row}`,
+      steps: isAirDeadPileEntry(unit) ? airPrintedStepsOf(unit) : unit.printedSteps,
+      rule: '2.3c',
+    })
+    if (!ok) return false
+    frontalFreePicks.value = [
+      ...frontalFreePicks.value,
+      { date, label, instanceId, name: unit.name },
+    ]
+    const detail = `${unit.name} 免费重建（${frontalFreeSlotText(label)}，不扣 Pax/Eq，满印军力）`
+    lastAction.value = { ok: true, rule: '2.3c', detail, scope: '2.3c 免费重建' }
+    return true
+  }
+
+  /*
+   * 段末清账：本批免费重建没用尽 ⇒ 当期作废、不结转（专规 2.3c「must be taken right away
+   * (no saving for later)」）。只记一笔日志，不挡「结束本段」——原文禁的是"留到以后"。
+   */
+  watch(
+    () => workbench.segmentStep?.id ?? null,
+    (next, prior) => {
+      frontalFreeSlotOpen.value = null
+      if (prior !== 'reinforcement.replRoll' || next === 'reinforcement.replRoll') return
+      const batch = workbench.frontalReservesToday
+      if (batch === null) return
+      const unused = batch.freeRebuilds.filter(
+        (label) =>
+          !frontalFreePicks.value.some((pick) => pick.date === batch.date && pick.label === label),
+      )
+      if (unused.length === 0) return
+      workbench.pushLog(
+        'warning',
+        `${batch.date} 的免费重建没用尽（${unused.map(frontalFreeSlotText).join('、')}）` +
+          `⇒ 当期作废，不结转（专规 2.3c）`,
+        '2.3c',
+      )
+    },
+  )
 
   /**
    * 增援段「一次检定」：专规 1.6b 掷表 + 专规 1.6c 结算登记（单入口，专规 1.6c 一笔事务）
@@ -3262,6 +3440,11 @@ export const useContainersStore = defineStore('containers', () => {
     confirmSpecialReplSecondNow,
     specialReplSecondPickItems,
     specialReplRefusal,
+    frontalFreeOffers,
+    frontalFreeCandidatesOf,
+    frontalFreeSlotOpen,
+    openFrontalFreeSlotNow,
+    pickFrontalFreeRebuildNow,
     takeBreakdown,
     drawFormations,
     drawnOf,

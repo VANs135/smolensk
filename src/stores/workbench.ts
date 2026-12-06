@@ -383,6 +383,7 @@ import {
   airPrintedStepsOf,
   needsFuelOf,
   isAirDeadPileEntry,
+  matchesFreeRebuildLabel,
   toBattleUnitView,
   supplyStatusOf,
   toBreakdownSideView,
@@ -16886,7 +16887,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     hexText: string
     /** 返场后的军力（专规 1.6c：−1 军力返场） */
     steps?: number
+    /** 出处：1.6c（特殊补员返场 / 编队抽签互换）或 2.3c（方面军预备队免费重建）——日志须写对 */
+    rule?: '1.6c' | '2.3c'
   }): boolean {
+    const rule = input.rule ?? '1.6c'
+    const note = rule === '2.3c' ? '专规 2.3c 免费重建' : '1.6c 免费重建 / 编队抽签互换'
     const unit = deadPile.value.find((item) => item.instanceId === input.instanceId)
     if (unit === undefined) {
       pushLog('warning', `死亡堆中没有 ${input.instanceId}（13.5）`, '13.5')
@@ -16923,9 +16928,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       airUnits.value = [...airUnits.value, unit]
       pushLog(
         'success',
-        `${unit.name} 从死亡堆返场 → ${hex.col}.${hex.row}（空军基地，激活、未飞）` +
-          `（1.6c 免费重建 / 编队抽签互换）`,
-        '1.6c',
+        `${unit.name} 从死亡堆返场 → ${hex.col}.${hex.row}（空军基地，激活、未飞）` + `（${note}）`,
+        rule,
       )
       return true
     }
@@ -16937,11 +16941,16 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     pushLog(
       'success',
       `${unit.name} 从死亡堆返场 → ${hex.col}.${hex.row}` +
-        `${input.steps === undefined ? '' : `（军力 ${input.steps}）`}（1.6c 免费重建 / 编队抽签互换）`,
-      '1.6c',
+        `${input.steps === undefined ? '' : `（军力 ${input.steps}）`}（${note}）`,
+      rule,
     )
     return true
   }
+
+  /** 专规 2.3c / 13.5f：`IL.2` 这类免费重建的落点＝**本方已有的空军基地格** */
+  const ownAirBaseHexes = computed<HexRef[]>(() =>
+    ownAirBases.value.map((base) => ({ ...base.hex })),
+  )
 
   /** B18：永久移除（13.5c：AR 后有黄点者被摧毁即永久移出） */
   function removeForeverNow(instanceId: string): void {
@@ -18174,15 +18183,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       },
     })
     return true
-  }
-
-  /** 专规 2.3c 的免费重建标签（`IL.2` / `HQ or artillery`）该不该收这个死亡堆算子 */
-  function matchesFreeRebuildLabel(entry: DeadPileEntry, label: string): boolean {
-    const name = entry.name
-    if (/^IL\.2$/i.test(label)) return /IL\.2/i.test(name)
-    // 「一个 HQ 或火炮单位」⇒ HQ 或带印刷轰炸值的火炮（飞机不在其列）
-    if (isAirDeadPileEntry(entry)) return false
-    return entry.specialized.includes('hq') || entry.raw.barrage !== undefined
   }
 
   /* ────────── W6 B19：Smolensk 专规机制（1.2 / 1.7 / 2.1a / 2.2 / 3.3b / 3.4 / 3.5） ────────── */
@@ -21874,6 +21874,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     beginReplPlaceHexPickNow,
     replInitialPlacementHexes,
     replInitialPlacementHexesFor,
+    ownAirBaseHexes,
     rebuildReplPlacementHexes,
     replPlacementBlockedReason,
     replPlacementBlockedReasonFor,

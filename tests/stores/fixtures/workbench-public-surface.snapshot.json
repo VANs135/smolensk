@@ -628,6 +628,7 @@
   "overstackPicks",
   "overstackRemainingRe",
   "overstackSettled",
+  "ownAirBaseHexes",
   "ownAirBases",
   "ownAirUnits",
   "ownUnitsOnMap",

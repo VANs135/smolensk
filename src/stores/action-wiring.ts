@@ -540,6 +540,15 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
     kind: 'playerStep',
     why: '专规 1.6c 原文 any one Alarm / Aufk·Krd：骰面只判类别，挑哪一枚由玩家点选；合法候选由函数内的 select 留存判定',
   },
+  // 专规 2.3c 的两次免费重建：领取本身已由 `rein.frontalReserves` 闸把门，剩的是放置段里的开合与挑
+  openFrontalFreeSlotNow: {
+    kind: 'draft',
+    why: '只开合阵列里那格虚线（展开 / 收起死亡堆候选），不改任何账目',
+  },
+  pickFrontalFreeRebuildNow: {
+    kind: 'playerStep',
+    why: '专规 2.3c 原文 IL.2 ＋ HQ 或炮（player’s choice）：挑哪一枚由玩家点选；落盘在返场 apply 中按 2.1 / 空军基地判据',
+  },
   endRollSegmentNow: {
     kind: 'playerStep',
     why: '第二段的收束按钮（v7.1 §1.5）：只记本段窗口标记并推进；未掷骰 / 1.6c 未掷 / 撤离待选 / 预备队未领 / 手牌未清的前置校验在函数内',

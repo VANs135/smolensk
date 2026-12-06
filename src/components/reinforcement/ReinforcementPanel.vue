@@ -15,6 +15,7 @@ import { useContainersStore, useWorkbenchStore, type UnitRecordView } from '@/st
 import SupplyEdgeSplitPanel from './SupplyEdgeSplitPanel.vue'
 import RebuildPileGrid from './RebuildPileGrid.vue'
 import SecondReplPick from './SecondReplPick.vue'
+import FrontalFreePick from './FrontalFreePick.vue'
 import SlowMobilizationStep from './SlowMobilizationStep.vue'
 
 /**
@@ -770,9 +771,14 @@ const props = withDefaults(
   },
 )
 
-/** 已领后仍留在同窗的两次免费重建标签（候选点选走死亡堆流程，不在这里展开） */
-const frontalFreeRebuilds = computed<readonly string[]>(
-  () => workbench.frontalReservesToday?.freeRebuilds ?? [],
+/**
+ * 本批两次免费重建的短标（`IL.2、HQ/炮`）：只在消息行里点名，
+ * 真正的可点槽是「当日援军」阵列里那两格虚线（`FrontalFreePick`），不在这里做假格子。
+ */
+const frontalFreeText = computed<string>(() =>
+  (workbench.frontalReservesToday?.freeRebuilds ?? [])
+    .map((label) => (label === 'HQ or artillery' ? 'HQ/炮' : label))
+    .join('、'),
 )
 
 /**
@@ -998,6 +1004,7 @@ function beginTotalPlacement(handId: string | null): void {
               v-if="
                 rollGridTotals.length > 0 ||
                 rollGridCards.length > 0 ||
+                frontalClaimedToday ||
                 workbench.specialReplSecondPending !== null
               "
               class="repl-pk"
@@ -1061,14 +1068,8 @@ function beginTotalPlacement(handId: string | null): void {
                 />
                 <span v-else class="arrival-hand__fallback">{{ card.short }}</span>
               </component>
-              <span
-                v-for="(label, at) in frontalClaimedToday ? frontalFreeRebuilds : []"
-                :key="`${label}-${at}`"
-                class="repl-pk__c repl-pk__c--read repl-pk__free"
-                :title="`免费重建：${label}`"
-              >
-                <span>{{ label === 'HQ or artillery' ? 'HQ/炮' : label }}</span>
-              </span>
+              <!-- 专规 2.3c 两次免费重建：阵列里的虚线槽（IL.2 一次 ＋ HQ/炮 一次，点开才挑） -->
+              <FrontalFreePick />
               <!-- 专规 1.6c 第二项：阵列里的虚线格；点它才展开死亡堆候选，点候选即返场（骰子只判类别） -->
               <SecondReplPick />
             </div>
@@ -1655,14 +1656,9 @@ function beginTotalPlacement(handId: string | null): void {
             >
               <img :src="frontalConversionImage" :alt="workbench.frontalReservesToday.convertTo" />
             </div>
-            <div
-              v-for="(label, at) in workbench.frontalReservesToday.freeRebuilds"
-              :key="`${label}-${at}`"
-              class="repl-pk__c repl-pk__c--read repl-pk__free"
-              :title="`免费重建：${label}`"
-            >
-              <span>{{ label === 'HQ or artillery' ? 'HQ/炮' : label }}</span>
-            </div>
+            <span v-if="frontalFreeText !== ''" class="mv" data-testid="frontal-free-note">
+              <em>重建</em>{{ frontalFreeText }}
+            </span>
           </div>
           <p v-if="workbench.frontalReservesError !== null" class="warn repl-warn">
             <BaseTag kind="danger">{{ workbench.frontalReservesError.rule }}</BaseTag>

@@ -1,0 +1,49 @@
+import { readFileSync } from 'node:fs'
+
+import { describe, expect, it } from 'vitest'
+
+/**
+ * 专规 2.3c 两次免费重建：**当日援军阵列里的虚线槽**（源码守卫）
+ *
+ * 口径（用户 2026-12-06）：增援段只有「援军 / 重建」两个主窗，苏方指定回合另加慢动员解锁；
+ * 方面军预备队发的两次免费重建（IL.2 一次 ＋ HQ/炮 一次）同属援军窗，长在同一个 `repl-pk` 阵列里，
+ * 术语「免费重建」只在这一个窗里出现，重建窗不列额度。
+ */
+describe('2.3c 免费重建：阵列内虚线槽（源码守卫）', () => {
+  const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
+  const slot = readFileSync('src/components/reinforcement/FrontalFreePick.vue', 'utf8')
+  const store = readFileSync('src/stores/containers.ts', 'utf8')
+
+  it('★ 阵列里挂两个槽，且已领后阵列不因手牌清空而消失', () => {
+    expect(panel).toContain('<FrontalFreePick />')
+    expect(panel).toContain('data-testid="roll-hand-cards"')
+    expect(panel).toContain('frontalClaimedToday')
+    // 旧的只读「HQ/炮」标签已由可点的槽取代（不再两套并排）
+    expect(panel).not.toContain('repl-pk__free')
+  })
+
+  it('★ 槽形态：虚线、点开才出候选、点候选即返场；没有 disabled 假入口', () => {
+    expect(slot).toContain('data-testid="roll-frontal-free-slot"')
+    expect(slot).toContain('data-testid="roll-frontal-free-candidate"')
+    expect(slot).toContain('data-testid="roll-frontal-free-used"')
+    expect(slot).toContain('border: 1px dashed')
+    expect(slot).toContain('frontalFreeCandidatesOf')
+    expect(slot).toContain('pickFrontalFreeRebuildNow')
+    expect(slot).not.toContain(':disabled')
+  })
+
+  it('★ 判据在 store：每槽 1 次、只在已领且放置阶段已开时出现', () => {
+    expect(store).toContain('frontalFreeOffers')
+    expect(store).toContain('rollPlacementOpen')
+    expect(store).toContain('frontalReservesClaimed.includes(batch.date)')
+    expect(store).toContain('matchesFreeRebuildLabel')
+    // 两个槽来自数据侧的 freeRebuilds，界面不写死「两次」以外的第三槽
+    expect(store).toContain('batch.freeRebuilds.map')
+  })
+
+  it('★ 落点：空军走本方空军基地，地面走 2.1（与到货补员同一判据）', () => {
+    expect(store).toContain('ownAirBaseHexes')
+    expect(store).toContain('replInitialPlacementHexesFor.pax')
+    expect(store).toContain(`rule: '2.3c'`)
+  })
+})

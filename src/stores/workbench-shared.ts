@@ -365,6 +365,21 @@ export function isAirDeadPileEntry(entry: DeadPileEntry): entry is ConsoleAirUni
 }
 
 /**
+ * 专规 2.3c 的免费重建标签（`IL.2` / `HQ or artillery`）该不该收这个死亡堆算子
+ *
+ * 原文「Two free rebuilds: an **IL.2 air unit** and either an **HQ or an artillery unit**
+ * (player's choice)」⇒ 两条判据：`IL.2` 只认名字里带 IL.2 的机；另一条是地面 HQ 或
+ * **带印刷轰炸值的火炮**（飞机不在其列）。
+ *
+ * 放在共享层是为了让 facade（领取时列候选）与 containers（玩家挑定后落子）走同一份判据。
+ */
+export function matchesFreeRebuildLabel(entry: DeadPileEntry, label: string): boolean {
+  if (/^IL\.2$/i.test(label)) return /IL\.2/i.test(entry.name)
+  if (isAirDeadPileEntry(entry)) return false
+  return entry.specialized.includes('hq') || entry.raw.barrage !== undefined
+}
+
+/**
  * 14.1b：该机的**印值**军力（「每个飞机算子都有两点军力」；IL.2 等单军力机为 1）
  *
  * ★ 旧存档（加字段之前写出的）没有 `printedSteps` ⇒ 按标准 2 兜底；那一档里能"减损"的
