@@ -4924,6 +4924,13 @@ export const useMapViewStore = defineStore('mapView', () => {
       air.step === 'flak' &&
       air.interception?.declared === true &&
       air.interception.combat === null
+    /* `air` 与 `ops` 两支共用同一份空军事实（同一份 store 投影，别各拼一份） */
+    const airFacts = (): NonNullable<SessionStepFacts['air']> => ({
+      step: air?.step ?? 'declare',
+      declared: air !== null,
+      cargoLossPending: workbench.airCargoLossPending !== null,
+      interceptionCombatPending,
+    })
     return {
       kind,
       combat:
@@ -4942,15 +4949,7 @@ export const useMapViewStore = defineStore('mapView', () => {
           : barrage === null || barrage.finished
             ? { step: 'declare' }
             : { step: barrage.step },
-      air:
-        kind !== 'air'
-          ? null
-          : {
-              step: air?.step ?? 'declare',
-              declared: air !== null,
-              cargoLossPending: workbench.airCargoLossPending !== null,
-              interceptionCombatPending,
-            },
+      air: kind !== 'air' ? null : airFacts(),
       /*
        * 三操作统一流程：与其它环节同一套投影。
        * 空军第 2 步不另起步骤名，直接带上任务链的当前子步 ⇒ 门 id 与 `AirPanel` 同源。
@@ -4961,15 +4960,7 @@ export const useMapViewStore = defineStore('mapView', () => {
           : {
               kind: opsFlow.value.kind,
               step: opsFlow.value.step,
-              air:
-                opsFlow.value.kind === 'barrage'
-                  ? null
-                  : {
-                      step: air?.step ?? 'declare',
-                      declared: air !== null,
-                      cargoLossPending: workbench.airCargoLossPending !== null,
-                      interceptionCombatPending,
-                    },
+              air: opsFlow.value.kind === 'barrage' ? null : airFacts(),
             },
       supply: kind !== 'supply' || supply === null ? null : { step: supply.step },
       move: {
