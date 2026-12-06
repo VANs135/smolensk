@@ -6511,20 +6511,20 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         '8.1a',
       )
       overrunContext.value = null
-      // ②b-2：与正常收束分支同一口径 —— 参突 pin / 攻方名单 / 跟随者一场即作废
       clearOverrunSelectionAfterConclusion()
-      pushLog('info', plan.detail, plan.rule)
-      // ⑭ 接线：参突者已不在盘面 ⇒ 8.1a 的 3 MP 与 8.0 的进格无对象可记（本笔无骰）
+      // 2026-12-06（实机）：plan.detail 按「参突者还活着」写（须进格 / 剩余 MP），全灭时无对象且自相矛盾
+      const goneDetail = '参突单位已全部离场 ⇒ 不记 3 MP、不进防御方格，本次移动结束（8.1a）'
+      pushLog('info', goneDetail, plan.rule)
       recordSettlement({
         action: 'overrun',
         rule: plan.rule,
         data: {
           stage: 'settle',
           participantsGone: true,
-          mayContinueMoving: plan.mayContinueMoving,
+          mayContinueMoving: false,
           defenderLeftHex: draft.defenderLeftHex,
           attackerRetreated,
-          detail: plan.detail,
+          detail: goneDetail,
         },
       })
       return true

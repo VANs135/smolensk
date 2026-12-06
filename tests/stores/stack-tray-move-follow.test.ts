@@ -143,6 +143,31 @@ describe('堆叠栏跟随移动中的这一堆', () => {
     expect(a.hex).toEqual(step)
   })
 
+  it('★ 2026-12-06：收束时锚点停在空格 ⇒ 栏跟着本次移动的单位落到它的格', () => {
+    const { workbench, mapView } = newStores()
+    const a = place(workbench, legRecord('axis'), START, 'axis', 'a1')
+    workbench.setStackSelect(true)
+    mapView.onHexClick(START, { x: 400, y: 300 })
+    expect(workbench.confirmMovePick()).toBe(true)
+    workbench.setStackSelect(false)
+
+    const step = workbench.groupReachable.hexes.find((node) => areAdjacent(START, node.hex))?.hex
+    if (step === undefined) throw new Error('起点没有相邻的可到达格')
+    workbench.clickHex(step)
+    expect(a.hex).toEqual(step)
+
+    /*
+     * 实机形态：开拔前点过别的空格，展开锚点还停在起始格（此时已空），栏一条也列不出来 ——
+     * 「工兵原地突袭把参突者打光、就地收束（8.1a）」走的是同一条收束路。
+     */
+    mapView.expandedStack = { hex: START, page: 0 }
+
+    expect(mapView.selectStackChip(a.instanceId)).toBe(true)
+    expect(workbench.moveInteraction?.finished).toBe(true)
+    // 收束那一下把锚点切到这一枚此刻所在的格 ⇒ 栏不再凭空消失
+    expect(mapView.stackTrayTokens.map((token) => token.id)).toEqual([a.instanceId])
+  })
+
   it('★ 作业被 × / Esc 显式关掉后，点回该枚 ⇒ 就地重建，不落进死路', () => {
     const { workbench, mapView } = newStores()
     const a = place(workbench, legRecord('axis'), START, 'axis', 'a1')

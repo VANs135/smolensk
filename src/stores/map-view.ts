@@ -2316,6 +2316,36 @@ export const useMapViewStore = defineStore('mapView', () => {
     return workbench.dropUnitFromMove(id)
   }
 
+  /*
+   * 2026-12-06（实机日志 469 条）：**突袭/移动一收束，堆叠栏跟着这一堆落到最终格**
+   *
+   * 栏的来源只有两处：移动中的 `stackTrayMovingIds`，与静止时的 `expandedStack / popup`。
+   * 实机里「工兵原地突袭」把参突单位打光后（8.1a 就地收束），栏立刻回落到开拔前摊开的
+   * 那一格 —— 往往是点过的空格，于是整条消失，只能右键某个单位打开小窗、借 `popup`
+   * 把锚点补回来。
+   * 这里只补收束那一下：当前锚点已经没东西可列时，才把展开格切到本次移动单位此刻
+   * 所在的格；无一幸存则回起始格。已有内容时不打扰既有点选。
+   */
+  watch(
+    () => workbench.moveInteraction,
+    (next, prev) => {
+      if (next === null || next.finished !== true) return
+      if (prev !== null && prev !== undefined && prev.finished === true) return
+      const anchorHex = expandedStack.value?.hex ?? popup.value?.hex ?? null
+      if (anchorHex !== null && stackTokensAt(anchorHex).length > 0) return
+      let hex: HexRef | null = null
+      for (const id of next.unitIds) {
+        const unit = workbench.units.find((item) => item.instanceId === id)
+        if (unit !== undefined) hex = unit.hex
+      }
+      if (hex === null) hex = next.start
+      if (stackTokensAt(hex).length === 0) return
+      expandedStack.value = { hex: { col: hex.col, row: hex.row }, page: 0 }
+      stackSelection.value = []
+    },
+    { flush: 'sync' },
+  )
+
   /**
    * 批 F（用户 2026-11-16）：**堆叠栏里直接点选单位**
    *
