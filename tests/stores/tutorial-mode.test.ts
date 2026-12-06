@@ -359,6 +359,13 @@ describe('教学模式：Vitebsk', () => {
       ctx.w.confirmCombatSupply()
       ctx.w.declareCombatArStep('attacker')
       ctx.w.declareCombatArStep('defender')
+      /*
+       * 教学演出：9.2 的奇袭 / 横移 / 战斗骰一律钉死。
+       * 突袭这一仗原本靠 RNG 抽骰（教学脚本没钉），骰序一变（例如修掉本段不再空掷的骰）
+       * 结果就从「守方全灭、攻方进城」翻成「攻方 DL 退回」，后续夺城步无兵可用。
+       */
+      combatFixedSurprise.value = { die: 12, shiftDie: 6 }
+      combatFixedDie.value = 8
       ctx.w.autoResolveCombatToOutcome()
       for (let guard = 0; guard < 12 && ctx.w.combatState?.finished !== true; guard++) {
         const step = ctx.w.combatState?.step

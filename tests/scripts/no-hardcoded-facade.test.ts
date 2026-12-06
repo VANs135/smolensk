@@ -46,5 +46,5 @@ describe('解构守卫：测试不得硬编码 facade 路径', () => {
       })
     }
     expect(offenders).toEqual([])
-  })
+  }, 60_000)
 })

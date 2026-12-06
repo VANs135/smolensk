@@ -55,6 +55,13 @@ export interface SettlementRecordInput {
    * 默认 true，其他调用点行为不变。
    */
   consumePendingRolls?: boolean
+  /**
+   * 强制「本段已掷骰结算」封印，哪怕 `rolls` 为空。
+   *
+   * 用于骰面由裁判/AI/教学**预设**、或按规则只在命中时才掷损失骰的检定
+   * （如 14.4e 防空：未命中时没有损失骰，但它仍然是一次判定，不能撤回）。
+   */
+  seal?: boolean
 }
 
 export interface WorkbenchCore {
@@ -124,7 +131,8 @@ export function createWorkbenchCore(deps: WorkbenchCoreDeps): WorkbenchCore {
      * 本段一旦掷过骰，撤销入口直接关掉。
      * 不依赖具体动作（战斗/补给/抽签/特殊补员都走这里记录掷骰），一律按「本段」封。
      */
-    if (rolls.length > 0) deps.sealUndo(`本段已掷骰结算（${input.action}·${input.rule}），不能撤销`)
+    if (rolls.length > 0 || input.seal === true)
+      deps.sealUndo(`本段已掷骰结算（${input.action}·${input.rule}），不能撤销`)
     const entry: SessionLogEntry = {
       turn: deps.turn(),
       phase: deps.phase(),

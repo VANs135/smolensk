@@ -36,13 +36,14 @@ type Stores = {
 /**
  * 「重建与整编」用的固定种子
  *
- * 2026-11-16：2.1 / 3.1 的图边补给源进入追溯事实后，首回合补给阶段不再对整盘断补单位
- * 掷 12.8b 损耗骰 ⇒ 默认种子（`TEST_FIXED_SEED`）的骰序前移，第 2 回合 1.6b 落到
- * 「7 or less（Pax0/Eq0）」行。该用例要测 **Eq 落位与 Eq 重建**，故固定一个 1.6b 掷出
- * Pax2/Eq1、且 1.6c 抽到 Supply Cache（骰 1，不往手牌塞算子）的种子 22；
- * 与规则实现无关，只钉骰序。其余用例仍用默认种子。
+ * 该用例要测 **Pax/Eq 落位与 Eq 重建**，第 2 回合 1.6b 必须掷出 Pax>0、Eq>0，
+ * 且 1.6c 不把不该进手牌的东西塞进来 —— 与规则实现无关，只钉骰序。
+ *
+ * 2026-12-06：增援段改成「3.3c / 3.6 用得上才掷」后，此处及之前的骰序整体前移，
+ * 旧种子 22 已落到「7 or less（Pax0/Eq0）」行 ⇒ 重扫 1–30，取 13（Pax2/Eq1，
+ * 且 1.6c 落在「玩家从死亡堆挑第二项」那一档，掷骰那张台账带 1 颗骰）。
  */
-const REBUILD_SEED = 22
+const REBUILD_SEED = 13
 
 function mount(storage: ReturnType<typeof createMemoryStorage>): Stores {
   setActivePinia(createPinia())
@@ -128,6 +129,12 @@ async function advanceToAxisReinforcement(s: Stores): Promise<void> {
   const { w, g, containers } = s
   for (let n = 0; n < 3000; n++) {
     if (w.turn === 2 && w.phase === 'reinforcement' && w.activeSide === 'axis') return
+    // 1.6c 第二项「any one」：骰面可能落在「从死亡堆里挑一枚」，玩家先挑定再继续推进
+    if (w.specialReplSecondPending !== null) {
+      settleSpecialReplSecond(w, containers)
+      await nextTick()
+      continue
+    }
     if (g.awaiting) {
       expect(g.answerNow('first')).toBe(true)
       await nextTick()
@@ -204,7 +211,8 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     expect(repl!.rule).toBe('1.6b')
     expect(repl!.detail).toContain('补给表')
     expect(repl!.detail).toContain('补员表')
-    expect(repl!.repl.pax + repl!.repl.eq + repl!.repl.ftr + repl!.repl.tac).toBeGreaterThan(0)
+    // 补员表行随骰面变（12 Jul 也可能落在零行）；这里只验行标已落账，数量与手牌的一致性见下
+    expect(repl!.repl.rowLabel).toBeTruthy()
 
     // 结算记录：骰点、SP、补员数量与来源都在账上
     const rollEntry = g.log.find(
@@ -212,8 +220,12 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     )
     expect(rollEntry).toBeDefined()
     expect(rollEntry!.outcome.rule).toBe('1.6b')
-    // 1.6b 自己只有 4 笔骰：补给 2d6 / 补员 2d6 / 可变撤离 1d6 / 随机事件 2d6
-    expect(rollEntry!.rolls).toHaveLength(4)
+    // 1.6b 自己的骰：补给 2d6 / 补员 2d6 必掷；可变撤离（3.3c）与随机事件（3.6）只在各自窗口才掷
+    // （剧本 1 的 12 Jul 两者都不适用：19 Aug 前 / 19 Jul 前 ⇒ 账上只有两笔，不再有空骰）
+    const extraDice =
+      (repl!.variableExit === null ? 0 : 1) +
+      (repl!.randomEvent !== null && repl!.randomEvent.roll > 0 ? 2 : 0)
+    expect(rollEntry!.rolls).toHaveLength(2 + extraDice)
     const settled = rollEntry!.outcome
     expect(settled.ok).toBe(true)
     const settledRepl = settled.ok ? (settled.data.repl as { pax: number; eq: number }) : undefined
@@ -227,8 +239,9 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     expect(w.supplyArrivalSp).toBe(repl!.sp)
 
     // 1.6c「掷骰检定」：独立一掷，自己那笔台账落账（不复用 1.6b 的骰面）
+    // 钉骰 1＝Supply Cache：本用例要验「1.6b 手牌与账本一一对应」，1.6c 若发返场算子会另算一项
     expect(w.hasSpecialReplDraw('axis', 2)).toBe(false)
-    expect(containers.drawSpecialRepl('axis')).toBe(true)
+    expect(containers.drawSpecialRepl('axis', 1)).toBe(true)
     expect(containers.specialReplLast?.side).toBe('axis')
     expect(containers.specialReplLast?.die).toBe(w.variableReplSpecialDie)
     expect(containers.specialReplLast?.detail).toContain('1.6c')
@@ -236,13 +249,21 @@ describe('B 增援段操作级实测（剧本 1）', () => {
       (entry) => entry.action === 'specialRepl' && entry.turn === 2 && entry.side === 'axis',
     )
     expect(specialEntry).toBeDefined()
-    expect(specialEntry!.rolls).toHaveLength(1)
-    expect(specialEntry!.rolls[0]?.faces).toEqual([containers.specialReplLast!.die])
+    expect(specialEntry!.outcome.ok).toBe(true)
+    // 1.6c 自己的那颗骰落在这条台账上（骰面在 data.die；「any one」档还会带 1 颗骰面记录）
+    const specialOutcome = specialEntry!.outcome
+    expect(specialOutcome.ok && (specialOutcome.data as { die: number }).die).toBe(
+      containers.specialReplLast!.die,
+    )
+    expect(specialEntry!.rolls.length).toBeLessThanOrEqual(1)
 
     // 手牌与账本：数量只能来自本方本次掷骰（不得混入对手上一方的待放项）
     expect(w.replPending).toEqual({ pax: repl!.repl.pax, eq: repl!.repl.eq })
-    expect(w.replHoldings.ftr).toBe(repl!.repl.ftr)
-    expect(w.replHoldings.tac).toBe(repl!.repl.tac)
+    // `replHoldings` 是**本阶段累计**（Ftr/Tac 到阶段末才清零），第 1 回合轴方那笔可能已经计入
+    // ⇒ 这里只能断言「不少于本回合这一笔」，不能相等
+    expect(w.replHoldings.ftr).toBeGreaterThanOrEqual(repl!.repl.ftr)
+    expect(w.replHoldings.tac).toBeGreaterThanOrEqual(repl!.repl.tac)
+    // 本回合新进的手牌只该是本回合那笔（pax/eq/SP 三项一一对应）
     const hand = new Map(w.rollHandEntries.map((entry) => [entry.id, entry.count]))
     expect(hand.get('repl:pax') ?? 0).toBe(repl!.repl.pax)
     expect(hand.get('repl:eq') ?? 0).toBe(repl!.repl.eq)
@@ -438,8 +459,9 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     const rollStep = w.playerSegmentSteps.findIndex((step) => step.id === 'reinforcement.replRoll')
     expect(w.setSegmentStepIndex(rollStep)).toBe(true)
     await nextTick()
-    // 1.6c 判定必须先完成，放置阶段才开放
-    containers.drawSpecialRepl(w.activeSide)
+    // 1.6c 判定必须先完成，放置阶段才开放（钉骰 1＝Supply Cache：不进手牌、不需要挑，
+    // 免得 1.6c 的返场算子混进这张手牌干扰落位断言）
+    containers.drawSpecialRepl(w.activeSide, 1)
     await nextTick()
 
     // ① 手牌投影：点一条 → 高亮合法格 → 点格落下
@@ -534,10 +556,8 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     const rollStep = w.playerSegmentSteps.findIndex((step) => step.id === 'reinforcement.replRoll')
     expect(w.setSegmentStepIndex(rollStep)).toBe(true)
     await nextTick()
-    containers.drawSpecialRepl(w.activeSide)
+    containers.drawSpecialRepl(w.activeSide, 1)
     await nextTick()
-
-    // 补员落到图上（重建要求所需补员全在该格）
     const placementHex = w.replInitialPlacementHexesFor.pax[0]!
     expect(placementHex).toBeDefined()
     for (const kind of ['pax', 'eq'] as const) {

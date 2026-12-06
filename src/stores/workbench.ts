@@ -85,6 +85,7 @@ import { entryEdgeHexes } from '@/engine/rules/entry-edges'
 import { buildUnitSelectionSet, type UnitSelectionSet } from '@/engine/rules/unit-selection'
 // B8：环节链（当前环节由本文件的 `segmentStep` 从这张表推出）
 import {
+  isInRandomEventPeriod,
   isSpecialReplAvailable,
   reinforcementSegmentOf,
   reinforcementSegmentsOf,
@@ -15283,44 +15284,43 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     frontalReservesSpPending.value = 0
     variableReplSpecialDie.value = null
     const inputs = variableReplInputs.value
-    // ⑭ 接线：下面两个闭包只回报数字（不改它们）⇒ 先记下掷骰前的骰源，末尾按实际掷骰顺序复算骰面
-    const rngBefore = rng.value
+    // ⑭ 接线：掷一次就记一次骰面（只记实际掷出的，与被跳过的入口不混）
+    const rolls: DiceRoll[] = []
     const draw2d6 = (): number => {
       const draw = roll2d6(rng.value)
       rng.value = draw.rng
       drawCount.value += 1
+      rolls.push(draw.value)
       return draw.value.total
     }
     const draw1d6 = (): number => {
       const draw = roll1d6(rng.value)
       rng.value = draw.rng
       drawCount.value += 1
+      rolls.push(draw.value)
       return draw.value.total
     }
     /*
      * 教学局免掷骰（用户 2026-11-19）：剧本卡 Reinforcements: None + Variable Repls: None
      * ⇒ 增援段本无部队、无可变补员。教学不消耗 RNG，直接给固定结果：
-     *   补给表 2d6=7 → 7 SP（"6-8" 行）；补员表 2d6=5 → "7 or less" 行 = 零；
-     *   可变撤离 1（8 Jul 未到 19 Aug，不结算）；随机事件 7（19 Jul 前不在窗口）。
+     *   补给表 2d6=7 → 7 SP（"6-8" 行）；补员表 2d6=5 → "7 or less" 行 = 零。
      * 判定仍走 planVariableReinforcement 原路，只是骰面固定。
      */
     const drill = tutorialFixedReinforcement.value
     const supplyDice = drill ? 7 : inputs.autoRoll ? draw2d6() : inputs.supplyDice
     const replDice = drill ? 5 : inputs.autoRoll ? draw2d6() : inputs.replDice
     // 专规 1.6c 不在这一批：它在 `drawSpecialRepl` 执行时自己掷（原文「also get to roll a die」）
-    const variableExitDie = drill ? 1 : inputs.autoRoll ? draw1d6() : inputs.variableExitDie
-    const randomEventDice = drill ? 7 : inputs.autoRoll ? draw2d6() : inputs.randomEventDice
-    // ⑭ 接线：按实际掷骰顺序复算骰面（补给 2d6 → 补员 2d6 → 可变撤离 1d6 → 随机事件 2d6）
-    const rolls: DiceRoll[] = []
-    if (inputs.autoRoll) {
-      let cursor = rngBefore
-      for (const count of [2, 2, 1, 2]) {
-        const derived = count === 2 ? roll2d6(cursor) : roll1d6(cursor)
-        cursor = derived.rng
-        rolls.push(derived.value)
-      }
-    }
-
+    // 2026-12-06 修（PvE 骰点审计）：3.3c / 3.6 用得上才掷 —— 可变撤离限轴方 19 Aug 起且未撤离过，
+    // 随机事件限轴方 19 Jul–15 Aug。此前无条件各掷一次，白耗 RNG 且日志留下没参与结算的骰。
+    const applies = (ok: boolean) => ok && activeSide.value === 'axis'
+    const variableExitApplies = applies(
+      isVariableExitActive(date.value) && !variableExitResolved.value,
+    )
+    const randomEventApplies = applies(isInRandomEventPeriod(date.value))
+    const dieOf = (on: boolean, face: number, roll: () => number, given?: number) =>
+      on ? (drill ? face : inputs.autoRoll ? roll() : given) : undefined
+    const variableExitDie = dieOf(variableExitApplies, 1, draw1d6, inputs.variableExitDie)
+    const randomEventDice = dieOf(randomEventApplies, 7, draw2d6, inputs.randomEventDice)
     const data = acceptReinforcement(
       planVariableReinforcement({
         side: activeSide.value,

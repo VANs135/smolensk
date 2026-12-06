@@ -2157,43 +2157,57 @@ export function createAirDomain(ports: AirDomainPorts) {
       diceCursor = derived.rng
       rolls.push(derived.value)
     }
-    const lossDie = inputs.lossDie ?? drawAir1d6()
-    if (inputs.lossDie === null) {
-      const derived = roll1d6(diceCursor)
-      diceCursor = derived.rng
-      rolls.push(derived.value)
+    const flakInput = {
+      inEnemyPatrolZone: inPatrolZone,
+      missionHasFighter: airMissionHasFighter.value,
+      missionAircraft,
+      targetHasHQ: inputs.targetHasHQ,
+      targetAirBaseLevel: airTargetBaseLevel.value,
+      // 15.2F：简易机场不能提供任何防空值（14.4e 的基地那一项由 15.0b-B 的唯一实现给出）
+      targetBaseIsAirstrip: airTargetBaseIsAirstrip.value,
+      printedFlakValue: inputs.printedFlakValue,
+      // 14.4e：运输破坏在敌方巡逻区内再 +1（与同组修正累计）
+      ...(state.kind === 'trainbusting' && inPatrolZone ? { trainbustingInPatrolZone: true } : {}),
+      die2d6,
+    }
+    // 14.4e：先只用 2 骰＋修正判命中（纯函数、不推进 RNG），命中才掷 14.4f 的损失骰
+    const probe = resolveFlakStep(state, flakInput)
+    if (!probe.ok) {
+      acceptAir(probe, '防空')
+      return false
     }
     /*
-     * 14.4f：4 机行的 W/S（损失骰 5/6）在轰炸值并列时，原文让飞机所有方自选；
-     * 本作改为**随机**（用户 2026-11-13）：只在确实并列时抽 1 骰，骰面走固定种子 RNG（可重放）。
+     * 2026-12-06 修（PvE 日志骰点审计）：损失归属骰与并列随机源都只在**真的要用**时才抽。
+     * 此前无条件先掷一颗 lossDie —— 未命中时它既不参与结算，也不该消耗 RNG（日志里就是一颗空骰）。
      */
+    let lossDie: number | undefined
     let tieBreakDie: number | undefined
-    if (missionAircraft.length >= 4 && lossDie >= 5) {
-      const strengths = missionAircraft.map((plane) => plane.barrageStrength)
-      const extreme = lossDie === 5 ? Math.min(...strengths) : Math.max(...strengths)
-      if (strengths.filter((value) => value === extreme).length > 1) {
+    if (probe.data.flak.hit) {
+      lossDie = inputs.lossDie ?? drawAir1d6()
+      if (inputs.lossDie === null) {
         const derived = roll1d6(diceCursor)
         diceCursor = derived.rng
         rolls.push(derived.value)
-        tieBreakDie = derived.value.faces[0] ?? 1
+      }
+      /*
+       * 14.4f：4 机行的 W/S（损失骰 5/6）在轰炸值并列时，原文让飞机所有方自选；
+       * 本作改为**随机**（用户 2026-11-13）：只在确实并列时抽 1 骰，骰面走固定种子 RNG（可重放）。
+       */
+      if (missionAircraft.length >= 4 && lossDie >= 5) {
+        const strengths = missionAircraft.map((plane) => plane.barrageStrength)
+        const extreme = lossDie === 5 ? Math.min(...strengths) : Math.max(...strengths)
+        if (strengths.filter((value) => value === extreme).length > 1) {
+          const derived = roll1d6(diceCursor)
+          diceCursor = derived.rng
+          rolls.push(derived.value)
+          tieBreakDie = derived.value.faces[0] ?? 1
+        }
       }
     }
     const data = acceptAir(
       resolveFlakStep(state, {
-        inEnemyPatrolZone: inPatrolZone,
-        missionHasFighter: airMissionHasFighter.value,
-        missionAircraft,
-        targetHasHQ: inputs.targetHasHQ,
-        targetAirBaseLevel: airTargetBaseLevel.value,
-        // 15.2F：简易机场不能提供任何防空值（14.4e 的基地那一项由 15.0b-B 的唯一实现给出）
-        targetBaseIsAirstrip: airTargetBaseIsAirstrip.value,
-        printedFlakValue: inputs.printedFlakValue,
-        // 14.4e：运输破坏在敌方巡逻区内再 +1（与同组修正累计）
-        ...(state.kind === 'trainbusting' && inPatrolZone
-          ? { trainbustingInPatrolZone: true }
-          : {}),
-        die2d6,
-        lossDie,
+        ...flakInput,
+        ...(lossDie === undefined ? {} : { lossDie }),
         ...(tieBreakDie === undefined ? {} : { tieBreakDie }),
       }),
       '防空',
@@ -2230,6 +2244,8 @@ export function createAirDomain(ports: AirDomainPorts) {
       action: 'airFlak',
       rule: data.flak.rule,
       rolls,
+      // 14.4e 的防空是一次判定：骰面可能由裁判预设（rolls 为空），但也算「本段已掷骰结算」
+      seal: true,
       data: {
         kind: state.kind,
         inEnemyPatrolZone: inPatrolZone,
