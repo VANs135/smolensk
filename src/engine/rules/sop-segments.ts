@@ -189,11 +189,11 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
          * 现在把这五个掷骰与其产出**统一挂到本步**：流程条在第二段只停这一环，
          * 段内各件事仍按 §3 的次序作为**块**逐张出现（次序见 `session-steps.ts#reinforceItems`）。
          *
-         * 纪律：**不合并、不删除**环节链上的原条目（轴 7 / 苏 5 一节不减）——
+         * 纪律：**不合并、不删除**环节链上的原条目（轴 7 / 苏 6 一节不减）——
          * 本步只是"段的宿主"，原条目仍是各自的规则落点（闸门、文档矩阵、`sopStepById` 都还在用）。
-         * 因此 `REINFORCEMENT_SEGMENTS` 的「段 → 节集合」是**叠加**关系，不改变 7/5 的计数。
+         * 因此 `REINFORCEMENT_SEGMENTS` 的「段 → 节集合」是**叠加**关系，不改变 7/6 的计数。
          */
-        note: '第二段宿主步（实现分层，不改变 7/5 节链）：段内依次掷 1.6c 特殊补员 → 3.6 随机事件 → 3.6 补给列车 → 3.3c 可变撤离 → 1.6b 补给表 / 补员表 → 2.3c 方面军预备队，全部产出汇进同一张待放手牌，再按共用放置方法统一落位。1.6c 是掷 1 骰查特殊补员表，不是「领取」',
+        note: '第二段宿主步（实现分层，不改变 7/6 节链）：段内依次掷 1.6c 特殊补员 → 3.6 随机事件 → 3.6 补给列车 → 3.3c 可变撤离 → 1.6b 补给表 / 补员表 → 2.3c 方面军预备队，全部产出汇进同一张待放手牌，再按共用放置方法统一落位。1.6c 是掷 1 骰查特殊补员表，不是「领取」',
       },
       {
         id: 'reinforcement.arrival',
@@ -274,6 +274,21 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         actions: [],
         sides: ['soviet'],
         note: '22 Jul / 1 Aug / 1 Sep 三批，必须当即领取（SP ＋ 编制转化 ＋ 两次免费重建）',
+      },
+      {
+        id: 'reinforcement.slowMobilization',
+        label: '慢动员解锁（苏方）',
+        rule: '专规 2.4',
+        driver: 'player',
+        actions: [],
+        sides: ['soviet'],
+        /*
+         * 用户 2026-12-06（口径纠正）：慢动员**既不是当日援军、也不是重建**，是苏联按表 2-2
+         * 在特定回合要办的一件独立事，位置在「放完援军之后、重建之前」。
+         * 修前把它挂在到达段（再后来并进重建窗）都不对：它不解到达卡、不花 Pax/Eq，
+         * 有自己的配额与提交动作，故单列一节（环节链上苏方因此 6 节，轴方仍 7 节）。
+         */
+        note: '30/28/24 集团军按表 2-2 逐日解锁「锁定」师：当日配额内由玩家自选，未用满不得收束；不花 Pax/Eq，不作废结转。',
       },
     ],
   },
@@ -472,20 +487,20 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
 /* ────────────────────────────── 增援段的「段」分组 ────────────────────────────── */
 
 /**
- * 增援段内的**操作段**（v7.1 §0.1 的三段骨架）
+ * 增援段内的**操作段**（v7.1 §0.1 的段骨架 + 2026-12-06 单列的慢动员）
  *
- * 这是**叠加**在 7/5 节链之上的一层分组（段 → 节集合），不是新的环节：
+ * 这是**叠加**在节链之上的一层分组（段 → 节集合）：
  *   · `steps` 里的每个 id 都必须是 `SOP_SEGMENT_CHAINS` 里真实存在的环节（测试钉住）；
- *   · 每条链（轴 7 / 苏 5）的每个环节**恰好**属于一个段（链内不重不漏）；分组合集覆盖双方；
- *   · 不改变链路条数——轴 7 / 苏 5 照旧，`sopStepsOf` 的返回也不受影响。
+ *   · 每条链（轴 7 / 苏 6）的每个环节**恰好**属于一个段（链内不重不漏）；分组合集覆盖双方；
+ *   · 不改变链路条数（苏方因慢动员单列一节，由 5 变 6；轴方仍 7）。
  *
- * `host` 是流程条在该段**停留**的那一环：第一段＝到达、第二段＝掷骰与统一放置、
- * 第三段＝重建与整编。段内的其余环节仍按原次序作为「块」逐一出现
+ * `host` 是流程条在该段**停留**的那一环：到达＝到达落位、掷骰＝掷骰与统一放置、
+ * 慢动员＝慢动员解锁、重建＝重建与整编。段内的其余环节仍按原次序作为「块」逐一出现
  * （见 `session-steps.ts#reinforceItems`），所以玩家不会再被自动步挡在中间。
  */
 export interface ReinforcementSegment {
-  /** 段标识（与 v7.1 文档 §0.1 的三段一一对应） */
-  id: 'arrival' | 'roll' | 'rebuild'
+  /** 段标识（与 v7.1 文档 §0.1 的段骨架一一对应；`slow` 为 2026-12-06 单列的慢动员段） */
+  id: 'arrival' | 'roll' | 'slow' | 'rebuild'
   /** 段名 */
   label: string
   /** 该段归属的规则出处 */
@@ -504,7 +519,7 @@ export const REINFORCEMENT_SEGMENTS: readonly ReinforcementSegment[] = [
     rule: '2.2 SOP / 13.6 / 专规 1.6a / 2.4',
     host: 'reinforcement.arrival',
     steps: ['reinforcement.arrival'],
-    note: '当日到货落位 + 专规 1.6a 强制移除（先移除后放置）；苏方随后按表 2-2 累计解锁慢动员。慢动员是到达段内的块，不是独立环节。',
+    note: '当日到货落位 + 专规 1.6a 强制移除（先移除后放置）。慢动员不在这里（2026-12-06 单列一段）。',
   },
   {
     id: 'roll',
@@ -522,6 +537,19 @@ export const REINFORCEMENT_SEGMENTS: readonly ReinforcementSegment[] = [
     note: '先掷完、再统一放（用户裁定 1）。1.6c 特殊补员是掷 1 骰查表；3.6 随机事件/补给列车、3.3c 可变撤离只对轴方；2.3c 方面军预备队只对苏方。',
   },
   {
+    /*
+     * 用户 2026-12-06：慢动员**不是**当日援军、也**不是**重建，是苏联按专规 2.4 在特定回合
+     * 要办的一件独立操作 —— 位次在「放完援军之后、重建之前」，故单列一段。
+     * 宿主步 `reinforcement.slowMobilization` 只对苏方可见（轴方该段自动不出现）。
+     */
+    id: 'slow',
+    label: '二·五、慢动员',
+    rule: '专规 2.4',
+    host: 'reinforcement.slowMobilization',
+    steps: ['reinforcement.slowMobilization'],
+    note: '按表 2-2 逐日解锁「锁定」师；未用满当日配额不得收束（2.3 放弃增援时例外）。不花 Pax/Eq。',
+  },
+  {
     id: 'rebuild',
     label: '三、重建 / 合并 / 整编',
     rule: '13.5 / 13.9',
@@ -531,7 +559,7 @@ export const REINFORCEMENT_SEGMENTS: readonly ReinforcementSegment[] = [
   },
 ]
 
-/** 取增援段的三段分组（唯一出处；界面与测试都从这里取） */
+/** 取增援段的段分组（唯一出处；界面与测试都从这里取） */
 export function reinforcementSegmentsOf(): readonly ReinforcementSegment[] {
   return REINFORCEMENT_SEGMENTS
 }

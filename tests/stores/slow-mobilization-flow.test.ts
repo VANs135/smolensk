@@ -37,6 +37,20 @@ const pickSovietDivision = () => {
   return record
 }
 
+/**
+ * 进慢动员段
+ *
+ * 2026-12-06 用户口径：慢动员是**独立一段**（放完援军之后、重建之前），
+ * 解锁的环节闸因此只在本段放行 —— 用例要解锁，先站到这一段。
+ */
+const armSlowSegment = (store: ReturnType<typeof useWorkbenchStore>): void => {
+  const index = store.playerSegmentSteps.findIndex(
+    (step) => step.id === 'reinforcement.slowMobilization',
+  )
+  if (index < 0) throw new Error('B 段没有慢动员环节')
+  if (!store.setSegmentStepIndex(index)) throw new Error('无法进入慢动员段')
+}
+
 describe('专规 2.4：慢动员（store 流程）', () => {
   it('2.4：12 Jul 到达的 30th 集团军师到场即锁定并带归属', () => {
     const store = newStore()
@@ -76,6 +90,7 @@ describe('专规 2.4：慢动员（store 流程）', () => {
       .map((unit) => unit.instanceId)
     expect(lockedIds.length).toBeGreaterThanOrEqual(3)
 
+    armSlowSegment(store)
     // 12 Jul 表 2-2 只给 30th 两个配额
     expect(store.unlockSlowMobilizationNow(lockedIds[0]!)).toBe(true)
     expect(store.unlockSlowMobilizationNow(lockedIds[1]!)).toBe(true)
@@ -105,6 +120,7 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(store.slowMobilizationQuotaOf('30th')).toBe(2)
     expect(store.slowMobilizationRequiredOf('30th')).toBe(2)
 
+    armSlowSegment(store)
     const ids = store.slowMobilizationLockedOf('30th').map((unit) => unit.instanceId)
     // 超配额整批 3 枚 ⇒ 整批拒绝，规则号 2.4，账本不动
     expect(store.unlockSlowMobilizationBatch(ids.slice(0, 3))).toBe(false)
@@ -120,6 +136,7 @@ describe('专规 2.4：慢动员（store 流程）', () => {
 
     // 7.15：表 2-2 当日 3；累计态由算子 locked 旗标承载，剩余 3 ⇒ 全部解锁
     store.setTurn(3)
+    armSlowSegment(store)
     expect(store.slowMobilizationQuotaOf('30th')).toBe(3)
     // 配额 3 > 剩余 3？相等；剩余不足时 required 取剩余（"全部解锁"由 min 保证）
     expect(store.slowMobilizationRequiredOf('30th')).toBe(3)
@@ -140,6 +157,7 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     first.units.forEach((unit, index) => {
       if (unit.slowMobilizationArmy === '30th') store.placeArrivalNow(index, record.id)
     })
+    armSlowSegment(store)
     // 28th 于 15 Jul 到场；换回合后两边都仍有锁定师
     store.setTurn(3)
     const second = store.arrivalPlan
@@ -147,6 +165,7 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     second.units.forEach((unit, index) => {
       if (unit.slowMobilizationArmy === '28th') store.placeArrivalNow(index, record.id)
     })
+    armSlowSegment(store)
     const a = store.slowMobilizationLockedOf('30th')[0]
     const b = store.slowMobilizationLockedOf('28th')[0]
     expect(a).toBeDefined()
@@ -183,6 +202,7 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(store.moveBlocked?.rule).toBe('专规 2.4')
 
     store.setPhase('reinforcement')
+    armSlowSegment(store)
     expect(store.unlockSlowMobilizationNow(ids[0]!)).toBe(true)
     expect(store.unlockSlowMobilizationNow(ids[1]!)).toBe(true)
     expect(store.unlockSlowMobilizationNow(ids[2]!)).toBe(false)
@@ -190,10 +210,12 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     // 换方往返不重置当日配额
     store.setActiveSide('axis')
     store.setActiveSide('soviet')
+    armSlowSegment(store)
     expect(store.unlockSlowMobilizationNow(ids[2]!)).toBe(false)
 
     // 15 Jul：当日表值 3，剩余 4 ⇒ 应解锁 3（配额小于剩余时用满配额）
     store.setTurn(3)
+    armSlowSegment(store)
     expect(store.unlockSlowMobilizationNow(ids[2]!)).toBe(true)
     expect(store.unlockSlowMobilizationNow(ids[3]!)).toBe(true)
     expect(store.unlockSlowMobilizationNow(ids[4]!)).toBe(true)
@@ -243,7 +265,7 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     const panel =
       fs.readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8') +
       fs.readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
-    // 用户 2026-12-06：慢动员并进**重建窗**（第二个窗里苏方多的一块）
+    // 用户 2026-12-06：慢动员是**独立一段**（不是当日援军、不是重建），但仍挂在「重建」页签内显示
     expect(panel).toContain('v-if="showsRebuild && workbench.slowMobilizationVisible"')
     expect(panel).toContain('item="reinforce:slow"')
     expect(panel).toContain('slowMobilizationLockedOf(slowMobilizationArmy.value)')
@@ -274,24 +296,30 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     unit.locked = true
     store.units.push(unit)
 
+    armSlowSegment(store)
     expect(store.unlockSlowMobilizationNow('ru-unverifiable')).toBe(false)
     expect(unit.locked).toBe(true)
   })
 
-  it('2.4：慢动员并进重建窗——只在第三个宿主的段里收束（到达段不再收它）', () => {
+  it('2.4：慢动员是独立一段——放完援军之后、重建之前，既不并进到达也不并进重建', () => {
     const store = newStore()
     store.setActiveSide('soviet')
     store.setTurn(2)
     store.setPhase('reinforcement')
+    const ids = store.playerSegmentSteps.map((step) => step.id)
+    const slowAt = ids.indexOf('reinforcement.slowMobilization')
+    expect(slowAt).toBeGreaterThan(ids.indexOf('reinforcement.replRoll'))
+    expect(slowAt).toBeLessThan(ids.indexOf('reinforcement.rebuild'))
+
+    // 到达段 / 掷骰段：慢动员不归这里 ⇒ 收束入口直接拒绝
     expect(store.segmentStep?.id).toBe('reinforcement.arrival')
-    // 到达段：慢动员已不归这里 ⇒ 收束入口直接拒绝
+    expect(store.endSlowMobilizationSegmentNow()).toBe(false)
+    expect(store.setSegmentStepIndex(ids.indexOf('reinforcement.replRoll'))).toBe(true)
     expect(store.endSlowMobilizationSegmentNow()).toBe(false)
 
-    // 第三个宿主（重建与整编）：同日无锁定师 ⇒ 无未用满配额，收束成立；段本身不动
-    const index = store.playerSegmentSteps.findIndex((step) => step.id === 'reinforcement.rebuild')
-    expect(index).toBeGreaterThanOrEqual(0)
-    expect(store.setSegmentStepIndex(index)).toBe(true)
-    expect(store.segmentStep?.id).toBe('reinforcement.rebuild')
+    // 慢动员段：同日无锁定师 ⇒ 无未用满配额，收束成立，并推进到重建段
+    expect(store.setSegmentStepIndex(slowAt)).toBe(true)
+    expect(store.segmentStep?.id).toBe('reinforcement.slowMobilization')
     expect(store.endSlowMobilizationSegmentNow()).toBe(true)
     expect(store.segmentStep?.id).toBe('reinforcement.rebuild')
   })

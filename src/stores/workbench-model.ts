@@ -2181,6 +2181,7 @@ export function participatesIn(query: ParticipationQuery): ParticipationVerdict 
     case 'reinforcement.absorbBreakdown':
     case 'reinforcement.specialRepl':
     case 'reinforcement.frontalReserves':
+    case 'reinforcement.slowMobilization':
       return cannotParticipate('13.6', '增援段的对象是待入场条目与盒内算子，图上算子本环节不参与')
 
     /* ── C 移动 · 突围（12.8e：只有**无追溯补给**的战斗单位可尝试） ── */

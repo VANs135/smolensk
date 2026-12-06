@@ -1313,6 +1313,8 @@ export const useMapViewStore = defineStore('mapView', () => {
         return '增援到达（13.6）：右侧「增援」窗点到达条目 → 点地图高亮格落位；手牌放完点「结束本段」'
       if (step === 'reinforcement.replRoll')
         return '增援掷骰与统一放置（1.6b / 1.6c / 2.3c）：点「掷骰检定」→ 在待放上手牌点条目 → 点高亮格落位；放完点「结束本段」'
+      if (step === 'reinforcement.slowMobilization')
+        return '慢动员（专规 2.4）：右侧「增援」窗按表 2-2 勾选要解锁的师 → 点「提交本回合解锁」；用满当日配额后点「结束本段」'
       if (step === 'reinforcement.rebuild')
         return '重建与整编（13.5 / 13.9）：在盘面右键死亡堆 / 打残单位做重建、右键多选做合并；本段没有待放项，点「结束本段」继续'
     }
@@ -4840,13 +4842,16 @@ export const useMapViewStore = defineStore('mapView', () => {
        *   其标题随 `segmentStep` 的子环节变化，面板（ReinforcementPanel）自身按环节渐变内容。
        */
       const label = workbench.segmentStep?.label ?? 'B 段'
-      // v32 定稿：窗头主题「增援阶段」+ 灰字副题；到货/掷骰都归入「当日援军」
-      const subtitle =
+      // v32 定稿：窗头主题「增援阶段」+ 灰字副题；到货/掷骰都归入「当日援军」，
+      // 慢动员是独立一段（专规 2.4），副题单列，不并进「当日援军」也不并进重建。
+      let subtitle = label
+      if (stepId === 'reinforcement.slowMobilization') subtitle = '慢动员'
+      else if (
         stepId === 'reinforcement.arrival' ||
         stepId === 'reinforcement.replRoll' ||
         stepId === 'reinforcement.frontalReserves'
-          ? '当日援军'
-          : label
+      )
+        subtitle = '当日援军'
       return {
         kind: 'reinforce',
         title: '增援阶段',

@@ -511,6 +511,8 @@ export type ActionKey =
   | 'rein.rebuild'
   | 'rein.specialRepl'
   | 'rein.frontalReserves'
+  /* 专规 2.4：慢动员按表解锁（2026-12-06 单列一节，位次在放完援军之后、重建之前） */
+  | 'rein.slowMobilization'
   /* C 移动（12.8e / 5.4a / 6.x / 8.0 / 13.x / 15.3 / 16.0 / 20.0a / 12.11a） */
   | 'move.breakout'
   | 'move.modeChange'

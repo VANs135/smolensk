@@ -482,8 +482,9 @@ function moveItems(facts: SessionStepFacts['move']): SessionStepItem[] {
 const REINFORCE_STEP_OF: Readonly<Record<string, string>> = {
   // 13.6 / 专规 1.6a 到达落位
   'reinforce:arrival': 'reinforcement.arrival',
-  // ★ 用户 2026-12-06：慢动员并进**重建窗**（第二个窗里苏方多的一块），不再挂到达段
-  'reinforce:slow': 'reinforcement.rebuild',
+  // ★ 用户 2026-12-06：慢动员**既不是**当日援军、**也不是**重建 —— 它是苏联按专规 2.4
+  //   在「放完援军之后、重建之前」单列的一件独立操作，故有自己的一段与宿主步。
+  'reinforce:slow': 'reinforcement.slowMobilization',
   // 专规 1.6c / 2.3c
   'reinforce:frontalReserves': 'reinforcement.frontalReserves',
   // 13.5a / 13.9 重建与整编（第三段只保留「结束本段」；重建/整编改走盘面右键）
@@ -525,7 +526,7 @@ function reinforceItems(facts: NonNullable<SessionStepFacts['reinforce']>): Sess
       '为每一条到达条目选定落点并投放；Remove 条目立即执行。',
     )
   }
-  // 专规 2.4：苏方慢动员解锁（到达确认放完后、第二段之前；原文只给日期，不设硬闸）
+  // 专规 2.4：苏方慢动员解锁（放完援军之后、重建之前；独立一段，不塞进到达或重建）
   if (facts.slowMobilizationVisible && !acked.has('reinforce:slow')) {
     push(
       'reinforce:slow',

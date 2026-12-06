@@ -13702,7 +13702,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * - 专规 1.6a 强制移除未执行 ⇒ 拒绝（先移除后放置）；
    * - 手牌非空且未确认放弃 ⇒ 拒绝（由界面问一次"是否放弃上场"）；
    * - 确认放弃 ⇒ 未放上场的增援作废（不结转），并允许本回合不做慢动员；
-   * - 苏方若还有按表 2-2 未解锁的师 ⇒ 留在本段等慢动员提交，否则推进到下一环节。
+   * - 收束后进入掷骰段；慢动员是**其后**的单列一段（2026-12-06 口径），不在这里拦。
    */
   function endArrivalSegmentNow(abandonHand = false): boolean {
     if (segmentStep.value?.id !== 'reinforcement.arrival') return false
@@ -13721,14 +13721,15 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   /**
-   * 第二窗·慢动员（重建窗内的块，2026-12-06 口径）：专规 2.4 + 表 2-2，未用满不得提交；
-   * 不推进段，收段由 `endRebuildSegmentNow` 统一管。
+   * 慢动员段收束（专规 2.4；2026-12-06 口径：独立一段，位次在放完援军之后、重建之前）
+   *
+   * 未用满当日配额不得提交（2.3 放弃增援时例外）；提交即推进到重建段。
    */
   function endSlowMobilizationSegmentNow(): boolean {
-    if (segmentStep.value?.id !== 'reinforcement.rebuild') return false
+    if (segmentStep.value?.id !== 'reinforcement.slowMobilization') return false
     if (slowMobilizationOutstanding() && !arrivalAbandoned.value) return false
     ackReinforcementItem('reinforce:slow')
-    return true
+    return stepToNextSegmentStep()
   }
 
   /* ────────── v7.1 第二段：判定阶段 → 放置阶段（用户 2026-11-11 口径） ────────── */
@@ -14241,11 +14242,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    */
   function endRebuildSegmentNow(): boolean {
     if (segmentStep.value?.id !== 'reinforcement.rebuild') return false
-    // 2026-12-06：慢动员（专规 2.4）并进本窗 ⇒ 苏方还有未用满配额时「完成」不推进（2.3 例外照旧可跳）
-    if (slowMobilizationOutstanding() && !arrivalAbandoned.value) {
-      reinforcementError.value = { rule: '专规 2.4', reason: 'slowMobilizationPending' }
-      return false
-    }
     ackReinforcementItem('reinforce:endRebuild')
     if (stepToNextSegmentStep()) return true
     /*
@@ -17913,10 +17909,14 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * ★ 2026-11-05 旧裁定①⑨「不要管配额、按回合能动就行、不维护累计账本」已作废
    *   （作废原因与依据见 `engine/rules/arrival.ts → slowMobilizationQuotaRemaining`）。
    */
+  /** 2.4 整批提交的可选项（逐枚入口传 `enforceFill: false`） */
+  type SlowMobilizationBatchOptions = { enforceFill?: boolean }
   function unlockSlowMobilizationBatch(
     selectedIds: readonly string[],
-    options?: { enforceFill?: boolean },
+    options?: SlowMobilizationBatchOptions,
   ): boolean {
+    // 专规 2.4 是**本段**的玩家动作（2026-12-06：单列一段，位次在放完援军之后、重建之前）
+    if (!requireAction('rein.slowMobilization', '按表解锁慢动员')) return false
     const ids = [...new Set(selectedIds)]
     if (ids.length === 0) return false
     const picked = ids.map((id) => units.value.find((item) => item.instanceId === id))

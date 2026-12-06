@@ -77,11 +77,11 @@ function submitSlowMobilizationPick(): void {
   }
   if (!workbench.unlockSlowMobilizationBatch(slowMobilizationPick.value)) return
   slowMobilizationPick.value = []
-  // 2.3 口径：当日已无未用满配额 ⇒ 提交即收束第一段
+  // 2.3 口径：当日已无未用满配额 ⇒ 提交即收束本段（慢动员段 → 重建段）
   if (!workbench.slowMobilizationOutstanding()) workbench.endSlowMobilizationSegmentNow()
 }
 
-/** 第一段·慢动员结束（当日仍有未用满配额时拒绝） */
+/** 慢动员段结束（当日仍有未用满配额时拒绝） */
 function finishSlowSegment(): void {
   slowFinishError.value = ''
   if (!workbench.endSlowMobilizationSegmentNow()) {

@@ -94,6 +94,18 @@ export const ACTION_GATES: readonly ActionGate[] = [
     where: [{ phase: 'reinforcement', segment: 'reinforcement.replRoll', sides: ['soviet'] }],
   },
   {
+    /*
+     * 专规 2.4：慢动员按表解锁 —— **独立一段**（2026-12-06 用户口径：既不是当日援军、也不是重建，
+     * 位次在放完援军之后、重建之前），故闸门只认本环节，不在到达段或重建段放行。
+     */
+    key: 'rein.slowMobilization',
+    label: '按表解锁慢动员',
+    rule: '专规 2.4',
+    where: [
+      { phase: 'reinforcement', segment: 'reinforcement.slowMobilization', sides: ['soviet'] },
+    ],
+  },
+  {
     key: 'move.breakout',
     label: '突围尝试',
     rule: '12.8e',
@@ -380,6 +392,7 @@ export const ACTION_KEY_KIND: Readonly<Record<ActionKey, readonly ActionKind[]>>
   'rein.rebuild': ['rebuild', 'consolidate'],
   'rein.specialRepl': [], // 专规 1.6c：同上
   'rein.frontalReserves': [], // 专规 2.3c：同上
+  'rein.slowMobilization': [], // 专规 2.4：同上（解锁是"改算子 locked 字段"，非单位执行）
   'move.breakout': ['breakout'],
   'move.modeChange': ['modeChange'],
   'move.order': ['move'],
@@ -418,6 +431,8 @@ export const ACTION_KEYS_WITHOUT_KIND: readonly ActionKey[] = [
   'air.baseReduce',
   'rein.specialRepl',
   'rein.frontalReserves',
+  // 专规 2.4：慢动员按表解锁 —— 同上，改的是算子 `locked` 字段，不是单位执行的动作
+  'rein.slowMobilization',
   // 批 F 切片 3：专规 2.1/3.1 的到货 SP 落点（免费铁运）——同上，非"由单位执行"的动作
   'rein.supplyArrival',
   // 专规 3.6：补给列车的 2 SP 落点 —— 同上，是"SP 落点"而非"由单位执行"的动作

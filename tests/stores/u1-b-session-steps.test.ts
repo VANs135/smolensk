@@ -95,7 +95,7 @@ describe('U1-b 投影：按流程顺序给单一事项', () => {
     expect(items.map((entry) => entry.id)).toEqual(['supply:pickup'])
   })
 
-  it('增援：重建环节只出慢动员（苏方）与结束本段，不夹带补员表', () => {
+  it('增援：重建环节只出「结束本段」——慢动员已是前一段的独立一件', () => {
     const items = planSessionSteps(
       baseFacts({
         kind: 'reinforce',
@@ -119,14 +119,42 @@ describe('U1-b 投影：按流程顺序给单一事项', () => {
         },
       }),
     )
-    // 用户 2026-12-06：慢动员并进重建窗，先解锁再「完成」
-    expect(items.map((entry) => entry.id)).toEqual(['reinforce:slow', 'reinforce:endRebuild'])
-    // 暴露的只有第一件
+    // 用户 2026-12-06：慢动员既不是当日援军也不是重建 ⇒ 重建段不再夹带它
+    expect(items.map((entry) => entry.id)).toEqual(['reinforce:endRebuild'])
+    expect(exposedCount(items)).toBe(1)
+    expect(exposedSessionStep(items)?.id).toBe('reinforce:endRebuild')
+  })
+
+  it('增援：慢动员段只出慢动员（放完援军之后、重建之前的一件）', () => {
+    const items = planSessionSteps(
+      baseFacts({
+        kind: 'reinforce',
+        reinforce: {
+          stepId: 'reinforcement.slowMobilization',
+          acked: [],
+          arrivalPending: false,
+          randomEventPending: false,
+          supplyTrainPending: false,
+          panzerGroupRulesOn: false,
+          variableExitPending: false,
+          replTablePending: true,
+          specialReplPending: true,
+          supplyPlacePending: true,
+          handPending: true,
+          handPlacedCount: 0,
+          rebuildAvailable: true,
+          frontalReservesPending: true,
+          slowMobilizationVisible: true,
+          consolidationAvailable: true,
+        },
+      }),
+    )
+    expect(items.map((entry) => entry.id)).toEqual(['reinforce:slow'])
     expect(exposedCount(items)).toBe(1)
     expect(exposedSessionStep(items)?.id).toBe('reinforce:slow')
   })
 
-  it('增援：到达段只出到达与慢动员，掷表已迁到第二段宿主', () => {
+  it('增援：到达段只出到达，掷表已迁到第二段宿主', () => {
     const items = planSessionSteps(
       baseFacts({
         kind: 'reinforce',

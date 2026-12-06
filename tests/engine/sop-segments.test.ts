@@ -519,20 +519,22 @@ describe('B6：各操作的环节与燃料时机（12.5a / 12.5b / 12.5c）', ()
   })
 })
 
-describe('B6.1：增援段的「段 → 节集合」分组（v7.1 第二段）', () => {
-  it('三段各一个宿主，且宿主是自己段内的环节', () => {
+describe('B6.1：增援段的「段 → 节集合」分组（v7.1 第二段 + 2026-12-06 慢动员段）', () => {
+  it('每段各一个宿主，且宿主是自己段内的环节', () => {
     for (const segment of REINFORCEMENT_SEGMENTS) {
       expect(segment.steps).toContain(segment.host)
       expect(sopStepById(segment.host)).not.toBeNull()
     }
+    // 用户 2026-12-06：慢动员既不是当日援军也不是重建，是「放完援军之后、重建之前」的独立一段
     expect(REINFORCEMENT_SEGMENTS.map((segment) => segment.id)).toEqual([
       'arrival',
       'roll',
+      'slow',
       'rebuild',
     ])
   })
 
-  it('每条链的每个环节恰好属于一个段；并集覆盖双方（轴 7 / 苏 5 一条未删）', () => {
+  it('每条链的每个环节恰好属于一个段；并集覆盖双方（轴 7 / 苏 6 一条未删）', () => {
     const union = new Set(REINFORCEMENT_SEGMENTS.flatMap((segment) => segment.steps))
     for (const side of ['axis', 'soviet'] as const) {
       const chain = sopStepsOf('reinforcement', side)
@@ -540,17 +542,32 @@ describe('B6.1：增援段的「段 → 节集合」分组（v7.1 第二段）',
       expect(chain.filter((step) => reinforcementSegmentOf(step.id) === null)).toEqual([])
     }
     // 并集里没有两条链之外的环节
-    expect(union.size).toBe(8)
-    // 节数不变：轴 7 / 苏 5
+    expect(union.size).toBe(9)
+    // 节数：轴 7；苏 6（2026-12-06 慢动员单列一节）
     expect(sopStepsOf('reinforcement', 'axis')).toHaveLength(7)
-    expect(sopStepsOf('reinforcement', 'soviet')).toHaveLength(5)
+    expect(sopStepsOf('reinforcement', 'soviet')).toHaveLength(6)
   })
 
   it('每个环节都能反查到自己那一段（宿主不正确就当配置错误）', () => {
     expect(reinforcementSegmentOf('reinforcement.arrival')?.id).toBe('arrival')
     expect(reinforcementSegmentOf('reinforcement.replRoll')?.id).toBe('roll')
     expect(reinforcementSegmentOf('reinforcement.specialRepl')?.id).toBe('roll')
+    expect(reinforcementSegmentOf('reinforcement.slowMobilization')?.id).toBe('slow')
     expect(reinforcementSegmentOf('reinforcement.rebuild')?.id).toBe('rebuild')
     expect(reinforcementSegmentOf('movement.modeAndMovement')).toBeNull()
+  })
+
+  it('慢动员段只对苏方可见：轴方链上根本没有这一节，段因此不出现', () => {
+    expect(REINFORCEMENT_SEGMENTS.findIndex((segment) => segment.id === 'slow')).toBe(2)
+    expect(
+      sopStepsOf('reinforcement', 'soviet').some(
+        (step) => step.id === 'reinforcement.slowMobilization',
+      ),
+    ).toBe(true)
+    expect(
+      sopStepsOf('reinforcement', 'axis').some(
+        (step) => step.id === 'reinforcement.slowMobilization',
+      ),
+    ).toBe(false)
   })
 })

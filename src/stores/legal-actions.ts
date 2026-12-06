@@ -76,6 +76,7 @@ const SUBMIT_ENTRY_OF: Readonly<Record<ActionKey, string>> = {
   'rein.rebuild': 'rebuildUnitNow',
   'rein.specialRepl': 'drawSpecialRepl',
   'rein.frontalReserves': 'claimFrontalReservesNow',
+  'rein.slowMobilization': 'unlockSlowMobilizationBatch',
   'move.breakout': 'breakoutNow',
   'move.modeChange': 'switchUnitMode',
   'move.order': 'beginMoveFor',

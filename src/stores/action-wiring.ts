@@ -350,14 +350,16 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
     why: '只改到货 SP 落到图边源格的面额（supplyArrivalChunk），不落盘；落账发生在 applySupplyArrivalsNow',
   },
 
-  // 专规 2.4：原文只写"按此表动员"，**未给时机** ⇒ 不加环节闸（v7.1：累计解锁，见下）
+  // 专规 2.4：2026-12-06 用户口径 —— 慢动员是「放完援军之后、重建之前」的**独立一段**，
+  // 解锁因此有明确环节（`reinforcement.slowMobilization`），本入口过这一道闸。
   slowMobilizationLockedOf: {
     kind: 'noTiming',
     why: '2.4 只读查询：列出某集团军仍锁定的师供面板勾选（`units.value.filter` 只是读盘面，落盘在 unlockSlowMobilizationBatch）',
   },
   unlockSlowMobilizationBatch: {
-    kind: 'noTiming',
-    why: '专规 2.4 只写「mobilized per this table」，原文未给时机 ⇒ 不加闸；配额按表 2-2 当日值，累计态由算子 locked 旗标承载（v7.1 2026-11-11）',
+    kind: 'gated',
+    key: 'rein.slowMobilization',
+    why: '专规 2.4 表：解锁只在本方的慢动员环节（2026-12-06 单列一段，位次在放完援军之后、重建之前）',
   },
 
   // 专规 3.4a：原文「place a DG … at the end of any phase」——"相位末"的具体归属（§5 A/B）未裁定，

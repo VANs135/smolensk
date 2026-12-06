@@ -1561,6 +1561,15 @@ function beginTotalPlacement(handId: string | null): void {
     </SessionStep>
 
     <!--
+      慢动员（专规 2.4 · 苏方专属）：**独立一段**，位次在放完援军之后、重建之前（用户 2026-12-06 口径）。
+      它既不是当日援军（不占到达卡、不花 Pax/Eq）也不是重建，故自成一节、一个 SessionStep。
+    -->
+    <SlowMobilizationStep
+      v-if="showsRebuild && workbench.slowMobilizationVisible"
+      :embedded="embedded"
+    />
+
+    <!--
       第三段（重建 · 合并 · 整编）：**不再开大窗**（v7.1 §4.3）。
       重建＝死亡堆右键 / 盘面打残右键；整编＝盘面多选右键；本段只问「是否结束本段」。
       补员点是盘面资源：Pax / Eq 两栏各带一个「免费重建 N」**提示**（1.6c / 2.3c，不参与扣点）。

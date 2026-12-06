@@ -75,6 +75,8 @@ const META: Readonly<Record<ActionKey, ActionMeta>> = {
   'rein.rebuild': { families: ['整编', '补员', '合并'], entry: ['会话窗', '右键菜单'] },
   'rein.specialRepl': { families: ['补员'], entry: ['会话窗'] },
   'rein.frontalReserves': { families: ['补员'], entry: ['会话窗'] },
+  // 专规 2.4：慢动员解锁（2026-12-06 单列一段，位次在放完援军之后、重建之前）
+  'rein.slowMobilization': { families: ['补员'], entry: ['会话窗'] },
   'move.breakout': { families: ['突围'], entry: ['面板', '会话窗'] },
   'move.modeChange': { families: ['模式切换', '预备'], entry: ['面板', '右键菜单'] },
   'move.order': { families: ['移动'], entry: ['面板', '地图'] },

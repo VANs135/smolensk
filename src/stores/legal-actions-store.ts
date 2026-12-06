@@ -199,6 +199,15 @@ export const useLegalActionsStore = defineStore('legal-actions', () => {
           : {}),
       },
     ]
+    // 专规 2.4（2026-12-06 单列一段）：候选＝当日仍锁定、可解锁的师（配额未满时才有）
+    table['rein.slowMobilization'] = (['30th', '28th', '24th'] as const).flatMap((army) =>
+      workbench.slowMobilizationQuotaOf(army) > 0
+        ? workbench.slowMobilizationLockedOf(army).map((unit) => ({
+            ref: unit.instanceId,
+            label: `${unit.name}（${army} 集团军，仍锁定）`,
+          }))
+        : [],
+    )
 
     // 5.4a：候选是"本环节可移动的单位"；模式是否可切仍由 `switchUnitMode` 判
     table['move.modeChange'] = workbench.moveUnits.map((unit) => ({
