@@ -280,20 +280,6 @@ export function createAirMissionDerivedDomain(deps: AirMissionDerivedDeps) {
   }
 
   /**
-   * 条 19（A1）：**按航程**判断——本方是否有**可出击**的飞机够得到目标格
-   *
-   * 用于「点地面格出空军对话框」的入口闸门（点一格才决定要不要开空军会话）。
-   * 判据与 `barrageAirFacts` 的 `inRange` 同源：`airRangeFromBase(air, hex) <= air.rangeHexes`，
-   * 另要求 14.1a 的 `canFlyMission`（非激活不出击）。真正航程校验仍在 `beginAirMissionNow`，
-   * 此处只判"这一格值不值得开空军入口"。
-   */
-  function anyOwnAircraftReaches(hex: HexRef): boolean {
-    return ownAirUnits.value.some(
-      (air) => canFlyMission(air.airStatus) && airDistanceFromRealBase(air, hex) <= air.rangeHexes,
-    )
-  }
-
-  /**
    * 公开面清单（P2）：原 facade `workbench.ts` return 区属于本域的键，搬回域内。
    *
    * 为什么搬：这批键是对外承诺的接口，以前登记在 facade 的 1,005 键 return 表里，
@@ -309,7 +295,6 @@ export function createAirMissionDerivedDomain(deps: AirMissionDerivedDeps) {
     airMissionBaseGroups,
     airMissionBaseFocus,
     focusAirMissionBase,
-    anyOwnAircraftReaches,
     airMissionBaseGroupsWithBox,
   }
   return {
@@ -321,7 +306,6 @@ export function createAirMissionDerivedDomain(deps: AirMissionDerivedDeps) {
     airMissionBaseGroups,
     airMissionBaseGroupsWithBox,
     focusAirMissionBase,
-    anyOwnAircraftReaches,
     airMissionAllowedInPhase,
   }
 }
