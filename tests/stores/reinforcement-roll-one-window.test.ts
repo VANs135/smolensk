@@ -107,6 +107,78 @@ describe('增援段第二段：只留一个「掷骰与落位」窗', () => {
   })
 })
 
+describe('合并窗（2026-12-07）：到达屏「完成」只换屏，随机骰不自动掷、不丢、不空掷', () => {
+  it('换屏后骰仍未掷；掷一次只落一笔；重掷按新结果重算而不叠加；骰面只在该用的地方掷', () => {
+    setActivePinia(createPinia())
+    const store = useWorkbenchStore()
+    store.setPhase('reinforcement')
+    store.setTurn(2) // 12 Jul：3.3c（19 Aug 起）与 3.6（19 Jul 起）都不适用
+    expect(store.segmentStep?.id).toBe('reinforcement.arrival')
+    expect(store.variableReplRolled).toBe(false)
+    expect(store.lastVariableRepl).toBeNull()
+    // 第一屏：掷骰与放置类动作一律不放行（闸门跟着屏走）
+    expect(store.actionAllowedNow('rein.supplyArrival')).toBe(false)
+    expect(store.actionAllowedNow('rein.specialRepl')).toBe(false)
+
+    // 先按 1.6a 执行到达卡上的强制移除，再用真实入口收束到达屏
+    store.applyArrivalRemovalsNow()
+    expect(store.endArrivalSegmentNow(true)).toBe(true)
+    expect(store.segmentStep?.id).toBe('reinforcement.replRoll')
+    expect(store.variableReplRolled).toBe(false)
+    expect(store.lastVariableRepl).toBeNull()
+    expect(store.actionAllowedNow('rein.supplyArrival')).toBe(true)
+    expect(store.actionAllowedNow('rein.specialRepl')).toBe(true)
+
+    store.variableReplInputs.autoRoll = false
+    store.variableReplInputs.supplyDice = 7
+    store.variableReplInputs.replDice = 7
+    const drawsBefore = store.drawCount
+    expect(store.rollVariableReplNow()).toBe(true)
+    expect(store.variableReplRolled).toBe(true)
+    expect(store.lastVariableRepl?.rule).toBe('1.6b')
+    // 自动掷关闭（裁判手填）⇒ 本次不消耗 RNG：没有空掷
+    expect(store.drawCount).toBe(drawsBefore)
+    // SP 与手牌就是**这一笔**的结果
+    expect(store.supplyArrivalSp).toBe(store.lastVariableRepl!.sp)
+    expect(store.replPending.pax).toBe(store.lastVariableRepl!.repl.pax)
+    expect(store.replPending.eq).toBe(store.lastVariableRepl!.repl.eq)
+
+    // 裁判改骰面重掷：结果被这一笔覆盖（不叠加上一笔），手牌与 SP 同步重算
+    store.variableReplInputs.supplyDice = 4
+    store.variableReplInputs.replDice = 4
+    expect(store.rollVariableReplNow()).toBe(true)
+    expect(store.supplyArrivalSp).toBe(store.lastVariableRepl!.sp)
+    expect(store.replPending.pax).toBe(store.lastVariableRepl!.repl.pax)
+    expect(store.replPending.eq).toBe(store.lastVariableRepl!.repl.eq)
+  })
+
+  it('自动掷：一次检定只掷该用的骰（12 Jul 轴方 = 补给 2d6 + 补员 2d6，不为撤离/事件空掷）', () => {
+    setActivePinia(createPinia())
+    const store = useWorkbenchStore()
+    store.setPhase('reinforcement')
+    store.setTurn(2)
+    store.applyArrivalRemovalsNow()
+    expect(store.endArrivalSegmentNow(true)).toBe(true)
+    const before = store.drawCount
+    expect(store.rollVariableReplNow()).toBe(true)
+    // 3.3c 限 19 Aug 起、3.6 限 19 Jul 起 ⇒ 12 Jul 只有两张表各一颗 2d6
+    expect(store.drawCount - before).toBe(2)
+    expect(store.lastVariableRepl?.variableExit).toBeNull()
+    expect(store.lastVariableRepl?.randomEvent).toBeNull()
+  })
+
+  it('换屏不改补员表闸门：未掷时结束整段仍被拒（rollNotMade）', () => {
+    setActivePinia(createPinia())
+    const store = useWorkbenchStore()
+    store.setPhase('reinforcement')
+    store.setTurn(2)
+    store.applyArrivalRemovalsNow()
+    expect(store.endArrivalSegmentNow(true)).toBe(true)
+    expect(store.endRollSegmentNow(true)).toBe(false)
+    expect(store.reinforcementError?.reason).toBe('rollNotMade')
+  })
+})
+
 describe('增援面板：掷骰与手牌同屏，不再有第二个掷骰窗', () => {
   const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
 
