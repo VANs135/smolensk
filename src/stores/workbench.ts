@@ -16875,11 +16875,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   /**
-   * W7 C12：把死亡堆中的单位**放回图上**（专规 1.6c 免费重建返场 / 编队抽签 B 组互换）
+   * W7 C12：把死亡堆中的单位**放回图上**（1.6c / 2.3c 免费重建返场、编队抽签 B 组互换）
    *
-   * 与 13.5 的常规重建（`rebuildUnitNow`：须付补员、且校验 HQ 2 格内）区分开：
-   * 本动作只做「从死亡堆取出 → 落到指定格（可顺带改军力）」这一件事；
-   * **费用与合法性由调用方先用引擎计划判好**（专规 1.6c 免费重建 −1 军力、S3 B 组互换等）。
+   * 与 13.5 的常规重建（`rebuildUnitNow`：须付补员、校验 HQ 2 格内）区分：本动作只做
+   * 「从死亡堆取出 → 落到指定格（可顺带改军力）」，费用与合法性由调用方先用引擎计划判好。
    */
   function returnFromDeadPileNow(input: {
     instanceId: string
@@ -21937,6 +21936,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     // 专规 2.3c：方面军预备队（＋1.6c 特殊补员的可用期提示）
     frontalReservesToday,
     frontalReservesClaimed,
+    automaticPhaseKeys, // 2.3c 免费重建的「本批该槽已用」键写在这里（随盘面存档、重开归零）
     frontalReservesError,
     lastFrontalReserves,
     claimFrontalReservesNow,

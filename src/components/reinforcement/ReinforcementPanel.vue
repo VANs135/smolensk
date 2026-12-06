@@ -771,15 +771,8 @@ const props = withDefaults(
   },
 )
 
-/**
- * 本批两次免费重建的短标（`IL.2、HQ/炮`）：只在消息行里点名，
- * 真正的可点槽是「当日援军」阵列里那两格虚线（`FrontalFreePick`），不在这里做假格子。
- */
-const frontalFreeText = computed<string>(() =>
-  (workbench.frontalReservesToday?.freeRebuilds ?? [])
-    .map((label) => (label === 'HQ or artillery' ? 'HQ/炮' : label))
-    .join('、'),
-)
+/* 专规 2.3c 的两个免费重建槽**只**长在「当日援军」阵列里（`FrontalFreePick` 的虚线格）：
+   这里不再另写一行只读标签或消息——那会占掉阵列里一个 40px 格，且违反「面板不留说明段落」。 */
 
 /**
  * 本次检定可点的点数（v32 定稿：SP / PAX / EQ 各占一个 40×40 方盒）
@@ -1656,9 +1649,6 @@ function beginTotalPlacement(handId: string | null): void {
             >
               <img :src="frontalConversionImage" :alt="workbench.frontalReservesToday.convertTo" />
             </div>
-            <span v-if="frontalFreeText !== ''" class="mv" data-testid="frontal-free-note">
-              <em>重建</em>{{ frontalFreeText }}
-            </span>
           </div>
           <p v-if="workbench.frontalReservesError !== null" class="warn repl-warn">
             <BaseTag kind="danger">{{ workbench.frontalReservesError.rule }}</BaseTag>

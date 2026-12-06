@@ -135,6 +135,7 @@
   "attritionResults",
   "autoResolveAirMissionNow",
   "autoResolveCombatToOutcome",
+  "automaticPhaseKeys",
   "axisControlledCityKeys",
   "barrageActive",
   "barrageAirCandidates",

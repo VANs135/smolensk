@@ -132,4 +132,46 @@ describe('专规 2.3c：两次免费重建（IL.2 一次 ＋ HQ/炮 一次）', 
     expect(air!.missionsFlownThisPhase).toBe(0)
     expect(containers.frontalFreeOffers.find((offer) => offer.label === 'IL.2')!.used).toBe(true)
   })
+
+  it('★ 已用账本进盘面快照：读档后同一槽仍是已用（不能靠读档白捡第二次）', () => {
+    const { containers, store } = openFirstBatch()
+    const hq = groundRecord('soviet', (record) => (record.specialized ?? []).includes('hq'))
+    store.deadPile.push(
+      toConsoleUnit({ record: hq, instanceId: 'hq-1', hex: { col: 60, row: 34 }, side: 'soviet' }),
+    )
+    const legal = store.replInitialPlacementHexesFor.pax[0]
+    expect(legal).toBeDefined()
+    if (legal === undefined) return
+    expect(containers.pickFrontalFreeRebuildNow('HQ or artillery', 'hq-1')).toBe(true)
+    expect(store.pickHexFor({ ...legal })).toBe(true)
+
+    const snapshot = store.snapshotBoard()
+    // 账本必须真的躺在盘面快照里（不在 ⇒ 换台机器读档就能把同一槽再白用一次）
+    expect(JSON.stringify(snapshot)).toContain('frontalFree:1941-07-22|HQ or artillery')
+    store.restoreBoard(snapshot)
+
+    // 读档后：该批仍算已领取、放置闸仍开 ⇒ 槽必须还显示"已用"
+    expect(store.frontalReservesClaimed.includes('1941-07-22')).toBe(true)
+    expect(
+      containers.frontalFreeOffers.find((offer) => offer.label === 'HQ or artillery')!.used,
+    ).toBe(true)
+  })
+
+  it('★ 重开一局：免费重建的已用键随盘面归零，下一局两个槽重新可用', () => {
+    const { store } = openFirstBatch()
+    const hq = groundRecord('soviet', (record) => (record.specialized ?? []).includes('hq'))
+    store.deadPile.push(
+      toConsoleUnit({ record: hq, instanceId: 'hq-1', hex: { col: 60, row: 34 }, side: 'soviet' }),
+    )
+    const legal = store.replInitialPlacementHexesFor.pax[0]
+    expect(legal).toBeDefined()
+    if (legal === undefined) return
+    expect(useContainersStore().pickFrontalFreeRebuildNow('HQ or artillery', 'hq-1')).toBe(true)
+    expect(store.pickHexFor({ ...legal })).toBe(true)
+    expect(store.automaticPhaseKeys.some((key) => key.startsWith('frontalFree:'))).toBe(true)
+
+    store.resetBoardNow()
+
+    expect(store.automaticPhaseKeys.some((key) => key.startsWith('frontalFree:'))).toBe(false)
+  })
 })

@@ -1321,10 +1321,19 @@ export const useContainersStore = defineStore('containers', () => {
     return /^IL\.2$/i.test(label) ? 'IL.2' : 'HQ/炮'
   }
 
-  /** 本批已落过的免费重建槽（按批次日期记账：下一批来了自然重新开始） */
-  const frontalFreePicks = ref<{ date: string; label: string; instanceId: string; name: string }[]>(
-    [],
-  )
+  /**
+   * 本批某槽是否已用过——**键存进 workbench 的 `automaticPhaseKeys`**（与 1.6c 掷表键同源）
+   *
+   * 不能在本 store 里另起一个 `ref`：这份账本必须随盘面存档、并在「重开/换剧本」时一起归零，
+   * 否则读档后同一批的两个槽会重新变成可点（凭空多一次免费重建），换剧本后又会永久显示已用。
+   */
+  function frontalFreeUsedKey(date: string, label: string): string {
+    return `frontalFree:${date}|${label}`
+  }
+
+  function frontalFreeUsedNow(date: string, label: string): boolean {
+    return workbench.automaticPhaseKeys.includes(frontalFreeUsedKey(date, label))
+  }
 
   /** 当前展开的槽（点一下虚线格才展开死亡堆候选；`null`＝都收起） */
   const frontalFreeSlotOpen = ref<string | null>(null)
@@ -1371,7 +1380,7 @@ export const useContainersStore = defineStore('containers', () => {
     return batch.freeRebuilds.map((label) => ({
       label,
       text: frontalFreeSlotText(label),
-      used: frontalFreePicks.value.some((pick) => pick.date === batch.date && pick.label === label),
+      used: frontalFreeUsedNow(batch.date, label),
       candidates: frontalFreeCandidatesOf(label).length,
     }))
   })
@@ -1405,7 +1414,7 @@ export const useContainersStore = defineStore('containers', () => {
     if (!workbench.rollPlacementOpen) {
       return refuseFrontalFree('放置阶段未开（判定没走完）')
     }
-    if (frontalFreePicks.value.some((pick) => pick.date === batch.date && pick.label === label)) {
+    if (frontalFreeUsedNow(batch.date, label)) {
       return refuseFrontalFree(
         `本批 ${batch.date} 的「${frontalFreeSlotText(label)}」已经重建过（每槽只 1 次）`,
       )
@@ -1456,9 +1465,9 @@ export const useContainersStore = defineStore('containers', () => {
       rule: '2.3c',
     })
     if (!ok) return false
-    frontalFreePicks.value = [
-      ...frontalFreePicks.value,
-      { date, label, instanceId, name: unit.name },
+    workbench.automaticPhaseKeys = [
+      ...workbench.automaticPhaseKeys,
+      frontalFreeUsedKey(date, label),
     ]
     const detail = `${unit.name} 免费重建（${frontalFreeSlotText(label)}，不扣 Pax/Eq，满印军力）`
     lastAction.value = { ok: true, rule: '2.3c', detail, scope: '2.3c 免费重建' }
@@ -1476,10 +1485,7 @@ export const useContainersStore = defineStore('containers', () => {
       if (prior !== 'reinforcement.replRoll' || next === 'reinforcement.replRoll') return
       const batch = workbench.frontalReservesToday
       if (batch === null) return
-      const unused = batch.freeRebuilds.filter(
-        (label) =>
-          !frontalFreePicks.value.some((pick) => pick.date === batch.date && pick.label === label),
-      )
+      const unused = batch.freeRebuilds.filter((label) => !frontalFreeUsedNow(batch.date, label))
       if (unused.length === 0) return
       workbench.pushLog(
         'warning',

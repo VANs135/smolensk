@@ -20,6 +20,8 @@ describe('2.3c 免费重建：阵列内虚线槽（源码守卫）', () => {
     expect(panel).toContain('frontalClaimedToday')
     // 旧的只读「HQ/炮」标签已由可点的槽取代（不再两套并排）
     expect(panel).not.toContain('repl-pk__free')
+    // 阵列里不再塞说明行（`.mv` 只在 `.repl-msg` 下有样式，放进来会撑高 40px 行）
+    expect(panel).not.toContain('frontal-free-note')
   })
 
   it('★ 槽形态：虚线、点开才出候选、点候选即返场；没有 disabled 假入口', () => {
@@ -37,6 +39,9 @@ describe('2.3c 免费重建：阵列内虚线槽（源码守卫）', () => {
     expect(store).toContain('rollPlacementOpen')
     expect(store).toContain('frontalReservesClaimed.includes(batch.date)')
     expect(store).toContain('matchesFreeRebuildLabel')
+    // 已用账本必须落在 workbench 的存档键里（本 store 自留 ref ⇒ 读档后会重开一次）
+    expect(store).toContain('automaticPhaseKeys')
+    expect(store).not.toContain('frontalFreePicks')
     // 两个槽来自数据侧的 freeRebuilds，界面不写死「两次」以外的第三槽
     expect(store).toContain('batch.freeRebuilds.map')
   })
