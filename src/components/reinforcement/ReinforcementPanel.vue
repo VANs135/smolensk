@@ -14,6 +14,7 @@ import { tutorialFixedReinforcement } from '@/stores/tutorial-settings'
 import { useContainersStore, useWorkbenchStore, type UnitRecordView } from '@/stores'
 import SupplyEdgeSplitPanel from './SupplyEdgeSplitPanel.vue'
 import RebuildPileGrid from './RebuildPileGrid.vue'
+import SecondReplPick from './SecondReplPick.vue'
 import SlowMobilizationStep from './SlowMobilizationStep.vue'
 
 /**
@@ -569,7 +570,7 @@ function rollErrorText(): string {
   if (reason === 'rollNotMade') return '先掷可变增援（1.6b），再结束第二段'
   if (reason === 'specialReplNotRolled') return '1.6c 特殊补员还没掷：这是每回合必掷的表'
   if (reason === 'specialReplSecondPending')
-    return '1.6c 第二项还没挑定：从上排死亡堆候选里点 1 枚返场'
+    return '1.6c 第二项还没挑定：点阵列里那格虚线，再点一枚候选返场'
   if (reason === 'variableExitSelectionPending') return '3.3c 撤离还有待选算子，先选定再结束'
   if (reason === 'frontalReservesPending') return '2.3c 方面军预备队必须当即领取'
   if (reason === 'rollHandNotEmpty') return '手牌还没放完：要结束本段请先确认放弃上场'
@@ -697,7 +698,7 @@ const rollResultLines = computed<readonly string[]>(() => {
     } else if (draw.grant === 'pending') {
       // 骰面已出、第二项等玩家挑：此时什么都还没返场，不能提前报"已重建"
       lines.push(
-        `1.6c 特殊补员：1 骰 ${String(draw.die ?? '?')} ⇒ ${kind}：请从上排死亡堆候选里挑 1 枚`,
+        `1.6c 特殊补员：1 骰 ${String(draw.die ?? '?')} ⇒ ${kind}：点阵列里那格虚线，再点一枚候选返场`,
       )
     } else {
       // 苏方两档都带「随机师」；轴方两档都不带
@@ -992,29 +993,36 @@ function beginTotalPlacement(handId: string | null): void {
             <span class="mv"><em>编制</em>{{ frontalConvertPair }}</span>
           </div>
           <!-- 40×40 方盒阵列：状态格（SP/PAX/EQ）在前，算子图接后；点状态格＝点同名手牌 -->
-          <template v-if="workbench.rollPlacementOpen">
+          <template v-if="workbench.variableReplRolled">
             <div
-              v-if="rollGridTotals.length > 0 || rollGridCards.length > 0"
+              v-if="
+                rollGridTotals.length > 0 ||
+                rollGridCards.length > 0 ||
+                workbench.specialReplSecondPending !== null
+              "
               class="repl-pk"
               data-testid="roll-hand-cards"
             >
-              <button
+              <component
+                :is="workbench.rollPlacementOpen ? 'button' : 'span'"
                 v-for="(stat, at) in rollGridTotals"
                 :key="`${stat.label}-${at}`"
-                type="button"
                 class="repl-pk__c repl-pk__sp"
-                :class="{ 'repl-pk__c--read': stat.handId === null }"
+                :class="{
+                  'repl-pk__c--read': stat.handId === null || !workbench.rollPlacementOpen,
+                }"
                 :title="`${stat.label} ${stat.value}`"
                 @click="beginTotalPlacement(stat.handId)"
               >
                 <span>{{ stat.label }}</span>
                 <b>{{ stat.value }}</b>
-              </button>
-              <button
+              </component>
+              <component
+                :is="workbench.rollPlacementOpen ? 'button' : 'span'"
                 v-for="entry in rollGridCards"
                 :key="entry.id"
-                type="button"
                 class="repl-pk__c"
+                :class="{ 'repl-pk__c--read': !workbench.rollPlacementOpen }"
                 :title="`${entry.label}：${entry.detail}`"
                 data-testid="roll-hand-card"
                 @click="workbench.beginRollHandEntryNow(entry.id)"
@@ -1035,11 +1043,11 @@ function beginTotalPlacement(handId: string | null): void {
                 >
                   {{ entry.count }}
                 </span>
-              </button>
-              <button
+              </component>
+              <component
+                :is="workbench.rollPlacementOpen && card.withdraw !== undefined ? 'button' : 'span'"
                 v-for="card in placedRollCards"
                 :key="card.key"
-                type="button"
                 class="repl-pk__c repl-pk__c--placed"
                 :title="card.withdraw === undefined ? card.raw : `${card.raw}：点一下收回`"
                 data-testid="roll-hand-placed"
@@ -1052,7 +1060,7 @@ function beginTotalPlacement(handId: string | null): void {
                   class="arrival-hand__img"
                 />
                 <span v-else class="arrival-hand__fallback">{{ card.short }}</span>
-              </button>
+              </component>
               <span
                 v-for="(label, at) in frontalClaimedToday ? frontalFreeRebuilds : []"
                 :key="`${label}-${at}`"
@@ -1061,6 +1069,8 @@ function beginTotalPlacement(handId: string | null): void {
               >
                 <span>{{ label === 'HQ or artillery' ? 'HQ/炮' : label }}</span>
               </span>
+              <!-- 专规 1.6c 第二项：阵列里的虚线格；点它才展开死亡堆候选，点候选即返场（骰子只判类别） -->
+              <SecondReplPick />
             </div>
           </template>
         </template>
@@ -1074,11 +1084,12 @@ function beginTotalPlacement(handId: string | null): void {
             @hover="workbench.setVariableExitHover"
           />
         </div>
-        <!-- 1.6c：第二项「any one Alarm / Aufk·Krd」⇒ 玩家从死亡堆候选里挑一枚（骰子只判类别） -->
+        <!-- 1.6c：第二项「any one Alarm / Aufk·Krd」⇒ 玩家从死亡堆候选里挑一枚（骰子只判类别）
+             会话窗（embedded）里它就是阵列里那格虚线，不另起一条；完整面板（右栏 / 验证页）沿用这一条 -->
         <div
-          v-if="workbench.specialReplSecondPending"
+          v-if="!embedded && workbench.specialReplSecondPending !== null"
           class="row"
-          data-testid="roll-special-repl-pick"
+          data-testid="roll-special-repl-pick-panel"
         >
           <CounterPicker
             title="1.6c 死亡堆候选（挑 1 枚返场）"

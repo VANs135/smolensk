@@ -132,16 +132,19 @@ describe('13.3c：入场格不是可卸车格；候选为空时不给可点卡',
   })
 })
 
-describe('面板：手牌与「结束本段」都在同一个全局闸门内', () => {
+describe('面板：阵列照排、可点性与「结束本段」受同一个全局闸门把门', () => {
   const panel = readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
 
-  it('手牌阵列 / 结束本段受 `rollPlacementOpen` 把门，判定未完成时只留检定与挡因', () => {
+  it('手牌阵列照常排（定稿三段：标题 / 阵列 / 按钮），判定未完成时格子只作状态', () => {
     const gate = panel.indexOf('v-if="workbench.rollPlacementOpen"')
     expect(gate).toBeGreaterThan(-1)
     const cards = panel.indexOf('data-testid="roll-hand-cards"')
     const end = panel.indexOf('data-testid="roll-end-step"')
-    expect(cards).toBeGreaterThan(gate)
-    expect(end).toBeGreaterThan(cards)
+    expect(cards).toBeGreaterThan(-1)
+    // 阵列排在闸门之前（窗里一直有这一块，1.6c 待挑的那格也在这里），出口按钮仍在闸门内
+    expect(end).toBeGreaterThan(gate)
+    // 闸门关着时格子退成状态格（span），不摆「点了没反应」的假按钮、也不摆灰按钮
+    expect(panel).toContain(`:is="workbench.rollPlacementOpen ? 'button' : 'span'"`)
     // 闸门之外仍有挡因行（不是静默隐藏）
     expect(panel).toContain('data-testid="roll-hand-gate"')
   })
