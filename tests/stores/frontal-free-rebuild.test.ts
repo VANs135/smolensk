@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { toConsoleAirUnit, toConsoleUnit, useContainersStore } from '@/stores'
-import { airBaseRecord, aircraftRecord, groundRecord, newConsole } from '../flows/sop-harness'
+import {
+  airBaseRecord,
+  aircraftRecord,
+  groundRecord,
+  newConsole,
+  placeGround,
+} from '../flows/sop-harness'
 import type { Workbench } from '../flows/sop-harness'
 
 /**
@@ -45,6 +51,19 @@ function openFirstBatch() {
   return { store, containers }
 }
 
+/**
+ * 摆重建圆心与机场：13.5a 要求落点在「战斗面友方 HQ 2 格内」，
+ * 专规 2.1 要求飞机落在「trace supply 内的本方机场」——两者都锚在图边补给源格上。
+ */
+function placeRebuildCircle(store: Workbench): { col: number; row: number } {
+  const anchor = store.replInitialPlacementHexesFor.pax[0]
+  expect(anchor, '图边补给源格应存在（专规 2.1）').toBeDefined()
+  if (anchor === undefined) return { col: 60, row: 34 }
+  const hq = groundRecord('soviet', (record) => (record.specialized ?? []).includes('hq'))
+  placeGround(store, hq, { ...anchor }, 'soviet', 'hq-circle', 'combat')
+  return anchor
+}
+
 describe('专规 2.3c：两次免费重建（IL.2 一次 ＋ HQ/炮 一次）', () => {
   it('两个槽各 1 次：IL.2 与 HQ/炮（不是 HQ 与炮各一次）', () => {
     const { containers, store } = openFirstBatch()
@@ -64,12 +83,13 @@ describe('专规 2.3c：两次免费重建（IL.2 一次 ＋ HQ/炮 一次）', 
 
   it('点候选即返场：满印军力、不扣 Pax/Eq、本批该槽只能用一次', () => {
     const { containers, store } = openFirstBatch()
+    placeRebuildCircle(store)
     const hq = groundRecord('soviet', (record) => (record.specialized ?? []).includes('hq'))
     store.deadPile.push(
       toConsoleUnit({ record: hq, instanceId: 'hq-1', hex: { col: 60, row: 34 }, side: 'soviet' }),
     )
-    const legal = store.replInitialPlacementHexesFor.pax[0]
-    expect(legal, '2.1 至少要有一个合法落点（图边补给源格或能拖取追溯补给的 HQ）').toBeDefined()
+    const legal = store.rebuildReplPlacementHexes[0]
+    expect(legal, '13.5a 至少要有一个合法落点（战斗面友方 HQ 2 格内、非敌 ZOC）').toBeDefined()
     if (legal === undefined) return
 
     const paxBefore = store.replPending.pax
@@ -94,14 +114,15 @@ describe('专规 2.3c：两次免费重建（IL.2 一次 ＋ HQ/炮 一次）', 
     expect(il2Slot.used).toBe(false)
   })
 
-  it('IL.2 只能落本方空军基地（专规 13.5f / 1.6）：非基地格被拒', () => {
+  it('IL.2 只能落本方在 trace supply 内的机场（专规 2.1）：非基地格被拒', () => {
     const { containers, store } = openFirstBatch()
+    const anchor = placeRebuildCircle(store)
     const baseRecord = airBaseRecord(2)
     store.units.push(
       toConsoleUnit({
         record: baseRecord,
         instanceId: 'base-1',
-        hex: { col: 34, row: 17 },
+        hex: { ...anchor },
         side: 'soviet',
       }),
     )
@@ -110,14 +131,15 @@ describe('专规 2.3c：两次免费重建（IL.2 一次 ＋ HQ/炮 一次）', 
       toConsoleAirUnit({
         aircraft: il2Record,
         instanceId: 'il2-1',
-        hex: { col: 34, row: 17 },
+        hex: { ...anchor },
         side: 'soviet',
         airStatus: 'active',
       }),
     )
 
     const bases = store.ownAirBaseHexes
-    expect(bases.length, '本方空军基地格由盘面基地算子给出').toBeGreaterThan(0)
+    expect(bases.length, '本方机场格由盘面基地算子给出，且须在 trace supply 内').toBeGreaterThan(0)
+    expect(bases).toContainEqual(anchor)
     expect(containers.frontalFreeOffers.find((offer) => offer.label === 'IL.2')!.candidates).toBe(1)
 
     expect(containers.pickFrontalFreeRebuildNow('IL.2', 'il2-1')).toBe(true)
@@ -133,13 +155,26 @@ describe('专规 2.3c：两次免费重建（IL.2 一次 ＋ HQ/炮 一次）', 
     expect(containers.frontalFreeOffers.find((offer) => offer.label === 'IL.2')!.used).toBe(true)
   })
 
-  it('★ 已用账本进盘面快照：读档后同一槽仍是已用（不能靠读档白捡第二次）', () => {
+  it('地面重建走 13.5a：盘上没有战斗面友方 HQ ⇒ 无处可落，当期作废', () => {
     const { containers, store } = openFirstBatch()
     const hq = groundRecord('soviet', (record) => (record.specialized ?? []).includes('hq'))
     store.deadPile.push(
       toConsoleUnit({ record: hq, instanceId: 'hq-1', hex: { col: 60, row: 34 }, side: 'soviet' }),
     )
-    const legal = store.replInitialPlacementHexesFor.pax[0]
+    // 13.5a 的重建圆心是「战斗面友方 HQ」，空盘没有 ⇒ 不含 2.1 的图边补给源格
+    expect(store.rebuildReplPlacementHexes.length).toBe(0)
+    expect(containers.pickFrontalFreeRebuildNow('HQ or artillery', 'hq-1')).toBe(false)
+    expect(store.deadPile.some((entry) => entry.instanceId === 'hq-1')).toBe(true)
+  })
+
+  it('★ 已用账本进盘面快照：读档后同一槽仍是已用（不能靠读档白捡第二次）', () => {
+    const { containers, store } = openFirstBatch()
+    placeRebuildCircle(store)
+    const hq = groundRecord('soviet', (record) => (record.specialized ?? []).includes('hq'))
+    store.deadPile.push(
+      toConsoleUnit({ record: hq, instanceId: 'hq-1', hex: { col: 60, row: 34 }, side: 'soviet' }),
+    )
+    const legal = store.rebuildReplPlacementHexes[0]
     expect(legal).toBeDefined()
     if (legal === undefined) return
     expect(containers.pickFrontalFreeRebuildNow('HQ or artillery', 'hq-1')).toBe(true)
@@ -159,11 +194,12 @@ describe('专规 2.3c：两次免费重建（IL.2 一次 ＋ HQ/炮 一次）', 
 
   it('★ 重开一局：免费重建的已用键随盘面归零，下一局两个槽重新可用', () => {
     const { store } = openFirstBatch()
+    placeRebuildCircle(store)
     const hq = groundRecord('soviet', (record) => (record.specialized ?? []).includes('hq'))
     store.deadPile.push(
       toConsoleUnit({ record: hq, instanceId: 'hq-1', hex: { col: 60, row: 34 }, side: 'soviet' }),
     )
-    const legal = store.replInitialPlacementHexesFor.pax[0]
+    const legal = store.rebuildReplPlacementHexes[0]
     expect(legal).toBeDefined()
     if (legal === undefined) return
     expect(useContainersStore().pickFrontalFreeRebuildNow('HQ or artillery', 'hq-1')).toBe(true)

@@ -16877,15 +16877,13 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   /**
    * W7 C12：把死亡堆中的单位**放回图上**（1.6c / 2.3c 免费重建返场、编队抽签 B 组互换）
    *
-   * 与 13.5 的常规重建（`rebuildUnitNow`：须付补员、校验 HQ 2 格内）区分：本动作只做
-   * 「从死亡堆取出 → 落到指定格（可顺带改军力）」，费用与合法性由调用方先用引擎计划判好。
+   * 与 13.5 的常规重建（`rebuildUnitNow`：须付补员、校验 HQ 2 格内）区分：本动作只做「从死亡堆取出 → 落到指定格（可顺带改军力）」，费用与合法性由调用方先用引擎计划判好。
    */
   function returnFromDeadPileNow(input: {
     instanceId: string
     /** 落点格（列.行；专规 1.6c 允许落在能直接拖取追溯补给的 HQ 或边缘补给源格） */
     hexText: string
-    /** 返场后的军力（专规 1.6c：−1 军力返场） */
-    steps?: number
+    steps?: number // 返场后的军力（1.6c −1；2.3c 未写减损 ⇒ 满印）
     /** 出处：1.6c（特殊补员返场 / 编队抽签互换）或 2.3c（方面军预备队免费重建）——日志须写对 */
     rule?: '1.6c' | '2.3c'
   }): boolean {
@@ -16946,9 +16944,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     return true
   }
 
-  /** 专规 2.3c / 13.5f：`IL.2` 这类免费重建的落点＝**本方已有的空军基地格** */
+  /** 专规 2.3c / 2.1：免费重建的飞机落点＝本方机场且该格在 trace supply 内 */
   const ownAirBaseHexes = computed<HexRef[]>(() =>
-    ownAirBases.value.map((base) => ({ ...base.hex })),
+    ownAirBases.value
+      .filter((base) => traceSupplyAtForMove.value(base.hex, base.side))
+      .map((base) => ({ ...base.hex })),
   )
 
   /** B18：永久移除（13.5c：AR 后有黄点者被摧毁即永久移出） */

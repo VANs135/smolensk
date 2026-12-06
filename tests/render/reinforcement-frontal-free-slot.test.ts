@@ -46,9 +46,11 @@ describe('2.3c 免费重建：阵列内虚线槽（源码守卫）', () => {
     expect(store).toContain('batch.freeRebuilds.map')
   })
 
-  it('★ 落点：空军走本方空军基地，地面走 2.1（与到货补员同一判据）', () => {
+  it('★ 落点按规则两条：空军走 2.1 的 trace supply 机场，地面走 13.5a 的重建圆心', () => {
     expect(store).toContain('ownAirBaseHexes')
-    expect(store).toContain('replInitialPlacementHexesFor.pax')
+    expect(store).toContain('rebuildReplPlacementHexes')
+    // 不再用 2.1 的补员到达点当重建落点（那是 Pax/Eq 的落点，不是 rebuilt 单位的）
+    expect(store).not.toContain('replInitialPlacementHexesFor.pax')
     expect(store).toContain(`rule: '2.3c'`)
   })
 })
