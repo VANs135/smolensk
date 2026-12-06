@@ -258,12 +258,16 @@ function regionStyle(rect: { x: number; y: number; w: number; h: number }): Reco
         用户 2026-11-18（范围更正）：贴图按钮**只加给盒内唯一入口**的操作。
         空军盒的「整备」（1.4a）只能从盒里做，地图上没有别的入口 ⇒ 放在未激活分区的贴图上；
         建造标记的入口在地图上（对可用单位右键，专规 3.5），标记盒只显示存量、不加按钮。
+
+        2026-12-07（用户）：盒内整备的**时机**跟图上基地整备一致（A 整备段「整备」环节），
+        不在该环节就不摆这个按钮——判据与 store 侧 `requireAction('air.refit')` 同一条。
       -->
       <button
         v-if="
           region.kind === 'air_box_inactive' &&
           card.side === workbench.activeSide &&
           region.units.length > 0 &&
+          workbench.actionAllowedNow('air.refit') &&
           !readOnly
         "
         type="button"

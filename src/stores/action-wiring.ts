@@ -690,8 +690,14 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
     why: '1.4a 原文只给航程代价（苏 20 / 轴 30 格）、未给阶段 ⇒ 不设时机闸；射程判据见 planOffMapAirBoxFlight',
   },
   activateAirBox: {
-    kind: 'noTiming',
-    why: '1.4a「Any number of planes in these boxes can be refit each turn (no cost)」⇒ 盒内整备无时机限制',
+    kind: 'gated',
+    key: 'air.refit',
+    /*
+     * ★ 用户 2026-12-07（对局日志实锤）：1.4a 的「can be refit each turn (no cost)」免的是**费用**
+     *   与 15.1C 的 ZOC 限制（盒不在图上），不豁免 15.1「在飞机整备阶段中…可整备一次」的时机。
+     *   修前这里登记为 noTiming ⇒ 移动段也能把盒内 20 架免费翻激活。
+     */
+    why: '15.1「在飞机整备阶段中，空军基地可整备一次」；1.4a 只免费用与 ZOC，不免时机',
   },
   hideInFormationBox: {
     kind: 'noTiming',

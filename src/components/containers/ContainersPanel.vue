@@ -670,6 +670,7 @@ function boxAircraft(side: Side) {
               移入盒（1.4a）
             </BaseButton>
             <BaseButton
+              v-if="workbench.actionAllowedNow('air.refit')"
               variant="primary"
               size="sm"
               @click="containers.activateAirBox(box.side === 'soviet' ? 'soviet' : 'axis')"

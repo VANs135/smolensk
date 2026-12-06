@@ -787,7 +787,13 @@ describe('W7 C12：地图外空军盒 / 边缘盒 / 编队收纳盒', () => {
     containers.setAirInBox('air-1', true)
     const box = containers.boxOf('airBox', 'axis')
     expect(box?.holdings.map((holding) => holding.sectionId)).toEqual(['inactive'])
-    // 1.4a：盒内免费整备
+    // 1.4a：盒内免费整备 —— 时机与图上基地整备一致（A 段「整备」环节，2026-12-07 收紧）
+    workbench.setPhase('aircraftRefit')
+    const refitStep = workbench.playerSegmentSteps.findIndex(
+      (step) => step.id === 'aircraftRefit.refit',
+    )
+    expect(refitStep).toBeGreaterThanOrEqual(0)
+    expect(workbench.setSegmentStepIndex(refitStep)).toBe(true)
     expect(containers.activateAirBox('axis')).toBe(true)
     expect(plane.airStatus).toBe('active')
     expect(containers.boxOf('airBox', 'axis')?.holdings[0]?.sectionId).toBe('active')

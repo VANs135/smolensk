@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
-import { useWorkbenchStore } from '@/stores'
+import { useContainersStore, useWorkbenchStore } from '@/stores'
 
 import { CORE_HEX, airBaseRecord, label, placeGround } from '../flows/sop-harness'
 
@@ -191,5 +191,52 @@ describe('专规 1.4a：图外盒起飞的航程扣减（store 级）', () => {
     expect(workbench.airBoxMembers).toContain(plane.instanceId)
     expect(workbench.airUnits[0]!.airStatus).toBe('inactive')
     expect(workbench.log.some((entry) => entry.text.includes('飞回图外空军盒'))).toBe(true)
+  })
+})
+
+describe('专规 1.4a：盒内整备的**时机**与图上基地整备同口径（15.1 的 A 段「整备」环节）', () => {
+  /*
+   * 用户 2026-12-07（对局日志实锤）：移动段写出一行「1.4a：盒内免费整备 20 架（…）⇒ Active」。
+   * 1.4a 免的是**费用**与 15.1C 的 ZOC 限制（盒不在图上），
+   * 不豁免 15.1「在飞机整备阶段中…可整备一次」的**时机**。
+   * 闸门键沿用 `air.refit`（其 `action-families` 的入口表早已含「盒区」）。
+   */
+  function enterRefit(workbench: ReturnType<typeof newStore>): void {
+    workbench.setPhase('aircraftRefit')
+    const index = workbench.playerSegmentSteps.findIndex(
+      (step) => step.id === 'aircraftRefit.refit',
+    )
+    expect(index, 'A 段应有「整备」环节').toBeGreaterThanOrEqual(0)
+    expect(workbench.setSegmentStepIndex(index)).toBe(true)
+    expect(workbench.segmentStep?.id).toBe('aircraftRefit.refit')
+  }
+
+  it('★ 移动段点盒内整备被拒：飞机仍非激活，拒绝理由带 1.4a / 15.1 时机', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const containers = useContainersStore()
+    const plane = setupPlane(workbench) // 内部已 setPhase('movement') 且本机激活
+    workbench.setAirInBoxMembership(plane.instanceId, true)
+    plane.airStatus = 'inactive'
+
+    expect(workbench.actionAllowedNow('air.refit'), '移动段不该放行整备').toBe(false)
+    expect(containers.activateAirBox('axis')).toBe(false)
+    expect(workbench.airUnits[0]!.airStatus, '被拒就不许改状态').toBe('inactive')
+    expect(workbench.actionRefusal?.key).toBe('air.refit')
+    expect(workbench.log.some((entry) => entry.text.includes('只能在'))).toBe(true)
+  })
+
+  it('★ A 段「整备」环节放行：同一盒内的非激活飞机转激活', () => {
+    setActivePinia(createPinia())
+    const workbench = useWorkbenchStore()
+    const containers = useContainersStore()
+    const plane = setupPlane(workbench)
+    workbench.setAirInBoxMembership(plane.instanceId, true)
+    plane.airStatus = 'inactive'
+
+    enterRefit(workbench)
+    expect(workbench.actionAllowedNow('air.refit')).toBe(true)
+    expect(containers.activateAirBox('axis'), JSON.stringify(workbench.actionRefusal)).toBe(true)
+    expect(workbench.airUnits[0]!.airStatus).toBe('active')
   })
 })

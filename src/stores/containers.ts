@@ -2776,8 +2776,24 @@ export const useContainersStore = defineStore('containers', () => {
 
   /* ────────────────────────────── 地图外空军盒（专规 1.4a） ────────────────────────────── */
 
-  /** 专规 1.4a：盒内免费整备（Inactive → Active） */
+  /**
+   * 专规 1.4a：盒内免费整备（Inactive → Active）
+   *
+   * ★ 修（2026-12-07，用户）：**时机与图上基地整备同口径**（A 整备段的「整备」环节）。
+   *   修前这条函数不做任何闸门判定 ⇒ 移动段也能把盒里 20 架免费转激活，与 15.1 的
+   *   「整备阶段」自相矛盾。1.4a 免的是费用与 15.1C 的 ZOC 限制（盒不在图上），
+   *   不豁免「何时可整备」——闸门键仍用 `air.refit`（其 `entry` 早已含「盒区」）。
+   */
   function activateAirBox(side: Side): boolean {
+    if (!workbench.requireAction('air.refit', '盒内整备（地图外空军盒）')) {
+      lastAction.value = {
+        ok: false,
+        rule: '1.4a',
+        detail: workbench.actionRefusal?.reason ?? '盒内整备只能在整备环节进行',
+        scope: '地图外空军盒',
+      }
+      return false
+    }
     const inBox = workbench.airUnits.filter(
       (air) => air.side === side && workbench.airBoxMembers.includes(air.instanceId),
     )
