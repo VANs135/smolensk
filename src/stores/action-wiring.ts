@@ -535,6 +535,11 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
     kind: 'playerStep',
     why: '统一手牌里 2.3c 新单位的收回：只允许收回本段刚落的编制转化单位（退回手牌）；函数内以宿主环为准',
   },
+  // v7.1 第二段（2026-11-11）补充：专规 1.6c 第二项「any one」由玩家从死亡堆候选里挑
+  confirmSpecialReplSecondNow: {
+    kind: 'playerStep',
+    why: '专规 1.6c 原文 any one Alarm / Aufk·Krd：骰面只判类别，挑哪一枚由玩家点选；合法候选由函数内的 select 留存判定',
+  },
   endRollSegmentNow: {
     kind: 'playerStep',
     why: '第二段的收束按钮（v7.1 §1.5）：只记本段窗口标记并推进；未掷骰 / 1.6c 未掷 / 撤离待选 / 预备队未领 / 手牌未清的前置校验在函数内',

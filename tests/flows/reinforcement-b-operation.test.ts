@@ -100,6 +100,25 @@ function setupConfirmAbandonDrawSave(s: Stores, seed?: number): void {
 }
 
 /**
+ * 专规 1.6c 第二项「any one」：候选多于 1 枚时 store 会挂起等玩家挑；
+ * 测试里替玩家挑一枚（`preferred` 在候选内就挑它，否则取候选第一枚）。
+ */
+function settleSpecialReplSecond(
+  w: Stores['w'],
+  containers: Stores['containers'],
+  preferred?: string,
+): void {
+  const pending = w.specialReplSecondPending
+  if (pending === null) return
+  const id =
+    preferred !== undefined && pending.candidates.includes(preferred)
+      ? preferred
+      : pending.candidates[0]
+  expect(id).toBeDefined()
+  expect(containers.confirmSpecialReplSecondNow(id!)).toBe(true)
+}
+
+/**
  * 冷读档后**真推进**到第 2 回合轴方 B 段（12 July 有真实到货）。
  *
  * 推进途中若被「本方手牌未落位」闸门挡住（刚补上的 1.6b 守卫），
@@ -246,6 +265,7 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     // 判定未走完 ⇒ 闸门关着（面板也不给可点卡）
     expect(w.rollPlacementOpen).toBe(false)
     expect(containers.drawSpecialRepl('axis')).toBe(true)
+    settleSpecialReplSecond(w, containers)
     expect(w.rollPlacementOpen).toBe(true)
 
     // 免费铁运城市格（若盘面有）每格 1 SP；图边补给源格按「这一下放几」的份数落，
@@ -311,9 +331,11 @@ describe('B 增援段操作级实测（剧本 1）', () => {
     )
 
     expect(containers.drawSpecialRepl('axis', 5)).toBe(true)
+    // 1.6c「any one」：候选多于 1 枚时由玩家挑；这里点名挑死亡堆里那一枚
+    settleSpecialReplSecond(w, containers, 'ax-dead-aufk')
     // 修前：第二项按苏方 Alarm 清单找 ⇒ 永远 `void`，手牌里没有这一枚
-    expect(w.specialReplPending.length).toBe(1)
-    const returned = w.specialReplPending[0]!
+    expect(w.specialReplPending.map((item) => item.instanceId)).toContain('ax-dead-aufk')
+    const returned = w.specialReplPending.find((item) => item.instanceId === 'ax-dead-aufk')!
     const returnedUnit = w.deadPile.find((item) => item.instanceId === returned.instanceId)
     expect(returnedUnit?.side).toBe('axis')
     // 面板摘要只写实际落到的：这一项是「unit」，不是凭空承诺

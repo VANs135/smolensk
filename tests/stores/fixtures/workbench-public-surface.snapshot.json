@@ -903,6 +903,7 @@
   "specialReplDue",
   "specialReplPending",
   "specialReplPlacedThisSegment",
+  "specialReplSecondPending",
   "spendRailCapacity",
   "splitSpDumpHoldings",
   "splitTransportPointNow",

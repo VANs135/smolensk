@@ -166,6 +166,11 @@ export function answerBoardChoices(ctx: ReturnType<typeof fresh>) {
       if (substitute !== undefined) expect(w.confirmVariableExitSubstitute(substitute)).toBe(true)
     }
     useContainersStore().drawSpecialRepl(w.activeSide)
+    // 1.6c 第二项「any one」：候选多于 1 枚时由玩家挑；自动推进的用例替玩家取第一枚
+    const secondPick = w.specialReplSecondPending?.candidates[0]
+    if (secondPick !== undefined) {
+      expect(useContainersStore().confirmSpecialReplSecondNow(secondPick)).toBe(true)
+    }
     expect(
       w.endRollSegmentNow(true),
       JSON.stringify({

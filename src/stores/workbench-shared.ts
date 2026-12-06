@@ -6,7 +6,7 @@
 
 import type { HexRef, Side } from '@/data'
 import { hexDistance } from '@/engine/hex-geometry'
-import type { GamePhase } from '@/engine/state-types'
+import type { GamePhase, SessionLogEntry } from '@/engine/state-types'
 import {
   canEngineer,
   modeUnitClass,
@@ -101,6 +101,41 @@ export function deadPileDispositionOf(unit: {
   if (unit.rebuildable === false) return 'remove'
   if (NON_UNIT_FACILITY_KINDS.has(unit.noncombatKind ?? '')) return 'remove'
   return 'deadPile'
+}
+
+/**
+ * 专规 1.6c：第二项「待玩家挑一枚」的挂起态（**从会话日志反推**，同 3.3c 的写法）
+ *
+ * 原文「…or **any one** Alarm unit / any one Aufk·Krd battalion」＝玩家从死亡堆候选里挑。
+ * 掷表那次只落一条 `mode: 'select'` 的结算（骰面 + 抽定的师 + 候选清单），
+ * 玩家选定后落 `mode: 'confirm'` ⇒ 最新一条不是 `select` 即自然清空。存档往返不丢。
+ */
+export interface SpecialReplSecondPending {
+  side: Side
+  die: number
+  divisionId: string | null
+  secondKind: 'alarm' | 'recon'
+  candidates: readonly string[]
+}
+
+export function specialReplSecondPendingOf(
+  log: readonly SessionLogEntry[],
+): SpecialReplSecondPending | null {
+  const entry = [...log].reverse().find((item) => item.action === 'specialRepl')
+  if (entry === undefined || !entry.outcome.ok) return null
+  const data = entry.outcome.data as unknown as Record<string, unknown>
+  if (data.mode !== 'select') return null
+  if (data.secondKind !== 'alarm' && data.secondKind !== 'recon') return null
+  if (!Array.isArray(data.candidates)) return null
+  const candidates = data.candidates.filter((id): id is string => typeof id === 'string')
+  if (candidates.length === 0) return null
+  return {
+    side: entry.side,
+    die: typeof data.die === 'number' ? data.die : 0,
+    divisionId: typeof data.divisionId === 'string' ? data.divisionId : null,
+    secondKind: data.secondKind,
+    candidates,
+  }
 }
 
 /**

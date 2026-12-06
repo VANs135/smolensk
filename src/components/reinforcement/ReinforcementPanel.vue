@@ -568,6 +568,8 @@ function rollErrorText(): string {
     code = reason.split(':')[0] ?? reason
   if (reason === 'rollNotMade') return '先掷可变增援（1.6b），再结束第二段'
   if (reason === 'specialReplNotRolled') return '1.6c 特殊补员还没掷：这是每回合必掷的表'
+  if (reason === 'specialReplSecondPending')
+    return '1.6c 第二项还没挑定：从上排死亡堆候选里点 1 枚返场'
   if (reason === 'variableExitSelectionPending') return '3.3c 撤离还有待选算子，先选定再结束'
   if (reason === 'frontalReservesPending') return '2.3c 方面军预备队必须当即领取'
   if (reason === 'rollHandNotEmpty') return '手牌还没放完：要结束本段请先确认放弃上场'
@@ -678,7 +680,10 @@ const rollResultLines = computed<readonly string[]>(() => {
    *    逐项对账全部读 `specialReplLast`（专规 1.6c 自己的骰面）与
    *    `specialReplPending` / `specialReplPlacedThisSegment`，不另存判断。
    */
-  if (workbench.hasSpecialReplDraw(workbench.activeSide, workbench.turn)) {
+  if (
+    workbench.hasSpecialReplDraw(workbench.activeSide, workbench.turn) ||
+    workbench.specialReplSecondPending !== null
+  ) {
     const draw = containers.specialReplLast
     const axis = workbench.activeSide === 'axis'
     const kind = axis ? 'Aufk / Krd 营' : 'Alarm 单位'
@@ -688,6 +693,11 @@ const rollResultLines = computed<readonly string[]>(() => {
         tutorialFixedReinforcement.value
           ? '1.6c 特殊补员：教学不掷（补员已由补员表发放）'
           : '1.6c 特殊补员：未掷 / 无结果',
+      )
+    } else if (draw.grant === 'pending') {
+      // 骰面已出、第二项等玩家挑：此时什么都还没返场，不能提前报"已重建"
+      lines.push(
+        `1.6c 特殊补员：1 骰 ${String(draw.die ?? '?')} ⇒ ${kind}：请从上排死亡堆候选里挑 1 枚`,
       )
     } else {
       // 苏方两档都带「随机师」；轴方两档都不带
@@ -838,11 +848,17 @@ const rollHeadline = computed<readonly { label: string; value: string }[]>(() =>
   const repl = [...ground, ...air]
   result.push({ label: '补员表', value: repl.length === 0 ? '无' : repl.join(' · ') })
 
-  if (workbench.hasSpecialReplDraw(workbench.activeSide, workbench.turn)) {
+  if (
+    workbench.hasSpecialReplDraw(workbench.activeSide, workbench.turn) ||
+    workbench.specialReplSecondPending !== null
+  ) {
     const draw = containers.specialReplLast
     const axis = workbench.activeSide === 'axis'
     let value = '未掷'
-    if (draw !== null) {
+    if (draw !== null && draw.grant === 'pending') {
+      // 骰面已出、第二项等玩家挑：只报"待挑"，不提前报结果
+      value = axis ? '选 1 营（待挑）' : '师 −1 · 待挑'
+    } else if (draw !== null) {
       if (axis) {
         value =
           draw.grant === 'supplyCache'
@@ -1056,6 +1072,19 @@ function beginTotalPlacement(handId: string | null): void {
             :size="32"
             @pick="workbench.confirmVariableExitSubstitute"
             @hover="workbench.setVariableExitHover"
+          />
+        </div>
+        <!-- 1.6c：第二项「any one Alarm / Aufk·Krd」⇒ 玩家从死亡堆候选里挑一枚（骰子只判类别） -->
+        <div
+          v-if="workbench.specialReplSecondPending"
+          class="row"
+          data-testid="roll-special-repl-pick"
+        >
+          <CounterPicker
+            title="1.6c 死亡堆候选（挑 1 枚返场）"
+            :items="containers.specialReplSecondPickItems"
+            :size="32"
+            @pick="containers.confirmSpecialReplSecondNow"
           />
         </div>
         <!--

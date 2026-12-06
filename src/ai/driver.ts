@@ -1438,7 +1438,11 @@ function execute(
           if (substitute !== undefined) w.confirmVariableExitSubstitute(substitute)
         }
         // 1.6c 独立一掷：AI 也不复用 1.6b 的骰面
-        useContainersStore().drawSpecialRepl(w.activeSide)
+        const containers = useContainersStore()
+        containers.drawSpecialRepl(w.activeSide)
+        // 1.6c 第二项「any one Alarm / Aufk·Krd」＝玩家挑；基线 AI 取候选清单第一枚
+        const secondPick = w.specialReplSecondPending?.candidates[0]
+        if (secondPick !== undefined) containers.confirmSpecialReplSecondNow(secondPick)
         return w.endRollSegmentNow(true)
       }
       return false

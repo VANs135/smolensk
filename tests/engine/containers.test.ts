@@ -409,6 +409,8 @@ describe('W7 C12：1.6c 特殊补员抽取盒（与死亡堆联动）', () => {
       alarmUnitIds: ['ru-alarm-tk'],
       alarmQuotas: [{ unitId: 'ru-alarm-tk', limit: 3 }],
       alarmInPlay: { 'ru-alarm-tk': 1 },
+      // 1.6c「any one」：第二项具体哪一枚由玩家指定
+      chosenSecondUnitId: 'ru-alarm-tk',
     })
     expect(plan.ok).toBe(true)
     if (!plan.ok) return
@@ -435,6 +437,7 @@ describe('W7 C12：1.6c 特殊补员抽取盒（与死亡堆联动）', () => {
       deadPile: [
         unit({ id: 'ax-aufk', side: 'axis', branch: 'arm_rec', specialReplRebuild: true }),
       ],
+      chosenSecondUnitId: 'ax-aufk',
     })
     expect(plan.ok).toBe(true)
     if (!plan.ok) return
@@ -454,10 +457,76 @@ describe('W7 C12：1.6c 特殊补员抽取盒（与死亡堆联动）', () => {
         unit({ id: 'ax-aufk', side: 'axis', branch: 'arm_rec', specialReplRebuild: true }),
       ],
       alarmUnitIds: ['ru-alarm'], // 苏方清单里没有德军侦察营
+      chosenSecondUnitId: 'ax-aufk',
     })
     expect(plan.ok).toBe(true)
     if (!plan.ok) return
     expect(plan.data.second).toMatchObject({ kind: 'recon', unitId: 'ax-aufk' })
+  })
+
+  it('★ 1.6c 第二项「any one」：候选多于 1 枚 ⇒ 不替玩家挑，回候选清单', () => {
+    // 规则原文「any one Aufk/Krd battalion」：骰子只判「有这项」，挑哪一枚由玩家
+    const plan = planSpecialReplDraw({
+      side: 'axis',
+      date: '1941-08-15',
+      die: 5,
+      deadPile: [
+        unit({ id: 'ax-aufk', side: 'axis', branch: 'arm_rec', specialReplRebuild: true }),
+        unit({ id: 'ax-krd', side: 'axis', branch: 'mot_rec', specialReplRebuild: true }),
+      ],
+    })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.data.second).toMatchObject({ kind: 'choiceRequired' })
+    expect(plan.data.pools.reconCandidates).toEqual(['ax-aufk', 'ax-krd'])
+    expect(plan.data.patches).toEqual([]) // 还没挑定 ⇒ 不登记任何返场
+  })
+
+  it('★ 1.6c 第二项：候选里挑定的那一枚才返场（不是死亡堆第一枚）', () => {
+    const plan = planSpecialReplDraw({
+      side: 'axis',
+      date: '1941-08-15',
+      die: 5,
+      deadPile: [
+        unit({ id: 'ax-aufk', side: 'axis', branch: 'arm_rec', specialReplRebuild: true }),
+        unit({ id: 'ax-krd', side: 'axis', branch: 'mot_rec', specialReplRebuild: true }),
+      ],
+      chosenSecondUnitId: 'ax-krd',
+    })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.data.second).toMatchObject({ kind: 'recon', unitId: 'ax-krd' })
+    expect(plan.data.patches.map((patch) => patch.unitId)).toEqual(['ax-krd'])
+  })
+
+  it('★ 1.6c 第二项：指定的单位不在候选里 ⇒ 明确拒绝', () => {
+    const plan = planSpecialReplDraw({
+      side: 'axis',
+      date: '1941-08-15',
+      die: 5,
+      deadPile: [
+        unit({ id: 'ax-aufk', side: 'axis', branch: 'arm_rec', specialReplRebuild: true }),
+      ],
+      chosenSecondUnitId: 'ax-inf',
+    })
+    expect(plan).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('specialReplSecondNotInPool'),
+    })
+  })
+
+  it('★ 1.6c 第二项：这一骰是 Supply Cache ⇒ 不接受单位指定', () => {
+    const plan = planSpecialReplDraw({
+      side: 'soviet',
+      date: '1941-08-15',
+      die: 1, // 苏方 1–2 = Division & Supply Cache
+      deadPile: [eligibleDivision],
+      chosenSecondUnitId: 'ru-alarm-tk',
+    })
+    expect(plan).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('specialReplSecondNotNeeded'),
+    })
   })
 
   it('★ 1.6c：轴方 5–6 且死亡堆无 Aufk/Krd ⇒ 第二项作废（不是静默无事）', () => {

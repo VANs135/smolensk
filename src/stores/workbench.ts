@@ -364,6 +364,7 @@ import {
   isRailHexAt,
   isReplUnit,
   deadPileDispositionOf,
+  specialReplSecondPendingOf,
   replRecordOf,
   type ReplKind,
   isStrategicBomberAircraft,
@@ -13746,9 +13747,13 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    *
    * 故所有落点入口都先问这一处：判定没走完就不许放（修前"判完一项就能立刻放置"）。
    */
+  /** 专规 1.6c：第二项「待玩家挑一枚」（日志即状态，同 3.3c；解析见 workbench-shared） */
+  const specialReplSecondPending = computed(() => specialReplSecondPendingOf(session.log))
+
   const rollPlacementBlockedReason = computed<string | null>(() => {
     if (segmentStep.value?.id !== 'reinforcement.replRoll') return '不在第二段（掷骰与统一放置）'
     if (!variableReplRolled.value) return '先掷 1.6b 可变增援（判定阶段未完成）'
+    if (specialReplSecondPending.value !== null) return '1.6c 第二项还没从死亡堆里挑定'
     if (isSpecialReplAvailable(date.value) && !hasSpecialReplDraw(activeSide.value, turn.value)) {
       return '1.6c 特殊补员还没掷（每回合必掷，判定阶段未完成）'
     }
@@ -14161,6 +14166,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (segmentStep.value?.id !== 'reinforcement.replRoll') return false
     if (!variableReplRolled.value) {
       reinforcementError.value = { rule: '1.6b', reason: 'rollNotMade' }
+      return false
+    }
+    if (specialReplSecondPending.value !== null) {
+      reinforcementError.value = { rule: '1.6c', reason: 'specialReplSecondPending' }
       return false
     }
     if (isSpecialReplAvailable(date.value) && !hasSpecialReplDraw(activeSide.value, turn.value)) {
@@ -21774,6 +21783,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     beginRollHandEntryNow,
     registerSpecialReplReturns,
     specialReplPending,
+    specialReplSecondPending,
     specialReplPlacedThisSegment,
     beginSpecialReplPlaceHexPickNow,
     withdrawSpecialReplReturnNow,

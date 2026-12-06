@@ -164,6 +164,14 @@ export interface BoxUnitView {
   nationality?: string
   /** 13.5c：AR 后有黄点 ⇒ 永久不可重建 */
   rebuildable?: boolean
+  /**
+   * 数据层的**记录 id**（`units-*.json` 的 `id`）
+   *
+   * `id` 是**实例** id（同一型可以有多枚）⇒ 凡是拿"记录 id 清单"比对的判据都必须读它：
+   * 专规 2.3a 的 `alarmUnitIds` / `alarmQuotas` / `alarmInPlay`（按算子**类型**计上限）。
+   * 缺省 ⇒ 回落 `id`（单测里两者常常相同）。
+   */
+  unitId?: string
   /** 13.5b：是否拆分单位（被毁返回资源池） */
   isBreakdown?: boolean
   /** 14.1a：空军激活状态（空军盒分栏用） */
@@ -677,8 +685,16 @@ export interface SpecialReplDrawInput {
   alarmInPlay?: Readonly<Record<string, number>>
   /** 抽定的免费重建师（由调用方从 `divisionCandidates` 中用 rng 抽定；缺省 = 无候选） */
   chosenDivisionId?: string | null
-  /** 第二项的选择：`cache` 取补给缓存、`alarm` 取 Alarm 单位；缺省按掷骰结果自动取 */
-  secondChoice?: 'cache' | 'alarm'
+  /**
+   * 第二项**玩家挑定的那一枚**（苏方 Alarm 单位 / 轴方 Aufk·Krd 营）
+   *
+   * 专规 1.7 / 专规 2.3a 原文：「the second Soviet rebuild will be a Supply Cache (1.7) or **any one** Alarm unit (2.3a)」
+   * 「the Axis rebuild will be a Supply Cache (1.7) or **any one** Aufk/Krd battalion (3.3a)」——
+   * `any one` ＝ 由**玩家**从死亡堆候选里挑一枚，不是引擎替他挑第一枚。
+   * 未给且候选非空 ⇒ 返回 `second: { kind: 'choiceRequired' }`（只报候选、不落 patch），
+   * 由存储层把候选交给玩家，选定后再带本字段复算一次。
+   */
+  chosenSecondUnitId?: string | null
 }
 
 /** 专规 1.6c 抽取结论 */
@@ -693,6 +709,8 @@ export interface SpecialReplDrawPlan {
     | { kind: 'supplyCache'; detail: string }
     | { kind: 'alarm'; unitId: string; inDeadPile: boolean; detail: string }
     | { kind: 'recon'; unitId: string; inDeadPile: boolean; detail: string }
+    /** 候选非空但调用方还没给玩家挑定的那一枚 ⇒ 只报候选，不落 patch（专规 1.6c「any one」） */
+    | { kind: 'choiceRequired'; candidates: readonly string[]; detail: string }
     | { kind: 'void'; reason: string; detail: string }
   /** 候选池（供界面显示与复算核对） */
   pools: {
@@ -709,13 +727,25 @@ export interface SpecialReplDrawPlan {
 }
 
 /**
+ * 专规 2.3a 的 Alarm 判定键
+ *
+ * `alarmUnitIds` / `alarmQuotas` / `alarmInPlay` 都是**记录 id**（按算子类型计 3/5/7），
+ * 而 `BoxUnitView.id` 是**实例 id**（同型多枚）⇒ 必须走 `unitId`，缺省才回落 `id`。
+ */
+function alarmKeyOf(unit: BoxUnitView): string {
+  return unit.unitId ?? unit.id
+}
+
+/**
  * 专规 1.6c：结算一次特殊补员抽取
  *
  * 判定顺序照表 1-3 与 ch01 的完整示例：
  *   ① 日期（19 August 起停止）→ ② 掷表（1 骰）→ ③ 固定项「师随机重建」：只在**死亡堆**内、
  *      且通过 `isFreeSpecialReplEligible` 的池中抽取，返场 **−1 军力**；
  *   ④ 第二项：苏方看掷骰结果（1-2 = 补给缓存；3-6 = Alarm 单位），轴方同样按表；
- *      若该项所指单位**死亡堆内没有**，则**该项作废**（规则原文）。
+ *      规则原文是「**any one** Alarm unit / any one Aufk·Krd battalion」＝**玩家从死亡堆候选里挑**：
+ *      本函数在 `chosenSecondUnitId` 缺省时只回 `choiceRequired` + 候选清单，不替玩家挑；
+ *      候选为空则**该项作废**（规则原文：dead pile 无单位即无重建）。
  */
 export function planSpecialReplDraw(input: SpecialReplDrawInput): RuleOutcome<SpecialReplDrawPlan> {
   const endDate = rulesConstants.smolensk.specialReplEndDate
@@ -735,8 +765,8 @@ export function planSpecialReplDraw(input: SpecialReplDrawInput): RuleOutcome<Sp
     inPlay: input.alarmInPlay ?? {},
   })
   // 专规 2.3a 的 Alarm 单位同样只能在**死亡堆**里找（ch01 完整示例：dead pile 没有可用 Alarm ⇒ 作废）
-  const inDeadPile = input.deadPile.filter((unit) => alarmUnitIds.includes(unit.id))
-  const alarmPool = inDeadPile.filter((unit) => alarmHasRoom(alarmMix, unit.id))
+  const inDeadPile = input.deadPile.filter((unit) => alarmUnitIds.includes(alarmKeyOf(unit)))
+  const alarmPool = inDeadPile.filter((unit) => alarmHasRoom(alarmMix, alarmKeyOf(unit)))
   const atMixLimit = inDeadPile.length > 0 && alarmPool.length === 0
   /*
    * 专规 1.6c 轴方第二项是「任一 Aufk（装甲侦察）营 / Krd（摩托化侦察）营」——**不是** 2.3a 的
@@ -784,17 +814,23 @@ export function planSpecialReplDraw(input: SpecialReplDrawInput): RuleOutcome<Sp
 
   // 第二项：按表 1-3 的掷骰结果
   let second: SpecialReplDrawPlan['second']
-  const wantsCache =
-    input.secondChoice === 'cache' ||
-    (input.secondChoice === undefined &&
-      (table.kind === 'division_caches' || table.kind === 'supply_cache'))
+  const wantsCache = table.kind === 'division_caches' || table.kind === 'supply_cache'
+  /*
+   * 第二项若是「任一 Alarm 单位 / 任一 Aufk·Krd 营」，原文的 `any one` 是**玩家挑**：
+   * 本函数只把候选交出去，挑定后调用方带 `chosenSecondUnitId` 再算一次。
+   */
+  const chosenSecond = input.chosenSecondUnitId ?? null
   if (wantsCache) {
+    if (chosenSecond !== null)
+      return fail(SPECIAL_REPL_RULE, `specialReplSecondNotNeeded:${chosenSecond}`)
     second = {
       kind: 'supplyCache',
       detail: `Supply Cache +1（1.6c / 专规 1.7：本作标准规则，双方每剧本开局各 2 枚）`,
     }
   } else if (input.side === 'axis') {
     if (reconPool.length === 0) {
+      if (chosenSecond !== null)
+        return fail(SPECIAL_REPL_RULE, `specialReplSecondNotInPool:${chosenSecond}`)
       second = {
         kind: 'void',
         reason: 'noAufkKrdInDeadPile',
@@ -802,8 +838,16 @@ export function planSpecialReplDraw(input: SpecialReplDrawInput): RuleOutcome<Sp
           'Aufk / Krd 营项作废：死亡堆中无可用 Aufk（装甲侦察）营 / Krd（摩托化侦察）营' +
           '（1.6c 表 1-6：dead pile 无单位即无重建）',
       }
+    } else if (chosenSecond === null) {
+      second = {
+        kind: 'choiceRequired',
+        candidates: reconPool.map((unit) => unit.id),
+        detail: `Aufk / Krd 营：死亡堆内 ${String(reconPool.length)} 枚候选，由玩家挑 1 枚返场（1.6c「any one」）`,
+      }
     } else {
-      const chosenRecon = reconPool[0]!
+      const chosenRecon = reconPool.find((unit) => unit.id === chosenSecond)
+      if (chosenRecon === undefined)
+        return fail(SPECIAL_REPL_RULE, `specialReplSecondNotInPool:${chosenSecond}`)
       second = {
         kind: 'recon',
         unitId: chosenRecon.id,
@@ -817,6 +861,8 @@ export function planSpecialReplDraw(input: SpecialReplDrawInput): RuleOutcome<Sp
       })
     }
   } else if (alarmPool.length === 0) {
+    if (chosenSecond !== null)
+      return fail(SPECIAL_REPL_RULE, `specialReplSecondNotInPool:${chosenSecond}`)
     second = {
       kind: 'void',
       reason:
@@ -831,8 +877,16 @@ export function planSpecialReplDraw(input: SpecialReplDrawInput): RuleOutcome<Sp
             .join('、')}）`
         : 'Alarm 单位项作废：死亡堆中无可用 Alarm 单位（1.6c 表 1-6：dead pile 无单位即无重建；ch01 完整示例）',
     }
+  } else if (chosenSecond === null) {
+    second = {
+      kind: 'choiceRequired',
+      candidates: alarmPool.map((unit) => unit.id),
+      detail: `Alarm 单位：死亡堆内 ${String(alarmPool.length)} 枚候选，由玩家挑 1 枚返场（1.6c「any one」）`,
+    }
   } else {
-    const chosenAlarm = alarmPool[0]!
+    const chosenAlarm = alarmPool.find((unit) => unit.id === chosenSecond)
+    if (chosenAlarm === undefined)
+      return fail(SPECIAL_REPL_RULE, `specialReplSecondNotInPool:${chosenSecond}`)
     second = {
       kind: 'alarm',
       unitId: chosenAlarm.id,

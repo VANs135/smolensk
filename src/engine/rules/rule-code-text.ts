@@ -118,6 +118,7 @@ export const WORKBENCH_CODE_TEXT: Readonly<Record<string, string>> = {
   frontalReservesPending: '还有方面军预备队的到货没有处理（专规 2.3c）',
   rollNotMade: '本阶段还没有掷骰，先掷骰再放（专规 1.6c）',
   specialReplNotRolled: '特殊补员还没有掷骰（专规 1.6c）',
+  specialReplSecondPending: '特殊补员的第二项还没从死亡堆候选里挑定（专规 1.6c「any one」）',
   variableExitSelectionPending: '可变退场还有待选项没有落位（专规 3.3c）',
   arrivalSpGroupRequired: '到货 SP 要先指定装甲集群归属（专规 3.4b）',
   // ── 通规 13.9 第 2 项（编队换装的承运）──
@@ -466,6 +467,10 @@ export const CONTAINERS_CODE_TEXT: Readonly<Record<string, string>> = {
     '选中的师不在可返场的池里（须在死亡堆且符合免费重建资格，专规 1.6c）',
   noAufkKrdInDeadPile:
     '死亡堆里没有可用的 Aufk（装甲侦察）营或 Krd（摩托化侦察）营，该项作废（专规 1.6c）',
+  specialReplSecondNotNeeded:
+    '这一骰的第二项是 Supply Cache，不需要再指定单位（专规 1.6c 的表 1-3）',
+  specialReplSecondNotInPool:
+    '所选单位不在死亡堆候选里（第二项只在该类的死亡堆单位中挑，专规 1.6c「any one」）',
   // ── 初设抽签的数据缺口（非规则拒绝：剧本初设表缺项，无可引条款号）──
   formationNotInDrawPool: '该编队不在本次剧本的初设抽签池里',
   formationNotFoundInSetup: '初设表里找不到该编队，抽签无从推导编成',

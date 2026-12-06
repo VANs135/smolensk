@@ -59,7 +59,7 @@ import {
   type ScenarioDrawBoxView,
   type ScenarioDrawGroup,
 } from '@/engine/rules'
-import type { BreakdownCreateRequest } from '@/engine/rules'
+import type { BreakdownCreateRequest, SpecialReplDrawPlan } from '@/engine/rules'
 import type { SetupEffectPlacement } from '@/engine/rules/setup-effects'
 
 import { useGameSessionStore, type BoardCodec } from './session'
@@ -344,7 +344,7 @@ export const useContainersStore = defineStore('containers', () => {
     ok: boolean
     detail: string
     /** 本次第二项**实际**落到什么（void = 表指的单位死亡堆里没有，作废） */
-    grant?: 'supplyCache' | 'unit' | 'void'
+    grant?: 'supplyCache' | 'unit' | 'void' | 'pending'
     /** 苏方固定项「免费重建一个师」本次是否真的有返场单位 */
     divisionGranted?: boolean
   } | null>(null)
@@ -363,6 +363,8 @@ export const useContainersStore = defineStore('containers', () => {
     const record = recordsById.value.get(unit.unitId)
     return {
       id: unit.instanceId,
+      // 专规 2.3a 按**算子类型**计上限（记录 id）；实例 id 只用于返场登记与落盘
+      unitId: unit.unitId,
       name: unit.name,
       side: unit.side,
       kind: 'ground',
@@ -1027,12 +1029,41 @@ export const useContainersStore = defineStore('containers', () => {
   /* ────────────────────────────── 专规 1.6c 特殊补员抽取 ────────────────────────────── */
 
   function specialReplRefusal(side: Side): string | null {
+    // 1.6c 第二项（任一 Alarm / Aufk·Krd）要玩家从死亡堆候选里挑；没挑定之前不许再掷
+    if (workbench.specialReplSecondPending !== null) return '1.6c 第二项还没从死亡堆里挑定'
     if (!workbench.actionAllowedNow('rein.specialRepl')) return '在增援的特殊补员环节掷表'
     if (side !== workbench.activeSide) return '只能掷本方的特殊补员表'
     if (!isSpecialReplAvailable(workbench.date)) return '8 月 19 日起停止特殊补员'
     if (workbench.hasSpecialReplDraw(side, workbench.turn)) return '本回合已掷表'
     return null
   }
+
+  /**
+   * 1.6c 第二项的**死亡堆候选**（玩家挑的那一格）
+   *
+   * 规则原文「…or **any one** Alarm unit (2.3a)」/「…any one Aufk/Krd battalion (3.3a)」：
+   * 骰面只判「有这项」，具体哪一枚由玩家点选。候选清单来自掷表时落下的 `select` 台账，
+   * 图与名字取当前死亡堆实例（与盒面同一套 `counterImageUrlOf`）。
+   */
+  const specialReplSecondPickItems = computed<
+    { id: string; imageUrl: string | null; name: string; selected: boolean }[]
+  >(() => {
+    const pending = workbench.specialReplSecondPending
+    if (pending === null) return []
+    const views = deadPileUnits.value[pending.side]
+    return pending.candidates.map((id) => {
+      const view = views.find((item) => item.id === id)
+      const unit = workbench.deadPile.find(
+        (item): item is ConsoleUnit => !isAirDeadPileEntry(item) && item.instanceId === id,
+      )
+      return {
+        id,
+        imageUrl: unit === undefined ? null : counterImageUrlOf(unit),
+        name: view?.name ?? unit?.name ?? id,
+        selected: false,
+      }
+    })
+  })
 
   /**
    * 专规 1.6c：结算一次特殊补员（苏方两项 / 轴方一项）
@@ -1087,132 +1118,198 @@ export const useContainersStore = defineStore('containers', () => {
     const roll = die0 === undefined ? roll1d6(workbench.rng) : null
     const die = die0 ?? roll!.value.total
     const afterDie = roll === null ? workbench.rng : roll.rng
-    const dead = deadPileUnits.value[side]
-    // 苏方固定项「随机重建一个师」：候选池由引擎按 专规 1.6c 判定，抽哪一个用 rng 决定
-    const candidates = planSpecialReplDraw({
+    /*
+     * 1.6c 的两项：
+     *   ① 苏方固定项「随机重建一个师」——候选池由引擎给，抽哪一枚用 rng（规则原文 random）；
+     *   ② 第二项「Supply Cache 或 **any one** Alarm / Aufk·Krd」——单位**由玩家挑**：
+     *      引擎在没拿到 `chosenSecondUnitId` 时只回候选（`choiceRequired`），不替玩家挑第一枚。
+     */
+    const base = {
       side,
       date: workbench.date,
       die,
-      deadPile: dead,
+      deadPile: deadPileUnits.value[side],
       alarmUnitIds: effectiveAlarmUnitIds.value,
       alarmQuotas: alarmQuotas.value,
       alarmInPlay: alarmInPlay.value,
-    })
-    if (!candidates.ok) {
-      lastAction.value = {
-        ok: false,
-        rule: candidates.rule,
-        detail: candidates.reason,
-        scope: '1.6c 特殊补员',
-      }
-      specialReplLast.value = { side, die, ok: false, detail: candidates.reason }
-      workbench.pushLog(
-        'danger',
-        `特殊补员被拒：${candidates.reason}（${candidates.rule}）`,
-        candidates.rule,
-      )
-      return false
     }
-    const divisionPool = candidates.data.pools.divisionCandidates
+    // 先按「两项都未定」求一次：只为拿候选池（固定项的师池）
+    const probe = planSpecialReplDraw(base)
+    if (!probe.ok) return rejectSpecialRepl(probe.rule, probe.reason, die)
+    const divisionPool = probe.data.pools.divisionCandidates
     const picked =
       side === 'soviet' && divisionPool.length > 0 ? pickIndex(afterDie, divisionPool.length) : null
-    const chosen = picked === null ? null : (divisionPool[picked.value] ?? null)
-    const planned = planSpecialReplDraw({
-      side,
-      date: workbench.date,
-      die,
-      deadPile: dead,
-      alarmUnitIds: effectiveAlarmUnitIds.value,
-      alarmQuotas: alarmQuotas.value,
-      alarmInPlay: alarmInPlay.value,
-      ...(chosen === null ? {} : { chosenDivisionId: chosen }),
-    })
-    if (!planned.ok) {
-      lastAction.value = {
-        ok: false,
-        rule: planned.rule,
-        detail: planned.reason,
-        scope: '1.6c 特殊补员',
-      }
-      specialReplLast.value = { side, die, ok: false, detail: planned.reason }
-      workbench.pushLog(
-        'danger',
-        `特殊补员被拒：${planned.reason}（${planned.rule}）`,
-        planned.rule,
-      )
-      return false
-    }
-    /*
-     * v7.1 第二段（用户 2026-11-11 口径）：判定阶段**不落子、不出地图落点**。
-     *
-     * 返场单位只登记进"统一手牌"；落点（专规 2.1 注：能直接拖取追溯补给的 HQ，否则图边补给源格）
-     * 由放置阶段点格给出。修前这里是掷完就 `returnFromDeadPileNow` 直接返场、无合法格则整笔拒绝
-     * ——那就是"判完一项就能立刻放置"。
-     */
-    const returns = planned.data.patches
-      .filter((patch) => patch.to === null)
-      .map((patch) => ({
-        instanceId: patch.unitId,
-        ...(patch.steps === undefined ? {} : { steps: patch.steps }),
-      }))
-    if (returns.length > 0 && !workbench.registerSpecialReplReturns(returns)) {
-      lastAction.value = {
-        ok: false,
-        rule: '1.6c',
-        detail: '返场单位登记失败（死亡堆里已找不到）',
-        scope: '1.6c 特殊补员',
-      }
-      specialReplLast.value = { side, die, ok: false, detail: '返场单位登记失败' }
-      return false
-    }
+    const divisionId = picked === null ? null : (divisionPool[picked.value] ?? null)
+    // 骰与选师都吃 rng：两颗各记一次，顺序照旧（否则存档重放会错位）
     workbench.rng = afterDie
     if (roll !== null) workbench.drawCount += 1
     if (picked !== null && picked.rng !== afterDie) {
       workbench.rng = picked.rng
       workbench.drawCount += 1
     }
-    if (planned.data.second.kind === 'supplyCache') {
-      workbench.addSupplyCacheNow(side)
+    // 专规 1.6c 自己的骰：留痕（专规 1.6b 的 variableRepl 条目不再携带它）
+    workbench.variableReplSpecialDie = die
+
+    // 再带上抽定的师求一次：第二项此时要么是 Cache / 作废，要么回候选清单
+    const withDivision = planSpecialReplDraw({
+      ...base,
+      ...(divisionId === null ? {} : { chosenDivisionId: divisionId }),
+    })
+    if (!withDivision.ok) return rejectSpecialRepl(withDivision.rule, withDivision.reason, die)
+    const second = withDivision.data.second
+    if (second.kind === 'choiceRequired' && second.candidates.length > 1) {
+      /*
+       * 候选多于 1 枚 ⇒ 规则给的是「any one」，必须由玩家挑。这里只落一条 `select` 台账
+       * （骰面 + 抽定的师 + 候选），**不登记任何返场、不记「已掷」**：
+       * 玩家挑定后由 `confirmSpecialReplSecondNow` 带着这一枚一次性落盘。
+       */
+      workbench.recordSettlement({
+        action: 'specialRepl',
+        rule: '1.6c',
+        side,
+        data: {
+          mode: 'select',
+          die,
+          divisionId,
+          secondKind: side === 'axis' ? 'recon' : 'alarm',
+          candidates: [...second.candidates],
+        },
+      })
+      const detail =
+        `1.6c：1 骰 ${die} ⇒ ${withDivision.data.table.label}；第二项由玩家从死亡堆 ` +
+        `${String(second.candidates.length)} 枚候选里挑 1 枚（1.6c「any one」）`
+      lastAction.value = { ok: true, rule: '1.6c', detail, scope: '1.6c 特殊补员' }
+      specialReplLast.value = { side, die, ok: true, detail, grant: 'pending' }
+      workbench.pushLog('info', detail, '1.6c')
+      return true
     }
+    // 候选 0 或 1 枚：规则上只有一种挑法（作废 / 就那一枚），直接落盘
+    const autoSecond = second.kind === 'choiceRequired' ? second.candidates[0] : undefined
+    const planned =
+      autoSecond === undefined
+        ? withDivision
+        : planSpecialReplDraw({
+            ...base,
+            ...(divisionId === null ? {} : { chosenDivisionId: divisionId }),
+            chosenSecondUnitId: autoSecond,
+          })
+    if (!planned.ok) return rejectSpecialRepl(planned.rule, planned.reason, die)
+    return commitSpecialRepl({ side, die, plan: planned.data, mode: 'roll' })
+  }
+
+  /** 专规 1.6c：拒绝一次抽取（回执 / 留存 / 日志三处同源，避免各写一份） */
+  function rejectSpecialRepl(rule: string, reason: string, die: number | null): false {
+    lastAction.value = { ok: false, rule, detail: reason, scope: '1.6c 特殊补员' }
+    specialReplLast.value = { side: workbench.activeSide, die, ok: false, detail: reason }
+    workbench.pushLog('danger', `特殊补员被拒：${reason}（${rule}）`, rule)
+    return false
+  }
+
+  /**
+   * 专规 1.6c：把一份**已定**的抽取计划落盘（返场登记 + Cache 入账 + 标记已掷 + 台账）
+   *
+   * `mode: 'roll'`＝候选 ≤1 枚（规则上只有一种挑法）；`mode: 'confirm'`＝玩家从多枚候选里挑定。
+   * 两条路径共用这一段落盘，免得"掷完"与"挑完"各写一份记账。
+   */
+  function commitSpecialRepl(input: {
+    side: Side
+    die: number
+    plan: SpecialReplDrawPlan
+    mode: 'roll' | 'confirm'
+    chosenSecond?: string
+  }): boolean {
+    const { side, die, plan, mode } = input
+    const returns = plan.patches
+      .filter((patch) => patch.to === null)
+      .map((patch) => ({
+        instanceId: patch.unitId,
+        ...(patch.steps === undefined ? {} : { steps: patch.steps }),
+      }))
+    if (returns.length > 0 && !workbench.registerSpecialReplReturns(returns)) {
+      return rejectSpecialRepl('1.6c', '返场单位登记失败（死亡堆里已找不到）', die)
+    }
+    if (plan.second.kind === 'supplyCache') workbench.addSupplyCacheNow(side)
     workbench.markSpecialReplDraw(side, workbench.turn)
     const grant =
-      planned.data.second.kind === 'supplyCache'
+      plan.second.kind === 'supplyCache'
         ? 'supplyCache'
-        : planned.data.second.kind === 'void'
+        : plan.second.kind === 'void'
           ? 'void'
           : 'unit'
-    const divisionGranted = planned.data.division !== null
-    // 专规 1.6c 自己的骰：留痕并单独记一笔台账（专规 1.6b 的 variableRepl 条目不再携带它）
-    workbench.variableReplSpecialDie = die
+    const divisionGranted = plan.division !== null
     workbench.recordSettlement({
       action: 'specialRepl',
       rule: '1.6c',
       side,
-      // 吃掉 rng setter 记下的真实掷骰：专规 1.6c 的 1 骰（苏方随机选师时还有 1 颗选骰）。
-      // 不传 rolls / 不吃 pending 会让 专规 1.6c 的骰被下一次结算（如 12.6 supplyTrace）记走，重放错位。
-      data: { die, grant, divisionGranted, returns: returns.map((item) => item.instanceId) },
+      // `roll`：吃掉 rng setter 记下的真实掷骰（1.6c 的 1 骰 + 苏方选师那 1 颗）。
+      // `confirm`：没有新骰，显式给空表，免得把别人的 pending 骰记到这一笔上。
+      ...(mode === 'confirm' ? { rolls: [] } : {}),
+      data: {
+        mode,
+        die,
+        grant,
+        divisionGranted,
+        returns: returns.map((item) => item.instanceId),
+        ...(input.chosenSecond === undefined ? {} : { chosenSecond: input.chosenSecond }),
+      },
     })
     // 判定阶段只出回执：返场单位已进"统一手牌"，落点在放置阶段点格给出
     const detail =
       returns.length === 0
-        ? planned.data.detail
-        : `${planned.data.detail}；${String(returns.length)} 枚返场单位已进手牌（放置阶段点格落位）`
-    lastAction.value = {
-      ok: true,
-      rule: planned.rule,
-      detail,
-      scope: '1.6c 特殊补员',
-    }
-    specialReplLast.value = {
-      side,
-      die,
-      ok: true,
-      detail,
-      grant,
-      divisionGranted,
-    }
-    workbench.pushLog('success', detail, planned.rule)
+        ? plan.detail
+        : `${plan.detail}；${String(returns.length)} 枚返场单位已进手牌（放置阶段点格落位）`
+    lastAction.value = { ok: true, rule: plan.rule, detail, scope: '1.6c 特殊补员' }
+    specialReplLast.value = { side, die, ok: true, detail, grant, divisionGranted }
+    workbench.pushLog('success', detail, plan.rule)
     return true
+  }
+
+  /**
+   * 专规 1.6c：玩家从死亡堆候选里挑定第二项的那一枚（原文 `any one`）
+   *
+   * 只接受掷表时落下的 `select` 台账里列出的候选（不在清单内＝规则上不可选，直接拒）；
+   * 挑定后与「掷完」走同一段落盘，并把返场单位立刻点亮第一枚的落点。
+   */
+  function confirmSpecialReplSecondNow(instanceId: string): boolean {
+    const pending = workbench.specialReplSecondPending
+    if (pending === null) return false
+    if (pending.side !== workbench.activeSide) {
+      workbench.pushLog('warning', '1.6c：只能由掷表的一方挑定第二项', '1.6c')
+      return false
+    }
+    if (!pending.candidates.includes(instanceId)) {
+      lastAction.value = {
+        ok: false,
+        rule: '1.6c',
+        detail: '该单位不在死亡堆候选清单内（1.6c「any one」只限候选那一批）',
+        scope: '1.6c 特殊补员',
+      }
+      workbench.pushLog('warning', '1.6c：这一枚不在死亡堆候选清单内', '1.6c')
+      return false
+    }
+    const planned = planSpecialReplDraw({
+      side: pending.side,
+      date: workbench.date,
+      die: pending.die,
+      deadPile: deadPileUnits.value[pending.side],
+      alarmUnitIds: effectiveAlarmUnitIds.value,
+      alarmQuotas: alarmQuotas.value,
+      alarmInPlay: alarmInPlay.value,
+      ...(pending.divisionId === null ? {} : { chosenDivisionId: pending.divisionId }),
+      chosenSecondUnitId: instanceId,
+    })
+    if (!planned.ok) return rejectSpecialRepl(planned.rule, planned.reason, pending.die)
+    const ok = commitSpecialRepl({
+      side: pending.side,
+      die: pending.die,
+      plan: planned.data,
+      mode: 'confirm',
+      chosenSecond: instanceId,
+    })
+    if (ok && workbench.rollPlacementOpen && workbench.specialReplPending.length > 0) {
+      workbench.beginSpecialReplPlaceHexPickNow(0)
+    }
+    return ok
   }
 
   /**
@@ -3162,6 +3259,8 @@ export const useContainersStore = defineStore('containers', () => {
     // 操作
     runReinforcementCheckNow,
     drawSpecialRepl,
+    confirmSpecialReplSecondNow,
+    specialReplSecondPickItems,
     specialReplRefusal,
     takeBreakdown,
     drawFormations,
