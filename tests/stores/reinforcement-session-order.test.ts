@@ -71,7 +71,7 @@ const idsOf = (facts: SessionStepFacts): string[] =>
   planSessionSteps(facts).map((entry) => entry.id)
 
 describe('增援段：段 → 节集合（v7.1 第二段）', () => {
-  it('到达环节：只出到达段的两块，不混入掷骰/重建/方面军', () => {
+  it('到达环节：只出到达段的一块，不混入掷骰/重建/方面军/慢动员', () => {
     expect(
       idsOf(
         baseFacts({
@@ -87,7 +87,7 @@ describe('增援段：段 → 节集合（v7.1 第二段）', () => {
           frontalReservesPending: true,
         }),
       ),
-    ).toEqual(['reinforce:arrival', 'reinforce:slow'])
+    ).toEqual(['reinforce:arrival'])
   })
 
   it('掷骰宿主：段内只剩「掷骰与落位」一个窗（骰与手牌同屏）', () => {

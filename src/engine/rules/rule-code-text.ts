@@ -121,6 +121,7 @@ export const WORKBENCH_CODE_TEXT: Readonly<Record<string, string>> = {
   specialReplSecondPending: '特殊补员的第二项还没从死亡堆候选里挑定（专规 1.6c「any one」）',
   variableExitSelectionPending: '可变退场还有待选项没有落位（专规 3.3c）',
   arrivalSpGroupRequired: '到货 SP 要先指定装甲集群归属（专规 3.4b）',
+  slowMobilizationPending: '按表 2-2 还有未用满的当日配额：先提交本回合解锁（专规 2.4）',
   // ── 通规 13.9 第 2 项（编队换装的承运）──
   carrierFormationMismatch: '承运机与被换装单位不属于可互换的多单位编队（13.9 第 2 项）',
   // ── 流程状态（非规则拒绝）──

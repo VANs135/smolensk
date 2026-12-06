@@ -472,6 +472,9 @@ function arrivalErrorText(reason: string): string {
   if (code === 'arrivalRailNotPhase') return '当前不在增援到达环节（13.6）'
   if (code.startsWith('arrivalRail')) return '这一条现在不能走铁路运输'
   if (code === 'arrivalHandNotEmpty') return '手牌还没放完：要结束本段请先确认放弃上场'
+  // 用户 2026-12-06：慢动员并进重建窗，未提交时「完成」被拒
+  if (code === 'slowMobilizationPending')
+    return '按表 2-2 还有未用满的当日配额：先提交本回合解锁（2.4）'
   // 专规 2.1/3.1 的余额拆分（合计≠余额 / 每处 <1 / 同格重复）：一句可照着改的话
   if (code.startsWith('edge') || code.startsWith('duplicateEdgeSource'))
     return '图边余额拆分不合法：合计须等于余额、每处 ≥1、同一格不得重复——请改数量或清空「余额拆分」'
@@ -1618,7 +1621,7 @@ function beginTotalPlacement(handId: string | null): void {
       </p>
     </SessionStep>
     <SlowMobilizationStep
-      v-if="showsActions && workbench.slowMobilizationVisible"
+      v-if="showsRebuild && workbench.slowMobilizationVisible"
       :embedded="embedded"
     />
 

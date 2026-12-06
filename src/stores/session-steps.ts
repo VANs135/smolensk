@@ -480,9 +480,10 @@ function moveItems(facts: SessionStepFacts['move']): SessionStepItem[] {
  * 环节次序本身仍由 `sop-segments` 的 B 段给出；本表只回答"这一件事归哪一环"。
  */
 const REINFORCE_STEP_OF: Readonly<Record<string, string>> = {
-  // 13.6 / 专规 1.6a 到达落位；专规 2.4 慢动员在收到锁定师之后当场解锁
+  // 13.6 / 专规 1.6a 到达落位
   'reinforce:arrival': 'reinforcement.arrival',
-  'reinforce:slow': 'reinforcement.arrival',
+  // ★ 用户 2026-12-06：慢动员并进**重建窗**（第二个窗里苏方多的一块），不再挂到达段
+  'reinforce:slow': 'reinforcement.rebuild',
   // 专规 1.6c / 2.3c
   'reinforce:frontalReserves': 'reinforcement.frontalReserves',
   // 13.5a / 13.9 重建与整编（第三段只保留「结束本段」；重建/整编改走盘面右键）

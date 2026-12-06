@@ -1666,7 +1666,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       return true
     }
     if (!pick.apply(hex)) return true
-    pendingHexPick.value = null
+    // 2026-12-06 到货 SP「点一下放一点」：apply 换上的新待点（还有余额）不能清，否则每点一次都要回手牌
+    if (pendingHexPick.value === pick) pendingHexPick.value = null
     return true
   }
 
@@ -13714,24 +13715,18 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     if (abandonHand) arrivalAbandoned.value = true
     ackReinforcementItem('reinforce:arrival')
-    if (activeSide.value === 'soviet' && slowMobilizationOutstanding() && !arrivalAbandoned.value) {
-      return true
-    }
     stepToNextSegmentStep()
     return true
   }
 
   /**
-   * 第一段·慢动员：结束本段
-   *
-   * 专规 2.4 + 表 2-2：当日仍有"配额 > 0 且仍有锁定师"的集团军 ⇒ 必须先提交
-   * （未用满不得提交）；2.3 的例外（本回合不上增援、到达已整段放弃）可跳过。
+   * 第二窗·慢动员（重建窗内的块，2026-12-06 口径）：专规 2.4 + 表 2-2，未用满不得提交；
+   * 不推进段，收段由 `endRebuildSegmentNow` 统一管。
    */
   function endSlowMobilizationSegmentNow(): boolean {
-    if (segmentStep.value?.id !== 'reinforcement.arrival') return false
+    if (segmentStep.value?.id !== 'reinforcement.rebuild') return false
     if (slowMobilizationOutstanding() && !arrivalAbandoned.value) return false
     ackReinforcementItem('reinforce:slow')
-    stepToNextSegmentStep()
     return true
   }
 
@@ -14245,6 +14240,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    */
   function endRebuildSegmentNow(): boolean {
     if (segmentStep.value?.id !== 'reinforcement.rebuild') return false
+    // 2026-12-06：慢动员（专规 2.4）并进本窗 ⇒ 苏方还有未用满配额时「完成」不推进（2.3 例外照旧可跳）
+    if (slowMobilizationOutstanding() && !arrivalAbandoned.value) {
+      reinforcementError.value = { rule: '专规 2.4', reason: 'slowMobilizationPending' }
+      return false
+    }
     ackReinforcementItem('reinforce:endRebuild')
     if (stepToNextSegmentStep()) return true
     /*

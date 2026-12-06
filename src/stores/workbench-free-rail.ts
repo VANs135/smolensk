@@ -166,9 +166,14 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
     return false
   }
 
-  /** 到货 SP：开始点格落（false ⇒ 无可落格/无未落点数） */
-  function beginSupplyArrivalSpPickNow(): boolean {
-    if (supplyUnplaced.value <= 0) return false
+  /**
+   * 到货 SP 的待点格定义（用户 2026-12-06）
+   *
+   * 入口与「放完一份还连着放」共用同一份候选：城市格恒 1 SP（放过的从候选里去掉），
+   * 图边补给源格没有每格上限，可以连着点同一格累加。`apply` 返回 true 后若还有余额，
+   * 就再挂一次新的待点态（facade 的 `pickHexFor` 不会清掉它）。
+   */
+  function supplyArrivalPick(): PendingHexPick | null {
     const picked = new Set(freeRailPicked.value.map((item) => hexKey(item)))
     const candidates: HexRef[] = [
       ...freeRailCityCandidates.value
@@ -176,13 +181,28 @@ export function createFreeRailDomain(deps: FreeRailDeps) {
         .map((item) => ({ ...item.hex })),
       ...openSupplySourceHexes.value.map((item) => ({ ...item })),
     ]
-    if (candidates.length === 0) return false
-    beginHexPick({
+    if (candidates.length === 0) return null
+    return {
       label: '到货 SP 落点（城市格 1 SP；图边源格＝按这一份放）',
       rule: '专规 2.1 / 3.1',
       candidates,
-      apply: (hex) => placeSupplyArrivalSpOneNow(hex),
-    })
+      apply: (hex) => {
+        if (!placeSupplyArrivalSpOneNow(hex)) return false
+        // 点一下放一点：还有未落点数就继续等下一格（不必回手牌再点一次）
+        if (supplyUnplaced.value <= 0) return true
+        const next = supplyArrivalPick()
+        if (next !== null) beginHexPick(next)
+        return true
+      },
+    }
+  }
+
+  /** 到货 SP：开始点格落（false ⇒ 无可落格/无未落点数） */
+  function beginSupplyArrivalSpPickNow(): boolean {
+    if (supplyUnplaced.value <= 0) return false
+    const pick = supplyArrivalPick()
+    if (pick === null) return false
+    beginHexPick(pick)
     return true
   }
 

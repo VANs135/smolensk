@@ -95,7 +95,7 @@ describe('U1-b 投影：按流程顺序给单一事项', () => {
     expect(items.map((entry) => entry.id)).toEqual(['supply:pickup'])
   })
 
-  it('增援：只出本环节的待办——重建环节不夹带补员表/慢动员', () => {
+  it('增援：重建环节只出慢动员（苏方）与结束本段，不夹带补员表', () => {
     const items = planSessionSteps(
       baseFacts({
         kind: 'reinforce',
@@ -119,10 +119,11 @@ describe('U1-b 投影：按流程顺序给单一事项', () => {
         },
       }),
     )
-    expect(items.map((entry) => entry.id)).toEqual(['reinforce:endRebuild'])
+    // 用户 2026-12-06：慢动员并进重建窗，先解锁再「完成」
+    expect(items.map((entry) => entry.id)).toEqual(['reinforce:slow', 'reinforce:endRebuild'])
     // 暴露的只有第一件
     expect(exposedCount(items)).toBe(1)
-    expect(exposedSessionStep(items)?.id).toBe('reinforce:endRebuild')
+    expect(exposedSessionStep(items)?.id).toBe('reinforce:slow')
   })
 
   it('增援：到达段只出到达与慢动员，掷表已迁到第二段宿主', () => {

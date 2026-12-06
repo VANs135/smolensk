@@ -243,7 +243,8 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     const panel =
       fs.readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8') +
       fs.readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
-    expect(panel).toContain('v-if="showsActions && workbench.slowMobilizationVisible"')
+    // 用户 2026-12-06：慢动员并进**重建窗**（第二个窗里苏方多的一块）
+    expect(panel).toContain('v-if="showsRebuild && workbench.slowMobilizationVisible"')
     expect(panel).toContain('item="reinforce:slow"')
     expect(panel).toContain('slowMobilizationLockedOf(slowMobilizationArmy.value)')
     // 用户 2026-11-30（定稿）：解锁＝点这一排算子图（不是打勾）；复选框那第二遍已删
@@ -275,5 +276,23 @@ describe('专规 2.4：慢动员（store 流程）', () => {
 
     expect(store.unlockSlowMobilizationNow('ru-unverifiable')).toBe(false)
     expect(unit.locked).toBe(true)
+  })
+
+  it('2.4：慢动员并进重建窗——只在第三个宿主的段里收束（到达段不再收它）', () => {
+    const store = newStore()
+    store.setActiveSide('soviet')
+    store.setTurn(2)
+    store.setPhase('reinforcement')
+    expect(store.segmentStep?.id).toBe('reinforcement.arrival')
+    // 到达段：慢动员已不归这里 ⇒ 收束入口直接拒绝
+    expect(store.endSlowMobilizationSegmentNow()).toBe(false)
+
+    // 第三个宿主（重建与整编）：同日无锁定师 ⇒ 无未用满配额，收束成立；段本身不动
+    const index = store.playerSegmentSteps.findIndex((step) => step.id === 'reinforcement.rebuild')
+    expect(index).toBeGreaterThanOrEqual(0)
+    expect(store.setSegmentStepIndex(index)).toBe(true)
+    expect(store.segmentStep?.id).toBe('reinforcement.rebuild')
+    expect(store.endSlowMobilizationSegmentNow()).toBe(true)
+    expect(store.segmentStep?.id).toBe('reinforcement.rebuild')
   })
 })
