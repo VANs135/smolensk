@@ -13696,13 +13696,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   /**
-   * 第一段·到达：**结束本段**（唯一出口）
+   * 合并段第一屏·当日援军：**收束第一屏**（唯一出口）
    *
-   * v7.1 §2.2：到达块不再在"放完手牌"时自动关窗；改由本函数收束整段。
-   * - 专规 1.6a 强制移除未执行 ⇒ 拒绝（先移除后放置）；
-   * - 手牌非空且未确认放弃 ⇒ 拒绝（由界面问一次"是否放弃上场"）；
-   * - 确认放弃 ⇒ 未放上场的增援作废（不结转），并允许本回合不做慢动员；
-   * - 收束后进入掷骰段；慢动员是**其后**的单列一段（2026-12-06 口径），不在这里拦。
+   * 1.6a 移除未办 / 手牌非空未确认放弃 ⇒ 拒绝；放弃＝未放上场的增援作废（不结转，2.3 可跳过慢动员）。
+   * 用户 2026-12-07：收束后**不推进段**，同窗换到掷骰与统一放置；整段由 `endRollSegmentNow` 收束。
    */
   function endArrivalSegmentNow(abandonHand = false): boolean {
     if (segmentStep.value?.id !== 'reinforcement.arrival') return false
@@ -13716,8 +13713,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
     if (abandonHand) arrivalAbandoned.value = true
     ackReinforcementItem('reinforce:arrival')
-    stepToNextSegmentStep()
-    return true
+    return stepToNextSegmentStep()
   }
 
   /**
@@ -13735,15 +13731,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   /* ────────── v7.1 第二段：判定阶段 → 放置阶段（用户 2026-11-11 口径） ────────── */
 
   /**
-   * 判定阶段是否已经全部走完（＝放置阶段的**唯一闸门**）
+   * 判定阶段是否走完（＝放置阶段的**唯一闸门**，所有落点入口先问这一处）
    *
-   * 第二段是**两段式**：
-   *   ① 判定阶段：按序走完 专规 1.6c 特殊补员 → 专规 3.6 随机事件 → 专规 3.6 补给列车 → 专规 3.3c 可变撤离 →
-   *      专规 1.6b 补员表 → 专规 1.6b 补给表 → 专规 2.3c 方面军预备队。这一阶段**不落子、不出地图落点**，
-   *      只出判定结果与回执；
-   *   ② 放置阶段：本轮拿到的全部单位与物资汇成**同一张手牌**，逐个点格落位。
-   *
-   * 故所有落点入口都先问这一处：判定没走完就不许放（修前"判完一项就能立刻放置"）。
+   * ① 判定：1.6c 特殊补员 → 3.6 随机事件 → 3.6 补给列车 → 3.3c 可变撤离 → 1.6b 两张表 → 2.3c 方面军预备队，
+   *    不落子、只出结果；② 放置：本轮产出汇成**同一张手牌**逐个落位（修前"判完一项就能立刻放"）。
    */
   /** 专规 1.6c：第二项「待玩家挑一枚」（日志即状态，同 3.3c；解析见 workbench-shared） */
   const specialReplSecondPending = computed(() => specialReplSecondPendingOf(session.log))
@@ -14312,18 +14303,9 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   /**
    * 本段本方**需要玩家过**的环节（滤掉自动的 / 无事可做的）
    *
-   * 用户口径：「点击进入下一个阶段后，**自动进行的阶段不需要玩家介入**」——自动环节
-   * （B 段的补员表掷骰 / 随机事件 / 可变撤离等）由引擎在推进段时结算并留痕，
-   * **不该占一格让玩家点**。故"当前环节"只在**玩家环节**里走。
-   * 例：B 段的链是 `掷骰(自动) → 到货 → 重建 → …`，玩家一进 B 段就停在「到货」。
-   *
-   * ★ **无事可做就跳过**（用户 2026-09-16 裁定②：「如果玩家在自己的突围环节无事可做，那么可以自动跳过」）：
-   *   标了 `skipWhenIdle` 的环节（现在只有突围 12.8e —— B47 已给出入口）若**本方无人参与**则自动跳过——
-   *   判据就是下面 `stepHasWork`（与闸门**同一条** `participatesIn`）：一个断补单位都没有，
-   *   突围环节本就没有可做之事，不该让玩家点一次空环节。
-   *
-   * 全自动的段（H 清理 / Turn End / Pre-Turn 的部分）滤完为空 ⇒ `segmentStep` 为 null
-   * ⇒ 闸门对一切动作返回"当前段没有环节表"，**正是"这些段没有玩家动作"应有的效果**。
+   * 自动环节（补员表掷骰 / 随机事件 / 可变撤离等）由引擎在推进段时结算并留痕，**不该占一格**
+   * 让玩家点；标了 `skipWhenIdle` 的（突围 12.8e）若本方无人参与也自动跳过（判据同闸门，
+   * 见 `stepHasWork`）。全自动的段滤完为空 ⇒ `segmentStep` 为 null（本就该没有玩家动作）。
    */
   const playerSegmentSteps = computed(() => {
     /*
@@ -14340,19 +14322,20 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         !(step.skipWhenIdle === true && !stepHasWork(step)),
     )
     /*
-     * ★ 2026-11-11（v7.1 第二段，用户 Q2）：B 段**按「段」分组**（段 → 节集合）。
-     *
-     * 段内只有**宿主步**占流程条的一格：到达段＝`reinforcement.arrival`、掷骰段＝
-     * `reinforcement.replRoll`、重建段＝`reinforcement.rebuild`。段内其余环节（特殊补员 /
-     * 随机事件 / 补给列车 / 可变撤离 / 方面军预备队）不在流程条上各占一格，而是作为
-     * 「块」按 §3 的次序在宿主窗里逐张出现（`session-steps.ts#reinforceItems`）。
-     *
-     * 计数口径随之变成：段 轴 3 / 苏 3、环 轴 3 / 苏 3（原 4 / 4）；**节仍是 7 / 5 不变**
-     * （`sopStepsOf` 与本函数无关，链路一条未删）。见文档 §0.2 的更新记录。
+     * ★ 2026-11-11（v7.1 第二段，用户 Q2）：B 段**按「段」分组**，段内只有**宿主步**占流程条一格
+     *   （当日援军与随机事件＝arrival、慢动员＝slowMobilization、重建＝rebuild）；其余环节作为
+     *   「块」在宿主窗里逐张出现（`session-steps.ts#reinforceItems`）。
+     * ★ 用户 2026-12-07：到达与掷骰合并成一窗两屏 ⇒ 段数 轴 2 / 苏 3；`segmentStep` 在到达屏收束后
+     *   同窗换成 `reinforcement.replRoll`，闸门与会话次序仍按环节走。
      */
     if (phase.value !== 'reinforcement') return visible
+    /*
+     * 用户 2026-12-07：当日援军与随机事件合并成**一个窗两屏** ⇒ 段仍只有一个，但流程条按屏展开
+     * （到达屏 / 掷骰与放置屏）：一点「完成」只换屏，窗不关、段头不动。屏序由段自己给出。
+     */
     return reinforcementSegmentsOf()
-      .map((segment) => visible.find((step) => step.id === segment.host) ?? null)
+      .flatMap((segment) => segment.screens ?? [segment.host])
+      .map((id) => visible.find((step) => step.id === id) ?? null)
       .filter((step): step is SopSegmentStep => step !== null)
   })
 

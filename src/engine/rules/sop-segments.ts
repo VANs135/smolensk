@@ -493,20 +493,28 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
  *   · `steps` 里的每个 id 都必须是 `SOP_SEGMENT_CHAINS` 里真实存在的环节（测试钉住）；
  *   · 每条链（轴 7 / 苏 6）的每个环节**恰好**属于一个段（链内不重不漏）；分组合集覆盖双方；
  *   · 不改变链路条数（苏方因慢动员单列一节，由 5 变 6；轴方仍 7）。
+ *   · 段数：轴 2（当日援军与随机事件 / 重建）、苏 3（多一段慢动员）。
  *
- * `host` 是流程条在该段**停留**的那一环：到达＝到达落位、掷骰＝掷骰与统一放置、
+ * `host` 是流程条在该段**停留**的那一环：当日援军与随机事件＝到达（一窗两屏，第二屏做表与放置）、
  * 慢动员＝慢动员解锁、重建＝重建与整编。段内的其余环节仍按原次序作为「块」逐一出现
  * （见 `session-steps.ts#reinforceItems`），所以玩家不会再被自动步挡在中间。
  */
 export interface ReinforcementSegment {
-  /** 段标识（与 v7.1 文档 §0.1 的段骨架一一对应；`slow` 为 2026-12-06 单列的慢动员段） */
-  id: 'arrival' | 'roll' | 'slow' | 'rebuild'
+  /** 段标识（`arrivalRoll` 为 2026-12-07 合并到达与掷骰后的段；`slow` 为 2026-12-06 单列的慢动员段） */
+  id: 'arrivalRoll' | 'slow' | 'rebuild'
   /** 段名 */
   label: string
   /** 该段归属的规则出处 */
   rule: string
   /** 流程条在该段停留的宿主环节 id */
   host: string
+  /**
+   * 一窗多屏时的**屏序**（缺省＝`[host]`）
+   *
+   * 用户 2026-12-07：当日援军与随机事件是**一个窗两屏** —— 到达屏办完同窗换到掷骰与放置屏，
+   * 段头不动、窗不关。流程条按屏展开，段仍只有一个。
+   */
+  screens?: readonly string[]
   /** 本段承载的环节（节）id；次序即段内块的默认次序 */
   steps: readonly string[]
   note?: string
@@ -514,19 +522,19 @@ export interface ReinforcementSegment {
 
 export const REINFORCEMENT_SEGMENTS: readonly ReinforcementSegment[] = [
   {
-    id: 'arrival',
-    label: '一、到达',
-    rule: '2.2 SOP / 13.6 / 专规 1.6a / 2.4',
+    /*
+     * 用户 2026-12-07：**到达与掷骰合并成一个窗**（v32 p27「环节＝窗口」：当天到达放完，
+     * 同窗换第二屏做随机判定与统一放置），窗头副题「当日援军与随机事件」。
+     * 故这一段同时承载到达、两张表、随机事件/补给列车、可变撤离、方面军预备队；
+     * 流程条按 `screens` 展开成两屏，段仍只有一个。
+     */
+    id: 'arrivalRoll',
+    label: '一、当日援军与随机事件',
+    rule: '13.6 / 1.6a / 1.6b / 1.6c / 3.3c / 3.6 / 2.3c',
     host: 'reinforcement.arrival',
-    steps: ['reinforcement.arrival'],
-    note: '当日到货落位 + 专规 1.6a 强制移除（先移除后放置）。慢动员不在这里（2026-12-06 单列一段）。',
-  },
-  {
-    id: 'roll',
-    label: '二、掷骰与统一放置',
-    rule: '1.6b / 1.6c / 3.3c / 3.6 / 2.3c',
-    host: 'reinforcement.replRoll',
+    screens: ['reinforcement.arrival', 'reinforcement.replRoll'],
     steps: [
+      'reinforcement.arrival',
       'reinforcement.specialRepl',
       'reinforcement.randomEvent',
       'reinforcement.supplyTrain',
@@ -534,7 +542,7 @@ export const REINFORCEMENT_SEGMENTS: readonly ReinforcementSegment[] = [
       'reinforcement.replRoll',
       'reinforcement.frontalReserves',
     ],
-    note: '先掷完、再统一放（用户裁定 1）。1.6c 特殊补员是掷 1 骰查表；3.6 随机事件/补给列车、3.3c 可变撤离只对轴方；2.3c 方面军预备队只对苏方。',
+    note: '先掷完、再统一放（用户裁定 1）：1.6c 掷 1 骰查表，3.6 随机事件/补给列车、3.3c 可变撤离只对轴方，2.3c 方面军预备队只对苏方。',
   },
   {
     /*
@@ -543,7 +551,7 @@ export const REINFORCEMENT_SEGMENTS: readonly ReinforcementSegment[] = [
      * 宿主步 `reinforcement.slowMobilization` 只对苏方可见（轴方该段自动不出现）。
      */
     id: 'slow',
-    label: '二·五、慢动员',
+    label: '二、慢动员',
     rule: '专规 2.4',
     host: 'reinforcement.slowMobilization',
     steps: ['reinforcement.slowMobilization'],

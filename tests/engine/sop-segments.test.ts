@@ -519,16 +519,15 @@ describe('B6：各操作的环节与燃料时机（12.5a / 12.5b / 12.5c）', ()
   })
 })
 
-describe('B6.1：增援段的「段 → 节集合」分组（v7.1 第二段 + 2026-12-06 慢动员段）', () => {
+describe('B6.1：增援段的「段 → 节集合」分组（v7.1 第二段 + 2026-12-06 慢动员 + 2026-12-07 到达与掷骰合并）', () => {
   it('每段各一个宿主，且宿主是自己段内的环节', () => {
     for (const segment of REINFORCEMENT_SEGMENTS) {
       expect(segment.steps).toContain(segment.host)
       expect(sopStepById(segment.host)).not.toBeNull()
     }
-    // 用户 2026-12-06：慢动员既不是当日援军也不是重建，是「放完援军之后、重建之前」的独立一段
+    // 用户 2026-12-07：到达与掷骰合成一窗两屏（一段），慢动员仍是「放完援军之后、重建之前」的独立一段
     expect(REINFORCEMENT_SEGMENTS.map((segment) => segment.id)).toEqual([
-      'arrival',
-      'roll',
+      'arrivalRoll',
       'slow',
       'rebuild',
     ])
@@ -549,16 +548,17 @@ describe('B6.1：增援段的「段 → 节集合」分组（v7.1 第二段 + 20
   })
 
   it('每个环节都能反查到自己那一段（宿主不正确就当配置错误）', () => {
-    expect(reinforcementSegmentOf('reinforcement.arrival')?.id).toBe('arrival')
-    expect(reinforcementSegmentOf('reinforcement.replRoll')?.id).toBe('roll')
-    expect(reinforcementSegmentOf('reinforcement.specialRepl')?.id).toBe('roll')
+    expect(reinforcementSegmentOf('reinforcement.arrival')?.id).toBe('arrivalRoll')
+    expect(reinforcementSegmentOf('reinforcement.replRoll')?.id).toBe('arrivalRoll')
+    expect(reinforcementSegmentOf('reinforcement.specialRepl')?.id).toBe('arrivalRoll')
+    expect(reinforcementSegmentOf('reinforcement.frontalReserves')?.id).toBe('arrivalRoll')
     expect(reinforcementSegmentOf('reinforcement.slowMobilization')?.id).toBe('slow')
     expect(reinforcementSegmentOf('reinforcement.rebuild')?.id).toBe('rebuild')
     expect(reinforcementSegmentOf('movement.modeAndMovement')).toBeNull()
   })
 
   it('慢动员段只对苏方可见：轴方链上根本没有这一节，段因此不出现', () => {
-    expect(REINFORCEMENT_SEGMENTS.findIndex((segment) => segment.id === 'slow')).toBe(2)
+    expect(REINFORCEMENT_SEGMENTS.findIndex((segment) => segment.id === 'slow')).toBe(1)
     expect(
       sopStepsOf('reinforcement', 'soviet').some(
         (step) => step.id === 'reinforcement.slowMobilization',

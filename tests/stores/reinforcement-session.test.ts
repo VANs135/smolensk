@@ -50,7 +50,7 @@ describe('B17a：增援动作进会话框（由环节触发）', () => {
      *   （B34 的「可下增援单位：<环节名>」标题已作废——标题不再带环节长名。）
      */
     expect(mapView.session?.title).toBe('增援阶段')
-    expect(mapView.session?.subtitle).toBe('当日援军')
+    expect(mapView.session?.subtitle).toBe('当日援军与随机事件')
 
     // 换到别的段（如 C 移动段）⇒ 不再是增援会话
     workbench.setPhase('movement')
@@ -75,7 +75,7 @@ describe('B17a：增援动作进会话框（由环节触发）', () => {
     const { workbench, mapView } = newStores()
     goToReinforcementStep(workbench)
     expect(mapView.session?.title).toBe('增援阶段')
-    expect(mapView.session?.subtitle).toBe('当日援军')
+    expect(mapView.session?.subtitle).toBe('当日援军与随机事件')
     expect(mapView.session?.rule).toBeUndefined()
   })
 })
@@ -106,7 +106,7 @@ describe('B34：增援段的两个窗口（按子环节分派）', () => {
     expect(mapView.session).toMatchObject({ kind: 'reinforce' })
     // 2026-12-02 v32 定稿：主标题「增援阶段」，副题「当日援军」
     expect(mapView.session?.title).toBe('增援阶段')
-    expect(mapView.session?.subtitle).toBe('当日援军')
+    expect(mapView.session?.subtitle).toBe('当日援军与随机事件')
     expect(mapView.session?.rule).toBeUndefined()
 
     goToStep(workbench, 'reinforcement.rebuild')

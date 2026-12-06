@@ -70,57 +70,63 @@ function baseFacts(over: Partial<SessionStepFacts['reinforce']> = {}): SessionSt
 const idsOf = (facts: SessionStepFacts): string[] =>
   planSessionSteps(facts).map((entry) => entry.id)
 
-describe('增援段：段 → 节集合（v7.1 第二段）', () => {
-  it('到达环节：只出到达段的一块，不混入掷骰/重建/方面军/慢动员', () => {
+describe('增援段：段 → 节集合（v7.1 第二段 + 2026-12-07 到达与掷骰合并）', () => {
+  it('到达屏：一段内虽有掷骰/方面军块，当前只暴露到达这一件', () => {
     expect(
-      idsOf(
-        baseFacts({
-          stepId: 'reinforcement.arrival',
-          arrivalPending: true,
-          slowMobilizationVisible: true,
-          replTablePending: true,
-          supplyPlacePending: true,
-          randomEventPending: true,
-          specialReplPending: true,
-          rebuildAvailable: true,
-          consolidationAvailable: true,
-          frontalReservesPending: true,
-        }),
-      ),
-    ).toEqual(['reinforce:arrival'])
+      exposedSessionStep(
+        planSessionSteps(
+          baseFacts({
+            stepId: 'reinforcement.arrival',
+            arrivalPending: true,
+            slowMobilizationVisible: true,
+            replTablePending: true,
+            supplyPlacePending: true,
+            randomEventPending: true,
+            specialReplPending: true,
+            rebuildAvailable: true,
+            consolidationAvailable: true,
+            frontalReservesPending: true,
+          }),
+        ),
+      )?.id,
+    ).toBe('reinforce:arrival')
   })
 
-  it('掷骰宿主：段内只剩「掷骰与落位」一个窗（骰与手牌同屏）', () => {
+  it('掷骰屏（第二屏）：先领方面军预备队（同段、同窗）', () => {
     expect(
-      idsOf(
-        baseFacts({
-          stepId: 'reinforcement.replRoll',
-          arrivalPending: true,
-          replTablePending: true,
-          supplyPlacePending: true,
-          randomEventPending: true,
-          supplyTrainPending: true,
-          variableExitPending: true,
-          specialReplPending: true,
-          frontalReservesPending: true,
-          rebuildAvailable: true,
-          consolidationAvailable: true,
-        }),
-      ),
-    ).toEqual(['reinforce:frontalReserves', 'reinforce:roll'])
+      exposedSessionStep(
+        planSessionSteps(
+          baseFacts({
+            stepId: 'reinforcement.replRoll',
+            arrivalPending: false,
+            replTablePending: true,
+            supplyPlacePending: true,
+            randomEventPending: true,
+            supplyTrainPending: true,
+            variableExitPending: true,
+            specialReplPending: true,
+            frontalReservesPending: true,
+            rebuildAvailable: true,
+            consolidationAvailable: true,
+          }),
+        ),
+      )?.id,
+    ).toBe('reinforce:frontalReserves')
   })
 
-  it('掷骰宿主：手牌非空也不再另开一个「待放上手牌」窗', () => {
+  it('掷骰屏：手牌非空也不再另开一个「待放上手牌」窗', () => {
     expect(
-      idsOf(
-        baseFacts({
-          stepId: 'reinforcement.replRoll',
-          replTablePending: true,
-          supplyPlacePending: true,
-          handPending: true,
-        }),
-      ),
-    ).toEqual(['reinforce:roll'])
+      exposedSessionStep(
+        planSessionSteps(
+          baseFacts({
+            stepId: 'reinforcement.replRoll',
+            replTablePending: true,
+            supplyPlacePending: true,
+            handPending: true,
+          }),
+        ),
+      )?.id,
+    ).toBe('reinforce:roll')
   })
 
   it('重建环节：只问「是否结束本段」（不夹带补员表/到达/大窗）', () => {
@@ -138,22 +144,24 @@ describe('增援段：段 → 节集合（v7.1 第二段）', () => {
     ).toEqual(['reinforce:endRebuild'])
   })
 
-  it('轴方专规：随机事件 / 补给列车 / 可变撤离都并入同一个掷骰与落位窗', () => {
+  it('轴方专规：随机事件 / 补给列车 / 可变撤离都并入同一窗', () => {
     expect(
-      idsOf(
-        baseFacts({
-          stepId: 'reinforcement.replRoll',
-          randomEventPending: true,
-          supplyTrainPending: true,
-          variableExitPending: true,
-          arrivalPending: true,
-          replTablePending: false,
-        }),
-      ),
-    ).toEqual(['reinforce:roll'])
+      exposedSessionStep(
+        planSessionSteps(
+          baseFacts({
+            stepId: 'reinforcement.replRoll',
+            randomEventPending: true,
+            supplyTrainPending: true,
+            variableExitPending: true,
+            arrivalPending: false,
+            replTablePending: false,
+          }),
+        ),
+      )?.id,
+    ).toBe('reinforce:roll')
   })
 
-  it('苏方专规：判定并入「掷骰与落位」，方面军预备队先领（必须当即领取）', () => {
+  it('苏方专规：方面军预备队先领（必须当即领取），再掷骰放置', () => {
     expect(
       idsOf(
         baseFacts({
@@ -161,7 +169,7 @@ describe('增援段：段 → 节集合（v7.1 第二段）', () => {
           specialReplPending: true,
           replTablePending: true,
           frontalReservesPending: true,
-          arrivalPending: true,
+          arrivalPending: false,
         }),
       ),
     ).toEqual(['reinforce:frontalReserves', 'reinforce:roll'])

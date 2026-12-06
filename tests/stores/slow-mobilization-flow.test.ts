@@ -301,20 +301,26 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(unit.locked).toBe(true)
   })
 
-  it('2.4：慢动员是独立一段——放完援军之后、重建之前，既不并进到达也不并进重建', () => {
+  it('2.4：慢动员是独立一段——放完援军之后、重建之前，既不并进当日援军也不并进重建', () => {
     const store = newStore()
     store.setActiveSide('soviet')
     store.setTurn(2)
     store.setPhase('reinforcement')
+    // 用户 2026-12-07：到达与掷骰合并成一窗两屏 ⇒ 一段两格（到达屏 / 掷骰放置屏），段头不再分开
     const ids = store.playerSegmentSteps.map((step) => step.id)
+    expect(ids).toEqual([
+      'reinforcement.arrival',
+      'reinforcement.replRoll',
+      'reinforcement.slowMobilization',
+      'reinforcement.rebuild',
+    ])
     const slowAt = ids.indexOf('reinforcement.slowMobilization')
-    expect(slowAt).toBeGreaterThan(ids.indexOf('reinforcement.replRoll'))
-    expect(slowAt).toBeLessThan(ids.indexOf('reinforcement.rebuild'))
 
-    // 到达段 / 掷骰段：慢动员不归这里 ⇒ 收束入口直接拒绝
+    // 合并段（到达屏 / 掷骰屏）：慢动员不归这里 ⇒ 收束入口直接拒绝
     expect(store.segmentStep?.id).toBe('reinforcement.arrival')
     expect(store.endSlowMobilizationSegmentNow()).toBe(false)
-    expect(store.setSegmentStepIndex(ids.indexOf('reinforcement.replRoll'))).toBe(true)
+    expect(store.endArrivalSegmentNow(true)).toBe(true)
+    expect(store.segmentStep?.id).toBe('reinforcement.replRoll') // 同窗换第二屏，段未推进
     expect(store.endSlowMobilizationSegmentNow()).toBe(false)
 
     // 慢动员段：同日无锁定师 ⇒ 无未用满配额，收束成立，并推进到重建段

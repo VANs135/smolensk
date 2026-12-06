@@ -489,17 +489,21 @@ const REINFORCE_STEP_OF: Readonly<Record<string, string>> = {
   'reinforce:frontalReserves': 'reinforcement.frontalReserves',
   // 13.5a / 13.9 重建与整编（第三段只保留「结束本段」；重建/整编改走盘面右键）
   'reinforce:endRebuild': 'reinforcement.rebuild',
-  // 第二段：掷骰与统一放置合并成**一个**窗（用户 2026-11-15）
+  // 合并段第二屏：掷骰与统一放置（用户 2026-12-07 与到达同窗，做到达屏「完成」即换到这一屏）
   'reinforce:roll': 'reinforcement.replRoll',
 }
 
 /**
- * 第二段段内次序（v7.1 §3，按原文先后）
+ * 合并段段内次序（v7.1 §3，按原文先后；用户 2026-12-07 到达并入同一窗的第一屏）
  *
- * 第二段已合并为「方面军预备队（必须先领）」＋「掷骰与落位」两件；
- * 专规 1.6c / 3.6 / 专规 3.3c / 专规 1.6b 的骰与产出都在后者同一窗内（先掷、再放）。
+ * 一窗两屏：第一屏＝当日到达落位；第二屏＝方面军预备队（必须先领）＋掷骰与落位。
+ * 专规 1.6c / 3.6 / 专规 3.3c / 专规 1.6b 的骰与产出都在第二屏同一窗内（先掷、再放）。
  */
-const REINFORCE_ROLL_ORDER: readonly string[] = ['reinforce:frontalReserves', 'reinforce:roll']
+const REINFORCE_ROLL_ORDER: readonly string[] = [
+  'reinforce:arrival',
+  'reinforce:frontalReserves',
+  'reinforce:roll',
+]
 
 function reinforceItems(facts: NonNullable<SessionStepFacts['reinforce']>): SessionStepItem[] {
   const acked = new Set(facts.acked)
@@ -509,11 +513,18 @@ function reinforceItems(facts: NonNullable<SessionStepFacts['reinforce']>): Sess
     if (owner === undefined) return
     /*
      * v7.1 第二段（用户 Q2）：B 段叠加「段」分组后，段内各环节不再各占流程条一环，
-     * 而是挂到**宿主环**（到达 / 掷骰与统一放置 / 重建）下按 §3 次序逐张出现。
-     * 归属表仍记"这件事原文属于哪一节"，这里只比宿主，不改 7/5 节链。
+     * 而是挂到**宿主段**下按 §3 次序逐张出现。归属表仍记"这件事原文属于哪一节"。
+     * ★ 用户 2026-12-07：到达与掷骰合并成一窗两屏 ⇒ 段内按**屏**归位：到达归第一屏，
+     *   其余块归掷骰与放置屏（否则跳到第二屏后到达块会抢在前面一直暴露）。
      */
-    const host = reinforcementSegmentOf(owner)?.host ?? owner
-    if (host !== facts.stepId) return
+    const seg = reinforcementSegmentOf(owner)
+    const screen =
+      seg === null
+        ? owner
+        : seg.id === 'arrivalRoll' && owner !== 'reinforcement.arrival'
+          ? 'reinforcement.replRoll'
+          : seg.host
+    if (screen !== facts.stepId) return
     items.push(item(id, title, why, decision))
   }
 

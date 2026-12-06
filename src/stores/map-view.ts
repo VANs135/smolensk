@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { hasUnitMovementThisPhase } from '@/engine/rules/air-unit-movement'
 import { pendingRetreatPlan } from '@/engine/rules/engagement-progress'
+import { reinforcementSegmentOf } from '@/engine/rules/sop-segments'
 import { SP_TO_T } from '@/engine/rules/supply'
 import { holdingsToT } from '@/engine/rules/supply-interaction'
 import { computed, ref, watch, type ComputedRef } from 'vue'
@@ -1310,9 +1311,9 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (workbench.phase === 'reinforcement') {
       const step = workbench.segmentStep?.id
       if (step === 'reinforcement.arrival')
-        return '增援到达（13.6）：右侧「增援」窗点到达条目 → 点地图高亮格落位；手牌放完点「结束本段」'
+        return '当日援军（13.6）：右侧「增援」窗点到达条目 → 点地图高亮格落位；放完点「完成」进随机判定与放置'
       if (step === 'reinforcement.replRoll')
-        return '增援掷骰与统一放置（1.6b / 1.6c / 2.3c）：点「掷骰检定」→ 在待放上手牌点条目 → 点高亮格落位；放完点「结束本段」'
+        return '随机事件与统一放置（1.6b / 1.6c / 3.6 / 2.3c）：点「掷骰检定」→ 在待放上手牌点条目 → 点高亮格落位；放完点「完成」'
       if (step === 'reinforcement.slowMobilization')
         return '慢动员（专规 2.4）：右侧「增援」窗按表 2-2 勾选要解锁的师 → 点「提交本回合解锁」；用满当日配额后点「结束本段」'
       if (step === 'reinforcement.rebuild')
@@ -4842,16 +4843,11 @@ export const useMapViewStore = defineStore('mapView', () => {
        *   其标题随 `segmentStep` 的子环节变化，面板（ReinforcementPanel）自身按环节渐变内容。
        */
       const label = workbench.segmentStep?.label ?? 'B 段'
-      // v32 定稿：窗头主题「增援阶段」+ 灰字副题；到货/掷骰都归入「当日援军」，
+      // v32 定稿（用户 2026-12-07 改题）：到达与掷骰合并成一窗两屏，副题「当日援军与随机事件」；
       // 慢动员是独立一段（专规 2.4），副题单列，不并进「当日援军」也不并进重建。
       let subtitle = label
       if (stepId === 'reinforcement.slowMobilization') subtitle = '慢动员'
-      else if (
-        stepId === 'reinforcement.arrival' ||
-        stepId === 'reinforcement.replRoll' ||
-        stepId === 'reinforcement.frontalReserves'
-      )
-        subtitle = '当日援军'
+      else if (reinforcementSegmentOf(stepId)?.id === 'arrivalRoll') subtitle = '当日援军与随机事件'
       return {
         kind: 'reinforce',
         title: '增援阶段',
@@ -5018,7 +5014,11 @@ export const useMapViewStore = defineStore('mapView', () => {
               acked: workbench.reinforcementAcks
                 .filter((key) => key.startsWith(`${workbench.turn}|${workbench.activeSide}|`))
                 .map((key) => key.slice(`${workbench.turn}|${workbench.activeSide}|`.length)),
-              arrivalPending: workbench.arrivalPlan !== null && !workbench.arrivalSegmentClosed,
+              /*
+               * 用户 2026-12-07：到达与掷骰合并成一窗两屏 ⇒ 第一屏**恒在**（当日无援军也显示
+               * 空态阵列与「完成」，按 p27 定稿），点完成只换屏、不推段（段由掷骰屏收束）。
+               */
+              arrivalPending: !workbench.arrivalSegmentClosed,
               randomEventPending:
                 workbench.activeSide === 'axis' && isInRandomEventPeriod(workbench.date),
               // 3.6：只有掷出补给列车且还没落 2 SP 时才排这一窗（未掷出＝没有待办）

@@ -289,11 +289,11 @@ const deadPileDock = computed(
     (containers.openCardBoxKinds?.includes('deadPile') ?? false),
 )
 const panelCollapsedOnEnter = hotkeys.panelCollapsed
-/** v32：增援 sheet 的副题按**当前会话块**走（慢动员 / 当日援军 / 重建与整编） */
+/** v32：增援 sheet 的副题按**当前会话块**走（慢动员 / 当日援军与随机事件 / 重建与整编） */
 const REINFORCE_SUBTITLE: Readonly<Record<string, string>> = {
-  'reinforce:arrival': '当日援军',
-  'reinforce:roll': '当日援军',
-  'reinforce:frontalReserves': '当日援军',
+  'reinforce:arrival': '当日援军与随机事件',
+  'reinforce:roll': '当日援军与随机事件',
+  'reinforce:frontalReserves': '当日援军与随机事件',
   'reinforce:slow': '慢动员',
   'reinforce:endRebuild': '重建与整编',
 }
