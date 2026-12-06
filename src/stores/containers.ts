@@ -1400,9 +1400,14 @@ export const useContainersStore = defineStore('containers', () => {
   /**
    * 挑定某槽里的某一枚 → 立刻点地图选落点
    *
-   * 落点按规则两条：空军走专规 2.1「New and rebuilt air units appear Active at any airfield
-   * in trace supply」（`ownAirBaseHexes` 已按"本方机场＋trace supply"筛过）；地面是 rebuild，
-   * 走通规 13.5a「补员与单位同格、友方 HQ 2 格内、非敌 ZOC」——与 13.5 重建环节同一条判据。
+   * 落点按专规 2.1 的两句原文（Errata 只把「SP」与「换装单位」指到 2.1 的两条 bullet，
+   * 免费重建本身是 special repl，落点就是 bullet 2）：
+   * · 飞机：`New and rebuilt air units appear Active at any airfield in trace supply`
+   *   ⇒ `ownAirBaseHexes`（本方机场＋trace supply）；
+   * · 地面：`Pax, Eq, special repls, and breakout returns arrive at any HQs able to get trace
+   *   supply by direct draw, or else in any map-edge supply source hexes`
+   *   ⇒ `replInitialPlacementHexesFor.pax`（与 1.6c 特殊补员返场同一处判据）。
+   * 通规 13.5a 的「HQ 2 格内」是**付补员**的常规重建，不付补员的 special repl 不走那条。
    */
   function pickFrontalFreeRebuildNow(label: string, instanceId: string): boolean {
     const batch = workbench.frontalReservesToday
@@ -1425,12 +1430,14 @@ export const useContainersStore = defineStore('containers', () => {
       return refuseFrontalFree('死亡堆里没有这一枚合格单位（当期作废）')
     }
     const isAir = isAirDeadPileEntry(unit)
-    const candidates = isAir ? workbench.ownAirBaseHexes : workbench.rebuildReplPlacementHexes
+    const candidates = isAir
+      ? workbench.ownAirBaseHexes
+      : workbench.replInitialPlacementHexesFor.pax
     if (candidates.length === 0) {
       return refuseFrontalFree(
         isAir
           ? '没有在 trace supply 内的本方机场（专规 2.1）'
-          : '没有可落位的格（13.5a：战斗面友方 HQ 2 格内、非敌 ZOC）',
+          : '没有可落位的格（专规 2.1：能直接拖取追溯补给的 HQ，否则图边补给源格）',
       )
     }
     workbench.beginHexPick({
