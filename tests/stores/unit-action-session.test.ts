@@ -114,9 +114,13 @@ describe('条 12（M2）：点非战斗单位开 unit 会话', () => {
     const { workbench, mapView } = stores
     placeNonCombat(workbench, 'transport_point', START, 'tp-1')
     mapView.onHexClick(START, { x: 40, y: 40 })
+    // 2026-12-07：单枚运输点数只「拆分」一段可做（合并窗不列这一枚自己）；
+    // 同格再摆一枚同型 ⇒ 合并 / 拆分两段齐备，正好钉住"多段设施只报段、不给第二条入口"。
+    placeNonCombat(workbench, 'transport_point', START, 'tp-2')
 
     const options = mapView.unitActionOptions('tp-1')
     expect(options.length).toBeGreaterThan(1)
+    expect(options.map((item) => item.key)).toContain('move.transportMerge')
     // 窗里没有第二条入口（这两个入口已在 2026-11-26 撤回）
     expect('unitActionMenuAt' in mapView).toBe(false)
     expect('openUnitActionSectionNow' in mapView).toBe(false)

@@ -219,7 +219,8 @@ export const useLegalActionsStore = defineStore('legal-actions', () => {
       { ref: 'current', label: '当前选中的铁路运输对象（单位 / SP / 运输点）' },
     ]
     table['move.loadUnload'] = [{ ref: 'current', label: '当前选中的装载上下文' }]
-    table['move.transportMerge'] = [{ ref: 'current', label: '当前选中的运输点' }]
+    table['move.transportMerge'] = [{ ref: 'current', label: '当前选中的运输点（合并）' }]
+    table['move.transportSplit'] = [{ ref: 'current', label: '当前选中的运输点（拆分）' }]
     table['move.hedgehog'] = [{ ref: 'current', label: '当前点选的工事格与工程兵' }]
     table['move.breakdown'] = [{ ref: 'current', label: '当前选中的多军力单位与拆分档' }]
     table['move.extenderConvert'] = [{ ref: 'current', label: '当前选中的运输点与转换档' }]

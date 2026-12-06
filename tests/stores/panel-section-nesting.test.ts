@@ -150,7 +150,14 @@ describe('分段块的**结构**不变量（空块 / 段错位都会红）', () 
     const panel = readFileSync('src/components/supply/SupplyPanel.vue', 'utf8')
     const blocks = blocksOf(panel, 'shows')
     const flags = blocks.map((block) => block.expr)
-    for (const flag of ['showsSp', 'showsDumpBlow', 'showsTransport', 'showsLoadUnload']) {
+    for (const flag of [
+      'showsSp',
+      'showsDumpBlow',
+      // 2026-12-07：13.2c 拆成两段两窗（合并 / 拆分各一段）
+      'showsTransportMerge',
+      'showsTransportSplit',
+      'showsLoadUnload',
+    ]) {
       expect(flags, `SupplyPanel 缺 ${flag} 这一段`).toContain(flag)
     }
     expect(flags, 'SupplyPanel 缺 showsExtender 这一段').toContain('showsExtender')
@@ -168,7 +175,8 @@ describe('分段块的**结构**不变量（空块 / 段错位都会红）', () 
     /** 玩家动作：最内那道门就是它所属的**操作段** */
     const expectSection: readonly [string, string][] = [
       ['workbench.destructDumpNow(', 'showsDumpBlow'],
-      ['workbench.mergeTransportPointsNow()', 'showsTransport'],
+      ['workbench.mergeTransportPointsNow()', 'showsTransportMerge'],
+      ['workbench.splitTransportPointNow()', 'showsTransportSplit'],
       ['workbench.loadTransportPointNow()', 'showsLoadUnload'],
       ['workbench.convertTransportToExtenderNow(', 'showsExtender'],
     ]

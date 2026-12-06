@@ -165,7 +165,14 @@ export const ACTION_GATES: readonly ActionGate[] = [
     // 运输点数必须在同一格内」。★ 只取 `movement.modeAndMovement`：E 反应段与 G 进击段
     // 分别是「反应阶段」「进击阶段」，与原文的「移动阶段」不是同一段（不失之于宽）。
     key: 'move.transportMerge',
-    label: '合并 / 拆分运输点数',
+    label: '合并运输点数',
+    rule: '13.2c',
+    where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
+  },
+  {
+    // 2026-12-07：拆分单列一键（条款与环节闸门同上；菜单两项、窗口两个）
+    key: 'move.transportSplit',
+    label: '拆分运输点数',
     rule: '13.2c',
     where: [{ phase: 'movement', segment: 'movement.modeAndMovement' }],
   },
@@ -402,6 +409,7 @@ export const ACTION_KEY_KIND: Readonly<Record<ActionKey, readonly ActionKind[]>>
   'move.loadUnload': ['loadUnload'],
   // 13.2c：合并/拆分不耗 MP、无单位执行 ⇒ 时机表未收（属补给子系统；环节闸由本表 `where` 判）
   'move.transportMerge': [],
+  'move.transportSplit': [],
   'move.construction': ['engineer'],
   'move.hedgehog': ['buildHedgehog'],
   'move.breakdown': ['breakdown'],
@@ -442,6 +450,8 @@ export const ACTION_KEYS_WITHOUT_KIND: readonly ActionKey[] = [
   'move.extenderConvert',
   // ★ 2026-10-25（13.2c）：运输点数的合并/拆分 —— 不耗 MP、也不由单位执行（时机表无 kind）
   'move.transportMerge',
+  // 2026-12-07：拆分子键同上（同一条款、同一环节）
+  'move.transportSplit',
   'supply.attrition',
   // H④（12.10e）：恢复部队储备 —— 同上，属"SP 分配"而非"由单位执行"的动作
   'supply.recovery',

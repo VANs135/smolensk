@@ -424,8 +424,8 @@ export const UNGATED_ACTIONS: Readonly<Record<string, UngatedEntry>> = {
   },
   splitTransportPointNow: {
     kind: 'gated',
-    key: 'move.transportMerge',
-    why: '13.2c 同上',
+    key: 'move.transportSplit',
+    why: '13.2c 同上；2026-12-07 拆分母子动作单列一个键（两个右键项、两个窗）',
   },
   /*
    * 专规 ch10/ch11 的抽签：**只在初设确认之后执行一次**（`setup.drawSetupEffectsNow`，

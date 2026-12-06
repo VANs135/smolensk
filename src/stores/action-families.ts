@@ -86,7 +86,9 @@ const META: Readonly<Record<ActionKey, ActionMeta>> = {
   'move.railTransport': { families: ['移动'], entry: ['面板', '右键菜单'] },
   'move.railConversion': { families: ['换轨'], entry: ['面板', '右键菜单'] },
   'move.loadUnload': { families: ['装卸'], entry: ['面板'] },
-  'move.transportMerge': { families: ['合并', '拆分'], entry: ['面板'] },
+  'move.transportMerge': { families: ['合并'], entry: ['面板', '右键菜单'] },
+  // 2026-12-07（用户）：拆分母子动作单列（两个右键项、两个窗）
+  'move.transportSplit': { families: ['拆分'], entry: ['面板', '右键菜单'] },
   'move.construction': { families: ['建造'], entry: ['右键菜单', '面板'] },
   'move.hedgehog': { families: ['建造'], entry: ['右键菜单', '面板'] },
   'move.breakdown': { families: ['拆分'], entry: ['右键菜单', '会话窗'] },

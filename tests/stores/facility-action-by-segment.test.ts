@@ -55,6 +55,27 @@ function place(
   )
 }
 
+/**
+ * 13.2c（2026-12-07）：按**点数与型号**精确摆一枚运输点数
+ *
+ * 菜单里"合并 / 拆分"两项目前有事实前提（同格同型凑得出两枚、单枚 2 点以上才拆得开），
+ * 故这里的用例不能沿用"库里第一条运输点记录"（那是 1 点，单项都做不了）。
+ */
+function placeTransport(
+  workbench: ReturnType<typeof stores>['workbench'],
+  size: number,
+  kind: 'truck' | 'wagon',
+  instanceId: string,
+): void {
+  const record = unitChoices('axis').find(
+    (item) =>
+      item.noncombatDetails?.transport === size &&
+      (item.noncombatDetails?.transportKind ?? null) === kind,
+  )
+  if (record === undefined) throw new Error(`单位库中没有 ${kind} ${size} 点的运输点数`)
+  workbench.units.push(toConsoleUnit({ record, instanceId, hex: HEX, side: 'axis' }))
+}
+
 /** 把操作台切到"某阶段的某个环节"（环节 id 由 SOP 表给，不在这里猜） */
 function enter(
   workbench: ReturnType<typeof stores>['workbench'],
@@ -190,20 +211,51 @@ describe('设施 × 环节：能不能"对它操作"由规则书定', () => {
     expect(mapView.unitActionAvailableAt('sp-1')).toBe(false)
   })
 
-  it('★ 运输点：C 段三项（13.2c 合并拆分 / 13.2f 装卸 / 12.7a·d 转延补队），A 段没有', () => {
+  it('★ 运输点：C 段四项（13.2c 合并 / 拆分 / 13.2f 装卸 / 12.7a·d 转延补队），A 段没有', () => {
     const { workbench, mapView } = s
-    place(workbench, 'transport_point', 'tp-1')
+    // 同格同型两枚（3 点 + 2 点）：合并（两枚同型）与拆分（3 点可拆）都成立
+    placeTransport(workbench, 3, 'truck', 'tp-1')
+    placeTransport(workbench, 2, 'truck', 'tp-2')
     // 2026-11-09 用户口径：13.2f **只列当前真正可用的项** ⇒ 同格要有货可装/可卸才给这一项
     workbench.spDumps.push({ id: 'd-tp', hex: { ...HEX }, side: 'axis', sp: 4, t: 0 })
     enter(workbench, 'movement', 'movement.modeAndMovement')
     expect(mapView.unitActionAvailableAt('tp-1')).toBe(true)
     expect(mapView.unitActionOptions('tp-1').map((item) => item.key)).toEqual([
       'move.transportMerge',
+      'move.transportSplit',
       'move.loadUnload',
       'move.extenderConvert',
     ])
     enter(workbench, 'aircraftRefit', 'aircraftRefit.refit')
     expect(mapView.unitActionAvailableAt('tp-1')).toBe(false)
+  })
+
+  it('★ 2026-12-07：格内只有一枚运输点数 ⇒ **不出合并**（拆分照常，2 点以上才拆得开）', () => {
+    const { workbench, mapView } = s
+    placeTransport(workbench, 3, 'truck', 'tp-1')
+    enter(workbench, 'movement', 'movement.modeAndMovement')
+    const keys = mapView.unitActionOptions('tp-1').map((item) => item.key)
+    expect(keys).not.toContain('move.transportMerge')
+    expect(keys).toContain('move.transportSplit')
+
+    // 1 点的连拆分也不出现（各份都得是 1–5 的面额）
+    workbench.units.length = 0
+    placeTransport(workbench, 1, 'truck', 'tp-solo')
+    expect(mapView.unitActionOptions('tp-solo').map((item) => item.key)).not.toContain(
+      'move.transportSplit',
+    )
+  })
+
+  it('★ 2026-12-07：格内两种**不同型号**（卡车 + 马车）⇒ 同型各一枚 ⇒ 不出合并', () => {
+    const { workbench, mapView } = s
+    placeTransport(workbench, 3, 'truck', 'tp-truck')
+    placeTransport(workbench, 3, 'wagon', 'tp-wagon')
+    enter(workbench, 'movement', 'movement.modeAndMovement')
+    for (const id of ['tp-truck', 'tp-wagon']) {
+      const keys = mapView.unitActionOptions(id).map((item) => item.key)
+      expect(keys, `${id} 不该有合并项`).not.toContain('move.transportMerge')
+      expect(keys, `${id} 仍可拆分`).toContain('move.transportSplit')
+    }
   })
 
   it('★ 13.2c 末句：编内卡车不是可拆并的点数面额 ⇒ 不出合并/拆分，也不出转延补队（13.2g）', () => {
@@ -217,13 +269,15 @@ describe('设施 × 环节：能不能"对它操作"由规则书定', () => {
     expect(keys).not.toContain('move.extenderConvert')
   })
 
-  it('★ 运输点：同格没货、车也空 ⇒ 13.2f 不列（只余 13.2c 合并拆分）', () => {
+  it('★ 运输点：同格没货、车也空 ⇒ 13.2f 不列（13.2c 两项照常）', () => {
     const { workbench, mapView } = s
-    place(workbench, 'transport_point', 'tp-1')
+    placeTransport(workbench, 3, 'truck', 'tp-1')
+    placeTransport(workbench, 2, 'truck', 'tp-2')
     enter(workbench, 'movement', 'movement.modeAndMovement')
-    expect(mapView.unitActionOptions('tp-1').map((item) => item.key)).not.toContain(
-      'move.loadUnload',
-    )
+    const keys = mapView.unitActionOptions('tp-1').map((item) => item.key)
+    expect(keys).not.toContain('move.loadUnload')
+    expect(keys).toContain('move.transportMerge')
+    expect(keys).toContain('move.transportSplit')
   })
 
   it('★ 运输点：G 进击段只剩「转延补队」——13.2c 只许**移动阶段**、13.2f 只在 C 段', () => {
@@ -319,7 +373,13 @@ describe('设施 × 环节：能不能"对它操作"由规则书定', () => {
       base: 'air_base',
       hog: 'hedgehog',
     } as const
-    for (const [id, kind] of Object.entries(KINDS)) place(workbench, kind, id)
+    for (const [id, kind] of Object.entries(KINDS)) {
+      if (id === 'tp') continue // 运输点按点数精确摆（见下两行）
+      place(workbench, kind, id)
+    }
+    // 2026-12-07：运输点同格同型两枚（3 点 + 2 点）⇒ 合并 / 拆分两段都该出现在菜单里
+    placeTransport(workbench, 3, 'truck', 'tp')
+    placeTransport(workbench, 2, 'truck', 'tp2')
     // 2026-11-09 用户口径：13.2f 装卸**只列真正可用的项** ⇒ 给运输点同格一座有货的站
     workbench.spDumps.push({ id: 'd-menu', hex: { ...HEX }, side: 'axis', sp: 4, t: 0 })
     // A 段整备同理：要有非激活机（15.1B），同一座站兼作付款来源（12.3a）
@@ -344,7 +404,7 @@ describe('设施 × 环节：能不能"对它操作"由规则书定', () => {
 
     expect(menuOf(C)).toEqual({
       sp: ['dumpBlow'],
-      tp: ['transport', 'loadUnload', 'extender'],
+      tp: ['transportMerge', 'transportSplit', 'loadUnload', 'extender'],
       ext: ['extender'],
       // 2026-11-26：基地 / 工事的工程项移到**单位**菜单 ⇒ 设施格不再出项
       base: [],
@@ -456,6 +516,7 @@ describe('设施 × 环节：能不能"对它操作"由规则书定', () => {
     expect(mapView.facilityActionKeys('hedgehog')).toEqual([])
     expect(mapView.facilityActionKeys('transport_point')).toEqual([
       'move.transportMerge',
+      'move.transportSplit',
       'move.loadUnload',
       'move.extenderConvert',
     ])

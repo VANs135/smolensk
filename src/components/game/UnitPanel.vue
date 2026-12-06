@@ -34,7 +34,8 @@ const SUPPLY_ONLY = [
   'ledger',
   'sp',
   'dumpBlow',
-  'transport',
+  'transportMerge',
+  'transportSplit',
   'extender',
   'loadUnload',
 ] as const

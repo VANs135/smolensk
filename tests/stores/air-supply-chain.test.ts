@@ -288,10 +288,11 @@ describe('B15d/B15e：分段渲染与视图接线（源码守卫）', () => {
 
     const supply = readFileSync('src/components/supply/SupplyPanel.vue', 'utf8')
     // 两段（check / ledger）＋ ★ 用户 2026-10-25 的"一个操作一个面板"五个细分段
-    for (const only of ["'check'", "'ledger'", "'sp'", "'dumpBlow'", "'transport'"]) {
+    for (const only of ["'check'", "'ledger'", "'sp'", "'dumpBlow'"]) {
       expect(supply, `SupplyPanel 缺 ${only} 分段`).toContain(only)
     }
-    for (const only of ["'extender'", "'loadUnload'"]) {
+    // 2026-12-07：13.2c 由一段拆成**合并 / 拆分**两段（两个右键项、两个窗）
+    for (const only of ["'transportMerge'", "'transportSplit'", "'extender'", "'loadUnload'"]) {
       expect(supply, `SupplyPanel 缺 ${only} 分段`).toContain(only)
     }
     expect(supply).toContain('showsCheck')

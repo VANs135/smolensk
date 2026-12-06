@@ -85,6 +85,7 @@ const SUBMIT_ENTRY_OF: Readonly<Record<ActionKey, string>> = {
   'move.railConversion': 'convertRailGaugeNow',
   'move.loadUnload': 'loadTransportPointNow',
   'move.transportMerge': 'mergeTransportPointsNow',
+  'move.transportSplit': 'splitTransportPointNow',
   'move.construction': 'buildAirBaseNow',
   'move.hedgehog': 'buildHedgehogNow',
   'move.breakdown': 'createBreakdownNow',

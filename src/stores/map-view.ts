@@ -1601,6 +1601,17 @@ export const useMapViewStore = defineStore('mapView', () => {
    */
   const expandedStack = ref<{ hex: HexRef; page: number } | null>(null)
   const stackSelection = ref<string[]>([])
+  /**
+   * 下方堆叠栏**摆哪一格**（2026-12-07 缺陷修复：独立锚点）
+   *
+   * 修前栏的锚点只有 `expandedStack?.hex ?? popup?.hex`：点格内某一枚（`handleStackClick` 的
+   * 点枚分支只 `selectForMove` 后 return）与点"格内只有一枚非战斗单位"（`onHexClick` 的省步
+   * 捷径）都**从不建锚**，而 `closePopup()`（会话一起来就调用）又会把 `expandedStack` 清掉
+   * ⇒ 栏整条渲染不出来（用户实测：点枚/点空白无栏，只有右键才有）。
+   * 故把"栏跟哪一格"独立成这一份状态：点枚、点空白、开单动作会话、右键开窗都写它；
+   * `expandedStack` 退回只记页码（摊开到第几页）。
+   */
+  const activeHex = ref<HexRef | null>(null)
 
   /**
    * 条 12（M2）：**点非战斗单位 ⇒ 开对应动作会话**（`MapSessionKind:'unit'`）
@@ -2177,7 +2188,7 @@ export const useMapViewStore = defineStore('mapView', () => {
       }
       return [...tokens.values()]
     }
-    const hex = expandedStack.value?.hex ?? popup.value?.hex ?? null
+    const hex = activeHex.value ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
     if (hex === null) return []
     return stackTokensAt(hex).filter(
       (token) =>
@@ -2277,6 +2288,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (workbench.initialSetupInProgress) {
       stackSelection.value = defaultSelectionOf(ids)
       expandedStack.value = { hex: { col: hex.col, row: hex.row }, page: 0 }
+      activeHex.value = { col: hex.col, row: hex.row }
       return
     }
     workbench.beginMovePick(hex, ids)
@@ -2286,6 +2298,7 @@ export const useMapViewStore = defineStore('mapView', () => {
      */
     stackSelection.value = defaultSelectionOf(workbench.movePick?.ids ?? [])
     expandedStack.value = { hex: { col: hex.col, row: hex.row }, page: 0 }
+    activeHex.value = { col: hex.col, row: hex.row }
     /*
      * ★ B26：**不再 `closePopup()`**。小窗里那一块「选择要一起开拔的单位（6.1）」
      *   （含「开始移动」按钮）正是这一格的确认入口；摊开时把它关掉，玩家就只能靠
@@ -2334,7 +2347,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     (next, prev) => {
       if (next === null || next.finished !== true) return
       if (prev !== null && prev !== undefined && prev.finished === true) return
-      const anchorHex = expandedStack.value?.hex ?? popup.value?.hex ?? null
+      const anchorHex = activeHex.value ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
       if (anchorHex !== null && stackTokensAt(anchorHex).length > 0) return
       let hex: HexRef | null = null
       for (const id of next.unitIds) {
@@ -2344,6 +2357,8 @@ export const useMapViewStore = defineStore('mapView', () => {
       if (hex === null) hex = next.start
       if (stackTokensAt(hex).length === 0) return
       expandedStack.value = { hex: { col: hex.col, row: hex.row }, page: 0 }
+      // 2026-12-07：栏的锚点也一并落到最终格（否则栏仍盯着开拔前那一格，整条消失）
+      activeHex.value = { col: hex.col, row: hex.row }
       stackSelection.value = []
     },
     { flush: 'sync' },
@@ -2369,7 +2384,7 @@ export const useMapViewStore = defineStore('mapView', () => {
      * 2026-12-05（用户）：堆叠清单只剩下方一条 ⇒ 以**摊开的那一格**为准；
      * 没有摊开时退回小窗那一格（两处指向同格，切换不会串格）。
      */
-    const hex = expandedStack.value?.hex ?? popup.value?.hex ?? null
+    const hex = activeHex.value ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
     if (hex === null) return false
     /*
      * 用户 2026-11-18：飞机堆叠窗里的 chip **可选中**——选中即进 14.2 的任务飞机名单
@@ -2444,8 +2459,10 @@ export const useMapViewStore = defineStore('mapView', () => {
 
   /** 收起展开（**不清选择集**：用户口径下 Esc 只收展开） */
   function collapseStack(): boolean {
-    if (expandedStack.value === null) return false
+    if (expandedStack.value === null && activeHex.value === null) return false
     expandedStack.value = null
+    // 2026-12-07：栏的独立锚点一并收（Esc/换段＝这一格的名单不再留着）
+    activeHex.value = null
     return true
   }
 
@@ -2565,6 +2582,11 @@ export const useMapViewStore = defineStore('mapView', () => {
       return true
     }
     if (token === null) return false
+    /*
+     * 2026-12-07：**点中这一格的某一枚 ⇒ 堆叠栏就摆这一格**（修前这一击只改选择集/起移动，
+     * 从不建锚点 ⇒ 栏整条不渲染）。锚点独立于 `expandedStack`（那只记页码），关窗/起会话都不清它。
+     */
+    activeHex.value = { col: hex.col, row: hex.row }
     /*
      * 2v2 席位闸门：同方另一席的算子可查看，但不能由本席选中移动/战斗。
      * 只读查看走堆叠小窗；不改 `stackSelection`，避免后续动作误把别席算子当成本席选中。
@@ -2844,8 +2866,13 @@ export const useMapViewStore = defineStore('mapView', () => {
       case 'supply_point':
         return ['move.dumpBlow']
       case 'transport_point':
-        // 13.2c 合并/拆分（只在移动阶段）＋ 13.2f 装卸 ＋ 12.7a/d 转延补队
-        return ['move.transportMerge', 'move.loadUnload', 'move.extenderConvert']
+        // 13.2c 合并 / 拆分（两个右键项、只在移动阶段）＋ 13.2f 装卸 ＋ 12.7a/d 转延补队
+        return [
+          'move.transportMerge',
+          'move.transportSplit',
+          'move.loadUnload',
+          'move.extenderConvert',
+        ]
       /*
        * 13.2c 末句：「不同类型的运输点数永远不能合并为同一个算子，**这一限制也包括编内卡车**」
        * ⇒ 编内卡车不是可拆并的点数面额（算子库里也没有 organic 面额可换），不列 13.2c；
@@ -2898,10 +2925,21 @@ export const useMapViewStore = defineStore('mapView', () => {
       only: 'dumpBlow',
     },
     'move.transportMerge': {
-      label: '合并 / 拆分运输点数（13.2c）',
+      label: '合并运输点数（13.2c）',
       rule: '13.2c',
       panel: 'supply',
-      only: 'transport',
+      only: 'transportMerge',
+    },
+    /*
+     * 2026-12-07（用户）：合并 / 拆分**拆成两个右键项、两个窗口**——
+     * 修前一项进同一个窗，合并列表与拆分列表并排铺，格内只有一枚时合并列表里就它自己，
+     * 观感是"没有可合并的对象却给合并入口"。
+     */
+    'move.transportSplit': {
+      label: '拆分运输点数（13.2c）',
+      rule: '13.2c',
+      panel: 'supply',
+      only: 'transportSplit',
     },
     'move.loadUnload': {
       label: '装卸 SP（13.2f）',
@@ -2942,11 +2980,19 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (unit === undefined || unit.side !== actingSide.value) return []
     const kind = unit.noncombatKind
     if (kind === null || kind === undefined) return []
-    return facilityActionKeys(kind).filter((key) =>
-      key === 'move.loadUnload'
-        ? workbench.transportHandlingReadyAt(instanceId)
-        : workbench.actionAllowedNow(key),
-    )
+    return facilityActionKeys(kind).filter((key) => {
+      if (key === 'move.loadUnload') return workbench.transportHandlingReadyAt(instanceId)
+      /*
+       * 13.2c（用户 2026-12-07）：合并 / 拆分各有"真能做"的事实前提——
+       * 格内凑不出两枚**同型**运输点数（只有一枚、或是一枚卡车 + 一枚马车）就没有合并项；
+       * 单枚 1 点的也拆不开（各份都是 1–5 的面额）。判定在 store，此处只筛菜单。
+       */
+      if (key === 'move.transportMerge')
+        return workbench.actionAllowedNow(key) && workbench.transportMergeReadyAt(instanceId)
+      if (key === 'move.transportSplit')
+        return workbench.actionAllowedNow(key) && workbench.transportSplitReadyAt(instanceId)
+      return workbench.actionAllowedNow(key)
+    })
   }
 
   /**
@@ -3054,6 +3100,7 @@ export const useMapViewStore = defineStore('mapView', () => {
 
   const groupOfAction: Partial<Record<ActionKey, ContextGroup>> = {
     'move.transportMerge': '运输',
+    'move.transportSplit': '运输',
     'move.loadUnload': '运输',
     'move.extenderConvert': '运输',
     'move.construction': '工程',
@@ -4214,7 +4261,8 @@ export const useMapViewStore = defineStore('mapView', () => {
    */
   function openStackTrayContext(instanceId: string, anchor: { x: number; y: number }): boolean {
     const token = stackTrayTokens.value.find((item) => item.id === instanceId)
-    const hex = token?.hex ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
+    const hex =
+      token?.hex ?? activeHex.value ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
     if (hex === null) return false
     return openUnitContext(hex, instanceId, anchor, { fromStackWindow: true })
   }
@@ -5390,6 +5438,8 @@ export const useMapViewStore = defineStore('mapView', () => {
       variant,
       ...(options?.airFocus === true ? { airFocus: true } : {}),
     }
+    // 2026-12-07：开内容窗同样是"在看这一格"⇒ 堆叠栏跟着这一格（关窗不清，见 `closePopup`）
+    activeHex.value = { col: hex.col, row: hex.row }
   }
 
   /**
@@ -5632,6 +5682,12 @@ export const useMapViewStore = defineStore('mapView', () => {
       (expandedStack.value.hex.col !== hex.col || expandedStack.value.hex.row !== hex.row)
     )
       expandedStack.value = null
+    /*
+     * 2026-12-07：点到**没有可见算子**的格 ⇒ 堆叠栏清空（否则栏会停在上一格的名单上）。
+     * 有算子的一律在下面各自的入口写 `activeHex`（点枚 / 点格面摊开 / 开窗 / 单枚设施捷径）。
+     */
+    if (stackTokensAt(hex).filter((token) => token.hiddenStack !== true).length === 0)
+      activeHex.value = null
     /*
      * ⓪ 已摊开 ⇒ 展开态优先，且**不落到下面的既有分派**
      *
@@ -5904,6 +5960,8 @@ export const useMapViewStore = defineStore('mapView', () => {
       ) {
         unitActionHex.value = { col: hex.col, row: hex.row }
         unitActionUnitId.value = soleNonCombat?.instanceId ?? null
+        // 2026-12-07：这一击也是"点这一格"⇒ 堆叠栏跟着这一格（修前不建锚点，栏不出现）
+        activeHex.value = { col: hex.col, row: hex.row }
         closePopup()
         return
       }
@@ -6103,6 +6161,8 @@ export const useMapViewStore = defineStore('mapView', () => {
     setSpecialUnit,
     // B3：就地展开堆叠（点格摊开 / 点枚切换 / 收起）
     expandedStack,
+    /** 2026-12-07：堆叠栏的独立锚点（点枚 / 点空白 / 开窗都写它；关窗不清） */
+    activeHex,
     stackSelection,
     /** 2026-12-05：下方堆叠栏是唯一一份算子清单（列全 + 未选压暗） */
     stackTrayTokens,

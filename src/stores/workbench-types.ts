@@ -523,6 +523,8 @@ export type ActionKey =
   | 'move.loadUnload'
   /* 13.2c：运输点数的合并 / 拆分（只在**移动阶段**；不耗 MP） */
   | 'move.transportMerge'
+  /* 13.2c：拆分单列一个键（用户 2026-12-07：两个右键项、两个窗；同一条款、同一环节闸门） */
+  | 'move.transportSplit'
   /* 专规 3.6：随机事件「补给列车」的 2 SP 落点（B 段） */
   | 'rein.supplyTrain'
   | 'move.construction'

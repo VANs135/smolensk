@@ -128,11 +128,13 @@ describe('⑤ 右键己方算子：运输点数 / 卡车的装卸', () => {
     expect(s.mapView.unitActionIntent?.only).toBe('loadUnload')
   })
 
-  it('★ 没装卸可做时不列该项，但同枚算子的既有合并/拆分项照常（左键入口不因本条消失）', () => {
+  it('★ 没装卸可做时不列该项，但同枚算子的既有拆分项照常（左键入口不因本条消失）', () => {
     const point = placeTransportPoint(s.workbench)
     const onlys = s.mapView.unitActionOptions(point.instanceId).map((item) => item.only)
     expect(onlys).not.toContain('loadUnload')
-    expect(onlys).toContain('transport')
+    // 2026-12-07：合并 / 拆分分成两段；格内只有这一枚 ⇒ 只有拆分（合并要同格同型两枚）
+    expect(onlys).toContain('transportSplit')
+    expect(onlys).not.toContain('transportMerge')
   })
 })
 

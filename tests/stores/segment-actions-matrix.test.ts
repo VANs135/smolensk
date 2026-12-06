@@ -208,7 +208,7 @@ describe('阶段/环节 × 操作矩阵（规则书口径）', () => {
       'player    reinforcement.frontalReserves → ',
       'player    reinforcement.slowMobilization → rein.slowMobilization',
       'player    movement.breakout → move.breakout',
-      'player    movement.modeAndMovement → air.baseReduce,air.mission,air.transfer,barrage.declare,move.breakdown,move.construction,move.dumpBlow,move.extenderConvert,move.hedgehog,move.loadUnload,move.modeChange,move.order,move.overrun,move.railConversion,move.railTransport,move.transportMerge,supply.fuel',
+      'player    movement.modeAndMovement → air.baseReduce,air.mission,air.transfer,barrage.declare,move.breakdown,move.construction,move.dumpBlow,move.extenderConvert,move.hedgehog,move.loadUnload,move.modeChange,move.order,move.overrun,move.railConversion,move.railTransport,move.transportMerge,move.transportSplit,supply.fuel',
       'player    movement.barrage → air.mission,barrage.declare',
       'player    supply.recovery → exclusive.forage,supply.draw,supply.recovery',
       'player    supply.check → exclusive.forage,supply.attrition,supply.draw',

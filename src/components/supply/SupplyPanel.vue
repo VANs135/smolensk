@@ -272,8 +272,19 @@ function pickTransportMerge(key: string): void {
 function pickTransportSplit(key: string): void {
   const group = transportGroupOf(key)
   if (group === undefined) return
-  workbench.transportPointInputs.splitId = group.ids[0]!
+  const id = group.ids[0]!
+  workbench.transportPointInputs.splitId = id
+  // 2026-12-07：换一枚就按它的点数**重填**默认各份规模（`1 + (n-1)`），免手打格式
+  workbench.transportPointInputs.splitSizesText = workbench.transportSplitDefaultText(id)
+  workbench.transportPointError = null
 }
+
+/** 合并窗顶上那一行：已选几枚、合计几点（单枚上限 5 点要有数可看） */
+const mergeSelectedPoints = computed(() =>
+  workbench.transportPointsOfSide
+    .filter((unit) => workbench.transportPointInputs.mergeIds.includes(unit.instanceId))
+    .reduce((sum, unit) => sum + unit.noncombatTransport, 0),
+)
 
 /**
  * 13.2c：**从某一枚运输点进窗**时（`subjectId` 由 `UnitPanel` 传），候选只列
@@ -281,17 +292,42 @@ function pickTransportSplit(key: string): void {
  * 账本段 / 引擎验证页不传 subject ⇒ 全显。
  */
 const transportScopedGroups = computed(() =>
-  props.only === 'transport'
+  props.only === 'transportMerge' || props.only === 'transportSplit'
     ? workbench.transportPointGroupsFor(props.subjectId)
     : workbench.transportPointGroupsOfSide,
 )
 
-const transportMergeItems = computed<readonly CounterPickerItem[]>(() =>
-  transportScopedGroups.value.map((group) => ({
-    ...transportItem(group),
-    selected: group.ids.every((id) => workbench.transportPointInputs.mergeIds.includes(id)),
-  })),
-)
+/**
+ * 13.2c（用户 2026-12-07）：合并窗候选＝**只列真能并入的那几组**（同格同型的事实前提在
+ * store）。组内只一枚 ⇒ 整列不列（修前把一枚自己列出来）；并进去合计超单枚上限 5 点 ⇒ 也不列
+ * （用户口径：不可用项不出置灰条目）。
+ */
+const transportMergeItems = computed<readonly CounterPickerItem[]>(() => {
+  const groups = transportScopedGroups.value
+  if (groups.length < 2) return []
+  const selected = workbench.transportPointInputs.mergeIds
+  const cap = workbench.transportPointMaxSize
+  return groups
+    .filter((group) => {
+      const isOn = group.ids.every((id) => selected.includes(id))
+      if (isOn) return true
+      return transportSelectedPoints(selected, group.ids) + group.points <= cap
+    })
+    .map((group) => ({
+      ...transportItem(group),
+      selected: group.ids.every((id) => selected.includes(id)),
+    }))
+})
+
+/** 已选各点的点数合计（排除某一组自身的 id —— 用于算"再并进这一组会不会超上限"） */
+function transportSelectedPoints(
+  selected: readonly string[],
+  excludeIds: readonly string[],
+): number {
+  return workbench.transportPointsOfSide
+    .filter((unit) => selected.includes(unit.instanceId) && !excludeIds.includes(unit.instanceId))
+    .reduce((sum, unit) => sum + unit.noncombatTransport, 0)
+}
 
 const transportSplitItems = computed<readonly CounterPickerItem[]>(() =>
   transportScopedGroups.value.map((group) => ({
@@ -301,10 +337,9 @@ const transportSplitItems = computed<readonly CounterPickerItem[]>(() =>
 )
 
 /**
- * 13.2f（P1）：账本里的装卸列表**按格分组**——每格一条；同一格多枚时点同一格循环到下一枚。
- * 会话模式（`only='loadUnload'`）不出现这张表，只显示被点的那一枚。
- * ★ 用户 2026-11-30：必须摸 `transportLoadPointsOfSide`（含编内卡车）；13.2c 那份把
- *   编内卡车排除了，否则点它时窗口里只剩标题、没有装载按钮。
+ * 13.2f（P1）：账本里的装卸列表**按格分组**——每格一条；同格多枚时点同一格循环到下一枚。
+ * 会话模式（`only='loadUnload'`）不出这张表。★ 必须摸 `transportLoadPointsOfSide`（含编内
+ * 卡车；13.2c 那份排除了编内卡车，否则点它只剩标题、没有装载按钮）。
  */
 const transportLoadHexItems = computed<readonly CounterPickerItem[]>(() => {
   const units = workbench.transportLoadPointsOfSide
@@ -531,7 +566,16 @@ function hoverSource(id: string | null): void {
  */
 const props = withDefaults(
   defineProps<{
-    only?: 'check' | 'ledger' | 'sp' | 'dumpBlow' | 'transport' | 'extender' | 'loadUnload' | null
+    only?:
+      | 'check'
+      | 'ledger'
+      | 'sp'
+      | 'dumpBlow'
+      | 'transportMerge'
+      | 'transportSplit'
+      | 'extender'
+      | 'loadUnload'
+      | null
     subjectId?: string | null
     subjectHex?: { col: number; row: number } | null
   }>(),
@@ -550,8 +594,25 @@ watch(
       destroyDumpId.value =
         dump !== undefined && (workbench.dumpDestructionAttempts[dump.id] ?? 0) === 0 ? dump.id : ''
     } else if (only === 'loadUnload') workbench.selectTransportLoadPointNow(id)
-    else if (only === 'transport') workbench.transportPointInputs.splitId = id
-    else if (only === 'extender') {
+    else if (only === 'transportMerge') {
+      /*
+       * 2026-12-07（用户）：两个右键项、两个窗 —— 合并窗进来就**预选点进来的那一枚**
+       * （再点第二枚即可「合并」），并把拆分目标/规模清掉，免得两窗互相污染。
+       */
+      workbench.transportPointError = null
+      workbench.transportPointInputs.splitId = null
+      workbench.transportPointInputs.splitSizesText = ''
+      workbench.transportPointInputs.mergeIds = [id]
+    } else if (only === 'transportSplit') {
+      /*
+       * 2026-12-07：拆分窗进来就**预选该枚并预填各份规模**（`1 + (n-1)`，见 store 口径），
+       * 玩家不再需要自己摸格式 ⇒ 点「拆分」即可生效（修前空输入点按钮只写日志、观感"没反应"）。
+       */
+      workbench.transportPointError = null
+      workbench.transportPointInputs.mergeIds = []
+      workbench.transportPointInputs.splitId = id
+      workbench.transportPointInputs.splitSizesText = workbench.transportSplitDefaultText(id)
+    } else if (only === 'extender') {
       workbench.convertTargetHexText = hexLabel(hex)
       convertExtenderId.value = id
     }
@@ -583,13 +644,17 @@ const showsReferee = useRefereeTools()
  *   由 `mapView.unitActionOptions()`（设施动作族 ∩ 本环节闸门）挑出来，会话里只画这一段；
  *   `ledger` 仍是"账本全显"（右栏 / 验证页口径不变）。
  */
-function sub(part: 'sp' | 'dumpBlow' | 'transport' | 'extender' | 'loadUnload'): boolean {
+function sub(
+  part: 'sp' | 'dumpBlow' | 'transportMerge' | 'transportSplit' | 'extender' | 'loadUnload',
+): boolean {
   return props.only === null || props.only === 'ledger' || props.only === part
 }
 
 const showsSp = computed(() => sub('sp'))
 const showsDumpBlow = computed(() => sub('dumpBlow'))
-const showsTransport = computed(() => sub('transport'))
+// 2026-12-07（用户）：13.2c 的合并与拆分**各一段**（两个右键项、两个窗）
+const showsTransportMerge = computed(() => sub('transportMerge'))
+const showsTransportSplit = computed(() => sub('transportSplit'))
 const showsExtender = computed(() => sub('extender'))
 const showsLoadUnload = computed(() => sub('loadUnload'))
 
@@ -598,7 +663,8 @@ const showsLedger = computed(
   () =>
     showsSp.value ||
     showsDumpBlow.value ||
-    showsTransport.value ||
+    showsTransportMerge.value ||
+    showsTransportSplit.value ||
     showsExtender.value ||
     showsLoadUnload.value,
 )
@@ -739,15 +805,19 @@ const showsLedger = computed(
             </BaseButton>
           </div>
         </template>
-        <template v-if="showsTransport">
-          <!-- ── ①c 运输点数（13.2c 合并/拆分、12.7 与延补队双向转换） ── -->
+        <template v-if="showsTransportMerge">
+          <!-- ── ①c-1 13.2c 合并（同格同型、两枚及以上；合计不得超单枚上限 5 点） ── -->
           <CounterPicker
-            title="合并（点两枚及以上）"
+            title="合并（同格同型，点两枚及以上）"
             :items="transportMergeItems"
             :size="32"
             @pick="pickTransportMerge"
             @hover="hoverUnit"
           />
+          <p v-if="mergeSelectedPoints > 0" class="num">
+            已选 {{ workbench.transportPointInputs.mergeIds.length }} 枚 · 合计
+            {{ mergeSelectedPoints }} 点
+          </p>
           <div v-if="workbench.transportPointInputs.mergeIds.length >= 2" class="row">
             <BaseButton
               variant="secondary"
@@ -755,9 +825,15 @@ const showsLedger = computed(
               title="13.2c"
               @click="workbench.mergeTransportPointsNow()"
             >
-              合并选中
+              合并
             </BaseButton>
           </div>
+          <p v-if="workbench.transportPointError !== null" class="muted">
+            {{ workbench.transportPointError }}
+          </p>
+        </template>
+        <template v-if="showsTransportSplit">
+          <!-- ── ①c-2 13.2c 拆分（点一枚；各份规模进来时已按 1 + (n-1) 预填） ── -->
           <CounterPicker
             title="拆分对象（点一枚）"
             :items="transportSplitItems"
@@ -771,7 +847,9 @@ const showsLedger = computed(
               <input
                 v-model="workbench.transportPointInputs.splitSizesText"
                 class="input"
-                placeholder="2 3"
+                :placeholder="
+                  workbench.transportSplitDefaultText(workbench.transportPointInputs.splitId)
+                "
               />
             </label>
             <BaseButton
@@ -783,8 +861,8 @@ const showsLedger = computed(
               拆分
             </BaseButton>
           </div>
-          <p v-if="transportScopedGroups.length === 0" class="muted">
-            （{{ only === 'transport' ? '本格没有同型' : '当前方图上没有' }}运输点数算子）
+          <p v-if="workbench.transportPointError !== null" class="muted">
+            {{ workbench.transportPointError }}
           </p>
         </template>
         <template v-if="showsLoadUnload">
