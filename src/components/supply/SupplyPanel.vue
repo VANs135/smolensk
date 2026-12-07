@@ -299,35 +299,15 @@ const transportScopedGroups = computed(() =>
 
 /**
  * 13.2c（用户 2026-12-07）：合并窗候选＝**只列真能并入的那几组**（同格同型的事实前提在
- * store）。组内只一枚 ⇒ 整列不列（修前把一枚自己列出来）；并进去合计超单枚上限 5 点 ⇒ 也不列
- * （用户口径：不可用项不出置灰条目）。
+ * store）。判据按"能选到的**枚数**"（两枚同面额并成一组 ×2 也算两枚），并进去合计超
+ * 单枚上限 5 点 ⇒ 也不列（用户口径：不可用项不出置灰条目）。
  */
-const transportMergeItems = computed<readonly CounterPickerItem[]>(() => {
-  const groups = transportScopedGroups.value
-  if (groups.length < 2) return []
-  const selected = workbench.transportPointInputs.mergeIds
-  const cap = workbench.transportPointMaxSize
-  return groups
-    .filter((group) => {
-      const isOn = group.ids.every((id) => selected.includes(id))
-      if (isOn) return true
-      return transportSelectedPoints(selected, group.ids) + group.points <= cap
-    })
-    .map((group) => ({
-      ...transportItem(group),
-      selected: group.ids.every((id) => selected.includes(id)),
-    }))
-})
-
-/** 已选各点的点数合计（排除某一组自身的 id —— 用于算"再并进这一组会不会超上限"） */
-function transportSelectedPoints(
-  selected: readonly string[],
-  excludeIds: readonly string[],
-): number {
-  return workbench.transportPointsOfSide
-    .filter((unit) => selected.includes(unit.instanceId) && !excludeIds.includes(unit.instanceId))
-    .reduce((sum, unit) => sum + unit.noncombatTransport, 0)
-}
+const transportMergeItems = computed<readonly CounterPickerItem[]>(() =>
+  workbench.transportMergeCandidatesFor(props.subjectId).map((group) => ({
+    ...transportItem(group),
+    selected: group.ids.every((id) => workbench.transportPointInputs.mergeIds.includes(id)),
+  })),
+)
 
 const transportSplitItems = computed<readonly CounterPickerItem[]>(() =>
   transportScopedGroups.value.map((group) => ({

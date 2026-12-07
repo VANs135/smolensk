@@ -2459,6 +2459,8 @@ export const useMapViewStore = defineStore('mapView', () => {
 
   /** 收起展开（**不清选择集**：用户口径下 Esc 只收展开） */
   function collapseStack(): boolean {
+    // 2026-12-07：只有窗、没摊开 ⇒ 这一击归 `closePopup`（否则第一击 Esc 被这里吞掉，菜单不关）
+    if (expandedStack.value === null && popup.value !== null) return false
     if (expandedStack.value === null && activeHex.value === null) return false
     expandedStack.value = null
     // 2026-12-07：栏的独立锚点一并收（Esc/换段＝这一格的名单不再留着）
@@ -5185,6 +5187,8 @@ export const useMapViewStore = defineStore('mapView', () => {
       if (!finished) return
       closePopup()
       expandedStack.value = null
+      // 2026-12-07：栏的独立锚点也要收——初设期点过的格不该带到开局首屏
+      activeHex.value = null
       stackSelection.value = []
     },
   )

@@ -206,6 +206,28 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
   }
 
   /**
+   * 13.2c（用户 2026-12-07）：合并窗**候选** = 真能并入的那几组
+   *
+   * 判据按「能选到的**枚数**」而不是「组数」——同格同型同面额的两枚会并成一组 ×2，
+   * 只数组会把"两枚可选"误判成"只有一组" ⇒ 窗里一条也不列（2026-12-07 review 回归）。
+   * 已选中的组照留（点一下＝取消选中）；其余组要过单枚上限 5 点。
+   */
+  function transportMergeCandidatesFor(subjectId: string | null): readonly TransportPointGroup[] {
+    const groups = transportPointGroupsFor(subjectId)
+    const selected = transportPointInputs.value.mergeIds
+    if (groups.reduce((sum, group) => sum + group.ids.length, 0) < 2) return []
+    return groups.filter((group) => {
+      if (group.ids.every((id) => selected.includes(id))) return true
+      const picked = transportPointsOfSide.value
+        .filter(
+          (unit) => selected.includes(unit.instanceId) && !group.ids.includes(unit.instanceId),
+        )
+        .reduce((sum, unit) => sum + unit.noncombatTransport, 0)
+      return picked + group.points <= TRANSPORT_POINT_MAX_SIZE
+    })
+  }
+
+  /**
    * 13.2c（用户 2026-12-07）：「格内只有一枚运输点数、或格内是两种不同型号」时
    * 右键菜单**不该出现合并入口** —— 判据是"同格同型里真能凑出两枚、且合计不超单枚上限"。
    *
@@ -473,6 +495,7 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
     transportLoadPointsOfSide,
     transportPointGroupsOfSide,
     transportPointGroupsFor,
+    transportMergeCandidatesFor,
     transportPointInputs,
     // 2026-12-07：两窗（合并 / 拆分）所需的判据与窗内拒因
     transportMergeReadyAt,
@@ -491,6 +514,7 @@ export function createTransportPointsDomain(deps: TransportPointsDeps) {
     transportPointInputs,
     transportPointGroupsOfSide,
     transportPointGroupsFor,
+    transportMergeCandidatesFor,
     transportMergeReadyAt,
     transportSplitReadyAt,
     transportSplitDefaultText,

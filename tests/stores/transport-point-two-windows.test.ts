@@ -175,3 +175,81 @@ describe('13.2c：拆分窗（预填 + 窗内拒因）', () => {
     expect(workbench.transportPointError).toContain('5')
   })
 })
+
+describe('13.2c：合并窗候选（2026-12-07 review 回归）', () => {
+  it('★ 同面额两枚（并成一组 ×2）⇒ 仍列这一条，不是空窗', () => {
+    const { workbench } = newStores()
+    const a = placeTransportPoint(workbench, 'truck', 2, 'tp-a')
+    placeTransportPoint(workbench, 'truck', 2, 'tp-b')
+    // 右键进来预选点中的那一枚（与 SupplyPanel 的 watch 同口径）
+    workbench.transportPointInputs = { ...workbench.transportPointInputs, mergeIds: [a.instanceId] }
+    const candidates = workbench.transportMergeCandidatesFor(a.instanceId)
+    expect(candidates).toHaveLength(1)
+    expect(candidates[0]!.ids).toEqual(['tp-a', 'tp-b'])
+    expect(candidates[0]!.points).toBe(4)
+  })
+
+  it('★ 单枚 ⇒ 候选为空', () => {
+    const { workbench } = newStores()
+    const one = placeTransportPoint(workbench, 'truck', 3, 'tp-one')
+    workbench.transportPointInputs = {
+      ...workbench.transportPointInputs,
+      mergeIds: [one.instanceId],
+    }
+    expect(workbench.transportMergeCandidatesFor(one.instanceId)).toEqual([])
+  })
+
+  it('★ 两种型号各一枚 ⇒ 候选为空', () => {
+    const { workbench } = newStores()
+    const truck = placeTransportPoint(workbench, 'truck', 3, 'tp-truck')
+    placeTransportPoint(workbench, 'wagon', 3, 'tp-wagon')
+    workbench.transportPointInputs = {
+      ...workbench.transportPointInputs,
+      mergeIds: [truck.instanceId],
+    }
+    expect(workbench.transportMergeCandidatesFor(truck.instanceId)).toEqual([])
+  })
+
+  it('★ 两枚 4 点 ⇒ 合计 8 超上限，候选为空（菜单本身也不出）', () => {
+    const { workbench } = newStores()
+    const a = placeTransportPoint(workbench, 'wagon', 4, 'tp-w1')
+    placeTransportPoint(workbench, 'wagon', 4, 'tp-w2')
+    workbench.transportPointInputs = { ...workbench.transportPointInputs, mergeIds: [a.instanceId] }
+    expect(workbench.transportMergeCandidatesFor(a.instanceId)).toEqual([])
+  })
+
+  it('★ 2 + 3：选 2 时 3 点那组可并（正好 5），选 3 时 2 点那组可并；2 + 4 则 4 点组不列', () => {
+    const { workbench } = newStores()
+    const two = placeTransportPoint(workbench, 'truck', 2, 'tp-2')
+    const three = placeTransportPoint(workbench, 'truck', 3, 'tp-3')
+    workbench.transportPointInputs = {
+      ...workbench.transportPointInputs,
+      mergeIds: [two.instanceId],
+    }
+    expect(
+      workbench.transportMergeCandidatesFor(two.instanceId).map((group) => group.points),
+    ).toEqual([2, 3])
+
+    workbench.transportPointInputs = {
+      ...workbench.transportPointInputs,
+      mergeIds: [three.instanceId],
+    }
+    expect(
+      workbench.transportMergeCandidatesFor(three.instanceId).map((group) => group.points),
+    ).toEqual([2, 3])
+
+    const four = placeTransportPoint(workbench, 'truck', 4, 'tp-4')
+    workbench.transportPointInputs = {
+      ...workbench.transportPointInputs,
+      mergeIds: [two.instanceId],
+    }
+    const points = workbench
+      .transportMergeCandidatesFor(two.instanceId)
+      .map((group) => group.points)
+    expect(points).toContain(2)
+    expect(points).toContain(3)
+    // 2 + 4 = 6 > 5 ⇒ 4 点那组不列（它仍在同格同型候选里，但这一组不给选）
+    expect(points).not.toContain(4)
+    expect(four.instanceId).toBe('tp-4')
+  })
+})

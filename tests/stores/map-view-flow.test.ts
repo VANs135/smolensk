@@ -350,6 +350,17 @@ describe('B3：地图上就地展开堆叠（点格展开 / 点枚切换 / 收�
     expect(mapView.collapseStack()).toBe(false)
   })
 
+  it('★ 只有小窗、没摊开 ⇒ 第一击 Esc 归 `closePopup`（collapseStack 不得吞）', () => {
+    const { mapView } = stores
+    // 右键菜单的真实形态：popup=context、expandedStack=null、activeHex=该格
+    mapView.openPopup(START, 10, 10, 'context')
+    expect(mapView.popup?.variant).toBe('context')
+    expect(mapView.collapseStack()).toBe(false)
+    expect(mapView.popup?.variant).toBe('context')
+    mapView.closePopup()
+    expect(mapView.popup).toBeNull()
+  })
+
   it('单枚格点这一枚 ⇒ 选中它（常态摊开不改变"点枚即选"的语义）', () => {
     const { workbench, mapView } = stores
     const [id] = stackOf(1)

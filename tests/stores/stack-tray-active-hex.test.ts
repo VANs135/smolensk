@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { HexRef } from '@/data'
@@ -116,5 +117,24 @@ describe('堆叠栏：点枚 / 点空白都出栏（2026-12-07）', () => {
     mapView.activeHex = START
     expect(mapView.expandedStack).toBeNull()
     expect(mapView.selectStackChip(a.instanceId)).toBe(true)
+  })
+
+  it('★ 初设收尾（`setup.finished`）⇒ 锚点清空，开局首屏不挂初设期点过的格', async () => {
+    setActivePinia(createPinia())
+    useSetupStore().finished = false
+    const workbench = useWorkbenchStore()
+    workbench.setActiveSide('axis')
+    useHotseatStore().setViewerSide('axis')
+    const mapView = useMapViewStore()
+    workbench.setPhase('movement')
+    place(workbench, START, 'a1')
+    mapView.onHexClick(START, { x: 400, y: 300 }, hexCanvasPoint(START), 1)
+    expect(mapView.activeHex).toEqual(START)
+    expect(mapView.stackTrayTokens).toHaveLength(1)
+
+    useSetupStore().finished = true
+    await nextTick()
+    expect(mapView.activeHex).toBeNull()
+    expect(mapView.stackTrayTokens).toEqual([])
   })
 })
