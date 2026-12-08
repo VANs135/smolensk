@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 
 import { BaseButton } from '@/components/base'
-import { onlineTeamSeatOccupied } from '@/net/online-types'
 import { useOnlineStartGate } from './use-online-start-gate'
 import {
   useHotseatStore,
@@ -281,19 +280,11 @@ const currentSidePlaced = computed(() => setup.currentSidePlacementsComplete)
  * 双方各自确认本方后，房主一人点「完成初设」建立 session；客人若先开局，本机有会话但
  * 房间仍停在 setup，且客人没有写 game 的权限，会把自己的界面推进到一半却无法通知房主。
  */
-const onlineTeamRosterFull = computed<boolean>(
-  /*
-   * 四席“坐满”按操作者算：AI / 同方兼控席的 `playerId` 也是 null，但它们是有效席位；
-   * 只看 playerId 会把补位后的满房误判成还有空席，房主永远点不到「完成初设」。
-   */
-  () =>
-    online.teamSeats.length === 4 && online.teamSeats.every((seat) => onlineTeamSeatOccupied(seat)),
-)
 const canFinishOnlineSetup = computed<boolean>(
   () =>
     !online.active ||
     online.stage !== 'setup' ||
-    (online.host && (!online.isTeamRoom || onlineTeamRosterFull.value)),
+    (online.host && (!online.isTeamRoom || online.teamRosterFull)),
 )
 const waitingTeamRoster = computed<boolean>(
   () =>
@@ -301,7 +292,7 @@ const waitingTeamRoster = computed<boolean>(
     online.isTeamRoom &&
     online.stage === 'setup' &&
     online.host &&
-    !onlineTeamRosterFull.value,
+    !online.teamRosterFull,
 )
 /** 客人完成本方、双方游标归位后，只等房主收束；不要留一个没有按钮的空面板。 */
 const waitingOnlineHost = computed<boolean>(

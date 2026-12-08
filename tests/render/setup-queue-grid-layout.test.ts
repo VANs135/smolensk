@@ -162,6 +162,10 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
      */
     expect(gate).toContain('const myConfirmed')
     expect(gate).toContain('if (!myConfirmed)')
+    /*
+     * ★ 2v2 空席未补时不能亮灯（正文写着「四席全部落座」，按钮却 ready 的旧坑）。
+     */
+    expect(gate).toContain('online.teamRosterFull')
   })
 
   it('★ 撤回图标常显：无可撤操作只压暗待命（aria-disabled），整枚不消失', () => {

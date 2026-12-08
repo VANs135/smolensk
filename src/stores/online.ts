@@ -313,6 +313,18 @@ export const useOnlineStore = defineStore('online', () => {
     isTeamRoom.value ? (room.value?.interceptionMode ?? 'both') : 'primary',
   )
   const teamSeats = computed<readonly OnlineTeamSeat[]>(() => room.value?.seats ?? [])
+  /**
+   * 2v2 四席是否全部有操作者（真人 / AI 补位 / 同方兼控都算）；非团队房恒为 true。
+   *
+   * 底栏「开始游戏」与房间面板的等待文案共用这一条：空席还在时不能亮灯，
+   * 否则两边初设席确认完就能在没有第四席的情况下收束。
+   */
+  const teamRosterFull = computed<boolean>(
+    () =>
+      !isTeamRoom.value ||
+      (teamSeats.value.length === ONLINE_SEATS.length &&
+        teamSeats.value.every((seat) => onlineTeamSeatOccupied(seat))),
+  )
   /** 2v2 房间聊天；旧房间行没有 `chat` 字段按空表处理。 */
   const chatMessages = computed<readonly OnlineChatMessage[]>(() => room.value?.chat ?? [])
   /**
@@ -429,7 +441,14 @@ export const useOnlineStore = defineStore('online', () => {
   setup.setSetupCloseGuard(() => {
     if (!active.value || stage.value !== 'setup') return null
     if (isObserver.value) return '观战者不能收束初设：等房主点「开始游戏」'
-    if (host.value) return null
+    if (host.value) {
+      /*
+       * 2v2 空席补位前不许收束：闸口已拦按钮，这里再拦一层，
+       * 防止点击前最后一刻有人离席、或绕过面板直接调用 startGameNow。
+       */
+      if (!teamRosterFull.value) return '2v2 还有空席未补位：四席全部落座后才能开始游戏'
+      return null
+    }
     return '初设收束由房主执行：你的初设已确认，等房主点「开始游戏」'
   })
 
@@ -2374,6 +2393,7 @@ export const useOnlineStore = defineStore('online', () => {
     isObserver,
     canChat,
     teamSeats,
+    teamRosterFull,
     chatMessages,
     teamWindowSeatId,
     teamInteraction,

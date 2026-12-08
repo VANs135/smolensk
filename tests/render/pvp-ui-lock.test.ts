@@ -80,6 +80,9 @@ describe('PVP 操作与 UI 零泄露', () => {
     expect(roomPanel).toContain('v-else-if="waitingForHost && online.host && roomFull"')
     expect(roomPanel).not.toContain('邀请链接')
     expect(roomPanel).not.toContain('copyInvite')
+    // 初设确认只留底栏（2026-12-08）：房间栏那枚只写 ready 标记、不换手的按钮已移除
+    expect(roomPanel).not.toContain('确认本方初设')
+    expect(roomPanel).not.toContain('markSetupReady')
     expect(lobby).toContain('const roomCapacity = computed')
     expect(lobby).not.toContain('const roomFull = computed')
     expect(lobby).not.toContain('邀请链接')

@@ -33,6 +33,17 @@ export function useOnlineStartGate(): {
   const onlineStartPanel = computed<OnlineStartPanel | null>(() => {
     if (!online.active || online.stage !== 'setup' || !online.host) return null
     if (online.isObserver || setup.finished) return null
+    /*
+     * 2v2 空席未补：底栏正文已经在等「四席全部落座」，开局按钮不能先亮。
+     * 旧逻辑只判两面确认，四个席位只有两人时也能亮灯并收束。
+     */
+    if (!online.teamRosterFull) {
+      return {
+        kind: 'blocked',
+        label: '开始游戏',
+        note: '2v2 需要四席全部落座，等待空席补位后才能开始游戏',
+      }
+    }
     const peer: 'axis' | 'soviet' = hotseat.viewerSide === 'axis' ? 'soviet' : 'axis'
     const peerName = peer === 'axis' ? '轴心国' : '苏联'
     const peerConfirmed = setup.setupSideConfirmed[peer] === true

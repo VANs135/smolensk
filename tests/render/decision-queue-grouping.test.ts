@@ -57,7 +57,10 @@ describe('初设队列：段条三段 + 底行收口（源码守卫）', () => {
   it('★ 四席满房按操作者占用判定：AI / 同方兼控不是空席', () => {
     // 真机复现：AI 补位后 4/4，但补位席 playerId 为 null，只看 playerId 会误判“还有空席”，
     // 房主因此点不到「完成初设」。判据必须与大厅/服务端共用 onlineTeamSeatOccupied。
-    expect(queue).toContain('onlineTeamSeatOccupied(seat)')
+    const online = readFileSync('src/stores/online.ts', 'utf8')
+    expect(online).toContain('teamRosterFull')
+    expect(online).toContain('onlineTeamSeatOccupied(seat)')
+    expect(queue).toContain('online.teamRosterFull')
     expect(queue).not.toContain('seat.playerId !== null')
   })
 })

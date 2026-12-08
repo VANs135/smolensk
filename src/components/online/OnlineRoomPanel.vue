@@ -6,13 +6,14 @@ import { AirTeamInterception } from '@/components/air'
 import { BaseButton } from '@/components/base'
 import OnlineChat from '@/components/online/OnlineChat.vue'
 import { ONLINE_SEAT_META, onlineTeamSeatOccupied, type OnlineSeatId } from '@/net/online-types'
-import { useOnlineStore, useWorkbenchStore } from '@/stores'
+import { useOnlineStore, useSetupStore, useWorkbenchStore } from '@/stores'
 
 const props = withDefaults(defineProps<{ variant?: 'game' | 'scenario' }>(), {
   variant: 'game',
 })
 
 const online = useOnlineStore()
+const setup = useSetupStore()
 const workbench = useWorkbenchStore()
 const teamBusy = ref(false)
 
@@ -128,10 +129,15 @@ const teamWindowSeatLabel = computed<string>(() => {
   const windowSeatId = online.teamWindowSeatId
   return windowSeatId === null ? '未开窗' : seatLabel(windowSeatId)
 })
+/*
+ * 初设确认只在底栏（用户 2026-12-08）：房间栏那枚重复的确认按钮只写
+ * `team.setupReadySides`，不换手也不推进游标，和底栏重复且会误导。状态行改读
+ * 底栏确认真正写入的 `setup.setupSideConfirmed`。
+ */
 const setupReady = computed<boolean>(() => {
   if (online.isObserver) return false
   const side = online.mySide
-  return side !== null && online.teamSetupReadySides[side] === true
+  return side !== null && setup.setupSideConfirmed[side] === true
 })
 const canAdvanceWindow = computed<boolean>(
   () =>
@@ -388,15 +394,6 @@ function releaseSeatNow(seatId: string): void {
             @click="runTeamAction(online.fillEmptySeats)"
           >
             空席补位
-          </BaseButton>
-          <BaseButton
-            v-if="online.stage === 'setup' && online.isSetupSeat && !setupReady"
-            variant="primary"
-            size="sm"
-            :disabled="teamBusy"
-            @click="runTeamAction(online.markSetupReady)"
-          >
-            确认本方初设
           </BaseButton>
           <BaseButton
             v-if="canCompleteReinforcement"
