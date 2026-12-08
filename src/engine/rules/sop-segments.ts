@@ -283,6 +283,12 @@ export const SOP_SEGMENT_CHAINS: readonly SopSegmentChain[] = [
         actions: [],
         sides: ['soviet'],
         /*
+         * ★ 2026-12-09：专规 2.4 只在表 2-2 给定日期、且盘上仍有该集团军锁定师时才有活。
+         *   没有当日配额（首回合 7.08 等）或已全部解锁 ⇒ 本段整段不出；判据见
+         *   `workbench.ts#stepHasWork`（`slowMobilizationOutstanding`）。
+         */
+        skipWhenIdle: true,
+        /*
          * 用户 2026-12-06（口径纠正）：慢动员**既不是当日援军、也不是重建**，是苏联按表 2-2
          * 在特定回合要办的一件独立事，位置在「放完援军之后、重建之前」。
          * 修前把它挂在到达段（再后来并进重建窗）都不对：它不解到达卡、不花 Pax/Eq，

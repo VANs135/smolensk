@@ -3,7 +3,13 @@ import fs from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
-import { toConsoleUnit, unitChoices, useGameSessionStore, useWorkbenchStore } from '@/stores'
+import {
+  toConsoleUnit,
+  unitChoices,
+  useGameSessionStore,
+  useMapViewStore,
+  useWorkbenchStore,
+} from '@/stores'
 
 /**
  * 专规 2.4 慢动员的 **store 端到端**（真实到达卡、真实单位库）
@@ -207,10 +213,12 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(store.unlockSlowMobilizationNow(ids[1]!)).toBe(true)
     expect(store.unlockSlowMobilizationNow(ids[2]!)).toBe(false)
 
-    // 换方往返不重置当日配额
+    // 换方往返不重置当日配额；当日配额已用满 ⇒ 本回合不再有慢动员段
     store.setActiveSide('axis')
     store.setActiveSide('soviet')
-    armSlowSegment(store)
+    expect(store.playerSegmentSteps.map((step) => step.id)).not.toContain(
+      'reinforcement.slowMobilization',
+    )
     expect(store.unlockSlowMobilizationNow(ids[2]!)).toBe(false)
 
     // 15 Jul：当日表值 3，剩余 4 ⇒ 应解锁 3（配额小于剩余时用满配额）
@@ -229,6 +237,57 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     // 这是**并行负载导致的测试级超时，不是规则回归**；断言一字未改，只放宽执行时间。
     // 取值 30000 与仓内同类重流程用例（`sp-ownership-load-merge`、`setup-obligations-flow`）一致。
   }, 30000)
+
+  it('2.4：首回合（7.08）表 2-2 无配额 ⇒ 不出慢动员段，也不弹慢动员窗', () => {
+    const store = newStore()
+    store.setActiveSide('soviet')
+    store.setTurn(1)
+    store.setPhase('reinforcement')
+
+    // 首回合晚于剧本起点、早于 7.12：即便盘上已有锁定师，也没有当日配额可解锁
+    const locked = toConsoleUnit({
+      record: pickSovietDivision(),
+      instanceId: 'ru-slow-first-turn',
+      hex: { col: 36, row: 13 },
+      side: 'soviet',
+    })
+    locked.locked = true
+    locked.slowMobilizationArmy = '30th'
+    store.units.push(locked)
+
+    expect(store.date).toBe('1941-07-08')
+    expect(store.slowMobilizationRequiredOf('30th')).toBe(0)
+    expect(store.slowMobilizationVisible).toBe(false)
+    expect(store.playerSegmentSteps.map((step) => step.id)).not.toContain(
+      'reinforcement.slowMobilization',
+    )
+
+    // 窗口来自会话步骤：没有这一步，增援 sheet 里就不会出现“慢动员”小窗
+    const map = useMapViewStore()
+    expect(map.sessionSteps.map((step) => step.id)).not.toContain('reinforce:slow')
+  })
+
+  it('2.4：有活的慢动员窗可正常关掉（× / Esc 共用 cancelSession）', () => {
+    const store = newStore()
+    store.setActiveSide('soviet')
+    store.setTurn(2)
+    store.setPhase('reinforcement')
+    const locked = toConsoleUnit({
+      record: pickSovietDivision(),
+      instanceId: 'ru-slow-close',
+      hex: { col: 36, row: 13 },
+      side: 'soviet',
+    })
+    locked.locked = true
+    locked.slowMobilizationArmy = '30th'
+    store.units.push(locked)
+    armSlowSegment(store)
+
+    const map = useMapViewStore()
+    expect(map.sessionStep?.id).toBe('reinforce:slow')
+    expect(map.cancelSession()).toBe(true)
+    expect(map.session).toBeNull()
+  })
 
   it('2.4：轴方增援阶段不出现慢动员 UI（按侧 + 编制双重过滤）', () => {
     const store = newStore()
@@ -275,8 +334,18 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(panel).not.toContain('type="checkbox"')
     expect(panel).not.toMatch(/慢动员[\s\S]{0,400}:items="rebuildUnitItems/)
 
-    // ④ 苏方增援阶段恢复可见；离开增援阶段即收起
+    // ④ 苏方增援阶段：没有可解锁师时同样不出段（德军那枚不能把它顶出来）；有锁定师才恢复可见
     store.setActiveSide('soviet')
+    expect(store.slowMobilizationVisible).toBe(false)
+    const sovietLocked = toConsoleUnit({
+      record: pickSovietDivision(),
+      instanceId: 'ru-slow-visible',
+      hex: { col: 36, row: 13 },
+      side: 'soviet',
+    })
+    sovietLocked.locked = true
+    sovietLocked.slowMobilizationArmy = '30th'
+    store.units.push(sovietLocked)
     expect(store.slowMobilizationVisible).toBe(true)
     store.setPhase('movement')
     expect(store.slowMobilizationVisible).toBe(false)
@@ -296,6 +365,17 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     unit.locked = true
     store.units.push(unit)
 
+    // 本回合确有应解锁的合法师 ⇒ 慢动员段才会出现；随后验证无归属者仍被拒
+    const anchor = toConsoleUnit({
+      record: pickSovietDivision(),
+      instanceId: 'ru-slow-anchor',
+      hex: { col: 36, row: 13 },
+      side: 'soviet',
+    })
+    anchor.locked = true
+    anchor.slowMobilizationArmy = '30th'
+    store.units.push(anchor)
+
     armSlowSegment(store)
     expect(store.unlockSlowMobilizationNow('ru-unverifiable')).toBe(false)
     expect(unit.locked).toBe(true)
@@ -306,6 +386,16 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     store.setActiveSide('soviet')
     store.setTurn(2)
     store.setPhase('reinforcement')
+    // 本回合有应解锁的 30th 锁定师 ⇒ 慢动员段才成立（无活则不占流程条）
+    const locked = toConsoleUnit({
+      record: pickSovietDivision(),
+      instanceId: 'ru-slow-order',
+      hex: { col: 36, row: 13 },
+      side: 'soviet',
+    })
+    locked.locked = true
+    locked.slowMobilizationArmy = '30th'
+    store.units.push(locked)
     // 用户 2026-12-07：到达与掷骰合并成一窗两屏 ⇒ 一段两格（到达屏 / 掷骰放置屏），段头不再分开
     const ids = store.playerSegmentSteps.map((step) => step.id)
     expect(ids).toEqual([
@@ -319,11 +409,20 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     // 合并段（到达屏 / 掷骰屏）：慢动员不归这里 ⇒ 收束入口直接拒绝
     expect(store.segmentStep?.id).toBe('reinforcement.arrival')
     expect(store.endSlowMobilizationSegmentNow()).toBe(false)
+
+    // 慢动员段：当日有 1 枚锁定师、配额 2 ⇒ 应解锁 1，未提交不得收束
+    expect(store.setSegmentStepIndex(slowAt)).toBe(true)
+    expect(store.segmentStep?.id).toBe('reinforcement.slowMobilization')
+    expect(store.slowMobilizationOutstanding()).toBe(true)
+    expect(store.endSlowMobilizationSegmentNow()).toBe(false)
+
+    // 回到达屏走收束（这里放弃手牌 ⇒ 2.3 的慢动员例外生效）
+    expect(store.setSegmentStepIndex(0)).toBe(true)
     expect(store.endArrivalSegmentNow(true)).toBe(true)
     expect(store.segmentStep?.id).toBe('reinforcement.replRoll') // 同窗换第二屏，段未推进
     expect(store.endSlowMobilizationSegmentNow()).toBe(false)
 
-    // 慢动员段：同日无锁定师 ⇒ 无未用满配额，收束成立，并推进到重建段
+    // 已放弃本回合增援 ⇒ 2.3 例外：慢动员可以整段跳过，推进到重建段
     expect(store.setSegmentStepIndex(slowAt)).toBe(true)
     expect(store.segmentStep?.id).toBe('reinforcement.slowMobilization')
     expect(store.endSlowMobilizationSegmentNow()).toBe(true)

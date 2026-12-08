@@ -14378,6 +14378,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
      * 故这里改用 `breakoutCandidates`（已含 `canBreakout` 结论）是否有 `ok` 的；
      * 另：有待返场单位（`breakoutReturns`）时也算有活（要把它们按 13.6b 放回）。
      */
+    // 专规 2.4：有活＝表 2-2 今日仍有应解锁的师；没有配额/锁定师则整段跳过
+    if (step.id === 'reinforcement.slowMobilization') return slowMobilizationOutstanding()
     if (step.id === 'movement.breakout') {
       return (
         breakoutCandidates.value.some((candidate) => candidate.ok) ||
@@ -17807,13 +17809,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   }
 
   /**
-   * 专规 2.4：慢动员是**苏联专规**（只对到达卡标注 `30/28/24 Army HQ (see 2.4)` 的苏军集团军生效）
-   *
-   * 用户 2026-11-07 ②：**轴方增援阶段不该出现慢动员 UI**，更不该把德军算子列进「锁定哪一枚」。
-   * 故面板可见性只看「苏方 + 增援阶段」；候选列表另有"侧 + 编制（30/28/24 归属）"双重过滤。
+   * 专规 2.4：慢动员是苏方专规；可见性＝「苏方 + 增援阶段 + 本回合有活（表 2-2 应有解锁数 > 0）」。
+   * 首回合 7.08 等无配额回合整段不出；候选另有"侧 + 编制"双重过滤。
    */
   const slowMobilizationVisible = computed<boolean>(
-    () => activeSide.value === 'soviet' && phase.value === 'reinforcement',
+    () => phase.value === 'reinforcement' && slowMobilizationOutstanding(),
   )
 
   /**
