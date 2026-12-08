@@ -298,6 +298,26 @@ describe('Ⓐ 15.1：一笔整备完成后，入口与中间态一起收束', ()
   })
 })
 
+describe('Ⓐ 15.1：付款窗关闭即取消支付', () => {
+  it('★ 已选补给站后关闭小窗 ⇒ 不得把整备留在无按钮的 pay 中间态', () => {
+    const s = refitStage()
+    expect(s.workbench.beginRefitNow('base-1')).toBe(true)
+    s.workbench.toggleRefitAircraft('air-0')
+    expect(s.workbench.confirmRefitSelectionNow()).toBe(true)
+    expect(s.workbench.pickRefitPayDump(s.workbench.refitPayDumps[0]!.id)).toBe(true)
+    expect(s.workbench.refitStage).toBe('pay')
+
+    // 付款按钮长在小窗里；关窗后若仍停在 pay，玩家就再也点不到「确认支付」
+    s.mapView.openPopup(CORE_HEX, 10, 10, 'content')
+    s.mapView.closePopup()
+
+    expect(s.workbench.refitBase).toBeNull()
+    expect(s.workbench.refitStage).toBeNull()
+    expect(s.workbench.airInputs.refitDumpId).toBeNull()
+    expect(s.workbench.refitDoneBases).toEqual([])
+  })
+})
+
 describe('Ⓐ 15.1 实走（2026-11-17）：整备小窗要有完整三步，不能停在空名册', () => {
   it('★ 右键不再单开整备；整备从小窗基地卡（同一 store 入口）开始', () => {
     const s = refitStage()

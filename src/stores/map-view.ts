@@ -5446,6 +5446,13 @@ export const useMapViewStore = defineStore('mapView', () => {
    *   右键菜单等其它浮层的开合不碰摊开态）。
    */
   function closePopup(): void {
+    /*
+     * 15.1B（2026-12-09 实走）：付款窗一关就等于取消支付。
+     *
+     * 「确认支付」按钮长在整备小窗里；修前关窗只清 `popup`，`refitStage` 仍是 `pay`，
+     * 高亮与已选站还挂着，但按钮随窗消失 ⇒ 玩家卡在付补给、只能重开整备。
+     */
+    if (workbench.refitBase !== null) workbench.cancelRefitNow()
     const closed = popup.value
     popup.value = null
     contextTargets.value = []
