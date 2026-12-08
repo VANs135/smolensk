@@ -105,9 +105,13 @@ describe('B38 / v32：初设框钉右侧整高 sheet + 落满给「完成初设�
     expect(queue).toMatch(/\.queue\s*\{[^}]*top:\s*0/s)
   })
 
-  it('★ 落满（`allPlaced`）⇒ 收起列表、就地给「完成初设」按钮（调 `startGameNow`）', () => {
+  it('★ 本方落齐 ⇒ 收起列表、就地给「确认 / 完成初设」（调分方确认或 startGameNow）', () => {
     expect(queue).toContain('const allPlaced = computed(() => setup.placementsComplete)')
-    expect(queue).toContain('v-show="!allPlaced"')
+    // 2026-12-08：列表收起看**本方**；全局再交给收束键（苏联先布设时全局恒假）
+    expect(queue).toContain('v-show="!currentSidePlaced"')
+    expect(queue).toContain(
+      'const currentSidePlaced = computed(() => setup.currentSidePlacementsComplete)',
+    )
     expect(queue).toContain('@click="setup.startGameNow()"')
     expect(queue).toContain('完成初设')
     // 初设收束后本框由视图的条件移除（"结束后自动关"；抽签已改为确认时自动执行）

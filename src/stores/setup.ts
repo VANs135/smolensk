@@ -4446,6 +4446,23 @@ export const useSetupStore = defineStore('setup', () => {
   const initialPlacementsComplete = computed(
     () => placementsComplete.value && setupSideCursor.value === null,
   )
+  /**
+   * **当前布设方**是否已落齐（用户 2026-12-08：苏联先布设时「确认」消失）
+   *
+   * `placementsComplete` 要求双方全部落齐（收束开局用）。剧本 1 先布设方是苏联，
+   * 苏联落完时轴心仍是空的 ⇒ 它恒为假；底栏拿它当「确认本方」的闸，
+   * 于是苏联窗口只剩空段条 + 「自动放置」，没有换手入口。
+   * 换手只看本方（与 `confirmSideSetup` 同一判据），全局完成仍归 `placementsComplete`。
+   */
+  const currentSidePlacementsComplete = computed(() => {
+    const current = setupSideCursor.value
+    if (current === null) return placementsComplete.value
+    return (
+      !boardResetPending.value &&
+      currentSideSetupBlocker.value === null &&
+      sidePendingCount(current) === 0
+    )
+  })
 
   function captureSetup(): unknown {
     return JSON.parse(
@@ -4629,6 +4646,7 @@ export const useSetupStore = defineStore('setup', () => {
     completedPlacements,
     initialPlacementsComplete,
     placementsComplete,
+    currentSidePlacementsComplete,
     finished,
     beginSelfPlacement,
     beginAirPlacement,

@@ -108,7 +108,7 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
 
   it('★ 底行只剩「自动放置」与唯一主键（v32 / §3.2 / 样稿 p114）', () => {
     expect(queue).toMatch(
-      /v-else-if="[\s\S]*?setup\.currentSideSetupBlocker === null[\s\S]*?allPlaced[\s\S]*?"/,
+      /v-else-if="[\s\S]*?setup\.currentSideSetupBlocker === null[\s\S]*?currentSidePlaced[\s\S]*?"/,
     )
     // 底行不再报「待落位数」、不再挂空军槽与名册
     expect(queue).not.toContain('待落位')

@@ -97,5 +97,7 @@ describe('PVE 初设：交棒与单方窗口', { timeout: 30_000 }, () => {
     expect(queue).toContain('setup.sideQueue')
     expect(queue).toContain('cursorSide')
     expect(queue).toContain('queue__wait')
+    // 用户 2026-12-08：换手的「确认」只看本方；不得再用全局 placementsComplete 挡苏联先布设
+    expect(queue).toContain('setup.currentSidePlacementsComplete')
   })
 })

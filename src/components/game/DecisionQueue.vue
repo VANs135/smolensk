@@ -261,6 +261,14 @@ const placing = computed(() => setup.placing)
 const allPlaced = computed(() => setup.placementsComplete)
 
 /**
+ * 当前布设方是否已落齐（用户 2026-12-08：苏联先布设时「确认」按钮消失）
+ *
+ * 「确认」是**换手**，只看本方；`allPlaced`（全局）留给收束开局。
+ * 剧本 1 先布设方是苏联，苏联落完时轴心还没动 ⇒ 全局恒假，换手按钮被一起藏掉。
+ */
+const currentSidePlaced = computed(() => setup.currentSidePlacementsComplete)
+
+/**
  * M3（用户 2026-11-16；2026-11-18 更正）：初设收束的**唯一主入口**
  *
  * 剧本页的编队抽取是纯机械动作 ⇒ 「完成初设」这一下就自动抽签+处置+开局，
@@ -508,7 +516,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
         -->
 
         <!-- 当前段手牌：只有这一段铺开，其余段收在段条里 -->
-        <div v-show="!allPlaced" class="queue__hand" :data-hand="activeRow.key">
+        <div v-show="!currentSidePlaced" class="queue__hand" :data-hand="activeRow.key">
           <!--
           飞机：四个面分区（激活/未激活 × 完好/减损）。
           点某一枚 ⇒ 地图高亮合法基地格，且该枚上方出现「入盒」；点格落位，点「入盒」进图外盒。
@@ -685,7 +693,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
           cursorWindowForViewer &&
           cursorSide !== null &&
           setup.currentSideSetupBlocker === null &&
-          allPlaced
+          currentSidePlaced
         "
         type="button"
         class="queue__foot-btn queue__foot-btn--main"
