@@ -151,6 +151,8 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     expect(queue).toMatch(/\.queue__foot-btn--online-dim\s*\{/)
     // 压暗时点击仍走 onOnlineStartClick 给原因，不静默
     expect(queue).toContain('@click="onOnlineStartClick()"')
+    // 联机初设期不再让 setupPrimary 另出一枚同名「开始游戏」
+    expect(queue).toContain("if (online.active && online.stage === 'setup') return null")
     // 按钮文案统一为「开始游戏」，不再按 waiting 换成「等待对方布设…」
     expect(gate).toContain("label: '开始游戏'")
     expect(gate).not.toContain("label: '等待对方布设…'")

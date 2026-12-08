@@ -310,6 +310,11 @@ const waitingOnlineHost = computed<boolean>(
 
 const setupPrimary = computed<{ label: string; run: () => void } | null>(() => {
   if (!canFinishOnlineSetup.value) return null
+  /*
+   * 联机初设期收束只走房主的「开始游戏」闸口：这里再给一枚同名主键，
+   * 房主端就可能同屏出现两个「开始游戏」（旧档 setupConfirmed 但未建会话时尤甚）。
+   */
+  if (online.active && online.stage === 'setup') return null
   if (setup.setupStartEntryVisible) {
     return { label: '开始游戏', run: () => setup.startGameNow() }
   }
