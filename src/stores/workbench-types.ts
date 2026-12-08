@@ -763,9 +763,18 @@ export interface SpecialCombatPending {
  * 一律由引擎裁定（`air-interaction.ts`）。
  */
 export interface AirInputs {
-  /** 14.1f：天气是否允许飞行（受限飞行一律禁飞） */
+  /**
+   * 14.1f：天气是否允许飞行。
+   *
+   * 2026-12-08：本作天气只有正常 / 受限两档（专规 1.5），没有「完全禁飞」⇒ 恒为 true；
+   * 面板也不再有手动开关，保留字段只为引擎规则面完整。
+   */
   flyingAllowed: boolean
-  /** 14.7d：天气是否「正常」（专规 3.2a 轴方低空扫射的前提） */
+  /**
+   * 14.7d：天气是否「正常」（专规 3.2a 轴方低空扫射的前提）
+   *
+   * 2026-12-08：不再由面板手动勾，唯一来源是记录轨天气标记（`workbench` 的 watch 同步）。
+   */
   weatherNormal: boolean
   /** 14.2f-A：任务格（`列.行`文本） */
   targetHexText: string
@@ -804,10 +813,6 @@ export interface AirInputs {
   flakDie: number | null
   /** 14.2f-E：14.4f 的损失归属骰（留空＝自动掷） */
   lossDie: number | null
-  /** 14.4e：目标格内有 HQ（+1） */
-  targetHasHQ: boolean
-  /** 14.4e：目标格印刷防空值 */
-  printedFlakValue: number
   /** 14.2f-F：任务本身的结果说明（由玩家记入，如 C7 的轰炸结论） */
   missionNote: string
   /** 15.1B：本次整备请求的架数（逐基地操作） */

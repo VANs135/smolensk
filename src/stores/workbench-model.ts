@@ -2337,7 +2337,7 @@ export function canReleaseReserveNow(
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-/** C9：本次空军交互的初始输入（数值一律由玩家填入，界面不代猜） */
+/** C9：本次空军交互的初始输入（14.4e 的 HQ / 印刷防空值已改为盘面自动判定，不再在此留字段） */
 export function createAirInputs(): AirInputs {
   return {
     flyingAllowed: true,
@@ -2352,8 +2352,6 @@ export function createAirInputs(): AirInputs {
     interceptLossDie: null,
     flakDie: null,
     lossDie: null,
-    targetHasHQ: false,
-    printedFlakValue: 0,
     missionNote: '',
     refitCount: 1,
     refitAircraftIds: [],

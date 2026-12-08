@@ -654,29 +654,13 @@ const displayedBases = computed(() => {
             <BaseButton variant="secondary" size="sm" @click="workbench.beginAirTargetHexPickNow()">
               在地图上点选任务格
             </BaseButton>
-            <!-- 14.4e：防空的这两项修正随任务宣布一并给出（防空在抵达后自动结算，不再另设输入步） -->
-            <label class="field">
-              <input v-model="workbench.airInputs.targetHasHQ" type="checkbox" />
-              目标格有 HQ（14.4e +1）
-            </label>
-            <label class="field">
-              印刷防空值（14.4e）
-              <UiField
-                v-model="workbench.airInputs.printedFlakValue"
-                class="input num"
-                type="number"
-                min="0"
-                stepper
-              />
-            </label>
-            <label class="field">
-              <input v-model="workbench.airInputs.flyingAllowed" type="checkbox" />
-              天气允许飞行（14.1f）
-            </label>
-            <label class="field">
-              <input v-model="workbench.airInputs.weatherNormal" type="checkbox" />
-              天气正常（14.7d/专规 3.2a）
-            </label>
+            <!--
+              用户 2026-12-08：这张窗里的手动修正全部删掉，交给盘面自动判 ——
+              · 目标格有无 HQ：由该格单位自动判定（`airTargetHasHQ`，14.4e +1）；
+              · 印刷防空值：本作地图根本不印 flak（TEC 只有 hedgehog「1」圆标）⇒ 恒为 0；
+              · 天气允许飞行：本作只有正常 / 受限两档（专规 1.5），没有完全禁飞 ⇒ 恒真；
+              · 天气正常：由记录轨的天气标记自动同步（`workbench` 的 watch），底行随时可读。
+            -->
           </div>
           <!--
             用户 2026-11-12：所有主动任务都从目标右键发起，窗内**按基地分组**列参战机（含图外盒）。

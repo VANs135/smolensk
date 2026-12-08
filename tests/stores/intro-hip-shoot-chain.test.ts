@@ -164,7 +164,6 @@ describe('Vitebsk 低空扫射全链实点（14.2f A→G）', () => {
     // 防空按 14.4 掷骰：夹具给定 2 骰 12 + 损失骰 1 ⇒ 命中（14.4f 落 1 点军力）
     workbench.airInputs = {
       ...workbench.airInputs,
-      printedFlakValue: 3,
       flakDie: 12,
       lossDie: 1,
     }
@@ -180,6 +179,21 @@ describe('Vitebsk 低空扫射全链实点（14.2f A→G）', () => {
       lossAircraftId: 'hip-1',
     })
     expect(workbench.airUnits.find((air) => air.instanceId === 'hip-1')?.steps).toBe(1)
+  })
+
+  it('14.4e：目标格有 HQ 由该格单位自动判定（+1），不再手勾', async () => {
+    const { workbench, mapView } = await openIntroNormalWeather()
+    const hq = unitChoices('soviet').find((record) => (record.specialized ?? []).includes('hq'))!
+    workbench.units.push(
+      toConsoleUnit({ record: hq, instanceId: 'hq-1', hex: DEFENDER_HEX, side: 'soviet' }),
+    )
+    expect(mapView.openUnitContext(DEFENDER_HEX, 'def-1', { x: 0, y: 0 })).toBe(true)
+    expect(mapView.openContextAction('def-1', 'ops.hipShoot')).toBe(true)
+    // 2 骰 10 ＋ HQ 修正 1 ＝ 11 ⇒ 恰好命中；若没自动判出 HQ 则是 10 ⇒ 未命中
+    workbench.airInputs = { ...workbench.airInputs, flakDie: 10, lossDie: 1 }
+    workbench.toggleAirMissionUnit('hip-1')
+    expect(mapView.advanceOpsFlow()).toBe(true)
+    expect(workbench.airState?.flak).toMatchObject({ applies: true, drm: 1, hit: true })
   })
 
   it('★ 有合格拦截机时停在 D 步（不自动跳过），应答后才进防空与结算', async () => {
@@ -335,7 +349,6 @@ describe('Vitebsk 低空扫射全链实点（14.2f A→G）', () => {
     expect(mapView.openContextAction('def-1', 'ops.hipShoot')).toBe(true)
     workbench.airInputs = {
       ...workbench.airInputs,
-      printedFlakValue: 3,
       flakDie: 12,
       lossDie: 1,
     }

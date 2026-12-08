@@ -29,6 +29,7 @@ import { createAirSupplyDomain } from './air-supply'
 import { createAirUnitTransitDomain } from './air-unit-transit'
 import { createAirTransferDomain } from './workbench-air-transfer'
 import type { SpDump } from './supply-types'
+import { isHqUnit } from './workbench-shared'
 import type { SettlementRecordInput } from './workbench-core'
 import {
   airCombatRatingOf,
@@ -824,6 +825,18 @@ export function createAirDomain(ports: AirDomainPorts) {
   const airMissionOwnsBarrage = computed<boolean>(() => {
     const barrage = barrageState.value
     return barrage !== null && airMissionDomain.ownsBarrage(barrage)
+  })
+
+  /**
+   * C9：任务格内**有没有指挥部**（14.4e +1）
+   *
+   * 用户 2026-12-08：不再由面板手勾，改按目标格的单位数据判定（`isHqUnit`：specialized 含
+   * `hq` 或带印值投递距离）。进行中的任务以 `airState.targetHex` 为准，与拦截候选同口径。
+   */
+  const airTargetHasHQ = computed<boolean>(() => {
+    const hex = airTargetHex.value ?? airState.value?.targetHex ?? null
+    if (hex === null) return false
+    return units.value.some((unit) => sameHex(unit.hex, hex) && isHqUnit(unit))
   })
 
   /** C9：任务格的空军基地等级（14.4e 的 +# 项；简易机场为 0，15.2F） */
@@ -2161,11 +2174,12 @@ export function createAirDomain(ports: AirDomainPorts) {
       inEnemyPatrolZone: inPatrolZone,
       missionHasFighter: airMissionHasFighter.value,
       missionAircraft,
-      targetHasHQ: inputs.targetHasHQ,
+      // 14.4e：目标格有无 HQ 由该格单位自动判定（2026-12-08 起不再手勾）
+      targetHasHQ: airTargetHasHQ.value,
       targetAirBaseLevel: airTargetBaseLevel.value,
       // 15.2F：简易机场不能提供任何防空值（14.4e 的基地那一项由 15.0b-B 的唯一实现给出）
       targetBaseIsAirstrip: airTargetBaseIsAirstrip.value,
-      printedFlakValue: inputs.printedFlakValue,
+      // 14.4e「地图印刷防空值」：本作地图不印 flak（TEC 只有 hedgehog 圆标）⇒ 恒为 0，无输入口
       // 14.4e：运输破坏在敌方巡逻区内再 +1（与同组修正累计）
       ...(state.kind === 'trainbusting' && inPatrolZone ? { trainbustingInPatrolZone: true } : {}),
       die2d6,
