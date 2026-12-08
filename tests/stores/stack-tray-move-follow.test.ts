@@ -104,9 +104,10 @@ describe('堆叠栏跟随移动中的这一堆', () => {
 
     expect(mapView.selectStackChip(b.instanceId)).toBe(true)
     expect(workbench.moveInteraction?.finished).toBe(true)
-    // 结束即收窗（不留「移动工具就绪」）
+    // 结束即收窗（不留「移动工具就绪」），栏也一并收起
     expect(mapView.session).toBeNull()
     expect(mapView.stackTrayMovingIds).toEqual([])
+    expect(mapView.stackTrayTokens).toEqual([])
   })
 
   it('★ 待开拔清单被点空 ⇒ 只清名单、作业还在；点回即恢复（2026-12-06）', () => {
@@ -143,7 +144,7 @@ describe('堆叠栏跟随移动中的这一堆', () => {
     expect(a.hex).toEqual(step)
   })
 
-  it('★ 2026-12-06：收束时锚点停在空格 ⇒ 栏跟着本次移动的单位落到它的格', () => {
+  it('★ 2026-12-08：收束 ⇒ 栏自动收起；点它停下的那一格 ⇒ 栏重新出来', () => {
     const { workbench, mapView } = newStores()
     const a = place(workbench, legRecord('axis'), START, 'axis', 'a1')
     workbench.setStackSelect(true)
@@ -156,15 +157,21 @@ describe('堆叠栏跟随移动中的这一堆', () => {
     workbench.clickHex(step)
     expect(a.hex).toEqual(step)
 
-    /*
-     * 实机形态：开拔前点过别的空格，展开锚点还停在起始格（此时已空），栏一条也列不出来 ——
-     * 「工兵原地突袭把参突者打光、就地收束（8.1a）」走的是同一条收束路。
-     */
+    // 开拔前点过别的空格，展开锚点还停在起始格（此时已空）
     mapView.expandedStack = { hex: START, page: 0 }
 
     expect(mapView.selectStackChip(a.instanceId)).toBe(true)
     expect(workbench.moveInteraction?.finished).toBe(true)
-    // 收束那一下把锚点切到这一枚此刻所在的格 ⇒ 栏不再凭空消失
+    /*
+     * 用户 2026-12-07 PvE 实测缺陷①：单位行动完 ⇒ 栏必须自动收起。
+     * 修前这里反把锚点挪到最终格，栏继续挂在屏上，下一击点新格又被 finished 交互吞掉。
+     */
+    expect(mapView.activeHex).toBeNull()
+    expect(mapView.stackTrayTokens).toEqual([])
+
+    // 想再看这一堆：点它停下的那一格即可（同一击走常规摊开，栏跟着新格）
+    mapView.onHexClick(step, { x: 400, y: 300 }, { x: 0, y: 0 }, 1)
+    expect(mapView.activeHex).toEqual(step)
     expect(mapView.stackTrayTokens.map((token) => token.id)).toEqual([a.instanceId])
   })
 

@@ -1817,6 +1817,8 @@ export const useMapViewStore = defineStore('mapView', () => {
    */
   function onHexDoubleClick(hex: HexRef, world: { x: number; y: number }, scale: number): boolean {
     if (onlineViewerReadOnly.value) return false
+    // 2026-12-08：已结束的移动与单击同口径——先收掉，再按闲置态双击
+    if (workbench.moveInteraction?.finished === true) workbench.dismissFinishedMoveNow()
     const interaction = workbench.moveInteraction
     if (interaction === null && !isIdleForStack()) return false
     const token = hitHexToken({
@@ -2333,32 +2335,23 @@ export const useMapViewStore = defineStore('mapView', () => {
   }
 
   /*
-   * 2026-12-06（实机日志 469 条）：**突袭/移动一收束，堆叠栏跟着这一堆落到最终格**
+   * 2026-12-08（用户 2026-12-07 PvE 实测）：**一次移动收束 ⇒ 堆叠栏一并收起**
    *
-   * 栏的来源只有两处：移动中的 `stackTrayMovingIds`，与静止时的 `expandedStack / popup`。
-   * 实机里「工兵原地突袭」把参突单位打光后（8.1a 就地收束），栏立刻回落到开拔前摊开的
-   * 那一格 —— 往往是点过的空格，于是整条消失，只能右键某个单位打开小窗、借 `popup`
-   * 把锚点补回来。
-   * 这里只补收束那一下：当前锚点已经没东西可列时，才把展开格切到本次移动单位此刻
-   * 所在的格；无一幸存则回起始格。已有内容时不打扰既有点选。
+   * 修前这里反着做：收束那一下把锚点挪到「本次移动单位此刻所在的格」，栏于是继续挂在屏上。
+   * 实机观感是「单位行动完了，栏还停在上一堆」；而随后点新格时，`isIdleForStack()` 又因
+   * `moveInteraction` 仍是 `finished` 的旧对象而判成"有交互"，那一击被 `clickHex` 的
+   * 惰性收尾吞掉 ⇒ 新格也不出栏（必须长按某枚、借 `popup` 的锚点补回来）。
+   *
+   * 现在的口径：收束＝这一格不再需要栏。点新格由 `onHexClick` 的常规摊开/开窗重新建锚点；
+   * 想再看刚停下的那一堆，点它所在的格即可（同一条点格路径）。
    */
   watch(
     () => workbench.moveInteraction,
     (next, prev) => {
       if (next === null || next.finished !== true) return
       if (prev !== null && prev !== undefined && prev.finished === true) return
-      const anchorHex = activeHex.value ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
-      if (anchorHex !== null && stackTokensAt(anchorHex).length > 0) return
-      let hex: HexRef | null = null
-      for (const id of next.unitIds) {
-        const unit = workbench.units.find((item) => item.instanceId === id)
-        if (unit !== undefined) hex = unit.hex
-      }
-      if (hex === null) hex = next.start
-      if (stackTokensAt(hex).length === 0) return
-      expandedStack.value = { hex: { col: hex.col, row: hex.row }, page: 0 }
-      // 2026-12-07：栏的锚点也一并落到最终格（否则栏仍盯着开拔前那一格，整条消失）
-      activeHex.value = { col: hex.col, row: hex.row }
+      expandedStack.value = null
+      activeHex.value = null
       stackSelection.value = []
     },
     { flush: 'sync' },
@@ -5665,6 +5658,18 @@ export const useMapViewStore = defineStore('mapView', () => {
       closePopup()
       return
     }
+    /*
+     * 2026-12-08（用户 2026-12-07 PvE 实测）：**上一笔移动已结束（finished）⇒ 这一击先把它收掉再干活**
+     *
+     * 修前 `moveInteraction` 在 `finishMove` 后仍以 `finished: true` 留在 store 里：
+     *   · `isIdleForStack()` 判成"还有交互" ⇒ 点新格不走摊开/开窗分支，`activeHex` 不更新；
+     *   · 只有 `clickHex` 里那句惰性 `clearMoveInteraction()` 在末尾收尾 —— 那一击已经用掉了。
+     * 于是观感＝"行动完后点新格不出堆叠栏"，要点第二次（或长按某枚借 `popup` 的锚点）才出。
+     *
+     * 这里在入口处先把已结束的交互收掉（只收会话，不回滚：提交语义仍由 `finishMove` 保证），
+     * 同一击继续按"闲置态点格"分派 ⇒ 新格的摊开/开窗/单枚设施捷径都能正常写 `activeHex`。
+     */
+    if (workbench.moveInteraction?.finished === true) workbench.dismissFinishedMoveNow()
     /*
      * 条 6（R3）：突围环节**点可突围的单位即自动结算**（12.8e）。
      * 排在 `handleStackClick` 之前：本环节不进"展开/选枚"那一套，点格直接当作"对这枚突围"——

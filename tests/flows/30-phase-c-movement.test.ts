@@ -274,24 +274,26 @@ describe('Ⓒ 移动链路端到端（6.1：选子 → 范围 → 逐格 → 结
     expect(store.moveInteraction?.finished).toBe(true)
     expect(unit.movementEnded).toBe(true)
 
-    // ③ 已结束：撤销一步 / 放弃整段都不可用，强行调用也不动盘面
-    expect(store.canUndoStep).toBe(false)
-    expect(store.canAbortMove).toBe(false)
-    expect(store.undoBlockedReason).toContain('结束即提交')
-    store.cancelWholeMove()
-    store.undoLastStep()
-    expect(unit.hex).toEqual(hexAfterEnd)
-    expect(unit.mpSpent).toBe(mpAfterEnd)
-    expect(store.moveInteraction?.finished).toBe(true)
-
-    // ④ 结束即收窗：会话自动消失，单位仍停在结束时的格与 MP（不再靠“关窗”收束）
+    // ③ 已结束：收窗不回滚（地图会话自动消失）
     const mapView = useMapViewStore()
     expect(mapView.session).toBeNull()
     expect(mapView.cancelSession()).toBe(false)
     expect(unit.hex).toEqual(hexAfterEnd)
     expect(unit.mpSpent).toBe(mpAfterEnd)
     expect(unit.movementEnded).toBe(true)
-    expect(store.moveInteraction?.finished).toBe(true)
+
+    /*
+     * ④ 用户 2026-12-08 实测口径：结束不是撤销的终点 —— 只要没掷骰，仍可退回最后一步。
+     */
+    expect(store.canUndoStep).toBe(true)
+    expect(store.canAbortMove).toBe(true)
+    expect(store.undoBlockedReason).toBeNull()
+    expect(store.undoLastStep()).toBe(true)
+    expect(unit.hex).toEqual(CORE_HEX)
+    expect(unit.mpSpent).toBe(0)
+    expect(unit.movementEnded).toBe(false)
+    expect(store.moveInteraction?.finished).toBe(false)
+    expect(store.moveInteraction?.steps).toHaveLength(0)
   })
 
   it('6.3a / 11.0a：E 段与 G 段由引擎按「谁可动」拦下不合格单位', () => {

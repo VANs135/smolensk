@@ -1176,10 +1176,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   const canUndoOperation = computed<boolean>(() => {
     const entry = undoTrail.value[undoTrail.value.length - 1]
     if (entry === undefined || entry.scope !== undoScopeKeyOf()) return false
-    // 移动类：本次移动已结束（=提交）⇒ 栈顶这两族不再可撤
+    // 2026-12-08（用户实测口径）：只有交互已收走才不可撤（那时没有可还原的锚点）；
+    // 「结束移动（finished）」不算 —— 只要本笔没掷骰，仍可退回最后一步（见 `undoLastStep`）。
     if (
       (entry.family === 'move.step' || entry.family === 'transport') &&
-      (moveInteraction.value === null || moveInteraction.value.finished)
+      moveInteraction.value === null
     )
       return false
     // 用户 2026-11-20：封账只压住它之前落在**同一作用域**的笔；之后的新操作照常可撤
@@ -1212,13 +1213,13 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       pushLog('warning', '上一环节的操作已封存，不能再撤销', '6.1')
       return false
     }
-    // 移动类：结束移动＝提交（用户 2026-11-18）⇒ 之后不再回退
+    // 2026-12-08（用户实测口径）：交互已收走 ⇒ 位置已提交，没有可还原的移动锚点
     if (
       (entry.family === 'move.step' || entry.family === 'transport') &&
-      (moveInteraction.value === null || moveInteraction.value.finished)
+      moveInteraction.value === null
     ) {
       dropUndoBySeq(entry.seq)
-      pushLog('warning', '本次移动已结束（6.1）：结束即提交，不能再撤销', '6.1')
+      pushLog('warning', '本次移动已收束（6.1）：结束后的收窗即提交，不能再撤销', '6.1')
       return false
     }
     /*
@@ -4609,11 +4610,19 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * 与移动步共用「撤销一步」：只有装卸发生在**最后一个移动步之后**时才先退它；
    * 否则返回 false，让 `undoLastStep()` 先退移动（按发生顺序）。
    */
+  /** 2026-12-08：一次移动里"真正的步数"（不含 6.1 结尾那条 `kind:'end'`，13.2f 对账用） */
+  function effectiveMoveStepCount(): number {
+    const steps = moveInteraction.value?.steps ?? []
+    let count = steps.length
+    while (count > 0 && steps[count - 1]?.kind === 'end') count -= 1
+    return count
+  }
+
   function undoTransportHandlingNow(): boolean {
     if (moveUndoSealReasonNow() !== null) return false
     const entry = transportHandlingUndo.value[transportHandlingUndo.value.length - 1]
     if (entry === undefined) return false
-    const currentSteps = moveInteraction.value?.steps.length ?? 0
+    const currentSteps = effectiveMoveStepCount()
     if (entry.stepsAt !== currentSteps) return false
     const ok = revertTransportHandlingEntry(transportHandlingUndo.value.length - 1)
     if (ok) dropUndoOf('transport')
@@ -6662,6 +6671,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   /** C5：清空本次移动交互（选子变化 / 换阶段 / 换方 / 重置时调用） */
   function clearMoveInteraction(): void {
+    /*
+     * 2026-12-08（用户实测口径）：交互收走＝这一刻才提交（装卸账封存挪到这里；
+     * 结束移动之后仍可撤，先封账会让"还 MP 不退 SP"变成白拿装载）。
+     */
+    sealTransportHandlingForCommit()
     moveInteraction.value = null
     movePick.value = null
     moveBlocked.value = null

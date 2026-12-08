@@ -119,6 +119,37 @@ describe('堆叠栏：点枚 / 点空白都出栏（2026-12-07）', () => {
     expect(mapView.selectStackChip(a.instanceId)).toBe(true)
   })
 
+  it('★ 2026-12-08：移动收束后点**新**格，第一击就出那一格的栏（不再被惰性收尾吞掉）', () => {
+    const { workbench, mapView } = newStores()
+    const a = place(workbench, START, 'a1')
+    // 隔壁一格站着另一枚（本回合还没动过）
+    const next: HexRef = { col: START.col + 1, row: START.row }
+    const c = place(workbench, next, 'c1')
+
+    mapView.onHexClick(START, { x: 400, y: 300 }, hexCanvasPoint(START), 1)
+    expect(mapView.session?.kind).toBe('move')
+    expect(workbench.confirmMovePick()).toBe(true)
+    workbench.clickHex(next)
+    expect(a.hex).toEqual(next)
+
+    workbench.finishMove()
+    expect(workbench.moveInteraction?.finished).toBe(true)
+    expect(mapView.activeHex).toBeNull()
+
+    /*
+     * 用户 2026-12-07 PvE 实测缺陷②③：
+     * 修前 `moveInteraction` 以 `finished:true` 留在 store ⇒ `isIdleForStack()` 判成"有交互"，
+     * 这一击走 `clickHex` 的惰性收尾（只清会话），`activeHex` 不动 ⇒ 栏不出；
+     * 只能长按某一枚（借小窗锚点）才补回来，还要再点栏内算子才留住。
+     * 现在：入口先收掉已结束的交互，同一击继续按闲置态分派。
+     */
+    mapView.onHexClick(next, { x: 400, y: 300 }, hexCanvasPoint(next), 1)
+    expect(mapView.activeHex).toEqual(next)
+    expect(mapView.stackTrayTokens.length).toBeGreaterThan(0)
+    // 这一格此时只剩 c1 还能开拔（a1 本回合已停下）
+    expect(mapView.stackTrayTokens.map((token) => token.id)).toContain(c.instanceId)
+  })
+
   it('★ 初设收尾（`setup.finished`）⇒ 锚点清空，开局首屏不挂初设期点过的格', async () => {
     setActivePinia(createPinia())
     useSetupStore().finished = false

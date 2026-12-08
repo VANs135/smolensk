@@ -92,19 +92,39 @@ describe('共用撤销入口：按发生顺序退最近一笔', () => {
     expect(s.workbench.undoLastOperationNow()).toBe(false)
   })
 
-  it('结束移动（=提交）后，统一入口不再退移动', () => {
+  it('★ 2026-12-08：结束移动（未掷骰）后，统一入口仍退最后一笔', () => {
+    const s = stores()
+    enterMovement(s.workbench)
+    const point = placeTransport(s.workbench)
+    const here = stepOnce(s.workbench)
+    s.workbench.finishMove()
+    expect(point.hex).toEqual(here)
+
+    // 用户实测口径：只有掷骰才封账；结束只是收束标记
+    expect(s.workbench.canUndoOperation).toBe(true)
+    expect(s.workbench.undoLastOperationNow()).toBe(true)
+    expect(point.hex).toEqual(START)
+    expect(point.mpSpent).toBe(0)
+    expect(s.workbench.moveInteraction?.finished).toBe(false)
+    expect(s.workbench.moveInteraction?.steps).toHaveLength(0)
+    expect(s.workbench.canUndoOperation).toBe(false)
+  })
+
+  it('★ 2026-12-08：收窗（交互被收走）之后，统一入口不再退移动', () => {
     const s = stores()
     enterMovement(s.workbench)
     const point = placeTransport(s.workbench)
     const here = stepOnce(s.workbench)
     s.workbench.finishMove()
     const before = { hex: { ...point.hex }, mp: point.mpSpent }
+    expect(point.hex).toEqual(here)
 
+    // 点别的格 / Esc 收窗 ⇒ 会话没了，锚点不再存在
+    s.workbench.dismissFinishedMoveNow()
     expect(s.workbench.canUndoOperation).toBe(false)
     expect(s.workbench.undoLastOperationNow()).toBe(false)
     expect(point.hex).toEqual(before.hex)
     expect(point.mpSpent).toBe(before.mp)
-    expect(point.hex).toEqual(here)
   })
 })
 

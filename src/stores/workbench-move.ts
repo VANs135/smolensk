@@ -430,6 +430,8 @@ export function createMovementDomain(ports: MovementDomainPorts) {
       (unit) => resumingIds.includes(unit.instanceId) && unit.movementEnded,
     )
     for (const unit of resumed) unit.movementEnded = false
+    // 2026-12-08：接管一笔已结束的移动 ⇒ 上一笔装卸账就此封存（否则旧装载仍可被撤成白拿）
+    if (moveInteraction.value?.finished === true) sealTransportHandlingForCommit()
     if (!groundMovement.begin(moveIds)) {
       // 引擎仍拒绝（燃料/阶段等）⇒ 恢复「已结束」并保留暂停账，免得凭空多出一次移动
       for (const unit of resumed) unit.movementEnded = true
@@ -1070,7 +1072,7 @@ export function createMovementDomain(ports: MovementDomainPorts) {
    * 13.2f：装卸也是「一步」——发生在最后一个移动步之后时先退它（面板按钮与快捷键同一条路）。
    */
   function undoLastStep(): boolean {
-    if (moveUndoSealReasonNow() !== null || moveInteraction.value?.finished === true) {
+    if (moveUndoSealReasonNow() !== null) {
       groundMovement.undoLastStep() // 走引擎的统一拒绝并给出原因
       return false
     }
@@ -1242,8 +1244,7 @@ export function createMovementDomain(ports: MovementDomainPorts) {
         unitIds: moveUnits.value.map((unit) => unit.instanceId),
       },
     })
-    // 2026-11-18：结束移动＝提交：关窗后再撤销不回滚位置/MP；本段装卸账封存（SP 不退）。
-    sealTransportHandlingForCommit()
+    // 2026-12-08：结束不是撤销终点（见 `undoLastStep`）；装卸账推迟到交互收走时封存。
     // 用户 2026-12-04：结束移动即收窗，不留「点下一支己方堆叠」
     moveLinger.value = false
     return true

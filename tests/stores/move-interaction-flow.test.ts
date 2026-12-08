@@ -238,26 +238,33 @@ describe('C5 选子 → 范围 → 逐格 → 结束', () => {
     expect(store.moveInteraction!.steps.map((step) => step.to)).toEqual(far!.path.slice(1))
   })
 
-  it('「结束移动」把单位就地停下＝提交，结束后不再可撤销（6.1 / 6.1g）', () => {
+  it('「结束移动」把单位就地停下；未掷骰时仍可撤回上一步（6.1 / 6.1g）', () => {
     const unit = place(store, legCombat(), START, 'axis', 'a1')
     store.clickHex(START)
     expect(store.confirmMovePick()).toBe(true)
     const node = adjacentReachable(store, START)!
     store.clickHex(node.hex)
-    const hexAfterStep = { ...unit.hex }
     const mpAfterStep = unit.mpSpent
 
     store.finishMove()
     expect(unit.movementEnded).toBe(true)
     expect(store.activeMoveUnits).toHaveLength(0)
     expect(store.moveInteraction!.finished).toBe(true)
-    expect(store.canUndoStep).toBe(false)
-    expect(store.undoBlockedReason).toContain('结束即提交')
+    /*
+     * 用户 2026-12-08 实测口径：**掷骰之后不可撤回，其它操作都应能撤回**。
+     * 结束移动只是收束标记，不再当作"已提交、不可撤"。
+     */
+    expect(store.canUndoStep).toBe(true)
+    expect(store.undoBlockedReason).toBeNull()
 
-    store.undoLastStep()
-    expect(unit.hex).toEqual(hexAfterStep)
-    expect(unit.mpSpent).toBe(mpAfterStep)
-    expect(unit.movementEnded).toBe(true)
+    expect(store.undoLastStep()).toBe(true)
+    expect(unit.hex).toEqual(START)
+    expect(unit.mpSpent).toBe(0)
+    expect(unit.movementEnded).toBe(false)
+    expect(store.moveInteraction!.finished).toBe(false)
+    expect(store.moveInteraction!.steps).toHaveLength(0)
+    expect(node.hex).not.toEqual(START)
+    expect(mpAfterStep).toBeGreaterThan(0)
   })
 
   it('撤销一步还原位置与已耗 MP；取消整次移动还原到起点', () => {

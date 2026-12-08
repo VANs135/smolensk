@@ -65,9 +65,7 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
   const undoBlockedReason = computed<string | null>(() => {
     const interaction = moveInteraction.value
     if (interaction === null || interaction.steps.length === 0) return null
-    // 用户 2026-11-18：结束移动＝提交 ⇒ 之后不再有任何撤销
-    if (interaction.finished) return '本次移动已结束（6.1）：结束即提交，不能再撤销'
-    // 用户 2026-11-18：本段只要经过掷骰结算，撤销入口直接关掉（不再允许"撤骰后步"）
+    // 用户 2026-12-08（实测口径）：**只有掷骰不可撤回**；结束移动只是收束标记，仍可退回上一步
     const sealed = ports.undoSealReason()
     if (sealed !== null) return sealed
     if (rollbackFloor.value >= 0) return `移动已触发${rollbackReason.value}，本段不能再撤销`
@@ -88,9 +86,8 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
   const canAbortMove = computed<boolean>(() => {
     const interaction = moveInteraction.value
     if (interaction === null || !ports.mayMutate()) return false
-    // 用户 2026-11-18：已结束＝已提交；越过掷骰边界或无步可锚的不可逆步 ⇒ 放弃同样不可用
-    if (interaction.finished || rollbackFloor.value >= 0 || ports.undoSealReason() !== null)
-      return false
+    // 用户 2026-12-08：结束移动不再等于不可撤 —— 只有掷骰边界或无步可锚的不可逆步才挡
+    if (rollbackFloor.value >= 0 || ports.undoSealReason() !== null) return false
     return true
   })
   function refuseRollback(all = false): boolean {
@@ -98,17 +95,10 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
     const interaction = moveInteraction.value
     if (interaction === null) return true
     /*
-     * 用户 2026-11-18：本段经过任何掷骰结算后，撤销一步与放弃整次移动都不再可用；
-     * 已结束（=已提交）的移动同样不可再还原。无步可锚的 专规 1.4b 仍按原口径挡放弃。
+     * 用户 2026-12-08（实测口径）：**只有掷骰封账不可撤回**。
+     * 结束移动（finished）只是收束标记，`undoMoveStep` 本就能退掉它（原文注释「该步可撤销」），
+     * 故不再按 finished 挡路；无步可锚的 专规 1.4b 仍按原口径挡放弃。
      */
-    if (interaction.finished) {
-      moveBlocked.value = {
-        rule: '6.1',
-        reason: '本次移动已结束（6.1）：结束即提交，不能再还原',
-      }
-      pushLog('warning', moveBlocked.value.reason, moveBlocked.value.rule)
-      return true
-    }
     const sealed = ports.undoSealReason()
     if (sealed !== null) {
       moveBlocked.value = { rule: '6.1', reason: sealed }
@@ -225,12 +215,30 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
 
   function undoLastStep(): boolean {
     if (refuseRollback(false)) return false
-    const interaction = moveInteraction.value
+    let interaction = moveInteraction.value
     if (interaction === null) return false
+    /*
+     * 2026-12-08（用户实测口径）：结束移动只是收束标记（`kind:'end'`），不是提交边界。
+     * 掷骰之外都应能撤 ⇒ finished 时先静默退掉这条结束记录（它不改变盘面），
+     * 再把真正的最后一步退掉；本次本来没走过步则退掉结束标记即止。
+     */
+    if (interaction.finished) {
+      const end = revertInteractionStep(interaction)
+      applyMovePatches(end.patches)
+      interaction = end.interaction
+      moveInteraction.value = interaction
+      moveBlocked.value = null
+      lastStep.value = null
+      if (interaction.steps.length === 0) {
+        pushLog('info', '撤销「结束移动」（6.1）', '6.1')
+        return true
+      }
+    }
     if (interaction.steps.length === 0) {
       pushLog('info', '本次移动还没有可撤销的步骤')
       return false
     }
+    const last = interaction.steps[interaction.steps.length - 1]
     const reverted = revertInteractionStep(interaction)
     applyMovePatches(reverted.patches)
     moveInteraction.value = reverted.interaction
@@ -238,7 +246,7 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
     lastStep.value = null
     // 4.5a-A：撤销这一步 ⇒ 它带来的"进 ZOC 停车"记账一并对销（账本只反映**当前**盘面）
     zocStoppedMoveUnitIds.value = zocStoppedMoveUnitIds.value.filter(
-      (id) => !interaction.steps[interaction.steps.length - 1]?.zocStoppedIds.includes(id),
+      (id) => !last?.zocStoppedIds.includes(id),
     )
     pushLog('info', '撤销一步（还原运行态快照）', '6.1')
     return true
