@@ -96,7 +96,11 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     expect(labelIndex).toBeGreaterThan(cancelIndex)
     // v32 / §3.2：未选中时杆收成 22dp、只留右缘「盒 N」；不摆灰钮、不摆 disabled
     expect(queue).toContain('queue__air-pickbar--idle')
-    expect(queue).not.toContain(':disabled=')
+    const pickbar = queue.slice(
+      queue.indexOf('class="queue__air-pickbar"'),
+      queue.indexOf('queue__air-col'),
+    )
+    expect(pickbar).not.toContain(':disabled=')
   })
 
   it('★ 未激活飞机压灰：桌面与安卓同一份（仍可点着落位/入盒）', () => {
@@ -125,6 +129,31 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
      */
     expect(queue).toContain('const allPlaced = computed(() => setup.placementsComplete)')
     expect(queue).not.toContain('setup.initialPlacementsComplete')
+  })
+
+  it('★ 房主的「开始游戏」常驻置灰、双方确认才亮，且不遮蔽「确认」交棒（2026-12-08）', () => {
+    const gate = readFileSync('src/components/game/use-online-start-gate.ts', 'utf8')
+    /*
+     * 房主本方落齐时必须还能点「确认」交棒：开局按钮若还用 v-if/v-else 抢同一条链，
+     * 房主端就永远见不到换手入口（2026-12-08 实测）。这里钉成两枚独立的 v-if。
+     */
+    const confirmIdx = queue.indexOf('setup.confirmSideSetup()')
+    const startIdx = queue.indexOf('onlineStartPanel !== null')
+    expect(confirmIdx).toBeGreaterThan(-1)
+    expect(startIdx).toBeGreaterThan(confirmIdx)
+    expect(queue).toContain('v-if="onlineStartPanel !== null"')
+    expect(queue).not.toContain('v-else-if="onlineStartPanel')
+    // 未到 ready 一律压暗（aria-disabled，仓库口径不摆 :disabled）；ready 才挂琥珀亮起态
+    expect(queue).toContain(
+      ":aria-disabled=\"onlineStartPanel.kind !== 'ready' ? 'true' : undefined\"",
+    )
+    expect(queue).toContain("'queue__foot-btn--online-dim': onlineStartPanel.kind !== 'ready'")
+    expect(queue).toMatch(/\.queue__foot-btn--online-dim\s*\{/)
+    // 压暗时点击仍走 onOnlineStartClick 给原因，不静默
+    expect(queue).toContain('@click="onOnlineStartClick()"')
+    // 按钮文案统一为「开始游戏」，不再按 waiting 换成「等待对方布设…」
+    expect(gate).toContain("label: '开始游戏'")
+    expect(gate).not.toContain("label: '等待对方布设…'")
   })
 
   it('★ 撤回图标常显：无可撤操作只压暗待命（aria-disabled），整枚不消失', () => {

@@ -319,7 +319,7 @@ const setupPrimary = computed<{ label: string; run: () => void } | null>(() => {
   return null
 })
 
-// 联机房主的常驻「开始对局」按钮（详见 `use-online-start-gate.ts`）
+// 联机房主的常驻「开始游戏」按钮（详见 `use-online-start-gate.ts`）
 const { onlineStartPanel, onOnlineStartClick } = useOnlineStartGate()
 
 /** 不可落位的卡片是「待办状态」，不是可点动作：渲染成 div，不摆 disabled 按钮 */
@@ -670,18 +670,7 @@ function sideMark(side: 'axis' | 'soviet'): string {
         自动放置
       </button>
       <button
-        v-if="onlineStartPanel !== null"
-        type="button"
-        class="queue__foot-btn queue__foot-btn--main queue__foot-btn--online"
-        :class="{ 'queue__foot-btn--online-ready': onlineStartPanel.kind === 'ready' }"
-        :data-online-start="onlineStartPanel.kind"
-        :title="onlineStartPanel.note"
-        @click="onOnlineStartClick()"
-      >
-        {{ onlineStartPanel.label }}
-      </button>
-      <button
-        v-else-if="cursorWindowForViewer && setupPrimary !== null"
+        v-if="cursorWindowForViewer && setupPrimary !== null"
         type="button"
         class="queue__foot-btn queue__foot-btn--main"
         @click="setupPrimary.run()"
@@ -700,6 +689,25 @@ function sideMark(side: 'axis' | 'soviet'): string {
         @click="setup.confirmSideSetup()"
       >
         确认
+      </button>
+      <!--
+        房主的「开始游戏」是**独立**的一枚，不能和「确认」抢同一条 v-if/v-else 链：
+        房主本方落齐时也要能看到并点「确认」交棒，开局按钮在一旁常驻置灰（用户 2026-12-08）。
+      -->
+      <button
+        v-if="onlineStartPanel !== null"
+        type="button"
+        class="queue__foot-btn queue__foot-btn--main queue__foot-btn--online"
+        :class="{
+          'queue__foot-btn--online-ready': onlineStartPanel.kind === 'ready',
+          'queue__foot-btn--online-dim': onlineStartPanel.kind !== 'ready',
+        }"
+        :data-online-start="onlineStartPanel.kind"
+        :aria-disabled="onlineStartPanel.kind !== 'ready' ? 'true' : undefined"
+        :title="onlineStartPanel.note"
+        @click="onOnlineStartClick()"
+      >
+        {{ onlineStartPanel.label }}
       </button>
     </footer>
   </section>
@@ -1400,6 +1408,16 @@ function sideMark(side: 'axis' | 'soviet'): string {
   font-size: 14px;
   letter-spacing: 0.08em;
   border-width: 2px;
+}
+
+/* 未到「双方确认」时：常驻置灰（aria-disabled + 压暗），点击只给原因不抢跑（用户 2026-12-08） */
+.queue__foot-btn--online-dim {
+  border-color: var(--color-cold-line);
+  background: transparent;
+  color: var(--color-cold-mute);
+  opacity: 0.55;
+  cursor: not-allowed;
+  animation: none;
 }
 
 .queue__foot-btn--online-ready {

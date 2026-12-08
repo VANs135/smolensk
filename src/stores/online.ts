@@ -428,9 +428,9 @@ export const useOnlineStore = defineStore('online', () => {
    */
   setup.setSetupCloseGuard(() => {
     if (!active.value || stage.value !== 'setup') return null
-    if (isObserver.value) return '观战者不能收束初设：等房主点「开始对局」'
+    if (isObserver.value) return '观战者不能收束初设：等房主点「开始游戏」'
     if (host.value) return null
-    return '初设收束由房主执行：你的初设已确认，等房主点「开始对局」'
+    return '初设收束由房主执行：你的初设已确认，等房主点「开始游戏」'
   })
 
   /*
