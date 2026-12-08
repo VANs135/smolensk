@@ -18,6 +18,7 @@
  *   故别名按 kind 分桶，`baseId` / `dumpId` 字段由 `aliasFor()` 分流，避免同一别名覆盖两种实体。
  */
 
+import { needsFuelOf } from '@/stores/workbench-model'
 import type { AiContext } from '../driver'
 import type { ActionIdResolver } from './action-key'
 import type { TrainingEntity } from './contract'
@@ -295,6 +296,11 @@ export function createTrainingIdentity(ctx: AiContext): TrainingIdentity {
         ma: unit.raw.ma,
         mobility: unit.raw.mobility,
         mpSpent: unit.mpSpent,
+        // 2026-12-03：把"这枚还能走多少 / 换面后多少 / 属于哪个编队"一并交给学习侧
+        mpLeft: needsFuelOf(unit) && !unit.fuelled ? 0 : Math.max(0, unit.raw.ma - unit.mpSpent),
+        maOtherFace: (unit.mode.mode === 'move' ? unit.faces.combat : unit.faces.move).ma,
+        attackOtherFace: (unit.mode.mode === 'move' ? unit.faces.combat : unit.faces.move).attack,
+        formation: unit.formation === null ? null : `f:${unit.formation}`,
         fuelled: unit.fuelled,
         movementEnded: unit.movementEnded,
       })

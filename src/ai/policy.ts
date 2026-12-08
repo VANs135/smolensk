@@ -9,6 +9,7 @@
  *   快照里所有「需要挑一个」的列表都由驱动按「格号 + 型号」排好，本文件不再重排。
  */
 import { hexDistance } from '@/engine/hex-geometry'
+import { axisVictoryCities, sovietVictoryCities } from '@/engine/rules/victory'
 import { chooseOptionSplit, type OptionRetreatLadder } from '@/engine/rules/combat-option-split'
 import { aiProfileOf, aiScenarioPostureOf, type AiProfile } from './scenario-posture'
 
@@ -62,6 +63,104 @@ export interface AiAirSnapshot {
   aircraftId: string | null
 }
 
+/**
+ * 单枚地面单位的**完整账面**（2026-12-03，用户口径）
+ *
+ * 「你得让 AI 知道地图上有多少单位，移动力分别能有多少」——修前策略层只看得到 id，
+ * 看不到这枚是什么、朝哪一面、MA 多少、还剩多少 MP ⇒ 无法判断"这一堆够不够走到 18.25
+ * 再连突三格"，也无法比较"换到移动面能多拿几格"。
+ *
+ * 所有数值都是**朝向那一面的印值**（5.4a），不在这里换算；`maOtherFace` 是翻面后的值，
+ * 供"5.4 用战斗力换移动力"这一步做取舍。
+ */
+export interface AiUnitSnapshot {
+  id: string
+  label: string
+  side: AiSide
+  formation: string | null
+  hex: AiHex
+  /** 当前模式（5.x：combat / move / reserve …） */
+  mode: string
+  steps: number
+  /** 朝向面的印值 A / AR / MA 与机动类型 */
+  attack: number
+  ar: number
+  ma: number
+  mobility: string
+  /** 5.4：翻到**另一面**后的印值 MA（换面不耗 MP；用来算"换面能多走几格"） */
+  maOtherFace: number
+  attackOtherFace: number
+  attackCapable: boolean
+  combatClass: string
+  /** 6.1a：本阶段已耗 MP；`mpLeft` = 还能走多少（未加油的轮式/履带战斗单位为 0，12.5a） */
+  mpSpent: number
+  mpLeft: number
+  /** 12.5a：这枚是否**需要**燃料才能动（步行/卡车/马车为 false，与 `fuelled` 是两件事） */
+  needsFuel: boolean
+  fuelled: boolean
+  movementEnded: boolean
+  hasTraceSupply: boolean
+}
+
+/** 一方在图上的家底（按编队聚合；`formation = null` 为独立单位） */
+export interface AiFormationSnapshot {
+  formation: string | null
+  units: number
+  /** 该编队可攻击地面单位的军力合计（朝向面） */
+  attack: number
+  /** 该编队此刻还能动的单位数 */
+  movable: number
+  maMax: number
+  maMin: number
+}
+
+export interface AiInventorySnapshot {
+  side: AiSide
+  /** 地面算子数（含非战斗单位） */
+  ground: number
+  /** 可攻击的地面单位数 */
+  combat: number
+  air: number
+  /** 图上补给站/卡车装载的合计 */
+  sp: number
+  t: number
+  formations: readonly AiFormationSnapshot[]
+}
+
+/**
+ * 一个**堆叠**的账（2026-12-03 用户口径：决策颗粒是堆，不是编队）
+ *
+ * 「编队单位一般会堆一起，但独立单位也可以——5、6 个独立坦克单位靠 HQ 加油也能一起动」，
+ * 所以这里按**格 + 能动**分组，不按 `formation` 分组：独立单位（`formation = null`）
+ * 与同编队单位在同一格里待遇一样。
+ *
+ * `canOverrunNow` / `canOverrunIfSwapped` 对应 8.1a「宣布突袭时还剩 ≥3 MP」：
+ *   · Now      —— 用**当前朝向面**的 MA 能不能凑出这一步；
+ *   · IfSwapped —— 5.4 换到另一面（不耗 MP）之后能不能凑出。
+ * 两者一假一真，就是"战斗面移动力不够、移动面够 ⇒ 换面去突袭"这一手。
+ */
+export interface AiStackSnapshot {
+  hex: AiHex
+  unitIds: readonly string[]
+  units: number
+  /** 当前朝向面的攻击值合计（9.6 宣布突袭时的军力） */
+  attack: number
+  /** 全部换到另一面后的攻击值合计（换面的代价就体现在这里） */
+  attackIfSwapped: number
+  /** 堆内可攻击单位的最小 MA：整堆推进受最慢的那枚约束（12.5a 需油者已按油算） */
+  maMin: number
+  maMinIfSwapped: number
+  /** 堆内至少一枚此刻还剩 ≥3 MP（能宣布一次突袭） */
+  canOverrunNow: boolean
+  /** 换面后至少一枚能凑出 ≥3 MP */
+  canOverrunIfSwapped: boolean
+  /** 12.5a：堆内还需要加油的单位数 / 其中仍未加的 */
+  needsFuel: number
+  unfuelled: number
+  /** 5.4：堆内还能换面的单位数（已耗 MP 的单位仍可换面，换面本身不耗 MP） */
+  switchable: number
+}
+
 export interface AiMoveSnapshot {
   /** 移动交互仍在进行（且未 finished） */
   active: boolean
@@ -82,6 +181,13 @@ export interface AiMoveSnapshot {
   triedTargets: readonly string[]
   /** 本环节可参与移动的单位（已过滤 movementEnded / 敌方） */
   candidates: readonly string[]
+  /**
+   * 6.1：可整堆开拔的堆叠（稳定序，每个堆按稳定序给出成员；只列 ≥2 枚的格）
+   *
+   * 可选：老夹具不传也不报错（那时只有逐枚开拔）。整堆开拔的合法性仍由 `beginMoveFor` 再判，
+   * 这里只给「同一格、本环节都还能动」的事实分组。
+   */
+  stacks?: readonly (readonly string[])[]
   enemyHexes: readonly AiHex[]
 }
 
@@ -164,6 +270,12 @@ export interface AiCombatSnapshot {
    */
   lossPlan?: {
     canonical: readonly { unitId: string; steps: number }[]
+    /**
+     * 9.11a：AI 推荐的整套分配 —— AR 单位吃强制的 1 点，其余点数按**攻击值从低到高**摊给最弱的单位
+     * （保住装甲，好让下一场突袭还有军力）。9.11c 的"先人人各一点"与逐单位容量都已满足；
+     * 引擎仍会再校验一遍。
+     */
+    saverAllocation?: readonly { unitId: string; steps: number }[]
     swapChoices: readonly { unitId: string; label: string }[]
     takerId: string | null
     /**
@@ -344,6 +456,14 @@ export interface AiRebuildSnapshot {
 
 export interface AiSnapshot {
   turn: number
+  /**
+   * 2026-12-03：**图上家底**——每枚地面单位的朝向印值 / 剩余 MP / 燃料状态，以及两侧按编队的聚合。
+   * 可选：老夹具不传也不报错（策略层只做"有值才用"的判据）。
+   */
+  units?: readonly AiUnitSnapshot[]
+  inventory?: readonly AiInventorySnapshot[]
+  /** 堆叠级的账（同格 + 本环节还能动；独立单位与编队单位同等对待） */
+  stacksOf?: readonly AiStackSnapshot[]
   /** 剧本 id（剧本级 AI 姿态用；当前只有 Intro 带「撤退守城」偏好，见 `scenario-posture.ts`） */
   scenarioId: string
   /** AI 档位覆盖（仅测试用：规则覆盖回归跑 `full`；运行时由 `aiProfileOf(scenarioId)` 决定） */
@@ -487,7 +607,17 @@ export type AiAction =
   | { kind: 'reserveRelease'; unitId: string }
   /** 12.5a / 12.5c-C：给即将开拔的单位付 1T 燃料（无图上来源时由驱动放弃，按 12.5a 拒绝） */
   | { kind: 'fuelPay'; unitId: string }
-  | { kind: 'moveBegin'; unitId: string }
+  /**
+   * 6.1：开始一次移动 —— **单个单位或整个堆叠**
+   *
+   * `unitIds` 缺省/长度 1 ⇒ 逐枚开拔（老行为，签名不变）；长度 ≥2 ⇒ 整堆开拔，
+   * 此时 `unitId` 取堆内稳定序第一枚（只为让老消费方仍能读到「领队」）。
+   *
+   * 存在的理由（2026-12-03，用户对局复盘）：OCS 进攻方的核心战术是「装甲堆整体推进 + 连续突袭」
+   * （堆 5 枚 → 8.0 三次突袭 → 战后推进连拿两格）。工作台 `beginMoveFor(unitIds)` 本来就收数组，
+   * 只有 AI 层把它收成了单枚 ⇒ 训练数据里整类战术根本不存在。
+   */
+  | { kind: 'moveBegin'; unitId: string; unitIds?: readonly string[] }
   | { kind: 'moveClick'; hex: AiHex }
   | { kind: 'moveFinish' }
   /*
@@ -499,7 +629,20 @@ export type AiAction =
   | { kind: 'moveUndo' }
   | { kind: 'moveCancel' }
   /* 批 2：C 段支线（换模式 / 突袭 / 铁路 / 装卸 / 建造标记 / 换轨） */
-  | { kind: 'modeChangeTo'; unitId: string; mode: 'move' | 'combat' }
+  /**
+   * 5.4：换模式（`move` ⇄ `combat`，切换不耗 MP）
+   *
+   * `unitIds` 缺省/长度 1 ⇒ 单枚（老行为）；长度 ≥2 ⇒ **整堆换面**，一次动作。
+   * 存在的理由（2026-12-03，用户对局复盘）：玩家打教学剧本时把 7.Pz 五枚换成移动面再开拔 ——
+   * 「拿战斗力换移动力」，MA 够 5 MP 才能五枚一起贴上 18.25，突袭军力 25 而不是 3 枚的 24；
+   * 同时 AR 仍在（7 MC AR 5），9.6 宣布后奇袭 DRM 4。逐枚换面要点 5 次、候选也难表达这条战术。
+   */
+  | {
+      kind: 'modeChangeTo'
+      unitId: string
+      mode: 'move' | 'combat'
+      unitIds?: readonly string[]
+    }
   /** 12.11a：尝试销毁一座己方补给站的全部 SP（骰面由引擎当场掷） */
   | { kind: 'dumpBlow'; dumpId: string }
   | { kind: 'overrun'; hex: AiHex }
@@ -587,7 +730,14 @@ export type AiAction =
    */
   | { kind: 'combatArUnit'; side: 'attacker' | 'defender'; unitId: string }
   | { kind: 'combatAutoResolve' }
-  | { kind: 'combatLosses' }
+  /**
+   * 9.11a：确认强制损失分配
+   *
+   * `allocation` 缺省 ⇒ 按 store 的规范分配；给出时是**整套逐单位分配**——
+   * AR 单位被强制吃掉第一点，其余可选损失由拥有者指定（本 AI 用 `lossPlan.saverAllocation`：
+   * 把损失丢给最弱的单位，保住装甲，好让下一场突袭还有军力）。
+   */
+  | { kind: 'combatLosses'; allocation?: readonly { unitId: string; steps: number }[] }
   /**
    * 9.11a/c：把「多受的那一点」改派给另一枚（`unitId: null` ＝回到规范分配）
    *
@@ -629,11 +779,19 @@ export function actionKeyOf(action: AiAction): string {
     case 'fuelPay':
       return `fuelPay:${action.unitId}`
     case 'moveBegin':
-      return `moveBegin:${action.unitId}`
+      return `moveBegin:${
+        action.unitIds !== undefined && action.unitIds.length > 1
+          ? [...action.unitIds].sort().join('+')
+          : action.unitId
+      }`
     case 'moveClick':
       return `moveClick:${hexKeyOf(action.hex)}`
     case 'modeChangeTo':
-      return `modeChangeTo:${action.unitId}:${action.mode}`
+      return `modeChangeTo:${
+        action.unitIds !== undefined && action.unitIds.length > 1
+          ? [...action.unitIds].sort().join('+')
+          : action.unitId
+      }:${action.mode}`
     case 'dumpBlow':
       return `dumpBlow:${action.dumpId}`
     case 'overrun':
@@ -684,6 +842,16 @@ export function actionKeyOf(action: AiAction): string {
       return `rebuild:${action.mode}:${action.unitId}`
     case 'consolidate':
       return `consolidate:${action.keepId}:${action.removeId}`
+    case 'combatLosses':
+      // 9.11a：带整套分配时按单位排序拼 key（同一份分配 ↔ 同一 key）
+      return `combatLosses:${
+        action.allocation === undefined || action.allocation.length === 0
+          ? 'auto'
+          : [...action.allocation]
+              .map((item) => `${item.unitId}=${String(item.steps)}`)
+              .sort()
+              .join(',')
+      }`
     default:
       return action.kind
   }
@@ -809,15 +977,104 @@ function nearestEnemyDistance(hex: AiHex, enemyHexes: readonly AiHex[]): number 
  */
 function pickMoveTarget(snapshot: AiSnapshot): AiHex | null {
   const tried = new Set(snapshot.move.triedTargets)
-  const options = snapshot.move.reachableHexes
-    .filter((hex) => !tried.has(hexKeyOf(hex)))
+  /*
+   * 目标格：**最近的一座胜利城市**（与移动分支同一口径），没有则退回"离最近敌军最近"。
+   *
+   * 修前只按"离最近敌格最近"走 ⇒ 实测 7.Pz 从 14.24 往**西**点到 11.32 去打 12.31 的苏军小队，
+   * 而真正的目标维捷布斯克在东边五格。敌军是过程中的障碍，不是目标。
+   */
+  const cities = snapshot.activeSide === 'axis' ? axisVictoryCities() : sovietVictoryCities()
+  const own = (snapshot.units ?? []).filter((unit) => unit.side === snapshot.activeSide)
+  const moving = snapshot.move.selectedIds
+    .map((id) => own.find((unit) => unit.id === id))
+    .filter((unit): unit is NonNullable<typeof unit> => unit !== undefined)
+  const from = moving[0]?.hex
+  const cityScore = (group: (typeof cities)[number]): number =>
+    from === undefined ? 0 : Math.min(...group.hexes.map((hex) => hexDistance(from, hex)))
+  const city = [...cities].sort(
+    (a, b) => cityScore(a) - cityScore(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  )[0]
+  const goals = city?.hexes ?? []
+  const goalDistance = (hex: AiHex): number =>
+    goals.length === 0 ? 0 : Math.min(...goals.map((goal) => hexDistance(hex, goal)))
+  /*
+   * 8.1a：宣布突袭要还剩 ≥3 MP —— 这一条由下面的"贴敌首格优先"自然满足
+   * （多走的那些格只会更耗 MP），故这里不再单独过滤，免得两套判据打架。
+   */
+  const reachable = snapshot.move.reachableHexes.filter((hex) => !tried.has(hexKeyOf(hex)))
+  /*
+   * 前沿停车线：**停在"贴着城门那一格"，不要多走一格**
+   *
+   * ① 4.5a-A：轮式进敌 ZOC 必停，履带还能再走 —— 混编堆点远格会被拆成两半
+   *    （实测 6 Mot Inf 停 18.25、7 MC 走到 18.26），整堆一散 `overrunTargets` 直接空集；
+   * ② 停太早/太晚都不行：实测 AI 一路点 16.26 去打路边的苏军小队，16 MP 全烧光，
+   *    到了维捷布斯克跟前 mp 已经 0，突袭发不出来。
+   * 故只认「贴着**城门格**（紧邻胜利城格的敌格）」的停车线，并在其中取累计 MP 最小的。
+   */
+  const gateway = snapshot.move.enemyHexes.filter((enemy) =>
+    goals.some((goal) => hexDistance(enemy, goal) <= 1),
+  )
+  /*
+   * ★ 2026-12-03：城门候选一律先按「守军最软」排（`defenceOf` 保留给后续排序用）
+   *
+   * 本轮试过"先挑最软城门再找贴它的落脚格"，实测会退化：19.27（守 8）四邻都进不去，
+   * 只好落到 18.26，结果堆被拆成 18.25 + 18.26，一次突袭都发不出来。
+   * 现在退回「能贴着城门的那一格，取累计 MP 最小的」，并加下面那条防拆堆判据。
+   */
+  const raw = snapshot.units ?? []
+  const defenceOf = (enemy: AiHex): number =>
+    raw
+      .filter(
+        (unit) =>
+          unit.side !== snapshot.activeSide &&
+          unit.hex.col === enemy.col &&
+          unit.hex.row === enemy.row,
+      )
+      .reduce((sum, unit) => sum + (unit.attackCapable ? unit.attack : 0), 0)
+  const gateStrength = (hex: AiHex): number =>
+    Math.min(
+      ...gateway.filter((enemy) => hexDistance(hex, enemy) <= 1).map((enemy) => defenceOf(enemy)),
+      99,
+    )
+  const touchesGateway = (hex: AiHex): boolean =>
+    gateway.some((enemy) => hexDistance(hex, enemy) <= 1)
+  const isContact = (hex: AiHex): boolean =>
+    snapshot.move.enemyHexes.some((enemy) => hexDistance(hex, enemy) <= 1)
+  const fromHex = moving[0]?.hex
+  const gateLine = reachable.filter(touchesGateway)
+  const contact =
+    gateLine.length > 0
+      ? gateLine
+      : fromHex === undefined
+        ? reachable.filter(isContact)
+        : reachable.filter((hex) => isContact(hex) && goalDistance(hex) < goalDistance(fromHex))
+  const options = (contact.length > 0 ? contact : reachable)
     .slice()
+    /*
+     * ★ 2026-12-03：**不许把整堆拆散**（4.5a-A）
+     *
+     * 轮式单位一进敌 ZOC 就地停，履带还能再走一格 —— 点 18.26 时 6 Mot Inf 停 18.25、
+     * 其余走到 18.26，堆一散 `overrunTargets` 直接空集（实测整段一次突袭都发不出来）。
+     * 判据只看投影的 `path`：**中途经过的任何一格都不许贴敌**（终点贴敌没问题）。
+     * 人类那局点 18.25 就是这个道理。
+     */
+    .map((hex) => {
+      const path = hex.path ?? []
+      const split = path
+        .slice(0, -1)
+        .some((step) => isContact(step) && hexKeyOf(step) !== hexKeyOf(hex))
+      return { hex, split }
+    })
     .sort(
       (a, b) =>
-        nearestEnemyDistance(a, snapshot.move.enemyHexes) -
-          nearestEnemyDistance(b, snapshot.move.enemyHexes) || compareHex(a, b),
+        Number(a.split) - Number(b.split) ||
+        (contact.length > 0 ? (a.hex.mp ?? 0) - (b.hex.mp ?? 0) : 0) ||
+        gateStrength(a.hex) - gateStrength(b.hex) ||
+        goalDistance(a.hex) - goalDistance(b.hex) ||
+        (a.hex.mp ?? 0) - (b.hex.mp ?? 0) ||
+        compareHex(a.hex, b.hex),
     )
-  return options[0] ?? null
+  return options[0]?.hex ?? null
 }
 
 /**
@@ -1221,6 +1478,10 @@ function decideCombatSettlement(snapshot: AiSnapshot): AiAction | null {
       if (requirement === null) return null
       const owner = requirement.side === 'attacker' ? attacker : opponent
       if (!snapshot.control.requirement) return waitForSide(owner, '确认损失分配（9.11）')
+      // 9.11a：AR 单位吃强制的第一点，可选损失丢给最弱的单位（保住装甲去打下一场突袭）
+      const saver = snapshot.combat.lossPlan?.saverAllocation
+      if (saver !== undefined && saver.length > 0)
+        return { kind: 'combatLosses', allocation: saver }
       return { kind: 'combatLosses' }
     }
     case 'options': {
@@ -1236,6 +1497,26 @@ function decideCombatSettlement(snapshot: AiSnapshot): AiAction | null {
        * 现在按选项步的落点预演（`optionLadder`）与可用军力（`optionCapacity`）选切分：
        * 全员有安全落点就退满，退不满就退到能退的格数，其余吃损失。
        */
+      /*
+       * ★ 2026-12-03（用户口径「突袭成功后是强制推进的」）：
+       * **攻方不要选撤退，能吃损失就吃**。
+       *
+       * 8.0 / 8.1f：突袭打赢必须进格（9.12g-D 强制推进），而「攻方在选项里撤退」会
+       * **直接结束该单位本阶段移动**（8.1f）—— 实测这一手把整堆 5 枚的 `movementEnded`
+       * 全置 true、`nextInteraction.finished=true`，于是"连突三格"在第一次突袭后就断了。
+       * 修前 `chooseOptionSplit` 的首选是"全员安全 ⇒ 退得越多越好"，等于每突一次就自己封盘。
+       * 攻方改为：先吃损失（9.11a 由 `saverAllocation` 把点数丢给最弱的一枚），
+       * 只有损失点数超过可承受军力时才退到"刚好够"的格数。
+       */
+      if (requirement.side === 'attacker') {
+        const capacity = Math.max(0, snapshot.combat.optionCapacity)
+        return {
+          kind: 'combatOptions',
+          retreatHexes: Math.max(0, requirement.options - capacity),
+          lossPoints: Math.min(requirement.options, capacity),
+          ignoreOptions: false,
+        }
+      }
       const split = chooseOptionSplit({
         options: requirement.options,
         capacity: snapshot.combat.optionCapacity,
@@ -1509,11 +1790,34 @@ function decideAiActionFull(snapshot: AiSnapshot): AiAction {
   if (snapshot.move.active) {
     if (!snapshot.control.activeSide)
       return waitForSide(snapshot.activeSide, '完成本次移动（4/5/7）')
-    // 8.0：尚未落子时先看能否突袭相邻敌格（突袭结算仍走后面的 combat 链）
-    if (!snapshot.move.hasStepped) {
-      const target = snapshot.branch.overrunTargets[0]
-      if (target !== undefined) return { kind: 'overrun', hex: target }
-    }
+    /*
+     * 8.0：移动中先看能否突袭相邻敌格（突袭结算仍走后面的 combat 链）
+     *
+     * 2026-12-03：原先限定 `!hasStepped`（只在原地可突袭），与 8.1a/8.1b 不符，也让
+     * 「推进贴上 → 连突三格」这条玩家取胜线路在 AI 侧不可表达。现在任何时候只要投影给出目标就突。
+     *
+     * 目标按**离胜利城市最近**挑（不是取投影里的第一个）：实测投影第一个常是 12.31 的苏军小队，
+     * AI 就拐去打野，维捷布斯克两格没人碰。
+     */
+    const overrunTarget =
+      snapshot.branch.overrunTargets.length === 0
+        ? undefined
+        : [...snapshot.branch.overrunTargets].sort((a, b) => {
+            const cities =
+              snapshot.activeSide === 'axis' ? axisVictoryCities() : sovietVictoryCities()
+            const goals: AiHex[] = cities.flatMap((city) => [...city.hexes])
+            /*
+             * 先打**城门**：紧邻胜利城格的敌格（Intro 里就是 19.26 / 19.27 / 19.28 这一轴）。
+             * 修前按"离城最近"排，实测先去啃 18.27 的 14 Tk（北钳野队），
+             * 城门一格没动，回合末判负。
+             */
+            const isGate = (hex: AiHex): boolean =>
+              goals.some((goal) => hexDistance(hex, goal) <= 1)
+            const score = (hex: AiHex): number =>
+              goals.length === 0 ? 0 : Math.min(...goals.map((goal) => hexDistance(hex, goal)))
+            return Number(isGate(b)) - Number(isGate(a)) || score(a) - score(b) || compareHex(a, b)
+          })[0]
+    if (overrunTarget !== undefined) return { kind: 'overrun', hex: overrunTarget }
     if (snapshot.move.hasStepped) {
       // 13.3f：铁路修理单位刚走入非本方轨距格 ⇒ 先换轨，再结束本次移动
       if (snapshot.branch.gauge !== null) return { kind: 'gaugeConvert', ...snapshot.branch.gauge }
@@ -1592,8 +1896,202 @@ function decideAiActionFull(snapshot: AiSnapshot): AiAction {
     if (unitId !== undefined) return { kind: 'modeChange', unitId }
   }
 
-  // 5) 移动：每环节最多 4 个单位；候选按「格号 + 型号」稳定排序（见 driver）
+  // 5) 移动：优先**整堆开拔**（6.1），没有可整堆的再逐枚（每环节最多 4 个单位）
   if (snapshot.can.has('move.order') && snapshot.move.triedUnits.length < 4) {
+    /*
+     * 6.1：OCS 进攻方的核心是「装甲堆整体推进 + 连续突袭（8.0）」——整堆开拔后军力是单枚的
+     * 三倍以上（教学剧本 5 枚 = 25 点 vs 单枚 8 点），且突袭的 3 MP 由全堆分摊。
+     * 修前这里只逐枚开拔 ⇒ 内置 AI 永远打不出「贴上去再连突三格」这条线路。
+     * 只在环节开头（`triedUnits` 为空）挑一次，避免每步重复换堆。
+     */
+    if (snapshot.move.triedUnits.length === 0) {
+      /*
+       * ★ 2026-12-03（用户口径）：**先判断"要不要换面"，再开拔**
+       *
+       * 「你还得让 AI 评估单位战斗模式的移动力不够，但是移动模式的移动力够的话也能靠移动模式去突袭」
+       *
+       * 判据（8.1a + 5.4，只做算术）：
+       *   need = 到最近敌格的格数 + 3（一次突袭的里程）；
+       *   若整堆 `maMin < need`（战斗面走不到）而 `maMinIfSwapped >= need`（移动面走得到）⇒ 换面。
+       * 换面不耗 MP（5.4），所以这一手永远在开拔之前做；换过之后 `maMin` 与 `maMinIfSwapped`
+       * 互换，条件自然不再成立，不会来回翻。
+       *
+       * 前提是该堆**已经加过油**（12.5a 未加油一步也走不了，此时两侧 MA 都是 0，无从比较）。
+       */
+      const stacksOf = snapshot.stacksOf ?? []
+      /*
+       * 目标格（5.0c）：还没被我方控制的胜利格。修前策略层完全没有"往哪打"的概念，
+       * 实测它会把 12.Pz 从 3.25 拉去 11.32 打苏军小队（离维捷布斯克十六列），
+       * 而 7.Pz 就在 14.24 干等着。所有排序一律先看"离目标还剩几格"，再看战斗力。
+       */
+      /*
+       * 目标格：**最近的一座胜利城市**（5.0a 的城市组，按我方主攻堆到它的最小格距挑）
+       *
+       * 不能用 `mapFacts.controlMarkers`：那是"目标格 + 五城 + 两城"的**全图**胜利条件格，
+       * 实测里面含 2.2 这种远西城市 ⇒ AI 把 3.25 的 12.Pz 当成"离目标只有两格"，
+       * 整师往西开，而 14.24 的 7.Pz 干等着。城市组只有 5 组，挑最近的一组才对应
+       * 「这一局该打哪座城」。
+       */
+      const cityGroups =
+        snapshot.activeSide === 'axis' ? axisVictoryCities() : sovietVictoryCities()
+      const ours = stacksOf.filter((stack) => stack.attack > 0)
+      const groupScore = (group: (typeof cityGroups)[number]): number =>
+        ours.length === 0
+          ? 0
+          : Math.min(
+              ...ours.map((stack) =>
+                Math.min(...group.hexes.map((hex) => hexDistance(stack.hex, hex))),
+              ),
+            )
+      const targetCity = [...cityGroups].sort(
+        (a, b) => groupScore(a) - groupScore(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+      )[0]
+      const goals = (targetCity?.hexes ?? []).map((hex) => ({ col: hex.col, row: hex.row }))
+      const goalDistance = (hex: AiHex): number =>
+        goals.length === 0 ? 0 : Math.min(...goals.map((goal) => hexDistance(hex, goal)))
+      /*
+       * ★ 后面的取舍都按**具体这一组人**（`move.stacks` 里的候选组）算，不按整格：
+       * 同格里既有"5 枚打击组"也有"7 枚连 Truck 全格堆"，整格口径会把 Truck 一起换面/开拔。
+       */
+      const roster = new Map((snapshot.units ?? []).map((unit) => [unit.id, unit]))
+      const groupOf = (ids: readonly string[]) => {
+        const members = ids
+          .map((id) => roster.get(id))
+          .filter((unit): unit is NonNullable<typeof unit> => unit !== undefined)
+        const fighting = members.filter((unit) => unit.attackCapable && unit.ma > 0)
+        const mpNow = (unit: (typeof members)[number]) =>
+          unit.needsFuel && !unit.fuelled ? 0 : Math.max(0, unit.ma - unit.mpSpent)
+        const mpSwapped = (unit: (typeof members)[number]) =>
+          unit.needsFuel && !unit.fuelled ? 0 : Math.max(0, unit.maOtherFace - unit.mpSpent)
+        return {
+          hex: members[0]?.hex ?? { col: 0, row: 0 },
+          units: members.length,
+          attack: members.reduce((sum, unit) => sum + (unit.attackCapable ? unit.attack : 0), 0),
+          unfuelled: members.filter((unit) => unit.needsFuel && !unit.fuelled).length,
+          switchable: members.filter((unit) => unit.maOtherFace > 0).length,
+          maMin: fighting.length === 0 ? 0 : Math.min(...fighting.map((unit) => unit.ma)),
+          maMinIfSwapped:
+            fighting.length === 0 ? 0 : Math.min(...fighting.map((unit) => unit.maOtherFace)),
+          mpMin: fighting.length === 0 ? 0 : Math.min(...fighting.map(mpNow)),
+          mpMinIfSwapped: fighting.length === 0 ? 0 : Math.min(...fighting.map(mpSwapped)),
+        }
+      }
+      /*
+       * ★ 先给**要主攻的那一堆**加油（12.5c-A 编队法 / 12.5c-B 指挥部法，一次付款覆盖整组）
+       *
+       * 「独立单位也可以，例如 5、6 个独立坦克单位也能靠 HQ 加油一起动」——判据只看这一堆
+       * 里还有几枚未加油，不看它们属于哪个编队；付款方法由驱动按盘面可用性挑。
+       */
+      const fuelTarget = (snapshot.move.stacks ?? [])
+        .filter((ids) => ids.length >= 2)
+        .map((ids) => ({ ids, group: groupOf(ids) }))
+        .filter((item) => item.group.unfuelled > 0 && item.group.attack > 0)
+        .sort(
+          (a, b) =>
+            goalDistance(a.group.hex) - goalDistance(b.group.hex) ||
+            b.group.attack - a.group.attack ||
+            compareHex(a.group.hex, b.group.hex),
+        )
+        .find((item) => item.ids.some((id) => !snapshot.fuel.triedUnitIds.includes(id)))
+      if (fuelTarget !== undefined && snapshot.can.has('supply.fuel')) {
+        const lead = fuelTarget.ids.find((id) => snapshot.fuel.unfuelledUnitIds.includes(id))
+        if (lead !== undefined) return { kind: 'fuelPay', unitId: lead }
+      }
+      const budgetOf = (hex: AiHex): number => {
+        if (snapshot.move.enemyHexes.length === 0) return 3
+        const nearest = Math.min(
+          ...snapshot.move.enemyHexes.map((enemy) => hexDistance(hex, enemy)),
+        )
+        return nearest + 3
+      }
+      const swapCandidate = (snapshot.move.stacks ?? [])
+        .filter((ids) => ids.length >= 2)
+        .map((ids) => ({ ids, group: groupOf(ids) }))
+        .filter(
+          (item) =>
+            item.group.unfuelled === 0 &&
+            item.group.switchable === item.group.units &&
+            item.ids.every((id) => !snapshot.move.triedUnits.includes(id)),
+        )
+        .sort(
+          (a, b) =>
+            goalDistance(a.group.hex) - goalDistance(b.group.hex) ||
+            b.group.attack - a.group.attack ||
+            compareHex(a.group.hex, b.group.hex),
+        )
+        .find((item) => {
+          const need = budgetOf(item.group.hex)
+          return item.group.maMin < need && item.group.maMinIfSwapped >= need
+        })
+      if (swapCandidate !== undefined) {
+        return {
+          kind: 'modeChangeTo',
+          unitId: swapCandidate.ids[0]!,
+          mode: 'move',
+          unitIds: swapCandidate.ids,
+        }
+      }
+      const eligible = (snapshot.move.stacks ?? []).filter(
+        (ids) => ids.length >= 2 && ids.every((id) => !snapshot.move.triedUnits.includes(id)),
+      )
+      /*
+       * 2026-12-03：用上 `snapshot.units` 的剩余 MP ——
+       * 8.1a 要求宣布突袭时还剩 ≥3 MP，一堆人一起走却没油/没 MP 的堆走到邻格也只能干看着。
+       * 故先挑"至少有一枚还剩 ≥3 MP"的堆；都没有再退回"还能动"的堆；旧夹具无 `units` 时原样取第一组。
+       */
+      const headroom = (ids: readonly string[]) => groupOf(ids).mpMin
+      /*
+       * 只把**能打**的堆当主攻（Truck / 炮兵单独成堆时不抢开拔位），
+       * 三条依次放宽：① 有战斗力且凑得出 3 MP；② 有战斗力且还能动；③ 任意可整堆。
+       */
+      /*
+       * 打击力按 `snapshot.units` 现算（不查 `stacksOf`）：`stacksOf` 是按格分的，
+       * 同格的"5 枚打击组"在里面没有条目 —— 修前查不到就当 0，于是打击组永远排不到前面，
+       * 整堆开拔又把 Truck（MA 45）带上，AI 一次蹿到整张地图另一头。
+       */
+      const attackOfIds = (ids: readonly string[]) =>
+        ids.reduce((sum, id) => {
+          const unit = roster.get(id)
+          return sum + (unit !== undefined && unit.attackCapable ? unit.attack : 0)
+        }, 0)
+      const armed = eligible.filter((ids) => attackOfIds(ids) > 0)
+      const near = (ids: readonly string[]) => {
+        const hex = roster.get(ids[0]!)?.hex
+        return hex === undefined ? 0 : goalDistance(hex)
+      }
+      /*
+       * ★ 2026-12-03：**正在城门上的堆优先续突**（同一堆接着打下一格）
+       *
+       * 「突袭后继续用同一堆接着突」—— 修前这里只按"离目标近"排，18.27 突完就跳去开另一堆
+       * （实测换到 13.31 的 12.Pz 往西戳野），城门那一轴再没人接着打。
+       * 判据只看盘面：这堆此刻**贴着城门格**（紧邻胜利城格的敌格）且还剩 ≥3 MP（8.1a），
+       * 即"下一步就能对城门宣突袭"。不依赖记忆，也不会让同一堆无限循环（MP 会被 3 点 3 点烧掉）。
+       */
+      const gateEnemies =
+        (targetCity?.hexes ?? []).length === 0
+          ? []
+          : snapshot.move.enemyHexes.filter((enemy) =>
+              (targetCity?.hexes ?? []).some((goal) => hexDistance(enemy, goal) <= 1),
+            )
+      const canStrikeGate = (ids: readonly string[]): boolean => {
+        const hex = roster.get(ids[0]!)?.hex
+        if (hex === undefined || headroom(ids) < 3) return false
+        return gateEnemies.some((enemy) => hexDistance(hex, enemy) <= 1)
+      }
+      const ordered = [...armed].sort(
+        (a, b) =>
+          Number(canStrikeGate(b)) - Number(canStrikeGate(a)) ||
+          near(a) - near(b) ||
+          headroom(b) - headroom(a),
+      )
+      const stack =
+        ordered.find((ids) => headroom(ids) >= 3) ??
+        ordered.find((ids) => headroom(ids) > 0) ??
+        eligible.find((ids) => headroom(ids) >= 3) ??
+        eligible.find((ids) => headroom(ids) > 0) ??
+        eligible[0]
+      if (stack !== undefined) return { kind: 'moveBegin', unitId: stack[0]!, unitIds: stack }
+    }
     const unitId = snapshot.move.candidates.find((id) => !snapshot.move.triedUnits.includes(id))
     if (unitId !== undefined) {
       /*

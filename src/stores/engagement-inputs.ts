@@ -48,6 +48,17 @@ export interface CombatInputs {
   /** 9.12e：额外 1 点军力损失的承受者（从候选 DG 单位中选） */
   /** 9.11a（批 F 切片 2）：把"多受的那一点"改派给这一枚（null＝按规范分配） */
   lossTakerId: string | null
+  /**
+   * 9.11a：**整套强制损失的逐单位分配**（unitId → 点数；空＝按规范分配）
+   *
+   * 9.11a 的原文把"由哪个单位承受"交给拥有者玩家，只用 9.11c 两条约束框住：
+   * ① AR 单位先受己方第一点；② 多点时必须先"人人各一点"才有人受第二点。
+   * `lossTakerId` 只能表达"把多受的一点换成谁"，**表达不了**"两点落在哪两枚"这类选择
+   * （规范分配里没人受 2 点时 `combatLossSwapChoices` 是空的）—— AI / 桥接端要按
+   * "保住装甲、把损失丢给最弱的单位"来打，就必须能提交整套分配，故留这个字段。
+   * 合法性仍由引擎 `validateBattleLossAllocation` 判（本字段只是玩家意图）。
+   */
+  forcedLossAllocation: Record<string, number>
   extraLossTakerId: string | null
 
   /** 9.12g：战后推进单位 id（常规战斗可空＝不推进） */
@@ -73,6 +84,7 @@ export function createCombatInputs(): CombatInputs {
     ignoreOptions: false,
     retreatPaths: {},
     lossTakerId: null,
+    forcedLossAllocation: {},
     extraLossTakerId: null,
     advanceUnitIds: [],
   }

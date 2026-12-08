@@ -60,6 +60,19 @@ export function combatSupplyCandidates(combat: AiCombatSnapshot): AiAction[] {
         attackerUsesInternalStocks: combat.attackerStocksApplicable,
         defenderUsesInternalStocks: combat.defenderStocksApplicable,
       },
+      /*
+       * 9.5-B：**攻方付、守方拒付**（守方改以一半战斗值防御）也是一条合法落法，
+       * 且常常是攻方想要的（教学剧本 19.26 的 25:20 就是靠对方拒付才成 3:1）。
+       * 修前只给「双方都付」，这类打法在训练数据里根本没有对应动作。
+       */
+      {
+        kind: 'combatSupply',
+        side: 'advance',
+        attackerDumpId: attackerDump,
+        defenderDumpId: null,
+        attackerUsesInternalStocks: combat.attackerStocksApplicable,
+        defenderUsesInternalStocks: false,
+      },
       {
         kind: 'combatSupply',
         side: 'attacker',
@@ -121,6 +134,13 @@ export function combatLossCandidates(combat: AiCombatSnapshot): AiAction[] {
       if (choice.unitId === plan.takerId) continue
       out.push({ kind: 'combatLossTaker', unitId: choice.unitId })
     }
+    /*
+     * 9.11a：**整套分配**的一种建议 —— AR 单位吃强制的第一点，其余可选损失丢给最弱的单位
+     * （保住装甲才能接着突袭）。规范分配只保证"合法"，常常把点数摊到装甲上；
+     * 玩家实战会自己挑，这里把这条选择也给出来，训练数据里才有"省着打"这一类动作。
+     */
+    if (plan.saverAllocation !== undefined && plan.saverAllocation.length > 0)
+      out.push({ kind: 'combatLosses', allocation: plan.saverAllocation })
   }
   out.push({ kind: 'combatLosses' })
   return out
@@ -241,9 +261,8 @@ export function candidateActionsOf(
   for (const action of contextMenuCandidates(snapshot.contextMenu, snapshot.facilities)) add(action)
 
   if (snapshot.move.active) {
-    if (!snapshot.move.hasStepped) {
-      for (const hex of snapshot.branch.overrunTargets) add({ kind: 'overrun', hex })
-    }
+    // 8.0：移动中任何时刻只要投影给出目标就可突袭（8.1a 只要求声明时剩余 MP ≥ 3）
+    for (const hex of snapshot.branch.overrunTargets) add({ kind: 'overrun', hex })
     for (const hex of snapshot.move.reachableHexes) add({ kind: 'moveClick', hex })
     if (snapshot.branch.gauge !== null) add({ kind: 'gaugeConvert', ...snapshot.branch.gauge })
     /*
@@ -263,6 +282,19 @@ export function candidateActionsOf(
     for (const unitId of snapshot.fuel.unfuelledUnitIds) {
       if (!snapshot.fuel.triedUnitIds.includes(unitId)) add({ kind: 'fuelPay', unitId })
     }
+    /*
+     * 6.1：**整堆开拔**优先于逐枚
+     *
+     * OCS 进攻方的核心战术是「装甲堆整体推进 + 连续突袭（8.0）」，而堆的攻击力与单枚是两个量级
+     * （教学剧本实测：5 枚堆 = 25 点，单枚 = 8 点）。修前候选表只有逐枚 `moveBegin`，
+     * 训练数据里整类战术不存在 ⇒ 这里把同一格能动的 ≥2 枚按稳定序整堆给出，
+     * 同时保留逐枚（逐枚仍有"先走一枚占位/侦察"的正当用途）。
+     */
+    for (const stack of snapshot.move.stacks ?? []) {
+      const ids = stack.filter((unitId) => !snapshot.move.triedUnits.includes(unitId))
+      if (ids.length < 2) continue
+      add({ kind: 'moveBegin', unitId: ids[0]!, unitIds: ids })
+    }
     for (const unitId of snapshot.move.candidates) {
       if (!snapshot.move.triedUnits.includes(unitId)) add({ kind: 'moveBegin', unitId })
     }
@@ -270,6 +302,21 @@ export function candidateActionsOf(
 
   if (snapshot.branch.modeSwitch !== null)
     add({ kind: 'modeChangeTo', ...snapshot.branch.modeSwitch })
+  /*
+   * 5.4：**整堆切移动面**（战斗面 ⇄ 移动面，切换不耗 MP）
+   *
+   * 2026-12-03：玩家打教学剧本就是这么打的 —— 7.Pz 五枚先整堆换移动面，拿战斗力换移动力
+   * （25 点、MA 够走 5 格），到 18.25 再突袭 19.26；不换面则摩步 MA 只有 3，只有装甲三枚
+   * 贴得上，军力 24 vs 20 = 1:1——整条线路就废了。这里对每个可整堆的格给出「整堆 → 移动面」，
+   * 逐枚的换面仍由 `branch.modeSwitch` 与逐枚 `moveBegin` 组合表达。
+   */
+  if (snapshot.phase === 'movement') {
+    for (const stack of snapshot.move.stacks ?? []) {
+      const ids = stack.filter((unitId) => !snapshot.move.triedUnits.includes(unitId))
+      if (ids.length < 2) continue
+      add({ kind: 'modeChangeTo', unitId: ids[0]!, unitIds: ids, mode: 'move' })
+    }
+  }
   if (snapshot.branch.railUnit !== null) add({ kind: 'railMove', ...snapshot.branch.railUnit })
   if (snapshot.branch.railSp !== null) add({ kind: 'railMoveSp', ...snapshot.branch.railSp })
   if (snapshot.branch.transport !== null) {

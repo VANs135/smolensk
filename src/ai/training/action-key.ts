@@ -70,6 +70,12 @@ export function canonicalActionKeyOf(action: AiAction, ids: ActionIdResolver): s
     case 'fuelPay':
       return `fuelPay:${keyOf(ids.unit, action.unitId)}`
     case 'moveBegin':
+      // 6.1：整堆开拔按成员别名排序拼 key（同堆不同点选顺序得到同一 key）
+      if (action.unitIds !== undefined && action.unitIds.length > 1)
+        return `moveBegin:${[...action.unitIds]
+          .map((id) => keyOf(ids.unit, id))
+          .sort()
+          .join('+')}`
       return `moveBegin:${keyOf(ids.unit, action.unitId)}`
     case 'moveClick':
       return `moveClick:${hexOf(action.hex)}`
@@ -80,6 +86,12 @@ export function canonicalActionKeyOf(action: AiAction, ids: ActionIdResolver): s
     case 'moveCancel':
       return 'moveCancel'
     case 'modeChangeTo':
+      // 5.4：整堆换面按成员别名排序拼 key
+      if (action.unitIds !== undefined && action.unitIds.length > 1)
+        return `modeChangeTo:${[...action.unitIds]
+          .map((id) => keyOf(ids.unit, id))
+          .sort()
+          .join('+')}:${action.mode}`
       return `modeChangeTo:${keyOf(ids.unit, action.unitId)}:${action.mode}`
     case 'dumpBlow':
       return `dumpBlow:${keyOf(ids.dump, action.dumpId)}`

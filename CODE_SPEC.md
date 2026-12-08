@@ -17,7 +17,7 @@
 OCS《斯摩棱斯克》（Smolensk: Barbarossa Derailed, OCS #17）兵棋推演电子裁判台：
 把掷骰、查表、路径与补给追溯、状态记录全部交给引擎计算，玩家只保留决策与反应。
 底本 = OCS 系列规则 v4.3 + Smolensk 专规 Living Rules 1.1；单地图、19 回合（1941/7/8–9/8）。
-本期唯一对局形态 = 双人同机热坐；AI 与多人同步属二期。
+对局形态 = 同机热坐 / 双人房联机 / 2v2 四席团队房 / AI 席（PVE）；联机走可选的房间中继（`server/online-room-relay.mjs`），不配地址时退回同浏览器双标签，不引入账号、云存档与排位。
 
 ## 1. 技术栈（锁死，禁止替换）
 
@@ -30,10 +30,10 @@ OCS《斯摩棱斯克》（Smolensk: Barbarossa Derailed, OCS #17）兵棋推演
 | 渲染 | Canvas 2D 自绘（禁第三方渲染库）                        | —      |
 | 样式 | 原生 CSS + 设计令牌（`src/styles/tokens.css`）          | —      |
 | 数据 | JSON + Zod 校验（类型由 schema 推导）                   | ^3.24  |
-| 测试 | Vitest                                                  | ^5     |
+| 测试 | Vitest                                                  | ^4     |
 | 门禁 | ESLint + Prettier + vue-tsc + Vitest（`npm run check`） | —      |
 
-版本一经锁定不回滚不追新；生产构建产物为纯静态文件，用单文件静态服务器本地打开（无后端）。
+版本一经锁定不回滚不追新；生产构建产物为静态文件，用单文件静态服务器本地打开。联机中继是**可选**的后端位：只存不透明房间 JSON，不参与规则计算；不部署时全部功能仍在本地可用。
 
 ## 2. 目录结构与依赖方向
 
@@ -52,23 +52,28 @@ smolensk/
 │   ├── render/    Canvas 绘制与命中检测：纯 TS，只读引擎输出
 │   ├── stores/    Pinia：界面状态 + 引擎状态的只读投影
 │   ├── components/  Vue 组件（面板/对话框/引导条）
-│   ├── views/     布局视图 + 视图路由注册表（不引 vue-router）
+│   ├── views/     布局视图 + 视图路由注册表（不引 vue-router）+ AI 驱动循环
+│   ├── net/       房间通道（HTTP 中继 / 同浏览器本机）：只搬运房间状态，不判规则
+│   ├── ai/        决策策略（只读快照→单个动作）、提交驱动、训练投影
 │   ├── styles/    tokens.css（唯一色/尺度来源）+ base.css
 │   └── shared/    无业务纯工具：id/format/assert/math/is/request
-├── scripts/       构建期 Node 脚本（数据校验/同步/常量生成 + 静态服务器/发布装配）
+├── server/        可选的联机房间中继（Node 单文件）+ 本地房间表（不入库）
+├── scripts/       构建期 Node 脚本（数据校验/同步/常量生成 + 静态服务器/发布装配/训练包）
 └── tests/         引擎规则用例 + 数据校验 + 固定种子整局回归
 ```
 
-**依赖只能从上往下走**：`components/views → stores → engine`，`render` 只读引擎类型与状态；
+**依赖只能从上往下走**：`components/views → stores → engine`，`render` 只读引擎类型与状态，`net` 只被 `online` store 调用，`ai` 只读快照并调用既有 store 提交入口；
 `engine/` 下任何文件不得 import Vue、Pinia、组件或 DOM。单向线是整套约定的地基。
 
-| 目录          | 允许放                          | 禁止放                                       |
-| ------------- | ------------------------------- | -------------------------------------------- |
-| `src/engine/` | 纯函数、类型、常量              | Vue、Pinia、DOM、Canvas、网络、`Math.random` |
-| `src/data/`   | JSON、Zod schema、加载入口      | 业务逻辑、格式化、组件                       |
-| `src/render/` | Canvas 绘制、坐标换算、命中检测 | 规则判断、状态修改、组件                     |
-| `src/stores/` | Pinia store、投影               | 规则计算、数据解析、Canvas 调用              |
-| `src/shared/` | 无业务纯工具                    | 任何与规则有关的逻辑                         |
+| 目录          | 允许放                            | 禁止放                                                                |
+| ------------- | --------------------------------- | --------------------------------------------------------------------- |
+| `src/engine/` | 纯函数、类型、常量                | Vue、Pinia、DOM、Canvas、网络、`Math.random`                          |
+| `src/data/`   | JSON、Zod schema、加载入口        | 业务逻辑、格式化、组件                                                |
+| `src/render/` | Canvas 绘制、坐标换算、命中检测   | 规则判断、状态修改、组件                                              |
+| `src/stores/` | Pinia store、投影                 | 规则计算、数据解析、Canvas 调用                                       |
+| `src/net/`    | 房间通道、协议类型、错误文案      | 规则判断、直接写盘面、被视图直接引用                                  |
+| `src/ai/`     | 只读快照→动作、提交驱动、训练投影 | 直接改 `units`/`spDumps`/session、额外掷骰、在 policy 里 import store |
+| `src/shared/` | 无业务纯工具                      | 任何与规则有关的逻辑                                                  |
 
 ## 3. 硬纪律（违反即视为事故）
 

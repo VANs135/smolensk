@@ -692,10 +692,19 @@ function moveBranchOf(
     }
   }
 
-  // 8.0：移动中尚未落子时的可突袭相邻敌格（投影与 `overrunNow` 同源）
+  /*
+   * 8.0：移动中可突袭的相邻敌格（投影与 `overrunNow` 同源）
+   *
+   * ★ 2026-12-03（用户对局复盘）：修前这里有 `!hasStepped` —— 即「只有一步没走才能突袭」，
+   *   与规则相反：8.1a 只要求**声明时剩余 MP ≥ 3**、8.1b 要求进格 ≤ 3 MP，没说必须原地。
+   *   玩家打法正是「先走 5 格贴上 18.25，再从那儿连突 19.26 → 19.27 → 19.28」；
+   *   带上这道闸，整条取胜线路在 AI 侧根本不存在。此外轮式进敌 ZOC 被迫停车（4.5a-A）
+   *   后 `ground-movement.ts` 会特意保住交互、并把停车单位留在 `overrunCandidateUnits` 里，
+   *   就是为了「停下仍可突袭」——AI 层不该再挡回来。
+   */
   const triedOverrun = new Set(memory.overrunTried)
   const overrunTargets =
-    moveActive && !hasStepped && can.has('move.overrun')
+    moveActive && can.has('move.overrun')
       ? dedupeSortedHexes(w.overrunTargets.map((hint) => hint.hex)).filter(
           (hex) => !triedOverrun.has(hexKeyOf(hex)),
         )
@@ -779,12 +788,45 @@ export function snapshotOf(
   const enemy = w.units.filter((unit) => unit.side !== side)
   const enemyHexes = dedupeSortedHexes(enemy.map((unit) => unit.hex))
   const participating = [...w.participatingUnitIds]
-  const candidates = participating
+  const candidateUnits = participating
     .map((id) => w.units.find((unit) => unit.instanceId === id))
     .filter((unit): unit is NonNullable<typeof unit> => unit !== undefined)
     .filter((unit) => unit.side === side && !unit.movementEnded)
     .sort(compareStableUnit)
-    .map((unit) => unit.instanceId)
+  const candidates = candidateUnits.map((unit) => unit.instanceId)
+  /*
+   * 6.1：可整堆开拔的堆叠（同一格、本环节都还能动的 ≥2 枚）
+   *
+   * 只做「分组」这一个事实判断：可行性一律由 `beginMoveFor(unitIds)` 再判（阶段/MA/垫人锁/
+   * 12.5a 燃料）。分组用 `candidates` 的顺序（已是稳定序），故同一局面每次得到同一批数组。
+   */
+  const stacks = (() => {
+    const byHex = new Map<string, typeof candidateUnits>()
+    for (const unit of candidateUnits) {
+      const key = hexKeyOf(unit.hex)
+      const bucket = byHex.get(key)
+      if (bucket === undefined) byHex.set(key, [unit])
+      else bucket.push(unit)
+    }
+    const out: string[][] = []
+    for (const bucket of byHex.values()) {
+      if (bucket.length < 2) continue
+      // 打击组 = 能攻击且印值 A > 0 的地面单位（Truck A0 / 炮兵 attackCapable=false 都落选）
+      const strike = bucket.filter((unit) => unit.attackCapable && unit.raw.attack > 0)
+      /*
+       * 2026-12-03（实测）：**打击组排在全格堆之前**。策略层取"第一组可整堆的"，若全格堆在前，
+       * 同格的 Truck（MA 45）会跟着一起走 —— Intro 里整堆东进一次跑到 24.23（跨过整个维捷布斯克），
+       * 主攻方向直接跑飞。全格堆仍保留在后，供"真要连炮兵一起挪"的场合兜底。
+       */
+      if (strike.length >= 2 && strike.length < bucket.length) {
+        out.push(strike.map((unit) => unit.instanceId))
+        out.push(bucket.map((unit) => unit.instanceId))
+      } else {
+        out.push(bucket.map((unit) => unit.instanceId))
+      }
+    }
+    return out
+  })()
 
   const interaction = w.moveInteraction
   const moveActive = interaction !== null && !interaction.finished
@@ -1191,6 +1233,163 @@ export function snapshotOf(
         .map((unit) => unit.instanceId),
       triedUnitIds: memory.fuelTriedIds,
     },
+    /*
+     * 2026-12-03（用户口径）：「你得让 AI 知道地图上有多少单位，移动力分别能有多少」
+     *
+     * 修前 `AiSnapshot` 只有 id 列表（`move.candidates` / `move.stacks`），策略层看不到
+     * 这一枚是装甲还是炮兵、朝哪一面、MA 多少、本阶段还剩几 MP ⇒ 判断不了"这一堆走得到
+     * 18.25 之后还够不够连突三格"，更算不出"5.4 换面能多拿几格"。
+     *
+     * 数值全部取**朝向那一面**的印值（5.4a），换算只做两件不涉及规则裁量的事：
+     *   ① `mpLeft = max(0, raw.ma − mpSpent)`，且 12.5a 未加油的轮式/履带战斗单位记 0；
+     *   ② `maOtherFace` = 另一面的印值 MA。
+     */
+    units: [...friendly, ...enemy].sort(compareStableUnit).map((unit) => {
+      const other = unit.mode.mode === 'move' ? unit.faces.combat : unit.faces.move
+      const gate = needsFuelOf(unit) && !unit.fuelled
+      return {
+        id: unit.instanceId,
+        label: unit.name,
+        side: unit.side,
+        formation: unit.formation,
+        hex: { col: unit.hex.col, row: unit.hex.row },
+        mode: String(unit.mode.mode),
+        steps: unit.steps,
+        attack: unit.raw.attack,
+        ar: unit.raw.ar,
+        ma: unit.raw.ma,
+        mobility: String(unit.raw.mobility),
+        maOtherFace: other.ma,
+        attackOtherFace: other.attack,
+        attackCapable: unit.attackCapable,
+        combatClass: unit.combatClass,
+        needsFuel: needsFuelOf(unit),
+        mpSpent: unit.mpSpent,
+        mpLeft: gate ? 0 : Math.max(0, unit.raw.ma - unit.mpSpent),
+        fuelled: unit.fuelled,
+        movementEnded: unit.movementEnded,
+        hasTraceSupply: unit.hasTraceSupply,
+      }
+    }),
+    inventory: (['axis', 'soviet'] as const).map((each) => {
+      const own = w.units.filter((unit) => unit.side === each)
+      const byFormation = new Map<
+        string,
+        { units: number; attack: number; movable: number; maMax: number; maMin: number }
+      >()
+      for (const unit of own) {
+        const key = unit.formation ?? ''
+        const cell = byFormation.get(key) ?? {
+          units: 0,
+          attack: 0,
+          movable: 0,
+          maMax: 0,
+          maMin: Number.POSITIVE_INFINITY,
+        }
+        cell.units += 1
+        if (unit.attackCapable) cell.attack += unit.raw.attack
+        /*
+         * MA 区间只统计**可攻击单位**：卡车 MA 45 / 马车 10 会把区间拉成"3–45"，
+         * 对"这个师能推多快"没有意义（2026-12-03 实测 7PZ 因此显示 ma3-45）。
+         * 注意这里**不扣燃料**：燃料是"此刻能不能动"，MA 是"能动时的额度"，
+         * 两件事分开放 —— `movable` 数的是前者，`maMin/maMax` 描述后者。
+         */
+        if (unit.attackCapable && unit.raw.ma > 0) {
+          cell.maMax = Math.max(cell.maMax, unit.raw.ma)
+          cell.maMin = Math.min(cell.maMin, unit.raw.ma)
+        }
+        const movable =
+          unit.attackCapable &&
+          !unit.movementEnded &&
+          unit.raw.ma > 0 &&
+          !(needsFuelOf(unit) && !unit.fuelled)
+        if (movable) cell.movable += 1
+        byFormation.set(key, cell)
+      }
+      const dumps = w.allSpDumps.filter((dump) => dump.side === each)
+      return {
+        side: each,
+        ground: own.length,
+        combat: own.filter((unit) => unit.attackCapable).length,
+        air: w.airUnits.filter((air) => air.side === each).length,
+        sp: dumps.reduce((sum, dump) => sum + dump.sp, 0),
+        t: dumps.reduce((sum, dump) => sum + dump.t, 0),
+        formations: [...byFormation.entries()]
+          .sort((a, b) => compareText(a[0], b[0]))
+          .map(([formation, cell]) => ({
+            formation: formation === '' ? null : formation,
+            units: cell.units,
+            attack: cell.attack,
+            movable: cell.movable,
+            maMax: cell.movable === 0 ? 0 : cell.maMax,
+            maMin: Number.isFinite(cell.maMin) ? cell.maMin : 0,
+          })),
+      }
+    }),
+    /*
+     * 2026-12-03（用户口径：决策颗粒是**堆**，不是编队）
+     *
+     * 「编队单位一般会堆一起，但独立单位也可以——5、6 个独立坦克单位靠 HQ 加油也能一起动」，
+     * 故这里按格分组（同格 + 本环节还能动），不按 `formation`：独立单位与编队单位同等待遇。
+     * 三个判据全部只做算术，不替规则下结论（换面/加油/突袭的合法性仍由 store 判）：
+     *   ① `attack` / `attackIfSwapped` —— 9.6 军力，换面会掉多少一眼可见；
+     *   ② `canOverrunNow` / `canOverrunIfSwapped` —— 8.1a 的 3 MP 门槛；
+     *   ③ `needsFuel` / `unfuelled` —— 12.5a 的加油闸门（可按堆整付，12.5c-A/B）。
+     */
+    stacksOf: (() => {
+      const byHex = new Map<string, typeof friendly>()
+      for (const unit of friendly) {
+        if (unit.movementEnded) continue
+        const key = `${unit.hex.col}.${unit.hex.row}`
+        const bucket = byHex.get(key)
+        if (bucket === undefined) byHex.set(key, [unit])
+        else bucket.push(unit)
+      }
+      return [...byHex.entries()]
+        .sort((a, b) => compareText(a[0], b[0]))
+        .map(([, bucket]) => {
+          const sorted = bucket.slice().sort(compareStableUnit)
+          const mpNow = (unit: (typeof sorted)[number]) =>
+            needsFuelOf(unit) && !unit.fuelled ? 0 : Math.max(0, unit.raw.ma - unit.mpSpent)
+          const mpSwapped = (unit: (typeof sorted)[number]) => {
+            if (needsFuelOf(unit) && !unit.fuelled) return 0
+            const face = unit.mode.mode === 'move' ? unit.faces.combat : unit.faces.move
+            return Math.max(0, face.ma - unit.mpSpent)
+          }
+          const attackOf = (unit: (typeof sorted)[number]) =>
+            unit.attackCapable ? unit.raw.attack : 0
+          const attackSwapped = (unit: (typeof sorted)[number]) => {
+            if (!unit.attackCapable) return 0
+            const face = unit.mode.mode === 'move' ? unit.faces.combat : unit.faces.move
+            return face.attack
+          }
+          const strike = sorted.filter((unit) => unit.attackCapable && unit.raw.ma > 0)
+          return {
+            hex: { col: sorted[0]!.hex.col, row: sorted[0]!.hex.row },
+            unitIds: sorted.map((unit) => unit.instanceId),
+            units: sorted.length,
+            attack: sorted.reduce((sum, unit) => sum + attackOf(unit), 0),
+            attackIfSwapped: sorted.reduce((sum, unit) => sum + attackSwapped(unit), 0),
+            maMin: strike.length === 0 ? 0 : Math.min(...strike.map((unit) => unit.raw.ma)),
+            maMinIfSwapped:
+              strike.length === 0
+                ? 0
+                : Math.min(
+                    ...strike.map(
+                      (unit) =>
+                        (unit.mode.mode === 'move' ? unit.faces.combat : unit.faces.move).ma,
+                    ),
+                  ),
+            canOverrunNow: strike.some((unit) => mpNow(unit) >= 3),
+            canOverrunIfSwapped: strike.some((unit) => mpSwapped(unit) >= 3),
+            needsFuel: sorted.filter((unit) => needsFuelOf(unit)).length,
+            unfuelled: sorted.filter((unit) => needsFuelOf(unit) && !unit.fuelled).length,
+            switchable: sorted.filter(
+              (unit) => (unit.mode.mode === 'move' ? unit.faces.combat : unit.faces.move).ma > 0,
+            ).length,
+          }
+        })
+    })(),
     move: {
       active: moveActive,
       hasStepped,
@@ -1199,6 +1398,7 @@ export function snapshotOf(
       triedUnits: memory.movedUnitIds,
       triedTargets: memory.moveTargets,
       candidates,
+      stacks,
       enemyHexes,
     },
     branch,
@@ -1355,8 +1555,59 @@ export function snapshotOf(
                */
               const required = w.combatRequirement?.losses ?? 0
               const planned = canonical.reduce((sum, item) => sum + item.steps, 0)
+              /*
+               * 9.11a：AI 的推荐分配 —— AR 单位先吃强制的 1 点，其余点数按**攻击值从低到高**
+               * 摊给最弱的单位（人类对局里 I-25 / II-25 这类装甲就是靠这条活下来的，
+               * 才能接着打 19.27 / 19.28 两场突袭）。
+               *
+               * 约束照 9.11c：① AR 单位 ≥1（它有容量时）；② 先"人人各一点"才允许有人吃第二点。
+               * 分配总数取 `min(需求, 该方容量)`；超出的部分由引擎按 9.11b 忽略。
+               */
+              const side = w.combatRequirement?.side === 'defender' ? 'defender' : 'attacker'
+              const views = side === 'defender' ? w.combatDefenderViews : w.combatAttackerViews
+              const capacityOf = new Map(views.map((view) => [view.id, view.steps]))
+              const arUnitId =
+                side === 'defender'
+                  ? w.combatInputs.defenderArUnitId
+                  : w.combatInputs.attackerArUnitId
+              const saverAllocation = (() => {
+                const total = Math.min(
+                  required,
+                  [...capacityOf.values()].reduce((a, b) => a + b, 0),
+                )
+                if (total <= 0) return []
+                const counts = new Map<string, number>()
+                let left = total
+                const give = (unitId: string): boolean => {
+                  const taken = counts.get(unitId) ?? 0
+                  if (taken >= (capacityOf.get(unitId) ?? 0)) return false
+                  counts.set(unitId, taken + 1)
+                  left -= 1
+                  return true
+                }
+                // ① 9.11a：AR 单位的第一点（强制）
+                if (arUnitId !== null && arUnitId !== undefined) give(arUnitId)
+                // ② 其余先"人人各一点"，弱的先吃（攻击值低、再按 RE 小的先）
+                const ordered = [...views].sort(
+                  (a, b) => a.attack - b.attack || a.re - b.re || compareText(a.id, b.id),
+                )
+                for (const view of ordered) {
+                  if (left <= 0) break
+                  if (view.id === arUnitId) continue
+                  give(view.id)
+                }
+                // ③ 还剩 ⇒ 允许第二点（此时已人人各一点，9.11c 允许），仍从弱的开始
+                for (let round = 0; round < 4 && left > 0; round += 1) {
+                  for (const view of ordered) {
+                    if (left <= 0) break
+                    give(view.id)
+                  }
+                }
+                return [...counts.entries()].map(([unitId, steps]) => ({ unitId, steps }))
+              })()
               return {
                 canonical,
+                saverAllocation,
                 swapChoices: w.combatLossSwapChoices.map((choice) => ({
                   unitId: choice.unitId,
                   label: choice.label,
@@ -1565,17 +1816,52 @@ function execute(
     }
     case 'fuelPay': {
       /*
-       * 12.5a / 12.5c-C：与玩家右键同一入口 —— `openFuelNow` 落**受注单位**（`fuelSubjectId`，
+       * 12.5a / 12.5c：与玩家右键同一入口 —— `openFuelNow` 落**受注单位**（`fuelSubjectId`，
        * `fuelTargets` 优先取它），再声明图上来源（`fuelDumpChoices` = 该单位此刻拖得到的站，
-       * 12.3a ∪ 12.1b 的运输点装载），按单独单位法付 1T。
+       * 12.3a ∪ 12.1b 的运输点装载），然后按**盘面可用的方法**付款。
        *
        * ★ 只给 `selectedId` 不行：`fuelTargets` 的优先级是「开拔中的堆叠 > 取子清单 > 选中那一枚」，
        *   刚结束的一次移动若还留着 `moveUnits`，付款就会算到那叠（12.5a「选中的单位都不需要燃料」）——
        *   2026-11-24 Intro 的 `Ge 12.Pz 22 MC` 就是这样白付不到的。
+       *
+       * ★ 2026-12-03（用户对局复盘）：修前这里**写死 `singleUnit`**，而 Intro 全场 0T ⇒
+       *   12.5c-C 的「每单位 1T」一个都付不出，AI 整个机动段开不了拔。玩家实际走的是
+       *   12.5c-A 编队法（从 5.27 的 5SP 堆付 1SP，一次覆盖 7.Pz 全师）。
+       *   故改为按 `fuelMethodsForUnitNow` 的顺序挑：编队法 → HQ 法 → 单独单位法
+       *   （编队法最省且覆盖整师；单单位法是兜底，只在有 T 时才成立）。
        */
       memory.fuelTriedIds.push(action.unitId)
-      if (!w.openFuelNow(action.unitId, 'singleUnit')) return false
-      const dump = w.fuelDumpChoices[0]
+      const available = w.fuelMethodsForUnitNow(action.unitId).map((choice) => choice.method)
+      const order = ['formation', 'hq', 'singleUnit'] as const
+      const method = order.find((item) => available.includes(item))
+      if (method === undefined) return false
+      if (!w.openFuelNow(action.unitId, method)) return false
+      /*
+       * ★ 2026-12-03（用户口径）：**编内卡车优先**
+       *
+       * 13.2g-B：初设给每个多单位编队的卡车装载 1SP，且这份 SP **只许同编队单位拖取**；
+       * 专规 4.0 的可选条（4.2c 最省供油 2T / MA×1/4）默认不启用，不作候选。
+       *
+       * 修前这里盲取 `fuelDumpChoices[0]`，实测付 20.Mtr 的油时扣的是 5.27 的 5SP 主堆
+       * （5→4），等于每多开一个编队就啃掉一份 12.4 战斗补给（每场突袭 5T，1SP=4T）。
+       * 故按三级排序取来源：① 本编队自己的编内卡车（花掉它就等于"用编队自带的 1SP"）；
+       * ② 存量小的站（本地 1SP 点先花光）；③ 存量大的堆（5.27 的 5SP 留给战斗补给）。
+       */
+      const subject = w.units.find((item) => item.instanceId === action.unitId)
+      const held = (dump: { sp: number; t: number }) => dump.sp * 4 + dump.t
+      const isOwnTruck = (dump: {
+        carrierIsOrganicTruck?: boolean
+        carrierFormation?: string | null
+      }) =>
+        dump.carrierIsOrganicTruck === true &&
+        dump.carrierFormation !== null &&
+        dump.carrierFormation !== undefined &&
+        dump.carrierFormation === subject?.formation
+      const dumps = [...w.fuelDumpChoices].sort((a, b) => {
+        const rank = (dump: typeof a) => (isOwnTruck(dump) ? 0 : 1)
+        return rank(a) - rank(b) || held(a) - held(b) || compareText(a.id, b.id)
+      })
+      const dump = dumps[0]
       if (dump === undefined) {
         w.closeFuelNow()
         return false
@@ -1584,7 +1870,7 @@ function execute(
         w.closeFuelNow()
         return false
       }
-      w.payFuel('singleUnit')
+      w.payFuel(method)
       const unit = w.units.find((item) => item.instanceId === action.unitId)
       const ok = unit !== undefined && unit.fuelled
       w.closeFuelNow()
@@ -1596,7 +1882,12 @@ function execute(
       return ok
     }
     case 'moveBegin': {
-      const ok = w.beginMoveFor([action.unitId])
+      // 6.1：`unitIds` 有值即整堆开拔（工作台本来就收数组），缺省回到单枚
+      const ids =
+        action.unitIds !== undefined && action.unitIds.length > 0
+          ? [...action.unitIds]
+          : [action.unitId]
+      const ok = w.beginMoveFor(ids)
       /*
        * 只在**被规则拒**时记账（不是每次开拔都记）
        *
@@ -1644,12 +1935,25 @@ function execute(
     }
     /* ────────── 批 2：C 段支线 ────────── */
     case 'modeChangeTo': {
-      memory.modeSwitchTried.push(action.unitId)
-      w.movePick = null
-      w.selectedId = action.unitId
-      w.switchUnitMode(action.mode)
-      const unit = w.units.find((item) => item.instanceId === action.unitId)
-      return unit !== undefined && unit.mode.mode === action.mode
+      /*
+       * 5.4：换面（切换不耗 MP）。`unitIds` 有值即**整堆换面**（玩家实战打法：先整堆切到
+       * 移动面，把战斗力换成移动力，好让整堆都贴上目标格再突袭）——这里逐枚走同一条
+       * `switchUnitMode` 入口，合法性仍由 store 判（模式锁、5.4 的时机、压制面等）。
+       */
+      const ids =
+        action.unitIds !== undefined && action.unitIds.length > 1
+          ? [...action.unitIds]
+          : [action.unitId]
+      let allOk = true
+      for (const id of ids) {
+        memory.modeSwitchTried.push(id)
+        w.movePick = null
+        w.selectedId = id
+        w.switchUnitMode(action.mode)
+        const unit = w.units.find((item) => item.instanceId === id)
+        if (unit === undefined || unit.mode.mode !== action.mode) allOk = false
+      }
+      return allOk
     }
     case 'dumpBlow': {
       const ok = w.destructDumpNow(action.dumpId)
@@ -1998,8 +2302,21 @@ function execute(
     }
     case 'combatAutoResolve':
       return w.autoResolveCombatToOutcome()
-    case 'combatLosses':
-      return w.confirmCombatLosses()
+    case 'combatLosses': {
+      /*
+       * 9.11a：带 `allocation` 时提交**整套分配**（AR 单位被强制吃第一点，其余可选损失由拥有者指定）；
+       * 不带则按 store 的规范分配。合规性一律由引擎 `validateBattleLossAllocation` 判。
+       * 交完立刻清空，免得把这一场的分配带进下一场战斗。
+       */
+      if (action.allocation !== undefined && action.allocation.length > 0) {
+        const allocation: Record<string, number> = {}
+        for (const item of action.allocation) allocation[item.unitId] = item.steps
+        w.combatInputs = { ...w.combatInputs, forcedLossAllocation: allocation }
+      }
+      const ok = w.confirmCombatLosses()
+      w.combatInputs = { ...w.combatInputs, forcedLossAllocation: {} }
+      return ok
+    }
     /*
      * 9.11a/c：只写玩家意图（web 面板同一条路：直接赋 `combatInputs.lossTakerId`），
      * 合法性由随后 `combatLosses` 交给引擎的 `validateBattleLossAllocation` 判 ⇒ 这里只挡"候选之外的单位"。

@@ -28,16 +28,24 @@ describe('combatSupply 候选：付不出时必须有 combatSkip 出口', () => 
     expect(combatSupplyCandidates(combatSupply())).toEqual([{ kind: 'combatSkip' }])
   })
 
-  it('有站 ⇒ 三条补给落法 + 放弃战斗；不把必拒的组合当成唯一动作', () => {
+  it('有站 ⇒ 四条补给落法 + 放弃战斗；不把必拒的组合当成唯一动作', () => {
     const candidates = combatSupplyCandidates(
       combatSupply({ attackerDumpIds: ['dump-a'], defenderDumpIds: ['dump-d'] }),
     )
+    /*
+     * 2026-12-03（用户复盘 9.5-B）：玩家取胜线路里守方**拒付**、攻方按半值防御结算 ——
+     * 故除「双方都付」外必须再有「攻方付、守方拒」一条，否则 AI 表达不出这条打法。
+     */
     expect(candidates.map((action) => action.kind)).toEqual([
+      'combatSupply',
       'combatSupply',
       'combatSupply',
       'combatSupply',
       'combatSkip',
     ])
+    expect(
+      candidates.map((action) => (action.kind === 'combatSupply' ? action.defenderDumpId : 'skip')),
+    ).toContain(null)
     expect(candidates[0]).toMatchObject({
       kind: 'combatSupply',
       side: 'advance',

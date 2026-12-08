@@ -26,9 +26,19 @@ const SEED = 20261125
 const ID_TOKEN = /^[a-z]+-[0-9a-z]+-[0-9a-z]+$/
 
 function normalizeIntent(intent: string): string {
+  /*
+   * 2026-12-03：整堆开拔 / 整堆换面的 key 是 `moveBegin:<id>+<id>+<id>`（6.1、5.4），
+   * 成员 id 之间用 `+` 拼 —— 只按 `:` 切会把整段当成一个 token，跨进程永远比不齐。
+   * 故 `+` 也当分隔符，逐枚归一后再拼回。
+   */
   return intent
     .split(':')
-    .map((part) => (ID_TOKEN.test(part) ? '<id>' : part))
+    .map((part) =>
+      part
+        .split('+')
+        .map((member) => (ID_TOKEN.test(member) ? '<id>' : member))
+        .join('+'),
+    )
     .join(':')
 }
 

@@ -43,6 +43,18 @@ export interface TrainingEntity {
   mobility?: string
   /** 地面单位：本阶段已耗 MP（6.1a；MA 是一阶段总额度，不是单步额度） */
   mpSpent?: number
+  /**
+   * 地面单位：本阶段**还能走多少**（2026-12-03）
+   *
+   * ＝ `max(0, 朝向面 MA − mpSpent)`，12.5a 未加油的轮式/履带战斗单位记 0。
+   * 学习侧判断"这堆够不够走过去再连突"就靠它，不必自己重算燃料闸门。
+   */
+  mpLeft?: number
+  /** 5.4：翻到另一面后的 MA / A（换面不耗 MP，用来算"拿战斗力换移动力"值不值） */
+  maOtherFace?: number
+  attackOtherFace?: number
+  /** 所属多单位编队（3.1c）；独立单位为 null */
+  formation?: string | null
   /** 地面单位：是否已加注燃料（12.5a） */
   fuelled?: boolean
   /** 地面单位：本轮移动是否已结束（4.5a-A / 6.1c / 6.2b） */

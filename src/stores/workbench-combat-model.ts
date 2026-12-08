@@ -323,6 +323,16 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
    */
   function combatLossAllocationNow(): { unitId: string; steps: number }[] | undefined {
     const canonical = combatCanonicalLosses.value
+    /*
+     * 9.11a：调用方**直接给出整套分配**时优先用它（AI / 桥接端就是这条路）——
+     * 例如"第一点归 AR 单位，其余丢给最弱的单位"。这里只做形状转换，
+     * 9.11c 的两条约束与逐单位容量仍由引擎 `validateBattleLossAllocation` 校验。
+     */
+    const explicit = Object.entries(combatInputs.value.forcedLossAllocation ?? {})
+    if (explicit.length > 0)
+      return explicit
+        .filter(([, steps]) => Number.isInteger(steps) && steps > 0)
+        .map(([unitId, steps]) => ({ unitId, steps }))
     const chosen = combatInputs.value.lossTakerId
     if (chosen === null || canonical.length === 0) return undefined
     if (!combatLossSwapChoices.value.some((item) => item.unitId === chosen)) return undefined

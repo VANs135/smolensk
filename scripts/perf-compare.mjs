@@ -333,6 +333,10 @@ async function runProbe(options) {
   await cdp.eval("window.__store('hotseat').setMode('solo')", false)
   const enter = await clickByText(cdp, '进入初设')
   if (enter) out.steps.push(enter)
+  // 「进入初设」现在先弹任务目标/胜利条件简报，必须点「确定」才真正挂载对局台画布
+  // （2026-11-30 起的主壳改动；旧流程直接进初设，探针在此等画布会超时）
+  const briefing = await clickByText(cdp, '确定')
+  if (briefing) out.steps.push(briefing)
   await waitUntil(
     cdp,
     '(() => { const c = document.querySelector(".mapcanvas__canvas"); if (!c) return false; const d = c.getContext("2d").getImageData(Math.floor(c.width/2), Math.floor(c.height/2), 1, 1).data; return d[3] > 0 })()',
