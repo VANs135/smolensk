@@ -36,6 +36,8 @@ export function useOnlineStartGate(): {
     const peer: 'axis' | 'soviet' = hotseat.viewerSide === 'axis' ? 'soviet' : 'axis'
     const peerName = peer === 'axis' ? '轴心国' : '苏联'
     const peerConfirmed = setup.setupSideConfirmed[peer] === true
+    const mySide = hotseat.viewerSide
+    const myConfirmed = mySide !== null && setup.setupSideConfirmed[mySide] === true
     /*
      * 游标还在对方身上：此刻房主的按钮只能是「等对方布设」。
      * 不能先报「本方还有待落位项」——后手方此时本就没轮到，那样提示会让人以为
@@ -49,7 +51,6 @@ export function useOnlineStartGate(): {
       }
     }
     // 本方还有待落位项（含本方飞机/卡车/SP 归属）⇒ 不能开局
-    const mySide = hotseat.viewerSide
     if (mySide !== null && setup.sidePendingCount(mySide) > 0) {
       return { kind: 'blocked', label: '开始游戏', note: '本方还有待落位项：落满后才能开始' }
     }
@@ -60,6 +61,19 @@ export function useOnlineStartGate(): {
         kind: 'waiting',
         label: '开始游戏',
         note: `${peerName}还在布设本方；双方确认后这枚按钮才会亮`,
+      }
+    }
+    /*
+     * 对方先确认时游标会回到本方：此时本方可能还没点「确认」，不能提前亮灯。
+     * 2v2 同方两席只有初设席能写，所以提示分「自己点」与「等同方初设席」两种。
+     */
+    if (!myConfirmed) {
+      return {
+        kind: 'waiting',
+        label: '开始游戏',
+        note: online.isSetupSeat
+          ? '本方初设尚未确认：先点「确认」交棒，双方都确认后才亮'
+          : '本方初设尚未确认：等同方初设席点「确认」，双方都确认后才亮',
       }
     }
     return { kind: 'ready', label: '开始游戏', note: '双方初设已确认：点此收束并进入第一阶段' }
@@ -82,7 +96,7 @@ export function useOnlineStartGate(): {
     () => onlineStartPanel.value?.kind,
     (kind, previous) => {
       if (kind === 'ready' && previous === 'waiting') {
-        ui.pushToast('success', '对方初设已完成：可以点「开始游戏」了')
+        ui.pushToast('success', '双方初设已确认：可以点「开始游戏」了')
       }
     },
   )

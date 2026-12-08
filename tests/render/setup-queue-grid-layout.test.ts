@@ -156,6 +156,12 @@ describe('初设队列：2026-11-20 手感与正确性', () => {
     // 按钮文案统一为「开始游戏」，不再按 waiting 换成「等待对方布设…」
     expect(gate).toContain("label: '开始游戏'")
     expect(gate).not.toContain("label: '等待对方布设…'")
+    /*
+     * ★ 对方先确认、游标回到本方时，本方还没点「确认」不能提前亮灯
+     *   （2026-12-08 实测：剧本 1 苏联先确认 ⇒ 房主轴心落齐未确认时 ready）。
+     */
+    expect(gate).toContain('const myConfirmed')
+    expect(gate).toContain('if (!myConfirmed)')
   })
 
   it('★ 撤回图标常显：无可撤操作只压暗待命（aria-disabled），整枚不消失', () => {
