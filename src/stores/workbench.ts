@@ -7373,6 +7373,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * 7820 的草稿域派生），`roleLabel`/`acceptCombat`/`settlePassiveCombatSteps` 都是提升函数 ⇒ 无 getter。
    * 本域必须先于 `combatIgnoreDomain` 建，后者把 `confirmCombatOptions` 当端口收。
    */
+  /**
+   * 空屏自动推进的实现已搬进 advance 域；settle 域建得早，故此处只延迟取用，
+   * 真正调用发生在战斗结算过程中（两个域都已初始化）。
+   */
+  const settlePassiveCombatSteps = (): void => combatAdvanceDomain.settlePassiveCombatSteps()
+
   const combatSettleDomain = createCombatSettleDomain({
     combatState,
     combatInputs,
@@ -7417,8 +7423,13 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     applyCombatPatches,
     takeCombatLoss,
     confirmCombatAdvance,
+    combatRequirement,
+    combatAttackerViews,
+    combatDefenderViews,
+    combatRetreatPlans,
+    confirmCombatLosses,
+    confirmCombatOptions,
     settleOverrunAdvanceIfRequired,
-    settlePassiveCombatSteps,
     specialPending: () => specialPending.value,
   })
   const { confirmCombatRetreats } = combatAdvanceDomain
@@ -9929,43 +9940,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       ...(noLandingUnitIds.length === 0 ? {} : { noLandingUnitIds }),
       // 9.12d：加入撤退的跟随者（未参战战斗单位 / 编内卡车）
       ...(combatTagalongIds.value.length === 0 ? {} : { tagalongIds: combatTagalongIds.value }),
-    }
-  }
-
-  /**
-   * 跳过没有决策的结算屏（用户 2026-11-12 第二批）
-   *
-   * 9.11 的损失点数为 0、9.10a 的选项点数为 0、9.12 的这一方没有撤退对象时，
-   * 屏上只剩一个「确认」按钮 —— 这类步**自动确认**，不再让玩家空点一次。
-   * 只连调既有的 confirm 函数，不改任何引擎判定；最多 8 跳，防止异常状态成环。
-   */
-  function settlePassiveCombatSteps(): void {
-    for (let hop = 0; hop < 8; hop += 1) {
-      const state = combatState.value
-      if (state === null || state.finished === true) return
-      const requirement = combatRequirement.value
-      const side = requirement?.side
-      const views = side === 'attacker' ? combatAttackerViews.value : combatDefenderViews.value
-      const noLiveUnits = side !== undefined && views.every((unit) => unit.steps <= 0)
-      if (
-        state.step === 'losses' &&
-        ((requirement?.losses ?? 0) === 0 || noLiveUnits)
-      ) {
-        if (!confirmCombatLosses()) return
-        continue
-      }
-      if (
-        state.step === 'options' &&
-        ((requirement?.options ?? 0) === 0 || noLiveUnits)
-      ) {
-        if (!confirmCombatOptions()) return
-        continue
-      }
-      if (state.step === 'retreat' && combatRetreatPlans.value.length === 0) {
-        if (!confirmCombatRetreats()) return
-        continue
-      }
-      return
     }
   }
 

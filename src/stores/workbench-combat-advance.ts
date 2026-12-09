@@ -74,10 +74,19 @@ export interface CombatAdvanceDeps {
   takeCombatLoss: (unitId: string, points: number) => void
   /** 9.12g 推进收束（facade 10573 函数声明 ⇒ 按值传） */
   confirmCombatAdvance: () => boolean
+  /** 零损失/零选项的空屏自动推进：当前结算方的需求与在盘单位 */
+  combatRequirement: ComputedRef<{
+    side: 'attacker' | 'defender'
+    losses: number
+    options: number
+  } | null>
+  combatAttackerViews: ComputedRef<readonly { steps: number }[]>
+  combatDefenderViews: ComputedRef<readonly { steps: number }[]>
+  combatRetreatPlans: ComputedRef<readonly unknown[]>
+  confirmCombatLosses: () => boolean
+  confirmCombatOptions: () => boolean
   /** 8.0 突袭战后推进强制项（facade 14888 函数声明 ⇒ 按值传） */
   settleOverrunAdvanceIfRequired: () => boolean
-  /** 零损失/零选项的空屏自动推进（facade 9958 函数声明） */
-  settlePassiveCombatSteps: () => void
   /** facade 14466 才声明且是 ref ⇒ 唯一 getter */
   specialPending: () => SpecialCombatPending | null
 }
@@ -102,12 +111,49 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     applyCombatPatches,
     takeCombatLoss,
     confirmCombatAdvance,
+    combatRequirement,
+    combatAttackerViews,
+    combatDefenderViews,
+    combatRetreatPlans,
+    confirmCombatLosses,
+    confirmCombatOptions,
     settleOverrunAdvanceIfRequired,
-    settlePassiveCombatSteps,
   } = deps
 
   /** 9.14 位移/分配待决（facade 14466 的 ref，晚声明 ⇒ 就地 computed 包一层保住 `.value`） */
   const specialPending = computed<SpecialCombatPending | null>(() => deps.specialPending())
+
+  /**
+   * 跳过没有决策的结算屏（用户 2026-11-12 第二批）
+   *
+   * 9.11 的损失点数为 0、9.10a 的选项点数为 0、9.12 的这一方没有撤退对象时，
+   * 屏上只剩一个「确认」按钮 —— 这类步**自动确认**，不再让玩家空点一次。
+   * 只连调既有的 confirm 函数，不改任何引擎判定；最多 8 跳，防止异常状态成环。
+   */
+  function settlePassiveCombatSteps(): void {
+    for (let hop = 0; hop < 8; hop += 1) {
+      const state = combatState.value
+      if (state === null || state.finished === true) return
+      const requirement = combatRequirement.value
+      const noLiveUnits =
+        requirement !== null &&
+        (requirement.side === 'attacker' ? combatAttackerViews.value : combatDefenderViews.value)
+          .every((unit) => unit.steps <= 0)
+      if (state.step === 'losses' && ((requirement?.losses ?? 0) === 0 || noLiveUnits)) {
+        if (!confirmCombatLosses()) return
+        continue
+      }
+      if (state.step === 'options' && ((requirement?.options ?? 0) === 0 || noLiveUnits)) {
+        if (!confirmCombatOptions()) return
+        continue
+      }
+      if (state.step === 'retreat' && combatRetreatPlans.value.length === 0) {
+        if (!confirmCombatRetreats()) return
+        continue
+      }
+      return
+    }
+  }
 
   /**
    * 9.12f（批 F·E1）：撤退**穿越**敌方非战斗单位 / 设施时的处置
@@ -321,5 +367,6 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
   return {
     triggerSpecialCombatAfterRetreat,
     confirmCombatRetreats,
+    settlePassiveCombatSteps,
   }
 }
