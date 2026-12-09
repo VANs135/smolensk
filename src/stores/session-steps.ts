@@ -51,7 +51,13 @@ export interface AirSessionFacts {
  */
 export interface SessionStepFacts {
   kind: MapSessionKind | null
-  combat: { started: boolean; step: CombatStep; attackerArDeclared: boolean } | null
+  combat: {
+    started: boolean
+    step: CombatStep
+    attackerArDeclared: boolean
+    /** 专规 2.3b：NKVD 担任守方 AR，守方选项必须全吃损失（不得按撤退抵消） */
+    optionNkvdForced?: boolean
+  } | null
   /** 未宣布时调用方传 `step: 'declare'` */
   barrage: { step: BarrageStep } | null
   /** 未宣布时调用方传 `step: 'declare'`、`declared: false`；`done` 为已收束 */
@@ -184,12 +190,22 @@ function combatItems(facts: NonNullable<SessionStepFacts['combat']>): SessionSte
         ),
       ]
     case 'options':
+      if (facts.optionNkvdForced === true) {
+        return [
+          item(
+            'combat:options',
+            '结算选项',
+            '专规 2.3b：NKVD 边防团担任守方行动值单位，守方全部选项必须吃成军力损失。',
+            '吃下全部选项损失，不得撤退，也不得忽略选项。',
+          ),
+        ]
+      }
       return [
         item(
           'combat:options',
           '结算选项',
-          '战斗表的选项点数要换成撤退格数或军力损失。',
-          '把这几个选项点数分配完并提交。',
+          '选项点可换成军力损失或撤退格数。',
+          '点单位记损失；没点的点数提交时按每点 1 格撤退。',
         ),
       ]
     case 'retreat':

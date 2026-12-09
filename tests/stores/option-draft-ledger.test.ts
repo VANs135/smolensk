@@ -237,41 +237,47 @@ describe('批 F·F1（条 15/16）：选项页逐次点选只进草稿，提交�
    * ★ 超时：扫种子建现场（每个种子都建一次 store）——与 option-loss-allocation.test.ts 同口径
    *   显式给足超时（判据与断言本身不变）。
    */
-  it('逐次点选不落盘；未点满提交被如实拒绝（不动盘面），补满后才结算', () => {
+  it('逐次点选不落盘；未点满提交 ⇒ 余点自动转撤退；点满损失才全按损失结算', () => {
     const store = scanSeed(2, 400)
     const points = store.optionDraftPoints
     expect(points).toBeGreaterThanOrEqual(2)
     const stepsBefore = new Map(store.units.map((unit) => [unit.instanceId, unit.steps]))
 
-    // ① 点"受损"一次（第一点归 AR 单位）——只进草稿，盘面不动
-    expect(store.applyOptionDraftLoss('d1')).toBe(true)
+    // ① 点一次合法目标（强制损失已让 AR 受过第一点时，第一点不再压在 AR 上）
+    const target = store.combatOptionLossTargets.find((item) =>
+      store.canTakeOptionLossPoint(item.id),
+    )
+    expect(target, '选项步应至少有一枚当前可记损的单位').toBeDefined()
+    expect(store.applyOptionDraftLoss(target!.id)).toBe(true)
     expect(store.optionDraftUsed).toBe(1)
     expect(store.optionDraftRemaining).toBe(points - 1)
     expect(store.optionDraftEntries).toHaveLength(1)
-    expect(store.units.find((unit) => unit.instanceId === 'd1')?.steps).toBe(stepsBefore.get('d1'))
+    expect(store.units.find((unit) => unit.instanceId === target!.id)?.steps).toBe(
+      stepsBefore.get(target!.id),
+    )
 
-    // ② 没分完就提交 ⇒ 如实拒绝：停在选项步，草稿与盘面都不动
-    expect(store.confirmCombatOptions()).toBe(false)
-    expect(store.combatState?.step).toBe('options')
-    expect(store.optionDraftUsed).toBe(1)
-    expect(store.units.find((unit) => unit.instanceId === 'd1')?.steps).toBe(stepsBefore.get('d1'))
-
-    // ③ 补满（每次只能给当前受损最少的单位）⇒ 提交成功，按草稿分配结算
-    while (store.optionDraftRemaining > 0) {
-      const target = ['d1', 'd2', 'd3'].find((id) => store.applyOptionDraftLoss(id))
-      expect(target, '总能找到当前受损最少的单位').toBeDefined()
-    }
+    // ② 不点满就提交 ⇒ 用户 2026-12-09：未点损失的点数按每点 1 格撤退结算
     expect(store.confirmCombatOptions()).toBe(true)
-    const delta = (id: string): number =>
-      (stepsBefore.get(id) ?? 0) - (store.units.find((unit) => unit.instanceId === id)?.steps ?? 0)
-    expect(delta('d1') + delta('d2') + delta('d3')).toBe(points)
-    expect(delta('d1'), 'AR 单位先受第一点（9.11c）').toBeGreaterThanOrEqual(1)
     const option = store.combatState?.resolution.defender.option
-    expect(option?.lossPoints).toBe(points)
-    expect(option?.retreatHexes).toBe(0)
-    // ④ 提交后草稿收起（流水清空）
+    expect(option?.lossPoints).toBe(1)
+    expect(option?.retreatHexes).toBe(points - 1)
     expect(store.optionDraftEntries).toHaveLength(0)
-  }, 30_000)
+
+    // ③ 另一局把点数全部点成损失 ⇒ 撤退 0（逐次只进草稿，提交时一次性结算）
+    const store2 = scanSeed(2, 400)
+    const points2 = store2.optionDraftPoints
+    while (store2.optionDraftRemaining > 0) {
+      const next = store2.combatOptionLossTargets.find((item) =>
+        store2.canTakeOptionLossPoint(item.id),
+      )
+      expect(next, '总能找到当前累计受损最少的单位').toBeDefined()
+      expect(store2.applyOptionDraftLoss(next!.id)).toBe(true)
+    }
+    expect(store2.confirmCombatOptions()).toBe(true)
+    const option2 = store2.combatState?.resolution.defender.option
+    expect(option2?.lossPoints).toBe(points2)
+    expect(option2?.retreatHexes).toBe(0)
+  }, 60_000)
 
   it('草稿可逐次撤销（流水末条按量精确回退）', () => {
     const store = scanSeed(1, 400)
@@ -346,12 +352,16 @@ describe('用户 2026-11-18 第 3 条：选项页直接点单位（受损 / 撤�
 
   it('点本堆叠单位图 ⇒ 记 1 点草稿损失（点不到合法目标不落盘）', () => {
     const { workbench, mapView } = atDefenderOptions()
-    const target = workbench.combatOptionLossTargets[0]!
-    mapView.onHexClick(target.hex, { x: 40, y: 40 })
+    // 地图点击会优先命中该格当前可记损的那一枚（9.11c 累计最少者）
+    const target = workbench.combatOptionLossTargets.find((item) =>
+      workbench.canTakeOptionLossPoint(item.id),
+    )
+    expect(target, '选项步应至少有一枚当前可记损的单位').toBeDefined()
+    mapView.onHexClick(target!.hex, { x: 40, y: 40 })
     expect(workbench.combatInputs.optionLossPoints).toBe(1)
-    expect(workbench.combatInputs.optionLossAllocation[target.id]).toBe(1)
+    expect(workbench.combatInputs.optionLossAllocation[target!.id]).toBe(1)
     // 点远处的空白格（既非单位堆叠、也非撤退预览格）⇒ 不落盘
-    mapView.onHexClick({ col: target.hex.col + 40, row: target.hex.row + 40 }, { x: 40, y: 40 })
+    mapView.onHexClick({ col: target!.hex.col + 40, row: target!.hex.row + 40 }, { x: 40, y: 40 })
     expect(workbench.combatInputs.optionLossPoints).toBe(1)
   }, 30_000)
 

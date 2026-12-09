@@ -183,7 +183,8 @@ describe('U1-c：战斗窗减负', () => {
         panel.indexOf('item="combat:supply"'),
         panel.indexOf('item="combat:ar:attacker"'),
       )
-      expect(supply).toContain('<CounterPicker')
+      expect(supply).toContain('<StackUnitRows')
+      expect(supply).toContain('readonly')
       expect(supply).not.toContain('@pick')
       expect(supply).not.toContain('点一枚即取消它的参战')
     })

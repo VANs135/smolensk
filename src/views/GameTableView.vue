@@ -7,7 +7,7 @@ import { BaseButton, PANEL_FLAT } from '@/components/base'
 import { AirPanel } from '@/components/air'
 import { BarragePanel } from '@/components/barrage'
 import { OpsFlowPanel } from '@/components/ops'
-import { CombatPanel } from '@/components/combat'
+import { CombatPanel, AttackingStackPanel } from '@/components/combat'
 import { ContainersPanel, DeadPileActionDock } from '@/components/containers'
 import { ExclusiveRulesPanel } from '@/components/exclusive'
 import {
@@ -254,6 +254,19 @@ const statusMenu = ref(false)
 const statusView = ref<StatusView>('record')
 const statusHeadTitle = computed(() => statusHeadTitleOf(statusView.value))
 const session = computed(() => mapView.session)
+/**
+ * 2026-12-09（用户）：战斗相关的两块浮层都贴屏幕左边——
+ *   ① 开战前的「进攻堆叠」阵列；② 开战后的战斗窗。
+ * 左侧一旦有浮层，左上角的格盒就要让位（否则会压在面板标题栏上）。
+ */
+const combatLeftDock = computed(
+  () =>
+    session.value?.kind === 'combat' ||
+    (!onlineSpectating.value &&
+      workbench.combatPickActive &&
+      workbench.combatState === null &&
+      workbench.combatAttackerIds.length > 0),
+)
 /**
  * 用户 2026-11-13：空军任务窗按三面板给标题（① 选飞机发起 → ② 结算任务 → ③ 返航），
  * 不再用引擎七步的措辞（空战 / 拦截 / 防空是窗内的即时裁定，不单独当一步）。
@@ -798,6 +811,7 @@ onBeforeUnmount(() => {
           'gt__main--sheet':
             (session !== null && session.kind === 'reinforce') ||
             (setup.applied && (!setup.finished || setup.setupStartEntryVisible)),
+          'gt__main--left-dock': combatLeftDock,
         }"
         role="region"
         aria-label="对局地图"
@@ -916,10 +930,13 @@ onBeforeUnmount(() => {
                 setup.finished && workbench.phase === 'supply' && session === null && !onlineWaiting
               "
             />
+            <!-- 2026-12-09：开战前按堆叠分行的进攻阵列（左置；开战后由战斗窗接管） -->
+            <AttackingStackPanel v-if="!onlineWaiting && !onlineSpectating" />
             <MapDock
               v-if="session !== null && !onlineWaiting"
               :key="session.sessionId"
               :session-key="session.kind"
+              :anchor="session.kind === 'combat' ? 'left' : 'right'"
               :title="sessionTitle"
               :subtitle="sessionSubtitle"
               :sheet="session.kind === 'reinforce'"
@@ -1500,6 +1517,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* 左侧有战斗浮层时，格盒让到右上（缩放簇左边），别压在面板标题栏上 */
+.gt__main--left-dock :deep(.hexbox) {
+  left: auto;
+  right: calc(var(--space-3) + 48px);
 }
 
 .gt__main > .mapcanvas {

@@ -223,6 +223,7 @@ const BULK: readonly { kind: UngatedKind; why: string; names: readonly string[] 
       'toggleBarrageSupplyDump',
       'toggleBarrageUnit',
       'toggleCardOpen',
+      'toggleCombatAttacker',
       'toggleCombatSupplyAttacker',
       'toggleCombatTagalong',
       'toggleFreeRailPick',

@@ -67,7 +67,6 @@ export function createCombatSettleDomain(deps: CombatSettleDeps) {
     combatAttackerViews,
     combatDefenderViews,
     combatRetreatFacts,
-    optionDraftRemaining,
     resetOptionDraft,
     pushLog,
     recordSettlement,
@@ -101,10 +100,13 @@ export function createCombatSettleDomain(deps: CombatSettleDeps) {
     const side = currentResolver(state)
     const inputs = combatInputs.value
     /*
-     * 9.10a：选项点数必须**完全**分配。没分完就点结算 ⇒ 如实拒绝、不动盘面，
-     * 剩余点数继续显示在面板上（不再自动把余数折成损失，也不丢弃玩家已点的分配）。
+     * 用户 2026-12-09：可选的战果**不点击损失就视为用撤退抵消**——
+     * 玩家点了几点损失，剩余点数自动转成撤退格数（每点 1 格），不再要求"满点才能提交"。
+     * 9.10a 仍要求点数完全被满足；这里只是把缺省选择从"卡住"改成"撤退"。
      */
-    if (!inputs.ignoreOptions && optionDraftRemaining.value > 0) return false
+    const points = state.dice === undefined ? 0 : optionsOf(state.dice.result, side)
+    const lossPoints = inputs.optionLossPoints
+    const autoRetreatHexes = Math.max(0, points - lossPoints)
     // 专规 2.3b：NKVD 边防团担任守方行动值单位时，守方全部选项**必须**吃成军力损失
     const nkvdOverride =
       side === 'defender' && state.dice !== undefined
@@ -133,11 +135,14 @@ export function createCombatSettleDomain(deps: CombatSettleDeps) {
          * 引擎内部按当前结算方过滤，传双方是安全的；只传本环节该方会把攻方缺席误判成全灭。
          */
         units: [...combatAttackerViews.value, ...combatDefenderViews.value],
-        retreatHexes: nkvdOverride === null ? inputs.optionRetreatHexes : nkvdOverride.retreatHexes,
+        retreatHexes: nkvdOverride === null ? autoRetreatHexes : nkvdOverride.retreatHexes,
         lossPoints: nkvdOverride === null ? inputs.optionLossPoints : nkvdOverride.lossPoints,
         // 9.11a/9.11c（第五批 A3）：玩家给了逐单位分配才上交 ⇒ 引擎严格校验；
-        // 全 0（缺省）时不传 ⇒ 引擎按规范分配（AR 优先＋均匀展开），NKVD 覆盖路径同样适用
-        ...(Object.values(inputs.optionLossAllocation).some((steps) => steps > 0)
+        // 全 0（缺省）时不传 ⇒ 引擎按规范分配（AR 优先＋均匀展开），NKVD 覆盖路径同样适用。
+        // 专规 2.3b：NKVD 强制全损时**不能**把玩家的部分草稿交上去 —— 总量按全损要求，
+        // 部分分配会被判 `lossTotalMismatch`；这里直接走引擎 canonical 全损分配。
+        ...(nkvdOverride === null &&
+        Object.values(inputs.optionLossAllocation).some((steps) => steps > 0)
           ? {
               lossAllocation: Object.entries(inputs.optionLossAllocation)
                 .filter(([, steps]) => steps > 0)

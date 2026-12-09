@@ -5016,6 +5016,7 @@ export const useMapViewStore = defineStore('mapView', () => {
                 started: true,
                 step: combat.step,
                 attackerArDeclared: combat.declaredAttackerArUnitId !== undefined,
+                optionNkvdForced: workbench.combatNkvdForcedLosses,
               },
       barrage:
         kind !== 'barrage'
@@ -5853,9 +5854,11 @@ export const useMapViewStore = defineStore('mapView', () => {
      * 点不中只当「取消选择」——不让这一击落到别的分派上。
      */
     if (workbench.combatState?.step === 'options') {
-      const target = workbench.combatOptionLossTargets.find(
+      const atHex = workbench.combatOptionLossTargets.filter(
         (item) => item.hex.col === hex.col && item.hex.row === hex.row,
       )
+      // 9.11c：同一格可能只有部分单位还能记损（累计最少者）——地图一击优先命中合法目标
+      const target = atHex.find((item) => workbench.canTakeOptionLossPoint(item.id)) ?? atHex[0]
       if (target !== undefined && workbench.applyOptionDraftLoss(target.id)) {
         closePopup()
         return

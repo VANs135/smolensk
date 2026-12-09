@@ -2,8 +2,9 @@
 import { computed } from 'vue'
 
 import { BaseButton, BasePanel, BaseTag, RuleTip } from '@/components/base'
-import { CounterPicker, type CounterPickerItem } from '@/components/game'
 import { DerivationSteps, SessionStep } from '@/components/session'
+import StackUnitRows from './StackUnitRows.vue'
+import { groupUnitsByHex, type StackRowUnitView, type StackRowView } from './unit-stack-rows'
 import {
   counterImageUrlOf,
   hexLabel,
@@ -46,11 +47,6 @@ const cancelBlocker = computed(() => workbench.combatCancelBlocker())
 /** 角色名 */
 function roleName(role: string): string {
   return role === 'attacker' ? '攻方' : '守方'
-}
-
-/** 单位实例 id → 显示名（撤退/推进列表用） */
-function nameOf(unitId: string): string {
-  return workbench.units.find((unit) => unit.instanceId === unitId)?.name ?? unitId
 }
 
 /**
@@ -234,7 +230,7 @@ const attackerList = computed<ConsoleUnit[]>(() => workbench.combatAttackers)
 /* ─────────────────── 算子图阵列（B14c；用户口径⑪） ───────────────────
  *
  * 「把当前可选的**算子图片**紧凑排出来；算子上信息已经够了，除了环节提示这种外不需要显示额外的文字」。
- * 故本面板四处「选算子」的位置改用 `CounterPicker`：数字与名称只进 `title`（悬停可见），
+ * 故本面板四处「选算子」的位置改用按格分行的 `StackUnitRows`：数字与名称只进 `title`（悬停可见），
  * 屏幕上只有算子图 + 金框（选中）。**本组件不做任何规则判断**：候选与灰显原因都由 store 给。
  */
 
@@ -249,17 +245,6 @@ function unitOf(id: string): ConsoleUnit | null {
   return workbench.units.find((item) => item.instanceId === id) ?? null
 }
 
-/** 9.5b：参战攻方（付不出全额时可减少参战单位 ⇒ 点一枚加入/退出） */
-const supplyAttackerItems = computed<readonly CounterPickerItem[]>(() =>
-  attackerList.value.map((unit) => ({
-    id: unit.instanceId,
-    imageUrl: counterImageUrlOf(unit),
-    name: `${unit.name}（军力 ${unit.steps} ⇒ 需 ${unit.steps} T）@ ${hexLabel(unit.hex)}`,
-    selected: workbench.combatAttackerIds.includes(unit.instanceId),
-    hex: unit.hex,
-  })),
-)
-
 /** 9.5（热座）：攻方先确认、守方后确认；两方都确认后才出现共用出口 */
 const bothSupplyConfirmed = computed(
   () =>
@@ -267,70 +252,183 @@ const bothSupplyConfirmed = computed(
     workbench.combatInputs.supplyConfirmed.defender,
 )
 
-/** 9.6：某一方的行动值（AR）单位阵列。候选集由 store 给（专规 2.3b 的收窄已含在其中） */
-function arItems(
-  options: readonly { id: string; label: string }[],
-  selectedId: string | null,
-): readonly CounterPickerItem[] {
-  return options.flatMap((option) => {
-    const unit = unitOf(option.id)
+/**
+ * 把「单位 id + 选中/压暗」的扁平静态列表转成按格分行的阵列（多堆叠也一行一叠）
+ *
+ * `note` 只覆盖 title 前缀；step 与算子图统一从盘面单位取，避免每个调用点各拼一遍。
+ */
+function stackRowsOf(
+  entries: readonly { id: string; selected: boolean; dimmed?: boolean; note?: string }[],
+): readonly StackRowView[] {
+  const units = entries.flatMap((entry) => {
+    const unit = unitOf(entry.id)
     if (unit === null) return []
+    const stepText = `step ${unit.steps}/${unit.printedSteps}`
     return [
       {
-        id: option.id,
-        imageUrl: counterImageUrlOf(unit),
-        name: `${option.label}@ ${hexLabel(unit.hex)}`,
-        selected: selectedId === option.id,
+        id: unit.instanceId,
         hex: unit.hex,
+        name: unit.name,
+        imageUrl: counterImageUrlOf(unit),
+        steps: unit.steps,
+        stepsMax: unit.printedSteps,
+        selected: entry.selected,
+        dimmed: entry.dimmed,
+        disabled: false,
+        title: `${entry.note ?? unit.name}｜${stepText}`,
       },
     ]
   })
+  return groupUnitsByHex(units, hexLabel)
 }
 
-const attackerArItems = computed(() =>
-  arItems(workbench.combatAttackerArOptions, workbench.combatInputs.attackerArUnitId),
+/** 9.5b：参战攻方回执也按堆叠分行；只读（退/入参战走地图入口） */
+const supplyAttackerRows = computed<readonly StackRowView[]>(() =>
+  stackRowsOf(
+    attackerList.value.map((unit) => ({
+      id: unit.instanceId,
+      selected: workbench.combatAttackerIds.includes(unit.instanceId),
+      dimmed: !workbench.combatAttackerIds.includes(unit.instanceId),
+      note: `${unit.name}（军力 ${unit.steps} ⇒ 需 ${unit.steps} T）`,
+    })),
+  ),
 )
 
-/** 专规 2.3b：NKVD 边防团在场时候选已收窄到它们，故阵列里出现的就是"唯一能选的那几个" */
-const defenderArItems = computed(() =>
-  arItems(workbench.combatDefenderArChoices, workbench.combatInputs.defenderArUnitId),
+/** 9.6：AR 候选也按堆叠分行（多堆叠时一眼看出候选来自哪一叠） */
+const attackerArRows = computed<readonly StackRowView[]>(() =>
+  stackRowsOf(
+    workbench.combatAttackerArOptions.map((option) => ({
+      id: option.id,
+      selected: workbench.combatInputs.attackerArUnitId === option.id,
+      note: option.label,
+    })),
+  ),
 )
 
-/** 9.11c：选项损失只列**当前还能记损**的单位（第一点归 AR 单位，之后只给最少者）；分完即整块消失 */
-const optionLossItems = computed<readonly CounterPickerItem[]>(() => {
-  if (workbench.optionDraftRemaining <= 0) return []
-  return workbench.combatOptionLossTargets.flatMap((target) => {
-    if (!workbench.canTakeOptionLossPoint(target.id)) return []
+const defenderArRows = computed<readonly StackRowView[]>(() =>
+  stackRowsOf(
+    workbench.combatDefenderArChoices.map((option) => ({
+      id: option.id,
+      selected: workbench.combatInputs.defenderArUnitId === option.id,
+      note: option.label,
+    })),
+  ),
+)
+
+/**
+ * 9.11c：选项损失按堆叠分行，**全部参战单位都列出**（血条画到印值军力）；
+ * 本轮不能记损的压暗（只能给累计损失最少且仍有军力的单位），分完则全部压暗。
+ */
+const optionLossRows = computed<readonly StackRowView[]>(() => {
+  const targets = workbench.combatOptionLossTargets
+  if (targets.length === 0) return []
+  const canAssign = workbench.optionDraftRemaining > 0
+  const units: StackRowUnitView[] = targets.map((target) => {
+    const legal = canAssign && workbench.canTakeOptionLossPoint(target.id)
     const taken = workbench.combatInputs.optionLossAllocation[target.id] ?? 0
     const unit = unitOf(target.id)
-    return [
-      {
-        id: target.id,
-        imageUrl: unit === null ? null : counterImageUrlOf(unit),
-        name: `${target.name}（军力 ${target.steps}，已损 ${taken}）`,
-        selected: taken > 0,
-        hex: target.hex,
-        ...(taken > 0 ? { badge: `−${taken}` } : {}),
-      },
-    ]
+    const stepText = `step ${target.steps}/${target.printedSteps}${taken > 0 ? `（本轮已记 ${taken}）` : ''}`
+    const action = legal
+      ? '点一下＝记 1 点损失'
+      : canAssign
+        ? '9.11c：本轮只能给累计损失最少且仍有军力的单位'
+        : '选项点数已分完'
+    return {
+      id: target.id,
+      hex: target.hex,
+      name: target.name,
+      imageUrl: unit === null ? null : counterImageUrlOf(unit),
+      steps: target.steps,
+      stepsMax: target.printedSteps,
+      taken,
+      selected: taken > 0,
+      dimmed: !legal,
+      disabled: !legal,
+      disabledReason: legal ? null : action,
+      title: `${target.name}｜${stepText}｜${action}`,
+    }
   })
-})
-/**
- * 9.10a / 9.12（用户 2026-11-18 第 3 条）：选项步「撤退」直接点单位
- *
- * 撤退是整方各撤 1 格 ⇒ 点该方任一存活参战单位即消耗 1 点；落点仍留到第 9 步按既有候选选。
- * 与「受损」分开列，避免同一枚算子被两种语义共用。
- */
-const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
-  if (workbench.optionDraftRemaining <= 0) return []
-  return workbench.optionRetreatUnits.map((unit) => ({
-    id: unit.instanceId,
-    imageUrl: counterImageUrlOf(unit),
-    name: `${unit.name}（军力 ${unit.steps}）`,
-    selected: false,
-    hex: unit.hex,
+  return groupUnitsByHex(units, hexLabel).map((group) => ({
+    key: group.key,
+    label: group.label,
+    hex: group.hex,
+    units: group.units,
   }))
 })
+/**
+ * 专规 2.3b：NKVD 担任守方 AR 时，守方全部选项点必须吃成损失（不得撤退，也不得忽略）。
+ * 这时不再让玩家点血条（点多少都会被引擎按全损 canonical 覆盖），只显示只读回执。
+ */
+const nkvdOptionsForced = computed(
+  () => state.value?.resolution.stage === 'defenderOptions' && workbench.combatNkvdForcedLosses,
+)
+const nkvdOptionLossRows = computed<readonly StackRowView[]>(() => {
+  if (!nkvdOptionsForced.value) return []
+  const allocation = workbench.combatCanonicalLosses
+  const views = workbench.combatDefenderViews
+  if (views.length === 0) return []
+  const units: StackRowUnitView[] = views.map((view) => {
+    const unit = unitOf(view.id)
+    const name = unit?.name ?? view.id
+    const taken = allocation.find((item) => item.unitId === view.id)?.steps ?? 0
+    return {
+      id: view.id,
+      hex: view.hex,
+      name,
+      imageUrl: unit === null ? null : counterImageUrlOf(unit),
+      steps: view.steps,
+      stepsMax: view.printedSteps,
+      taken,
+      selected: false,
+      dimmed: false,
+      disabled: false,
+      title: `${name}｜step ${view.steps}/${view.printedSteps}｜2.3b 强制损失 ${
+        taken > 0 ? `−${taken}` : '0'
+      }`,
+    }
+  })
+  return groupUnitsByHex(units, hexLabel)
+})
+/**
+ * 9.11：强制损失也按堆叠分行（行内算子下的血条画出本次分配的紅格），
+ * 与选项损失窗同一阵列；玩家改派「多受的那一点」时行内红格随 `combatLossAllocationNow` 重画。
+ */
+const forcedLossRows = computed<readonly StackRowView[]>(() => {
+  const current = state.value
+  if (current === null) return []
+  const stage = current.resolution.stage
+  const side =
+    stage === 'attackerLosses' ? 'attacker' : stage === 'defenderLosses' ? 'defender' : null
+  if (side === null) return []
+  const allocation = workbench.combatLossAllocationNow() ?? workbench.combatCanonicalLosses
+  const views = side === 'attacker' ? workbench.combatAttackerViews : workbench.combatDefenderViews
+  if (views.length === 0) return []
+  const units: StackRowUnitView[] = views.map((view) => {
+    const unit = unitOf(view.id)
+    const name = unit?.name ?? view.id
+    const taken = allocation.find((item) => item.unitId === view.id)?.steps ?? 0
+    return {
+      id: view.id,
+      hex: view.hex,
+      name,
+      imageUrl: unit === null ? null : counterImageUrlOf(unit),
+      steps: view.steps,
+      stepsMax: view.printedSteps,
+      taken,
+      selected: false,
+      dimmed: false,
+      disabled: false,
+      title: `${name}｜step ${view.steps}/${view.printedSteps}｜强制损失 ${
+        taken > 0 ? `−${taken}` : '0'
+      }`,
+    }
+  })
+  return groupUnitsByHex(units, hexLabel)
+})
+/**
+ * 9.12（用户 2026-12-09）：选项步的撤退**不再手点**——没点在损失上的点数，提交时自动按
+ * 每点 1 格撤退结算（`confirmCombatOptions` 统一取 `点数 − 损失点数`）。
+ */
 </script>
 
 <template>
@@ -367,11 +465,15 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
             <input v-model="workbench.combatInputs.attackerUsesInternalStocks" type="checkbox" />
             攻方用储备
           </label>
-          <!-- B14c：参战攻方＝**算子图阵列**；9.5b 的取消只走地图入口（B9），此阵列只读展示 -->
-          <CounterPicker
-            title="参战攻方"
-            :items="supplyAttackerItems"
+          <!-- B14c：参战攻方＝**按堆叠分行的算子阵列**；9.5b 的取消只走地图入口（B9），此阵列只读展示 -->
+          <p class="num">参战攻方</p>
+          <StackUnitRows
+            v-if="supplyAttackerRows.length > 0"
+            :rows="supplyAttackerRows"
+            :show-row-total="false"
+            :show-selection="false"
             :size="40"
+            readonly
             @hover="hoverUnit"
           />
           <BaseButton
@@ -436,10 +538,11 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
       <!-- 第 3 步：宣布行动值（9.6：攻方先、守方后）——只画视角方自己那一侧 -->
       <SessionStep item="combat:ar:attacker">
         <template v-if="canActCombatRole('attacker')">
-          <!-- B14c：AR 单位＝**算子图阵列**（原来是两个纯文字下拉） -->
-          <CounterPicker
-            title="攻方 AR 单位"
-            :items="attackerArItems"
+          <!-- B14c：AR 单位＝**按堆叠分行的算子图阵列**（原来是两个纯文字下拉） -->
+          <p class="num">攻方 AR 单位</p>
+          <StackUnitRows
+            :rows="attackerArRows"
+            :show-row-total="false"
             :size="40"
             @pick="workbench.combatInputs.attackerArUnitId = $event"
             @hover="hoverUnit"
@@ -464,9 +567,11 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
 
       <SessionStep item="combat:ar:defender">
         <template v-if="canActCombatRole('defender')">
-          <CounterPicker
-            title="守方 AR 单位"
-            :items="defenderArItems"
+          <!-- 专规 2.3b：NKVD 边防团在场时候选已收窄到它们，故阵列里出现的就是"唯一能选的那几个" -->
+          <p class="num">守方 AR 单位</p>
+          <StackUnitRows
+            :rows="defenderArRows"
+            :show-row-total="false"
             :size="40"
             @pick="workbench.combatInputs.defenderArUnitId = $event"
             @hover="hoverUnit"
@@ -599,14 +704,17 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
               AR 单位先受第一点，之后每人各受一点；超出承受范围的损失忽略。
             </RuleTip>
           </p>
-          <p class="muted num">
-            规范分配：
-            {{
-              workbench.combatCanonicalLosses
-                .map((item) => `${nameOf(item.unitId)} −${item.steps}`)
-                .join('、') || '无'
-            }}
-          </p>
+          <!-- 9.11c：按堆叠分行；算子下面的小格＝step 血量（本次强制损失画成红格） -->
+          <StackUnitRows
+            v-if="forcedLossRows.length > 0"
+            :rows="forcedLossRows"
+            :show-row-total="false"
+            :show-selection="false"
+            :size="40"
+            readonly
+            @hover="hoverUnit"
+          />
+          <p v-else class="muted num">规范分配：无</p>
           <!--
               ★ 批 F 切片 2（9.11a 原文「在 9.11c 的限制范围内，由**拥有者玩家**决定由哪个或哪些单位
                 承受军力损失」）：当规范分配里**某单位受 2 点**而**另有单位只受 1 点**时，玩家可以把
@@ -662,34 +770,47 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
           <p class="num">
             {{
               roleName(state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender')
-            }}结算<span v-if="resolverNotation !== ''"> · {{ resolverNotation }}</span> · 还剩
-            {{ workbench.optionDraftRemaining }} 点
-            <RuleTip rule="9.10a / 9.11c">
-              第一点必须由 AR 单位承受；各单位各受一点后才能有单位受第二点。
-              <br />
-              撤退格数与损失军力可任意组合，满点才能提交。
-            </RuleTip>
+            }}结算<span v-if="resolverNotation !== ''"> · {{ resolverNotation }}</span>
+            <template v-if="nkvdOptionsForced">
+              · 全部 {{ workbench.optionDraftPoints }} 点强制损失（不得撤退）
+              <RuleTip rule="专规 2.3b">
+                NKVD 边防团担任守方行动值单位：守方的全部选项必须吃成军力损失，不得用撤退抵消，
+                也不得使用 9.10c 的「忽略选项」权利。
+              </RuleTip>
+            </template>
+            <template v-else>
+              · 未点损失 {{ workbench.optionDraftRemaining }} 点 ⇒ 撤退
+              {{ workbench.optionDraftRemaining }} 格
+              <RuleTip rule="9.10a / 9.11c">
+                损失与撤退可任意组合；不点在单位上的选项点，按每点撤退 1 格结算。
+                <br />
+                第一点必须由 AR 单位承受；但强制损失已让它受过第一点时，选项损失不再重复压给它。
+              </RuleTip>
+            </template>
           </p>
           <!--
-            ★ 条 15/16（批 F·F1）+ 用户 2026-11-18 第 3 条：
-            选项一律在**战果窗口里点单位**——「受损」按 9.11c 选人，「撤退」点任一参战单位
-            即整方各撤 1 格；不再先点地图上「单位后面的格子」。
+            ★ 用户 2026-12-09：选项一律在**战果窗口里点单位**——点一枚＝记 1 点损失；
+            没点掉的点数提交时自动转成撤退（每点 1 格），不再要求"满点才能提交"。
             2v2 由本场战斗该方参战单位更多的玩家统一分配全部选项战果。
           -->
-          <CounterPicker
-            v-if="optionLossItems.length > 0"
-            title="受损"
-            :items="optionLossItems"
+          <!-- 9.11c：按堆叠分行；算子下面的小格＝step 血量（已分配的损失画成红格） -->
+          <!-- 专规 2.3b：NKVD 全损时只读 canonical 分配，不给玩家点出会被引擎覆盖的数目 -->
+          <StackUnitRows
+            v-if="nkvdOptionsForced"
+            :rows="nkvdOptionLossRows"
+            :show-row-total="false"
+            :show-selection="false"
             :size="40"
-            @pick="workbench.applyOptionDraftLoss($event)"
+            readonly
             @hover="hoverUnit"
           />
-          <CounterPicker
-            v-if="optionRetreatItems.length > 0"
-            :title="`撤退（点任一单位，全体各 1 格 · 已分配 ${workbench.combatInputs.optionRetreatHexes} 格）`"
-            :items="optionRetreatItems"
+          <StackUnitRows
+            v-else-if="optionLossRows.length > 0"
+            :rows="optionLossRows"
+            :show-row-total="false"
+            :show-selection="false"
             :size="40"
-            @pick="workbench.applyOptionDraftRetreatFor($event)"
+            @pick="workbench.applyOptionDraftLoss($event)"
             @hover="hoverUnit"
           />
           <!-- 9.12（C1）：按当前撤退格数**将被消灭**的单位（一行状态；解释进 ?） -->
@@ -711,15 +832,16 @@ const optionRetreatItems = computed<readonly CounterPickerItem[]>(() => {
             >
               忽略选项
             </BaseButton>
-            <!-- 9.10a：点数分配完才出现提交（未分完不置灰，直接不出现，剩余点数留在上方） -->
+            <!-- 9.10a：未点在损失上的点数提交时自动转撤退（不再等"分完"）；
+                 专规 2.3b：NKVD 全损路径按钮直接说明吃下全部 -->
             <BaseButton
-              v-else-if="workbench.optionDraftRemaining === 0"
+              v-else
               variant="primary"
               size="sm"
-              title="9.10"
+              :title="nkvdOptionsForced ? '专规 2.3b' : '9.10'"
               @click="workbench.confirmCombatOptions()"
             >
-              提交选项
+              {{ nkvdOptionsForced ? '吃下全部损失' : '提交选项' }}
             </BaseButton>
             <BaseButton
               v-if="workbench.optionDraftEntries.length > 0"

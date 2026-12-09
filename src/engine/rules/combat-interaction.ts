@@ -963,6 +963,7 @@ export function planOptions(
       required: choice.data.lossPoints,
       units: lossUnits,
       ...(arUnitId === undefined ? {} : { arUnitId }),
+      priorLosses: current.forcedLosses ?? [],
     }).allocation
   } else {
     const validated = validateBattleLossAllocation({
@@ -970,6 +971,8 @@ export function planOptions(
       units: lossUnits,
       ...(arUnitId === undefined ? {} : { arUnitId }),
       allocation: input.lossAllocation,
+      // 9.11c（用户 2026-12-09）：强制损失已让 AR 单位受过第一点时，选项损失不再重复压给它
+      priorLosses: current.forcedLosses ?? [],
     })
     if (!validated.ok) return validated
     allocation = validated.data.allocation

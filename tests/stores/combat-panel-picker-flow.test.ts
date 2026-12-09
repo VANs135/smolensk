@@ -540,8 +540,8 @@ describe('B14c：战斗面板的替换（源码守卫）', () => {
     expect(panel).not.toContain('toggleAdvanceUnit(')
   })
 
-  it('三处「选算子」都改走 `CounterPicker`，旧的复选框 / 下拉已删', () => {
-    expect(panel.match(/<CounterPicker/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
+  it('三处「选算子」都改走按堆叠分行的 `StackUnitRows`，旧的复选框 / 下拉已删', () => {
+    expect(panel.match(/<StackUnitRows/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
     expect(panel).not.toContain('v-for="unit in attackerList"')
     expect(panel).not.toContain('v-for="candidate in workbench.combatAdvanceCandidates"')
     expect(panel).not.toContain('<select v-model="workbench.combatInputs.attackerArUnitId"')

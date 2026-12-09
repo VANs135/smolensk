@@ -90,6 +90,24 @@ describe('U1-b 投影：按流程顺序给单一事项', () => {
     expect(items.map((entry) => entry.id)).toEqual(['combat:ar:attacker'])
   })
 
+  it('专规 2.3b：NKVD 守方选项 ⇒ 文案是全损、不得撤退（不再提示每点 1 格撤退）', () => {
+    const items = planSessionSteps(
+      baseFacts({
+        kind: 'combat',
+        combat: {
+          started: true,
+          step: 'options',
+          attackerArDeclared: true,
+          optionNkvdForced: true,
+        },
+      }),
+    )
+    expect(items.map((entry) => entry.id)).toEqual(['combat:options'])
+    expect(items[0]?.decision).toContain('全部选项损失')
+    expect(items[0]?.decision).toContain('不得撤退')
+    expect(items[0]?.decision).not.toContain('每点 1 格')
+  })
+
   it('补给 12.3：取用补给 ⇒ 只出"取用补给"', () => {
     const items = planSessionSteps(baseFacts({ kind: 'supply', supply: { step: 'pickup' } }))
     expect(items.map((entry) => entry.id)).toEqual(['supply:pickup'])

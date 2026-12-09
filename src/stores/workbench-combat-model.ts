@@ -277,19 +277,25 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
    *
    * 9.11c 的两条限制（AR 单位先受第一点；每人各受一点后才有人受第二点）在给定各单位军力后
    * 唯一确定分布，故界面直接展示引擎给出的规范值（9.11a 的「拥有者选择」在此只剩确认）。
+   *
+   * 强制损失步与选项步共用：选项步按 `optionsOf` 取应付点数，并把**强制损失**作为
+   * `priorLosses` 传入（AR 已受过第一点时不再重复；专规 2.3b 的 NKVD 只读回执也读这一份）。
    */
   const combatCanonicalLosses = computed<{ unitId: string; steps: number }[]>(() => {
     const state = combatState.value
     if (state === null || state.dice === undefined) return []
     const stage = state.resolution.stage
-    if (stage !== 'attackerLosses' && stage !== 'defenderLosses') return []
+    const atLosses = stage === 'attackerLosses' || stage === 'defenderLosses'
+    const atOptions = stage === 'attackerOptions' || stage === 'defenderOptions'
+    if (!atLosses && !atOptions) return []
     const side = currentResolver(state)
     const views = side === 'attacker' ? combatAttackerViews.value : combatDefenderViews.value
     const arUnitId = side === 'attacker' ? state.ar?.attackerUnitId : state.ar?.defenderUnitId
     return allocateBattleLosses({
-      required: lossesOf(state.dice.result, side),
+      required: atLosses ? lossesOf(state.dice.result, side) : optionsOf(state.dice.result, side),
       units: views.map((unit) => ({ id: unit.id, steps: unit.steps })),
       ...(arUnitId === undefined ? {} : { arUnitId }),
+      ...(atOptions ? { priorLosses: state.resolution[side].forcedLosses ?? [] } : {}),
     }).allocation
   })
 
@@ -1041,10 +1047,14 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
     { unitId: string; label: string; kind: 'doomed' | 'noLanding' }[]
   >(() => {
     const state = combatState.value
-    if (state === null || state.step !== 'options') return []
-    const distance = combatInputs.value.optionRetreatHexes
-    if (distance <= 0) return []
+    if (state === null || state.step !== 'options' || state.dice === undefined) return []
     const side = currentResolver(state)
+    // 用户 2026-12-09：未点损失的选项点自动转成撤退 ⇒ 撤退距离＝剩余点数
+    const distance = Math.max(
+      0,
+      optionsOf(state.dice.result, side) - combatInputs.value.optionLossPoints,
+    )
+    if (distance <= 0) return []
     const sideUnits = (side === 'attacker' ? combatAttackers.value : battleDefenders.value).filter(
       (unit) => unit.steps > 0,
     )

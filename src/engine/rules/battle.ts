@@ -624,6 +624,10 @@ export function allocateBattleLosses(input: {
   units: readonly { id: string; steps: number }[]
   /** 该方用于确定 AR 的单位（9.6）；缺省按输入顺序 */
   arUnitId?: string
+  /**
+   * 9.11c：此前已承受的军力损失（强制损失已让 AR 单位受过第一点时，选项损失从最少者起分）
+   */
+  priorLosses?: readonly { unitId: string; steps: number }[]
 }): {
   rule: '9.11c'
   allocation: { unitId: string; steps: number }[]
@@ -633,7 +637,11 @@ export function allocateBattleLosses(input: {
   ignored: number
 } {
   const order = [...input.units]
-  if (input.arUnitId !== undefined) {
+  const priorOf = (unitId: string): number =>
+    input.priorLosses?.find((item) => item.unitId === unitId)?.steps ?? 0
+  const priorTotal = (input.priorLosses ?? []).reduce((sum, item) => sum + item.steps, 0)
+  // 9.11c：只有「本场还没有任何人受过损」时，AR 单位才必须先吃第一点
+  if (input.arUnitId !== undefined && priorTotal === 0) {
     const index = order.findIndex((unit) => unit.id === input.arUnitId)
     if (index > 0) order.unshift(order.splice(index, 1)[0]!)
   }
@@ -641,19 +649,22 @@ export function allocateBattleLosses(input: {
   const lost = new Map<string, number>()
   let owed = Math.max(0, Math.trunc(input.required))
 
-  // 逐轮「每人一点」（9.11c）
+  // 每一点都给「累计损失最少且还有军力」的单位（平分展开；9.11c）
   while (owed > 0) {
-    let placed = false
+    let pick: (typeof order)[number] | undefined
+    let min = Number.POSITIVE_INFINITY
     for (const unit of order) {
-      if (owed <= 0) break
-      const left = remaining.get(unit.id) ?? 0
-      if (left <= 0) continue
-      remaining.set(unit.id, left - 1)
-      lost.set(unit.id, (lost.get(unit.id) ?? 0) + 1)
-      owed -= 1
-      placed = true
+      if ((remaining.get(unit.id) ?? 0) <= 0) continue
+      const cumulative = priorOf(unit.id) + (lost.get(unit.id) ?? 0)
+      if (cumulative < min) {
+        min = cumulative
+        pick = unit
+      }
     }
-    if (!placed) break
+    if (pick === undefined) break
+    remaining.set(pick.id, (remaining.get(pick.id) ?? 0) - 1)
+    lost.set(pick.id, (lost.get(pick.id) ?? 0) + 1)
+    owed -= 1
   }
 
   const allocation = order
@@ -713,6 +724,13 @@ export function validateBattleLossAllocation(input: {
   units: readonly { id: string; steps: number }[]
   arUnitId?: string
   allocation: readonly { unitId: string; steps: number }[]
+  /**
+   * 9.11c：本场战斗**此前已经承受**的军力损失（强制损失）
+   *
+   * 用户 2026-12-09 裁定：AR 单位若已在强制损失里受过第一点，选项损失不能再强压给 AR；
+   * 均匀展开也要按「此前累计 + 本次分配」算，而不是只看本次分配。
+   */
+  priorLosses?: readonly { unitId: string; steps: number }[]
 }): RuleOutcome<{ allocation: { unitId: string; steps: number }[]; eliminated: string[] }> {
   const known = new Set(input.units.map((unit) => unit.id))
   for (const item of input.allocation) {
@@ -720,16 +738,13 @@ export function validateBattleLossAllocation(input: {
     if (!Number.isInteger(item.steps) || item.steps < 0)
       return fail('9.11b', `badSteps:${item.unitId}:${item.steps}`)
   }
-  const canonical = allocateBattleLosses({
-    required: input.required,
-    units: input.units,
-    ...(input.arUnitId === undefined ? {} : { arUnitId: input.arUnitId }),
-  })
-  const canonicalByUnit = new Map(canonical.allocation.map((item) => [item.unitId, item.steps]))
   const capacityOf = (unitId: string): number =>
     input.units.find((unit) => unit.id === unitId)?.steps ?? 0
+  const priorOf = (unitId: string): number =>
+    input.priorLosses?.find((item) => item.unitId === unitId)?.steps ?? 0
+  const priorTotal = (input.priorLosses ?? []).reduce((sum, item) => sum + item.steps, 0)
 
-  // ① 逐单位不得超过可用军力（9.11 末句）
+  // ① 逐单位不得超过当前可用军力（9.11 末句；强制损失已从 `steps` 扣掉）
   for (const item of input.allocation) {
     if (item.steps > capacityOf(item.unitId))
       return fail(
@@ -737,38 +752,68 @@ export function validateBattleLossAllocation(input: {
         `lossExceedsUnitSteps:${item.unitId}:${item.steps}>${capacityOf(item.unitId)}`,
       )
   }
-  // ② 总量必须与规范分配相同（9.11b 的超限由规范分配夹取，故以它为准）
+  // ② 总量必须等于「本次应付」；9.11b 超出可用军力的部分被忽略，故按容量夹取
   const totalOf = (items: readonly { steps: number }[]): number =>
     items.reduce((sum, item) => sum + item.steps, 0)
+  const capacityTotal = input.units.reduce((sum, unit) => sum + Math.max(0, unit.steps), 0)
+  const expectedTotal = Math.min(input.required, capacityTotal)
   const chosen = input.allocation.filter((item) => item.steps > 0)
-  if (totalOf(chosen) !== totalOf(canonical.allocation))
+  if (totalOf(chosen) !== expectedTotal)
     return fail(
       '9.11c',
-      `lossTotalMismatch:玩家 ${String(totalOf(chosen))} ≠ 应付 ${String(totalOf(canonical.allocation))}`,
+      `lossTotalMismatch:玩家 ${String(totalOf(chosen))} ≠ 应付 ${String(expectedTotal)}`,
     )
-  // ③ 均匀展开：步数多重集必须一致（谁能多受由拥有者选，但"各受一点之前不许有人受第二点"是死的）
-  const shape = (items: readonly { steps: number }[]): string =>
-    items
-      .map((item) => item.steps)
-      .sort((a, b) => b - a)
-      .join(',')
-  const chosenShape = shape(chosen)
-  const canonicalShape = shape(canonical.allocation)
-  if (chosenShape !== canonicalShape)
-    return fail('9.11c', `lossAllocationViolatesSpreadRule:${chosenShape} ≠ ${canonicalShape}`)
-  // ④ AR 单位必须承受第一点（9.11c 首句；它已无容量时这一条自然落空）
+  // ③ 均匀展开：按「此前累计 + 本次分配」判，所有还有军力的单位最多只差 1 点
+  const finalOf = (unitId: string): number =>
+    priorOf(unitId) +
+    (capacityOf(unitId) > 0
+      ? (input.allocation.find((item) => item.unitId === unitId)?.steps ?? 0)
+      : 0)
+  const alive = input.units.filter((unit) => unit.steps > 0)
+  const finals = alive.map((unit) => finalOf(unit.id))
+  /*
+   * 9.11c 的前半句是死的：只要有人已经受第二点，就不能还有单位一点没受。
+   * 这一条不能靠下面的「吃满容量者豁免」代替 —— 一人吃满全部点数时，余下单位仍是 0，
+   * 必须单独判掉（`{3,0,0}`）。
+   */
+  if (
+    expectedTotal > 0 &&
+    finals.some((steps) => steps === 0) &&
+    finals.some((steps) => steps >= 2)
+  )
+    return fail('9.11c', `lossAllocationViolatesSpreadRule:${finals.join(',')}`)
+  /*
+   * 9.11c 的「均匀展开」只约束**还能继续承受损失的单位**：1-step 单位吃完第一点后已无容量，
+   * 后续点数只能由其余单位吸收；若仍把它拉进 max−min，任何「1-step + 大单位」的合法分配
+   * （包括 `allocateBattleLosses` 自己给出的规范分配）都会被误判违规。
+   * 本次分配已吃满该单位剩余军力的，视为本步消灭，不参与均匀差。
+   */
+  const spreadFinals = alive.flatMap((unit) => {
+    const allocated = input.allocation.find((item) => item.unitId === unit.id)?.steps ?? 0
+    return allocated >= unit.steps ? [] : [finalOf(unit.id)]
+  })
+  if (
+    expectedTotal > 0 &&
+    spreadFinals.length > 1 &&
+    Math.max(...spreadFinals) - Math.min(...spreadFinals) > 1
+  )
+    return fail('9.11c', `lossAllocationViolatesSpreadRule:${spreadFinals.join(',')}`)
+  // ④ AR 单位必须承受**本场第一点**；强制损失已经让它受过时不再重复
   const arId = input.arUnitId
-  if (arId !== undefined && totalOf(canonical.allocation) >= 1 && capacityOf(arId) >= 1) {
+  if (arId !== undefined && priorTotal === 0 && expectedTotal >= 1 && capacityOf(arId) >= 1) {
     const arSteps = chosen.find((item) => item.unitId === arId)?.steps ?? 0
     if (arSteps < 1) return fail('9.11c', `arUnitMustTakeFirstLoss:${arId}`)
   }
 
   /*
    * 返回**玩家给的**分配（这是 9.11a 的授权所在）——只补上没提到的单位（0 点）。
-   * `eliminated` 取"按这份分配结算后归零"的单位（与规范分配同口径，因为最终步数一致）。
+   * `eliminated` 取"按这份分配结算后归零"的单位。
    */
   const eliminated = input.units
-    .filter((unit) => (canonicalByUnit.get(unit.id) ?? 0) >= unit.steps)
+    .filter(
+      (unit) =>
+        (input.allocation.find((item) => item.unitId === unit.id)?.steps ?? 0) >= unit.steps,
+    )
     .map((unit) => unit.id)
   return succeed('9.11c', {
     allocation: input.allocation.map((item) => ({ unitId: item.unitId, steps: item.steps })),

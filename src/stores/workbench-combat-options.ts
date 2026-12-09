@@ -124,8 +124,11 @@ export function createCombatOptionsDomain(deps: CombatOptionsDeps) {
   /**
    * 9.11c：在既有分配上再给 `unitId` 记 1 点是否合法（强制损失与选项损失共用这一条规则）
    *
-   * ① 第一点必须由该方的 AR 单位承担（9.6 的领军单位；AR 单位已不在/无军力时退回均匀展开）；
-   * ② 之后只能给当前受损最少的单位，保证"每人各受一点后才有人受第二点"。
+   * ① 该方的**第一点**必须由 AR 单位承担——但若强制损失已经让 AR 单位受了一点，
+   *    这一条就已满足，选项损失不能再强压给 AR 单位（用户 2026-12-09 裁定）；
+   * ② 之后只能给当前累计受损最少的单位，保证"每人各受一点后才有人受第二点"。
+   *
+   * 累计口径＝`resolution[side].forcedLosses` + 选项草稿分配。
    */
   function combatLossPointLegal(
     side: CombatRole,
@@ -137,15 +140,19 @@ export function createCombatOptionsDomain(deps: CombatOptionsDeps) {
     const views = side === 'attacker' ? combatAttackerViews.value : combatDefenderViews.value
     const target = views.find((unit) => unit.id === unitId)
     if (target === undefined || target.steps <= (allocation[unitId] ?? 0)) return false
-    const total = views.reduce((sum, unit) => sum + (allocation[unit.id] ?? 0), 0)
+    const forced = state.resolution[side].forcedLosses ?? []
+    const forcedOf = (id: string): number => forced.find((item) => item.unitId === id)?.steps ?? 0
+    const cumulativeOf = (id: string): number => forcedOf(id) + (allocation[id] ?? 0)
+    const total = views.reduce((sum, unit) => sum + cumulativeOf(unit.id), 0)
     if (total === 0) {
       const arUnitId = side === 'attacker' ? state.ar?.attackerUnitId : state.ar?.defenderUnitId
       const arUnit = views.find((unit) => unit.id === arUnitId)
       if (arUnit === undefined || arUnit.steps <= 0) return true
       return unitId === arUnitId
     }
-    const min = Math.min(...views.map((unit) => allocation[unit.id] ?? 0))
-    return (allocation[unitId] ?? 0) === min
+    const alive = views.filter((unit) => unit.steps > 0)
+    const min = Math.min(...alive.map((unit) => cumulativeOf(unit.id)))
+    return cumulativeOf(unitId) === min
   }
 
   /** 9.11c：当前结算方还能把下一点损失记给谁（面板据此决定哪些候选出现） */

@@ -3,3 +3,5 @@
  */
 
 export { default as CombatPanel } from './CombatPanel.vue'
+export { default as AttackingStackPanel } from './AttackingStackPanel.vue'
+export { default as StackUnitRows } from './StackUnitRows.vue'

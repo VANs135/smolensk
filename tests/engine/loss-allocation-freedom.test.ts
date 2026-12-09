@@ -88,6 +88,43 @@ describe('批 F 切片 2①：9.11a 的分配自由（9.11c 的两条约束之�
     }
   })
 
+  it('★ 1-step + 大单位：吃满容量的单位不参与均匀差，规范分配与玩家同形状都必须放行', () => {
+    const units = [unit('a1', 1), unit('b1', 4)]
+    const canonical = allocateBattleLosses({ required: 4, units, arUnitId: 'a1' })
+    // AR 的 1-step 单位先受第一点后已无容量，余下 3 点只能由 4-step 单位吸收
+    expect(canonical.allocation.map((item) => `${item.unitId}:${item.steps}`)).toEqual([
+      'a1:1',
+      'b1:3',
+    ])
+    for (const allocation of [
+      canonical.allocation,
+      [
+        { unitId: 'a1', steps: 1 },
+        { unitId: 'b1', steps: 3 },
+      ],
+    ]) {
+      const checked = validateBattleLossAllocation({
+        required: 4,
+        units,
+        arUnitId: 'a1',
+        allocation,
+      })
+      expect(checked.ok).toBe(true)
+    }
+
+    // 两点都吃光总容量（1 + 4 = 5）时同样合法；不应因为没人还有余量而判差 > 1
+    const allFull = validateBattleLossAllocation({
+      required: 5,
+      units,
+      arUnitId: 'a1',
+      allocation: [
+        { unitId: 'a1', steps: 1 },
+        { unitId: 'b1', steps: 4 },
+      ],
+    })
+    expect(allFull.ok).toBe(true)
+  })
+
   it('★ 违反 9.11c 的"均匀展开"（形状不符）⇒ 拒并给 9.11c', () => {
     const units = [unit('a1', 3), unit('b1', 3), unit('c1', 3)]
     // 规范是 {2,1}；这里给 {3} ⇒ 有人受第二点之前 c1 一点没受 ⇒ 违规

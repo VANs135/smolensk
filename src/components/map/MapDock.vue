@@ -58,6 +58,12 @@ const props = defineProps<{
    * 其他会话仍用审定的浮动窗；只对增援窗启用，避免把战斗结算等窗一起改掉。
    */
   sheet?: boolean
+  /**
+   * 默认停靠边（2026-12-09）：战斗窗贴屏幕左边，其余仍回右上角
+   *
+   * 只改**默认锚点**，拖动与位置记忆照旧；换会话类型自然回该类型的默认边。
+   */
+  anchor?: 'left' | 'right'
 }>()
 
 /**
@@ -230,7 +236,7 @@ function resetPosition(): void {
   <div
     ref="root"
     class="dock"
-    :class="{ 'dock--sheet': props.sheet === true }"
+    :class="{ 'dock--sheet': props.sheet === true, 'dock--left': props.anchor === 'left' }"
     :style="{
       width: props.width ?? 'min(430px, 92%)',
       transform: props.sheet === true ? 'none' : `translate(${offset.dx}px, ${offset.dy}px)`,
@@ -327,6 +333,14 @@ function resetPosition(): void {
   backdrop-filter: blur(14px);
   resize: both;
   overflow: hidden;
+}
+
+/* 2026-12-09：战斗窗默认贴左（左上角缩放簇只在右边，故不需要 40px 让位） */
+.dock--left {
+  left: calc(var(--space-3) + 4px);
+  right: auto;
+  max-width: calc(100% - 2 * var(--space-3) - 8px);
+  box-shadow: 10px 12px 30px rgb(0 0 0 / 0.5);
 }
 
 .dock__head {

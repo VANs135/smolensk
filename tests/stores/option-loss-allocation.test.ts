@@ -128,6 +128,15 @@ const defenderRecord = (): ReturnType<typeof unitChoices>[number] =>
       (record.factors?.combat?.attack ?? 0) >= 1,
   )
 
+/** 专规 2.3b：带 `nkvd_border_forced_roll` 的守方边防团 */
+const nkvdDefenderRecord = (): ReturnType<typeof unitChoices>[number] =>
+  pickRecord(
+    'soviet',
+    (record) =>
+      record.isCombat === true &&
+      (record.specialAbilities ?? []).includes('nkvd_border_forced_roll'),
+  )
+
 function place(
   store: ReturnType<typeof newStore>,
   record: ReturnType<typeof unitChoices>[number],
@@ -141,13 +150,16 @@ function place(
 }
 
 /** 摆好攻守并走到「战斗补给」步（9.2 第 1 步）；守方两枚（d1 为 AR 单位、步数较小）＋ d3 */
-function setupBattle(store: ReturnType<typeof newStore>) {
+function setupBattle(
+  store: ReturnType<typeof newStore>,
+  arRecord: ReturnType<typeof unitChoices>[number] = defenderRecord(),
+) {
   store.setPhase('combat')
   goToActionStep(store, 'combat.declare')
   store.setTool('battle')
   store.setFuelPool(0, 20)
   const attacker = place(store, attackerRecord(), ATTACKER_HEX, 'axis', 'a1')
-  const defender = place(store, defenderRecord(), DEFENDER_HEX, 'soviet', 'd1')
+  const defender = place(store, arRecord, DEFENDER_HEX, 'soviet', 'd1')
   const helper = place(store, defenderRecord(), DEFENDER_HEX, 'soviet', 'd2')
   place(store, defenderRecord(), DEFENDER_HEX, 'soviet', 'd3')
   // 与 flow 夹具同口径：摊开攻方与防御格，建立交战（没有这两击就没有战斗目标）
@@ -217,11 +229,15 @@ function driveToDefenderOptions(store: ReturnType<typeof newStore>): void {
 }
 
 /** 扫种子跑到「守方选项 ≥2」的那一局（夹具前提自检；找不到即抛错） */
-function scanSeed(minSeed: number, maxSeed: number): ReturnType<typeof newStore> {
+function scanSeed(
+  minSeed: number,
+  maxSeed: number,
+  arRecord: ReturnType<typeof unitChoices>[number] = defenderRecord(),
+): ReturnType<typeof newStore> {
   for (let seed = minSeed; seed <= maxSeed; seed += 1) {
     const store = newStore()
     store.rng = createRngState(seed)
-    setupBattle(store)
+    setupBattle(store, arRecord)
     // 守方军力造型：d1（AR 单位）2 步、d2 4 步、d3 3 步 ⇒ 旧"从高到低"会把损失全压给 d2
     const d1 = store.units.find((unit) => unit.instanceId === 'd1')
     const d2 = store.units.find((unit) => unit.instanceId === 'd2')
@@ -256,37 +272,68 @@ describe('第五批 A3：9.10 选项损失的分配（9.11a/9.11c）', () => {
    *   与仓库既有先例同口径（`setup-sp-dumps-flow.test.ts` 的 `60_000`）显式给足超时；
    *   判据与断言一字未动。
    */
-  it('未给分配 ⇒ 按规范分配（AR 单位先受第一点），不再"从高到低"', () => {
+  it('未给分配 ⇒ 按累计口径分摊：AR 已在强制损失里受过第一点时，选项从最少者起分', () => {
     const store = scanSeed(1, 400)
-    // 旧口径：从高到低 ⇒ 损失全压给步数最多者（d2）；9.11c：第一点归 AR 单位 d1
-    const stepsBefore = new Map(store.units.map((unit) => [unit.instanceId, unit.steps]))
+    const before = new Map(store.units.map((unit) => [unit.instanceId, unit.steps]))
+    const prior = store.combatState?.resolution.defender.forcedLosses ?? []
+    const priorOf = (id: string): number => prior.find((item) => item.unitId === id)?.steps ?? 0
+    const priorTotal = prior.reduce((sum, item) => sum + item.steps, 0)
     store.combatInputs.optionRetreatHexes = 0
     store.combatInputs.optionLossPoints = 2
     expect(store.confirmCombatOptions()).toBe(true)
     const delta = (id: string): number =>
-      (stepsBefore.get(id) ?? 0) - (store.units.find((unit) => unit.instanceId === id)?.steps ?? 0)
-    // 9.11c 首句：第一点必须归 AR 单位 d1（修前 d1 的 delta 是 0 ⇒ 红）
-    expect(delta('d1'), 'AR 单位必须先受第一点（9.11c 首句）').toBe(1)
-    // 均匀展开：2 点落在两枚不同单位上，没有人先受第二点
-    expect(delta('d2') + delta('d3')).toBe(1)
-    expect(Math.max(delta('d1'), delta('d2'), delta('d3'))).toBeLessThanOrEqual(1)
+      (before.get(id) ?? 0) - (store.units.find((unit) => unit.instanceId === id)?.steps ?? 0)
+    // 9.11c（用户 2026-12-09 累计口径）：AR 若已在强制损失里受过，就不再重复压给它；
+    // 否则第一点仍归 AR。两点损失在三人之间必须先「各受一点」。
+    if (priorTotal === 0) {
+      expect(delta('d1'), '无强制损失时 AR 单位先受第一点').toBe(1)
+    } else {
+      expect(delta('d1'), 'AR 已受过第一点 ⇒ 选项不再压给它').toBe(0)
+    }
+    expect(delta('d2') + delta('d3')).toBe(2 - delta('d1'))
+    const final = ['d1', 'd2', 'd3'].map((id) => priorOf(id) + delta(id))
+    expect(Math.max(...final) - Math.min(...final)).toBeLessThanOrEqual(1)
   }, 30_000)
 
-  it('玩家给的合法分配被采纳（第二点改派 d3）；跳过 AR 单位的分配被拒（9.11c）', () => {
+  it('专规 2.3b：NKVD 守方只点了部分损失也按全损提交，不得报 lossTotalMismatch', () => {
+    const store = scanSeed(1, 400, nkvdDefenderRecord())
+    expect(store.nkvdArRequiredNow, '夹具的守方 AR 必须是 NKVD 边防团').toBe(true)
+    const points = store.combatRequirement?.options ?? 0
+    expect(points).toBeGreaterThanOrEqual(2)
+    const before = new Map(store.units.map((unit) => [unit.instanceId, unit.steps]))
+    // 玩家只点 1 点（甚至只把 1 点记在 d2 上）；2.3b 应把全部 points 吃成损失、撤退 0
+    store.combatInputs.optionRetreatHexes = 0
+    store.combatInputs.optionLossPoints = 1
+    store.combatInputs.optionLossAllocation = { d2: 1 }
+    expect(store.confirmCombatOptions()).toBe(true)
+    const option = store.combatState?.resolution.defender.option
+    expect(option?.retreatHexes).toBe(0)
+    expect(option?.lossPoints).toBe(points)
+    const delta = (id: string): number =>
+      (before.get(id) ?? 0) - (store.units.find((unit) => unit.instanceId === id)?.steps ?? 0)
+    expect(delta('d1') + delta('d2') + delta('d3')).toBe(points)
+  }, 30_000)
+
+  it('玩家给的累计合法分配被采纳；跳过最少者的分配被拒（9.11c）', () => {
     const store = scanSeed(1, 400)
-    const stepsBefore = new Map(store.units.map((unit) => [unit.instanceId, unit.steps]))
+    const before = new Map(store.units.map((unit) => [unit.instanceId, unit.steps]))
+    const prior = store.combatState?.resolution.defender.forcedLosses ?? []
+    const priorOf = (id: string): number => prior.find((item) => item.unitId === id)?.steps ?? 0
+    const arAlreadyLost = priorOf('d1') > 0
     store.combatInputs.optionRetreatHexes = 0
     store.combatInputs.optionLossPoints = 2
-    // 9.11a 授权下的另一份合法分配：AR（d1）受第一点后，第二点由玩家选 d3（而不是规范分配里的另一枚）
-    store.combatInputs.optionLossAllocation = { d1: 1, d3: 1 }
+    // 9.11a 授权：AR 已受第一点时，两点正好给尚未受损的 d2、d3；否则 d1 先受第一点、第二点改派 d3
+    store.combatInputs.optionLossAllocation = arAlreadyLost ? { d2: 1, d3: 1 } : { d1: 1, d3: 1 }
     expect(store.confirmCombatOptions()).toBe(true)
     const delta = (id: string): number =>
-      (stepsBefore.get(id) ?? 0) - (store.units.find((unit) => unit.instanceId === id)?.steps ?? 0)
-    expect(delta('d1'), 'AR 单位仍须先受第一点').toBe(1)
+      (before.get(id) ?? 0) - (store.units.find((unit) => unit.instanceId === id)?.steps ?? 0)
+    expect(delta('d1'), arAlreadyLost ? 'AR 已受过 ⇒ 不再重复' : 'AR 单位仍须先受第一点').toBe(
+      arAlreadyLost ? 0 : 1,
+    )
     expect(delta('d3'), '玩家把第二点改派给 d3 ⇒ 应被采纳').toBe(1)
-    expect(delta('d2'), 'd2 未被分到损失').toBe(0)
+    expect(delta('d2')).toBe(arAlreadyLost ? 1 : 0)
 
-    // 违规分配：跳过 AR 单位 ⇒ 9.11c 拒（修前分配根本不上交 ⇒ 这一步会成功 ⇒ 红）
+    // 违规分配：把两点压给同一枚，违背「各受一点后才有人受第二点」⇒ 9.11c 拒
     const store2 = scanSeed(1, 400)
     store2.combatInputs.optionRetreatHexes = 0
     store2.combatInputs.optionLossPoints = 2
