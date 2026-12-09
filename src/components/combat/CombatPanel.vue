@@ -167,6 +167,24 @@ function pickRetreatUnit(unitId: string): void {
   mapView.setRetreatUnit(unitId)
 }
 
+/**
+ * 20.0a：战斗结算窗内右键一枚 ⇒ 该单位自己的菜单
+ *
+ * 左键仍是正常的损失选择 / 撤退对象选择；右键只开菜单，菜单里的「创建拆分单位」
+ * 由 `map-view` 按 `canCreateBreakdownNow` 决定是否出现（时机窗口由 store 开）。
+ */
+function openUnitContext(unitId: string, event: MouseEvent): void {
+  if (unitId === '') return
+  const unit = workbench.units.find((item) => item.instanceId === unitId)
+  if (unit === undefined) return
+  mapView.openUnitContext(
+    unit.hex,
+    unitId,
+    { x: event.clientX, y: event.clientY },
+    { fromStackWindow: true },
+  )
+}
+
 /*
  * 9.12g 推进候选勾选：**入口是地图推进格**（点它即按规则预选），勾选动作在 store
  * （`workbench.toggleAdvanceUnit`），本面板只读 `combatAdvanceChoices` 展示并允许改选。
@@ -552,6 +570,7 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
             :size="40"
             @pick="workbench.combatInputs.attackerArUnitId = $event"
             @hover="hoverUnit"
+            @context="openUnitContext"
           />
           <RuleTip rule="9.6 / 专规 2.3b">
             每方只能选一个参战单位担任行动值；DG 单位 −1。守方堆叠内有 NKVD
@@ -581,6 +600,7 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
             :size="40"
             @pick="workbench.combatInputs.defenderArUnitId = $event"
             @hover="hoverUnit"
+            @context="openUnitContext"
           />
           <RuleTip rule="9.6 / 专规 2.3b">
             每方只能选一个参战单位担任行动值；DG 单位 −1。守方堆叠内有 NKVD
@@ -815,6 +835,7 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
             :size="40"
             @pick="workbench.applyOptionDraftLoss($event)"
             @hover="hoverUnit"
+            @context="openUnitContext"
           />
           <!-- 9.12（C1）：按当前撤退格数**将被消灭**的单位（一行状态；解释进 ?） -->
           <p v-if="retreatWipeLabels !== ''" class="warn num">
@@ -902,6 +923,7 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
                 :variant="retreatUnit?.unitId === row.unitId ? 'primary' : 'secondary'"
                 size="sm"
                 @click="pickRetreatUnit(row.unitId)"
+                @contextmenu.prevent="openUnitContext(row.unitId, $event)"
               >
                 {{ row.label }} @ {{ hexLabel(row.from) }}
               </BaseButton>

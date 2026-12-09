@@ -29,6 +29,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'pick', id: string): void
   (e: 'hover', id: string | null): void
+  /** 右键一枚：由调用方决定开什么菜单（战斗面板用来开 20.0a 拆分） */
+  (e: 'context', id: string, event: MouseEvent): void
 }>()
 
 /** 行合计只算「在名单里」的单位（未选中＝被剔除，不计入战力） */
@@ -55,6 +57,11 @@ function titleOf(unit: StackRowUnitView): string {
 function pick(unit: StackRowUnitView): void {
   if (unit.disabled === true) return
   emit('pick', unit.id)
+}
+
+function openContext(unit: StackRowUnitView, event: MouseEvent): void {
+  if (props.readonly) return
+  emit('context', unit.id, event)
 }
 
 /**
@@ -93,6 +100,7 @@ const gridStyle = computed<Record<string, string>>(() => ({
             :aria-label="titleOf(unit)"
             :aria-pressed="readonly ? undefined : unit.selected"
             @click="readonly ? undefined : pick(unit)"
+            @contextmenu.prevent="openContext(unit, $event)"
             @mouseenter="emit('hover', unit.id)"
           >
             <img v-if="unit.imageUrl !== null" class="rows__img" :src="unit.imageUrl" alt="" />

@@ -22,7 +22,6 @@ import type { ComputedRef, Ref } from 'vue'
 
 import { resolveRetreats, retreatingSideOf } from '@/engine/rules'
 import type {
-  BreakdownCreateTiming,
   CombatInteractionState,
   CombatUnitPatch,
   MoveUnitRuntime,
@@ -33,7 +32,8 @@ import type { RuleOutcome } from '@/engine/result-types'
 import type { Derivation } from '@/engine/derivation'
 import type { SettlementRecordInput } from './workbench-core'
 import type { CombatInputs } from './engagement-inputs'
-import { effectiveMobilityOf, hexLabel, parseHexPath } from './workbench-model'
+import { retreatExtraIdsOf } from './engagement-inputs'
+import { effectiveMobilityOf, hexLabel, parseHexPath, toBattleUnitView } from './workbench-model'
 import type { ConsoleUnit, SpecialCombatPending, WorkbenchLogEntry } from './workbench-model'
 
 /** C6 撤退（9.12 / 9.12f）的端口（20 项，2026-11-21 实测）。 */
@@ -59,8 +59,11 @@ export interface CombatAdvanceDeps {
    * `settlePassiveCombatSteps` 与撤退收尾，合成一束后端口总数不增长。
    */
   passive: {
-    /** 条 22：20.0a 战后撤退时机开拆分窗（facade 7641 从移动域解构而来） */
-    openBreakdownWindow: (timing: BreakdownCreateTiming, unitIds: readonly string[]) => void
+    /** 20.0a：按当前结算方刷新战后撤退拆分窗（战果出现即开，撤退落盘后关） */
+    openBreakdownWindow: (timing: 'retreatAfterCombat', unitIds: readonly string[]) => void
+    closeBreakdownWindows: (timing: 'retreatAfterCombat') => void
+    /** 20.0a：本阶段拆出的子单位名单在撤退落盘后作废，避免跨方残留 */
+    clearRetreatExtras: () => void
     /** 零损失/零选项的空屏自动推进：当前结算方的需求与在盘单位 */
     combatRequirement: ComputedRef<{
       side: 'attacker' | 'defender'
@@ -69,14 +72,21 @@ export interface CombatAdvanceDeps {
     } | null>
     combatAttackerViews: ComputedRef<readonly { steps: number }[]>
     combatDefenderViews: ComputedRef<readonly { steps: number }[]>
-    combatRetreatPlans: ComputedRef<readonly unknown[]>
+    combatRetreatPlans: ComputedRef<
+      readonly {
+        units: readonly { unitId: string; noLanding?: boolean }[]
+      }[]
+    >
+    /** 该轮回合数（`toBattleUnitView` 需要） */
+    turn: ComputedRef<number>
     confirmCombatLosses: () => boolean
     confirmCombatOptions: () => boolean
   }
   /** 9.12f：逐格登记撤退穿越（引擎侧骰序延后到 scheduleRetreatCrossings） */
   scheduleRetreatCrossings: (crossings: readonly { unitId: string; hex: HexRef }[]) => void
   /** 9.12 输入唯一组装点（留在 facade：3258 的 computed 早于建域点读它） */
-  retreatResolutionInput: () => Parameters<typeof resolveRetreats>[1] | null
+  /** 9.12 输入唯一组装点（本域自持；facade 早建的投影域按值取晚绑定转发） */
+  retreatResolutionInput?: () => Parameters<typeof resolveRetreats>[1] | null
   nameOf: (unitId: string) => string
   pushLog: (
     kind: WorkbenchLogEntry['kind'],
@@ -111,7 +121,6 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     combatAdvanceCandidates,
     passive,
     scheduleRetreatCrossings,
-    retreatResolutionInput,
     nameOf,
     pushLog,
     recordSettlement,
@@ -122,7 +131,6 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     settleOverrunAdvanceIfRequired,
   } = deps
   const {
-    openBreakdownWindow,
     combatRequirement,
     combatAttackerViews,
     combatDefenderViews,
@@ -145,6 +153,7 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     for (let hop = 0; hop < 8; hop += 1) {
       const state = combatState.value
       if (state === null || state.finished === true) return
+      openRetreatBreakdownWindow(state)
       const requirement = combatRequirement.value
       const noLiveUnits =
         requirement !== null &&
@@ -206,17 +215,70 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     scheduleRetreatCrossings(crossings)
   }
 
+  /**
+   * 9.12：当前撤退输入的**唯一组装点**
+   *
+   * 确认撤退与 9.12e 的承受者候选预演共用这一份（路径 / 无落点兜底 / 跟随者 / 战斗视图）。
+   */
+  function buildRetreatResolutionInput(): Parameters<typeof resolveRetreats>[1] | null {
+    const state = combatState.value
+    if (state === null) return null
+    const paths = Object.entries(combatInputs.value.retreatPaths)
+      .map(([unitId, text]) => ({ unitId, path: parseHexPath(text) }))
+      .filter((item) => item.path.length > 0)
+    // 9.12 第三 bullet：排除 9.12f 不可通行格后一个落点都没有的单位（确认后兜底消灭）
+    const noLandingUnitIds = passive.combatRetreatPlans.value.flatMap((plan) =>
+      plan.units.filter((unit) => unit.noLanding === true).map((unit) => unit.unitId),
+    )
+    return {
+      // 9.12d：跟随者不是参战者，故这里给**全部盘面单位**
+      units: units.value.map((unit) => toBattleUnitView(unit, passive.turn.value)),
+      paths,
+      facts: combatRetreatFacts.value,
+      ...(noLandingUnitIds.length === 0 ? {} : { noLandingUnitIds }),
+      // 9.12d：加入撤退的跟随者（未参战战斗单位 / 编内卡车）
+      ...(combatTagalongIds.value.length === 0 ? {} : { tagalongIds: combatTagalongIds.value }),
+      // 20.0a：战后撤退窗口拆出的子单位不参战，但必须按 9.12 一起撤
+      ...(retreatExtraIdsOf(combatInputs.value).length === 0
+        ? {}
+        : { retreatExtraIds: retreatExtraIdsOf(combatInputs.value) }),
+    }
+  }
+
+  /**
+   * 20.0a：战后撤退窗口的开窗时机
+   *
+   * 在战果一出现（战斗骰落盘、强制损失 / 选项 / 撤退每一步切换）就按当前结算方开窗；
+   * 撤退确认后由 `confirmCombatRetreats` 调用本函数，step 已离开损失/选项/撤退 ⇒ 只关窗。
+   */
+  function openRetreatBreakdownWindow(state: CombatInteractionState | null): void {
+    passive.closeBreakdownWindows('retreatAfterCombat')
+    if (state === null || state.finished === true) return
+    if (state.step !== 'losses' && state.step !== 'options' && state.step !== 'retreat') return
+    const side = state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender'
+    const ids = side === 'attacker' ? state.composition.attackerIds : state.composition.defenderIds
+    const alive = ids.filter((id) =>
+      units.value.some((unit) => unit.instanceId === id && unit.steps > 0),
+    )
+    passive.openBreakdownWindow('retreatAfterCombat', alive)
+  }
+
   function confirmCombatRetreats(): boolean {
     const state = combatState.value
     if (state === null) return false
     const retreatingSide = retreatingSideOf(state)
     const attackerEarlyRetreat = retreatingSide === 'attacker'
-    const input = retreatResolutionInput()
+    const input = buildRetreatResolutionInput()
     if (input === null) return false
     const data = acceptCombat(resolveRetreats(state, input), '撤退')
     if (data === null) return false
     combatState.value = data.state
     applyCombatPatches(data.patches)
+    // 20.0a：本阶段拆出的子单位已随本次撤退落盘，名单只对刚才那一方有效；
+    // 若紧接着进入守方损失步，不能再让攻方残留子单位影响「守方是否还有活人」。
+    passive.clearRetreatExtras()
+    // 20.0a：撤退已落盘 ⇒ 关本阶段窗口；若回到守方损失步，则按守方重新开窗
+    openRetreatBreakdownWindow(data.state)
     // 9.12：点名要撤退、但该方已无存活参战单位 ⇒ 没有撤退对象，格数记 0（不放入等待集合）
     for (const item of data.skipped) {
       pushLog(
@@ -335,13 +397,9 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
      */
     triggerSpecialCombatAfterRetreat()
     /*
-     * 条 22（批 T）：20.0a 的第三个时机＝**战后撤退**。撤退方（含 9.12d 跟随者）此刻可创建拆分单位。
-     * 途中被消灭者已不在盘上 ⇒ 不给窗（无从创建）。
+     * 20.0a：拆分窗口已在战果出现时（损失/选项/撤退步切换）打开；此处撤退已落盘，
+     * `openRetreatBreakdownWindow(data.state)` 已在上面把窗口关掉，不再补开。
      */
-    openBreakdownWindow('retreatAfterCombat', [
-      ...data.results.filter((result) => !result.destroyed).map((result) => result.unitId),
-      ...combatTagalongIds.value,
-    ])
     /*
      * 9.14 的位移 / 分配待决时**不**自动收束推进步——与移动一致（落点须玩家在地图上选），
      * 否则玩家还没选位移落点，战斗就先结束了。
@@ -381,5 +439,7 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     triggerSpecialCombatAfterRetreat,
     confirmCombatRetreats,
     settlePassiveCombatSteps,
+    openRetreatBreakdownWindow,
+    retreatResolutionInput: buildRetreatResolutionInput,
   }
 }

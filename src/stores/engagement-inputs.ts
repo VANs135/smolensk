@@ -45,6 +45,12 @@ export interface CombatInputs {
   ignoreOptions: boolean
   /** 9.12：撤退路径（unitId → `列.行,...`，**不含起始格**；长度＝完整撤退距离） */
   retreatPaths: Record<string, string>
+  /**
+   * 20.0a：本场战斗在战后撤退窗口拆出的子单位（不参战，但必须与母单位一起撤）
+   *
+   * 旧存档没有该字段 ⇒ 读取方一律按 `?? []` 处理。
+   */
+  retreatExtraIds?: string[]
   /** 9.12e：额外 1 点军力损失的承受者（从候选 DG 单位中选） */
   /** 9.11a（批 F 切片 2）：把"多受的那一点"改派给这一枚（null＝按规范分配） */
   lossTakerId: string | null
@@ -65,6 +71,16 @@ export interface CombatInputs {
   advanceUnitIds: string[]
 }
 
+/** 20.0a：本场战斗在战后撤退窗口拆出的子单位（旧存档无该字段 ⇒ 空） */
+export function retreatExtraIdsOf(inputs: CombatInputs): string[] {
+  return inputs.retreatExtraIds ?? []
+}
+
+/** 20.0a：改写额外撤退名单（保留 `CombatInputs` 其余字段） */
+export function withRetreatExtraIds(inputs: CombatInputs, ids: readonly string[]): CombatInputs {
+  return { ...inputs, retreatExtraIds: [...ids] }
+}
+
 /** C6：本场战斗的初始输入（未臆造任何数值：可用 T 由玩家填入 / 由演示补给池带入） */
 export function createCombatInputs(): CombatInputs {
   return {
@@ -83,6 +99,7 @@ export function createCombatInputs(): CombatInputs {
     optionLossAllocation: {},
     ignoreOptions: false,
     retreatPaths: {},
+    retreatExtraIds: [],
     lossTakerId: null,
     forcedLossAllocation: {},
     extraLossTakerId: null,

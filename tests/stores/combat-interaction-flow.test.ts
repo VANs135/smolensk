@@ -123,6 +123,26 @@ function straightPath(from: HexRef, count: number): HexRef[] {
   throw new Error(`找不到 ${count} 格的直线撤退路径`)
 }
 
+/** 从 `from` 沿指定方向直线走 `count` 格；出图/缺格返回 null（供需要两条不同路径的用例） */
+function straightPathAlong(from: HexRef, count: number, directionIndex: number): HexRef[] | null {
+  const direction = HEX_DIRECTIONS[directionIndex]
+  if (direction === undefined) return null
+  const path: HexRef[] = []
+  let current = from
+  for (let index = 0; index < count; index += 1) {
+    const next = neighbor(current, direction)
+    if (
+      !isOnMap(next) ||
+      !mapLayers.hexes.some((hex) => hex.col === next.col && hex.row === next.row)
+    ) {
+      return null
+    }
+    path.push(next)
+    current = next
+  }
+  return path
+}
+
 /** 单位库取记录（找不到即失败，避免静默用错夹具） */
 function pickRecord(
   side: 'axis' | 'soviet',
@@ -166,13 +186,16 @@ const defenderRecord = (): ReturnType<typeof unitChoices>[number] =>
   )
 
 /** 摆好攻守并走到「战斗补给」步（9.2 第 1 步） */
-function setupBattle(store: ReturnType<typeof newStore>) {
+function setupBattle(
+  store: ReturnType<typeof newStore>,
+  attackerRec: ReturnType<typeof unitChoices>[number] = attackerRecord(),
+) {
   store.setPhase('combat')
   // B8：F 段首环是炮击 ⇒ 宣告战斗前先进战斗环节
   goToActionStep(store, 'combat.declare')
   store.setTool('battle')
   store.setFuelPool(0, 20)
-  const attacker = place(store, attackerRecord(), ATTACKER_HEX, 'axis', 'a1')
+  const attacker = place(store, attackerRec, ATTACKER_HEX, 'axis', 'a1')
   const defender = place(store, defenderRecord(), DEFENDER_HEX, 'soviet', 'd1')
   store.clickHex(ATTACKER_HEX)
   store.clickHex(DEFENDER_HEX)
@@ -377,6 +400,90 @@ describe('C6 9.2 九步流程：顺序推进', () => {
     store.combatInputs.advanceUnitIds = []
     expect(store.confirmCombatAdvance()).toBe(true)
     expect(store.combatState!.finished).toBe(true)
+  })
+
+  it('20.0a：战果一出现即可右键拆分，拆出的子单位单独选撤退落点', () => {
+    /*
+     * 用户 2026-12-09 口径：结算战果窗口里右键单位 ⇒「创建拆分单位」，左键仍是正常吃伤害；
+     * 拆出的子单位与母单位各选落点，一起撤走（20.0a 战后撤退时机 / 9.12c 分开撤退）。
+     *
+     * 骰序决定攻方是否有撤退格数；扫少量种子找一个「攻方选项带撤退」的骰序。
+     */
+    const parentRec = pickRecord(
+      'axis',
+      (record) =>
+        record.isCombat === true &&
+        record.attackCapable === true &&
+        record.classes?.combatClass === 'other' &&
+        (record.factors?.combat?.attack ?? 0) >= 3 &&
+        (record.steps?.total ?? 1) >= 2 &&
+        record.specialized?.includes('breakdown') !== true,
+    )
+    const childRec = unitChoices('axis').find(
+      (record) =>
+        record.branch === 'breakdown' &&
+        (record.factors?.combat?.ar ?? Number.POSITIVE_INFINITY) <=
+          (parentRec.factors?.combat?.ar ?? 0),
+    )
+    if (childRec === undefined) throw new Error('找不到 AR ≤ 母单位的轴心拆分单位记录')
+
+    let verified = false
+    for (let seed = 1; seed <= 60 && !verified; seed += 1) {
+      const store = newStore()
+      store.rng = createRngState(seed)
+      const { attacker } = setupBattle(store, parentRec)
+      // 留足军力，确保强制损失不会先把母单位打光
+      attacker.steps = Math.max(attacker.steps, 4)
+      driveToResolution(store)
+      if (store.combatState?.step !== 'losses') continue
+
+      // ① 战果（9.11 强制损失屏）一出现，20.0a 窗口就该开：此时母单位还在起始格
+      expect(store.combatInputs.retreatExtraIds ?? []).toEqual([])
+      if (!store.createBreakdownNow(attacker.instanceId, childRec.id)) continue
+      const child = store.units.find(
+        (unit) => unit.instanceId === (store.combatInputs.retreatExtraIds ?? [])[0],
+      )
+      if (child === undefined) throw new Error('拆分单位未进入盘面')
+      expect(child.hex).toEqual(ATTACKER_HEX)
+      expect(child.steps).toBe(1)
+
+      if (!store.confirmCombatLosses()) continue
+      const afterLoss = store.combatState
+      if (afterLoss.step !== 'options' || afterLoss.resolution.stage !== 'attackerOptions') {
+        continue
+      }
+      const requirement = store.combatRequirement
+      if (requirement === null || requirement.options <= 0) continue
+      // ② 左键吃伤害/选项不变；这里选「全部换成撤退格数」以验证撤退计划
+      store.combatInputs.optionLossPoints = 0
+      store.combatInputs.optionRetreatHexes = requirement.options
+      if (!store.confirmCombatOptions()) continue
+      const afterOptions = store.combatState as { step: string } | null
+      if (afterOptions === null || afterOptions.step !== 'retreat') continue
+
+      const plan = store.combatRetreatPlans.find((item) => item.side === 'attacker')
+      if (plan === undefined) continue
+      // ③ 子单位不在 composition，但必须单独成行（否则会留在起始格）
+      expect(plan.units.map((item) => item.unitId)).toContain(child.instanceId)
+      const parentRow = plan.units.find((item) => item.unitId === attacker.instanceId)
+      const childRow = plan.units.find((item) => item.unitId === child.instanceId)
+      if (parentRow === undefined || childRow === undefined) continue
+
+      const parentPath = straightPathAlong(parentRow.from, plan.distance, 0)
+      const childPath = straightPathAlong(childRow.from, plan.distance, 1)
+      if (parentPath === null || childPath === null) continue
+      store.combatInputs.retreatPaths = {
+        [attacker.instanceId]: parentPath.map((hex) => `${hex.col}.${hex.row}`).join(','),
+        [child.instanceId]: childPath.map((hex) => `${hex.col}.${hex.row}`).join(','),
+      }
+      if (!store.confirmCombatRetreats()) continue
+
+      const moved = store.units.find((unit) => unit.instanceId === child.instanceId)
+      expect(moved?.hex).toEqual(childPath[childPath.length - 1])
+      expect(moved?.hex).not.toEqual(parentPath[parentPath.length - 1])
+      verified = true
+    }
+    expect(verified, '扫了 60 个种子都没出现「攻方选项带撤退」的骰序（用例前提不成立）').toBe(true)
   })
 
   it('★ 5.7d：防御过的预备单位**移除预备标记**（`Do1` 即使被忽略也算）', () => {

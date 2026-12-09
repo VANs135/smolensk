@@ -108,6 +108,7 @@ const COMBAT_ERROR_TEXT: Readonly<Record<string, string>> = {
   retreatPathRepeatsHex: '撤退路径重复经过同一格',
   retreatPathReturnsToStart: '撤退路径不能回到起始格',
   retreatOffMapForbidden: '本作撤退不能离图（专规 1.4b）',
+  retreatSideMismatch: '撤退方与当前结算阶段不符：先攻方、后守方（9.10b / 9.12）',
   tagalongUnknownUnit: '跟随名单里有未知单位',
   tagalongHostEliminated: '跟随的宿主已被消灭',
   neitherCombatUnitNorOrganicTruck: '跟随者必须是战斗单位或编内卡车（9.12d）',

@@ -840,9 +840,26 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
       const record = side === 'attacker' ? state.resolution.attacker : state.resolution.defender
       const distance = record.option?.retreatHexes ?? 0
       if (distance <= 0) continue
-      const sideUnits = (
-        side === 'attacker' ? combatAttackers.value : battleDefenders.value
-      ).filter((unit) => unit.steps > 0)
+      const composition =
+        side === 'attacker' ? state.composition.attackerIds : state.composition.defenderIds
+      /*
+       * 20.0a：在战后撤退窗口拆出的子单位不在 composition，但已与母单位同格；
+       * 撤退计划必须把它单列一行，否则玩家无法给它选不同落点。
+       */
+      const extras = (combatInputs.value.retreatExtraIds ?? [])
+        .filter((id) => !composition.includes(id))
+        .map((id) => units.value.find((unit) => unit.instanceId === id))
+        .filter(
+          (unit): unit is ConsoleUnit =>
+            unit !== undefined &&
+            unit.steps > 0 &&
+            // 构成里任意一枚的实际阵营＝本方；别阵营的残留子单位不得混进本行
+            unit.side === units.value.find((item) => composition.includes(item.instanceId))?.side,
+        )
+      const sideUnits = [
+        ...(side === 'attacker' ? combatAttackers.value : battleDefenders.value),
+        ...extras,
+      ].filter((unit) => unit.steps > 0)
       // 9.12 以单位为对象：该方已无存活参战单位 ⇒ 不建「空计划」，
       // 否则 `complete = rows.every(...)` 会在空数组上恒为 true，界面误以为已选齐。
       if (sideUnits.length === 0) continue

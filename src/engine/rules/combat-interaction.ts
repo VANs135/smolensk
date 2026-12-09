@@ -258,14 +258,24 @@ export function hasReachedStep(state: CombatInteractionState, step: CombatStep):
   return stepIndex(state.step) >= stepIndex(step)
 }
 
-/** 该方的参战单位（按构成） */
+/** 该方的参战单位（按构成；20.0a 战后撤退拆出的子单位另行并入） */
 function unitsOfSide(
   state: CombatInteractionState,
   units: readonly BattleUnitView[],
   side: CombatRole,
+  extraIds: readonly string[] = [],
 ): BattleUnitView[] {
-  const ids = side === 'attacker' ? state.composition.attackerIds : state.composition.defenderIds
-  return ids
+  const base = side === 'attacker' ? state.composition.attackerIds : state.composition.defenderIds
+  // 单位视图的 `side` 是阵营名（axis / soviet），参战方是角色名（attacker / defender）；
+  // 从构成里的任意一枚取阵营，再用它筛额外单位，避免把别阵营的子单位也算进来。
+  const sideName = units.find((unit) => base.includes(unit.id))?.side
+  const extras = extraIds.filter((id) => {
+    if (base.includes(id)) return false
+    const candidate = units.find((unit) => unit.id === id)
+    if (candidate === undefined) return false
+    return sideName === undefined || candidate.side === sideName
+  })
+  return [...base, ...extras]
     .map((id) => units.find((unit) => unit.id === id))
     .filter((unit): unit is BattleUnitView => unit !== undefined)
 }
@@ -1069,6 +1079,13 @@ export function resolveRetreats(
     /** 9.12d：加入撤退的**跟随者**（未参战战斗单位 / 编内卡车；可一次传两方的，引擎按方取用） */
     tagalongIds?: readonly string[]
     /**
+     * 20.0a：战后撤退开始时从母单位拆出的子单位
+     *
+     * 它们不在 `composition`（未参加战斗），但已与母单位同格，同样必须按 9.12 撤退。
+     * 引擎按 `side` 取用；不传时行为与修前一致。
+     */
+    retreatExtraIds?: readonly string[]
+    /**
      * 9.10b：只结算这一方的撤退
      *
      * 攻方选项里的撤退在守方损失/选项**之前**收（`attackerRetreat`）；守方撤退在守方选项之后
@@ -1112,7 +1129,7 @@ export function resolveRetreats(
   const requested: CombatRole[] = (
     onlySide === null ? (['attacker', 'defender'] as const) : [onlySide]
   ).filter((side) => needsRetreat(state, side))
-  const retreatingSides = liveRetreatSides(state, stepsById).filter((side) =>
+  const retreatingSides = liveRetreatSides(state, stepsById, input.retreatExtraIds).filter((side) =>
     requested.includes(side),
   )
   const skipped = requested
@@ -1155,7 +1172,7 @@ export function resolveRetreats(
   for (const side of retreatingSides) {
     const required = side === 'attacker' ? state.resolution.attacker : state.resolution.defender
     const distance = required.option?.retreatHexes ?? 0
-    const sideUnits = unitsOfSide(state, input.units, side)
+    const sideUnits = unitsOfSide(state, input.units, side, input.retreatExtraIds)
       .filter((unit) => unit.steps > 0)
       .map((unit) => ({
         id: unit.id,
@@ -1510,12 +1527,14 @@ export function retreatingSideOf(state: CombatInteractionState): CombatRole | nu
 export function liveRetreatSides(
   state: CombatInteractionState,
   stepsById: ReadonlyMap<string, number>,
+  extraIds: readonly string[] = [],
 ): CombatRole[] {
   const sides: CombatRole[] = []
   for (const side of ['attacker', 'defender'] as const) {
     if (!needsRetreat(state, side)) continue
-    const ids = side === 'attacker' ? state.composition.attackerIds : state.composition.defenderIds
-    if (ids.some((id) => (stepsById.get(id) ?? 0) > 0)) sides.push(side)
+    const base = side === 'attacker' ? state.composition.attackerIds : state.composition.defenderIds
+    const extras = extraIds.filter((id) => !base.includes(id) && (stepsById.get(id) ?? 0) > 0)
+    if (base.some((id) => (stepsById.get(id) ?? 0) > 0) || extras.length > 0) sides.push(side)
   }
   return sides
 }

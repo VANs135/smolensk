@@ -34,7 +34,7 @@ import { createAirStateDomain } from './workbench-air-state'
 import { createAirMissionActionsDomain } from './workbench-air-mission-actions'
 import { createAirMissionDerivedDomain } from './workbench-air-mission-derived'
 import { createBarrageEntryDomain } from './workbench-barrage-entry'
-import { createCombatInputs } from './engagement-inputs'
+import { createCombatInputs, retreatExtraIdsOf, withRetreatExtraIds } from './engagement-inputs'
 import { defineStore } from 'pinia'
 import { computed, ref, toRaw, watch, type Ref } from 'vue'
 import type { HexRef, MarkerSide, RailGauge, Side } from '@/data'
@@ -1498,7 +1498,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     barrageCommitted,
   } = fireResolution
 
-  // ── C7 轰炸交互（W5 C7：10.0 通用流程；引擎状态机在 barrage-interaction.ts） ──
+  /** 9.12 输入实现由较晚的 advance 域回填（投影域先建，只取这个晚绑定转发） */
+  let retreatInputImpl: (() => Parameters<typeof resolveRetreats>[1] | null) | null = null
   /** C7：轰炸工具是否已开启（点「轰炸」按钮进入；<CombatPanel/> 走九步）*/
   const barrageActive = ref(false)
   /**
@@ -6288,6 +6289,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
      *   ② 丢掉上一场的 finished 战斗态（普通战斗在 setBattleTarget 里也这么做）。
      */
     combatState.value = null
+    combatInputs.value = withRetreatExtraIds(combatInputs.value, [])
     const participantUnits = units.value.filter((unit) => participants.includes(unit.instanceId))
     battleMode.value = 'full'
     const composed = acceptCombat(
@@ -7415,15 +7417,19 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     combatAdvanceCandidates,
     passive: {
       openBreakdownWindow,
+      closeBreakdownWindows,
+      clearRetreatExtras: () => {
+        combatInputs.value = withRetreatExtraIds(combatInputs.value, [])
+      },
       combatRequirement,
       combatAttackerViews,
       combatDefenderViews,
       combatRetreatPlans,
+      turn,
       confirmCombatLosses,
       confirmCombatOptions,
     },
     scheduleRetreatCrossings: (crossings) => fireResolution.scheduleRetreatCrossings(crossings),
-    retreatResolutionInput,
     nameOf,
     pushLog,
     recordSettlement,
@@ -7434,7 +7440,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     settleOverrunAdvanceIfRequired,
     specialPending: () => specialPending.value,
   })
-  const { confirmCombatRetreats } = combatAdvanceDomain
+  const { confirmCombatRetreats, openRetreatBreakdownWindow } = combatAdvanceDomain
+  retreatInputImpl = combatAdvanceDomain.retreatResolutionInput
 
   /*
    * B3-2b8（2026-11-21）：9.10c 忽略权三件搬进 `workbench-combat-ignore.ts`。
@@ -8444,6 +8451,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     combatSupplyDumpPicks.value = { attacker: [], defender: [] }
     // 9.12d / 9.12f：跟随者名单与「战斗开始时」快照随之作废
     combatTagalongIds.value = []
+    // 20.0a：本场战斗拆出的子单位名单只对当前战斗有效
+    combatInputs.value = withRetreatExtraIds(combatInputs.value, [])
     combatStartSnapshot.value = []
     // 选定目标一并清掉：战斗结束后防御格可能已易手，留着旧目标会误导下一次选择
     battleTarget.value = null
@@ -9026,6 +9035,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     )
     if (composition === null) return false
     combatState.value = composition
+    combatInputs.value = withRetreatExtraIds(combatInputs.value, [])
     beginGroundAttack({
       attackType: 'regular',
       hex: target.hex,
@@ -9858,7 +9868,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
 
   /** C6 第 7 步：战斗掷骰（9.9：2d6 + AR 差 − 环形工事完整等级） */
   function rollCombatDice(): boolean {
-    return fireResolution.rollCombatDice()
+    const ok = fireResolution.rollCombatDice()
+    // 9.9 落盘即进入损失步 ⇒ 20.0a 的战后撤退窗口此时开，允许在本场结算里拆分
+    if (ok) openRetreatBreakdownWindow(combatState.value)
+    return ok
   }
 
   /** C6 第 8 步（a）：强制军力损失（9.11c：AR 单位先受第一点；每人各受一点后才有人受第二点） */
@@ -9877,6 +9890,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     )
     if (data === null) return false
     combatState.value = data.state
+    openRetreatBreakdownWindow(combatState.value)
     const record = data.state.resolution[side]
     const detail = (record.forcedLosses ?? [])
       .map((item) => `${nameOf(item.unitId)} −${item.steps}`)
@@ -9916,33 +9930,14 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     return true
   }
 
-  /** C6 第 9 步：撤退（9.12：撤退格数＝剩余选项数；落点须满足完整撤退距离） */
   /**
    * 9.12：当前撤退输入的**唯一组装点**
    *
-   * 确认撤退与 9.12e 的承受者候选预演共用这一份（路径 / 无落点兜底 / 跟随者 / 战斗视图），
-   * 避免「界面候选」和「引擎仲裁」各算一遍而分叉。
+   * 函数体已搬进 advance 域（它需要与退款同一份 `combatRetreatPlans` / 跟随者 / 额外名单）；
+   * facade 只保留晚绑定转发，供较早创建的战斗投影域按值取用。
    */
   function retreatResolutionInput(): Parameters<typeof resolveRetreats>[1] | null {
-    const state = combatState.value
-    if (state === null) return null
-    const paths = Object.entries(combatInputs.value.retreatPaths)
-      .map(([unitId, text]) => ({ unitId, path: parseHexPath(text) }))
-      .filter((item) => item.path.length > 0)
-    // 9.12 第三 bullet：排除 9.12f 不可通行格后一个落点都没有的单位（确认后兜底消灭）
-    const noLandingUnitIds = combatRetreatPlans.value.flatMap((plan) =>
-      plan.units.filter((unit) => unit.noLanding === true).map((unit) => unit.unitId),
-    )
-    return {
-      // 9.12d：跟随者不是参战者，故这里给**全部盘面单位**（引擎只认构成里的参战者，
-      // 但仍然需要能在名单里找到跟随者）
-      units: units.value.map((unit) => toBattleUnitView(unit, turn.value)),
-      paths,
-      facts: combatRetreatFacts.value,
-      ...(noLandingUnitIds.length === 0 ? {} : { noLandingUnitIds }),
-      // 9.12d：加入撤退的跟随者（未参战战斗单位 / 编内卡车）
-      ...(combatTagalongIds.value.length === 0 ? {} : { tagalongIds: combatTagalongIds.value }),
-    }
+    return retreatInputImpl?.() ?? null
   }
 
   /** C6 第 9 步：战后推进与进击标记（9.12g / 9.13） */
@@ -17667,15 +17662,26 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     )
     if (data === null) return false
     parent.steps = data.parentStepsAfter
+    const breakdownId = createId('brk')
     units.value = [
       ...units.value,
       toConsoleUnit({
         record,
-        instanceId: createId('brk'),
+        instanceId: breakdownId,
         hex: { ...parent.hex },
         side: parent.side,
       }),
     ]
+    /*
+     * 20.0a：在战后撤退窗口拆出的子单位不参战（不在 composition），但必须与母单位一起撤。
+     * 记入本场战斗的额外撤退名单，供 `combatRetreatPlans` / `resolveRetreats` 取用。
+     */
+    if (timing === 'retreatAfterCombat') {
+      combatInputs.value = withRetreatExtraIds(combatInputs.value, [
+        ...retreatExtraIdsOf(combatInputs.value),
+        breakdownId,
+      ])
+    }
     breakdownPool.value = {
       ...breakdownPool.value,
       [nationality]: Math.max(0, (breakdownPool.value[nationality] ?? 0) - 1),

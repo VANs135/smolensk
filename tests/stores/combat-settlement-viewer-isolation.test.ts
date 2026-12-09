@@ -49,6 +49,16 @@ describe('战斗结算：按视角方收口', () => {
     )
   })
 
+  it('战果窗口的算子行：右键开单位菜单，供 20.0a 战后拆分', () => {
+    const rows = readFileSync('src/components/combat/StackUnitRows.vue', 'utf8')
+    // 左键仍是正常选择（吃伤害 / 选撤退对象）；右键只开这一枚的菜单
+    expect(rows).toContain('@contextmenu.prevent="openContext(unit, $event)"')
+    expect(rows).toContain("emit('context', unit.id, event)")
+    // 攻守 AR、选项损失、撤退行都接到 map-view 的单位菜单
+    expect(panel.match(/@context="openUnitContext"/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
+    expect(panel).toMatch(/@contextmenu\.prevent="openUnitContext\(row\.unitId, \$event\)"/)
+  })
+
   it('战后推进：只给攻方', () => {
     expect(panel).toMatch(
       /combat:advance[\s\S]{0,400}canActCombatRole\('attacker'\)[\s\S]{0,4000}confirmCombatAdvance/,
