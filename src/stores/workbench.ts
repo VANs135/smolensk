@@ -9869,7 +9869,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
   /** C6 第 7 步：战斗掷骰（9.9：2d6 + AR 差 − 环形工事完整等级） */
   function rollCombatDice(): boolean {
     const ok = fireResolution.rollCombatDice()
-    // 9.9 落盘即进入损失步 ⇒ 20.0a 的战后撤退窗口此时开，允许在本场结算里拆分
+    // 9.9 落盘即进入强制损失步：这里不开 20.0a 拆分窗（强制损失屏只能吃损失）；
+    // 确认强制损失、进入可选战果步后由 `confirmCombatLosses` 开窗。
     if (ok) openRetreatBreakdownWindow(combatState.value)
     return ok
   }

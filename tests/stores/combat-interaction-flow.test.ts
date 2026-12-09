@@ -437,15 +437,12 @@ describe('C6 9.2 九步流程：顺序推进', () => {
       driveToResolution(store)
       if (store.combatState?.step !== 'losses') continue
 
-      // ① 战果（9.11 强制损失屏）一出现，20.0a 窗口就该开：此时母单位还在起始格
+      /*
+       * ① 9.11 强制损失屏**不开**拆分窗（用户 2026-12-09：在分配可选损失时再开拆分，
+       *   撤退是可选战果）⇒ 这里必须点不动「创建拆分单位」。
+       */
       expect(store.combatInputs.retreatExtraIds ?? []).toEqual([])
-      if (!store.createBreakdownNow(attacker.instanceId, childRec.id)) continue
-      const child = store.units.find(
-        (unit) => unit.instanceId === (store.combatInputs.retreatExtraIds ?? [])[0],
-      )
-      if (child === undefined) throw new Error('拆分单位未进入盘面')
-      expect(child.hex).toEqual(ATTACKER_HEX)
-      expect(child.steps).toBe(1)
+      expect(store.createBreakdownNow(attacker.instanceId, childRec.id)).toBe(false)
 
       if (!store.confirmCombatLosses()) continue
       const afterLoss = store.combatState
@@ -454,7 +451,20 @@ describe('C6 9.2 九步流程：顺序推进', () => {
       }
       const requirement = store.combatRequirement
       if (requirement === null || requirement.options <= 0) continue
-      // ② 左键吃伤害/选项不变；这里选「全部换成撤退格数」以验证撤退计划
+
+      /*
+       * ② 进入可选损失步才开窗：此时母单位仍在起始格，右键拆出的子单位随本场结算。
+       *   左键仍是正常吃伤害/选项，拆分只走右键菜单。
+       */
+      if (!store.createBreakdownNow(attacker.instanceId, childRec.id)) continue
+      const child = store.units.find(
+        (unit) => unit.instanceId === (store.combatInputs.retreatExtraIds ?? [])[0],
+      )
+      if (child === undefined) throw new Error('拆分单位未进入盘面')
+      expect(child.hex).toEqual(ATTACKER_HEX)
+      expect(child.steps).toBe(1)
+
+      // ③ 选项选「全部换成撤退格数」，验证拆出的子单位各选落点
       store.combatInputs.optionLossPoints = 0
       store.combatInputs.optionRetreatHexes = requirement.options
       if (!store.confirmCombatOptions()) continue
@@ -463,7 +473,7 @@ describe('C6 9.2 九步流程：顺序推进', () => {
 
       const plan = store.combatRetreatPlans.find((item) => item.side === 'attacker')
       if (plan === undefined) continue
-      // ③ 子单位不在 composition，但必须单独成行（否则会留在起始格）
+      // ④ 子单位不在 composition，但必须单独成行（否则会留在起始格）
       expect(plan.units.map((item) => item.unitId)).toContain(child.instanceId)
       const parentRow = plan.units.find((item) => item.unitId === attacker.instanceId)
       const childRow = plan.units.find((item) => item.unitId === child.instanceId)

@@ -248,13 +248,15 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
   /**
    * 20.0a：战后撤退窗口的开窗时机
    *
-   * 在战果一出现（战斗骰落盘、强制损失 / 选项 / 撤退每一步切换）就按当前结算方开窗；
-   * 撤退确认后由 `confirmCombatRetreats` 调用本函数，step 已离开损失/选项/撤退 ⇒ 只关窗。
+   * 只在「分配可选损失（9.10a/9.10b）」与「战后撤退」两步按当前结算方开窗——
+   * 撤退本身也是可选战果的一种，玩家在选项步右键拆出的子单位，随后各自选落点撤走。
+   * 9.11 的强制损失屏不开窗：那里只能吃损失，不能拆分。
+   * 撤退确认后由 `confirmCombatRetreats` 调用本函数，step 已离开选项/撤退 ⇒ 只关窗。
    */
   function openRetreatBreakdownWindow(state: CombatInteractionState | null): void {
     passive.closeBreakdownWindows('retreatAfterCombat')
     if (state === null || state.finished === true) return
-    if (state.step !== 'losses' && state.step !== 'options' && state.step !== 'retreat') return
+    if (state.step !== 'options' && state.step !== 'retreat') return
     const side = state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender'
     const ids = side === 'attacker' ? state.composition.attackerIds : state.composition.defenderIds
     const alive = ids.filter((id) =>
