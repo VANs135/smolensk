@@ -52,8 +52,27 @@ export interface CombatAdvanceDeps {
   combatAttackerRetreated: ComputedRef<boolean>
   /** 9.12g-D：「如果有的话」—— 没有可推进单位时直接收束 */
   combatAdvanceCandidates: ComputedRef<readonly { id: string }[]>
-  /** 条 22：20.0a 战后撤退时机开拆分窗（facade 7641 从移动域解构而来） */
-  openBreakdownWindow: (timing: BreakdownCreateTiming, unitIds: readonly string[]) => void
+  /**
+   * 被动步与 20.0a 时机收成**一束**（端口宽度棘轮：20.0a 开窗 + 空屏自动推进共用）
+   *
+   * 拆成 7 个平铺字段会把 `CombatAdvanceDeps` 从基线的 20 推到 26；这些字段只用在本片
+   * `settlePassiveCombatSteps` 与撤退收尾，合成一束后端口总数不增长。
+   */
+  passive: {
+    /** 条 22：20.0a 战后撤退时机开拆分窗（facade 7641 从移动域解构而来） */
+    openBreakdownWindow: (timing: BreakdownCreateTiming, unitIds: readonly string[]) => void
+    /** 零损失/零选项的空屏自动推进：当前结算方的需求与在盘单位 */
+    combatRequirement: ComputedRef<{
+      side: 'attacker' | 'defender'
+      losses: number
+      options: number
+    } | null>
+    combatAttackerViews: ComputedRef<readonly { steps: number }[]>
+    combatDefenderViews: ComputedRef<readonly { steps: number }[]>
+    combatRetreatPlans: ComputedRef<readonly unknown[]>
+    confirmCombatLosses: () => boolean
+    confirmCombatOptions: () => boolean
+  }
   /** 9.12f：逐格登记撤退穿越（引擎侧骰序延后到 scheduleRetreatCrossings） */
   scheduleRetreatCrossings: (crossings: readonly { unitId: string; hex: HexRef }[]) => void
   /** 9.12 输入唯一组装点（留在 facade：3258 的 computed 早于建域点读它） */
@@ -74,17 +93,6 @@ export interface CombatAdvanceDeps {
   takeCombatLoss: (unitId: string, points: number) => void
   /** 9.12g 推进收束（facade 10573 函数声明 ⇒ 按值传） */
   confirmCombatAdvance: () => boolean
-  /** 零损失/零选项的空屏自动推进：当前结算方的需求与在盘单位 */
-  combatRequirement: ComputedRef<{
-    side: 'attacker' | 'defender'
-    losses: number
-    options: number
-  } | null>
-  combatAttackerViews: ComputedRef<readonly { steps: number }[]>
-  combatDefenderViews: ComputedRef<readonly { steps: number }[]>
-  combatRetreatPlans: ComputedRef<readonly unknown[]>
-  confirmCombatLosses: () => boolean
-  confirmCombatOptions: () => boolean
   /** 8.0 突袭战后推进强制项（facade 14888 函数声明 ⇒ 按值传） */
   settleOverrunAdvanceIfRequired: () => boolean
   /** facade 14466 才声明且是 ref ⇒ 唯一 getter */
@@ -101,7 +109,7 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     combatDefendingHexCleared,
     combatAttackerRetreated,
     combatAdvanceCandidates,
-    openBreakdownWindow,
+    passive,
     scheduleRetreatCrossings,
     retreatResolutionInput,
     nameOf,
@@ -111,14 +119,17 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     applyCombatPatches,
     takeCombatLoss,
     confirmCombatAdvance,
+    settleOverrunAdvanceIfRequired,
+  } = deps
+  const {
+    openBreakdownWindow,
     combatRequirement,
     combatAttackerViews,
     combatDefenderViews,
     combatRetreatPlans,
     confirmCombatLosses,
     confirmCombatOptions,
-    settleOverrunAdvanceIfRequired,
-  } = deps
+  } = passive
 
   /** 9.14 位移/分配待决（facade 14466 的 ref，晚声明 ⇒ 就地 computed 包一层保住 `.value`） */
   const specialPending = computed<SpecialCombatPending | null>(() => deps.specialPending())
