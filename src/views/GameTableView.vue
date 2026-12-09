@@ -36,6 +36,7 @@ import { BreakoutPanel } from '@/components/breakout'
 import { ReinforcementPanel } from '@/components/reinforcement'
 import {
   FlowStrip,
+  PhaseToast,
   QuestionPrompt,
   SettlementLogPanel,
   TerminationNotice,
@@ -211,6 +212,58 @@ const layers = [
 const mapRef = ref<MapBridge | null>(null)
 /** v8 底行流程条：顶栏推进图标复用它的同一套「能不能推 / 推到哪」判定 */
 const flowStrip = ref<InstanceType<typeof FlowStrip> | null>(null)
+
+/*
+ * P-13：阶段切换中央提示
+ *
+ * 只在 turn + phase + activeSide 这一组真变时弹，不跟段内换环节；显示期
+ * pointer-events:none（见 PhaseToast），地图与顶栏照常可点。初次挂载先压住，
+ * 避免读档/进桌面就补弹；连续切段只替换当前一条并从 0 计时。
+ */
+const phaseToastText = ref<string | null>(null)
+const phaseToastSeq = ref(0)
+const phaseToastArmed = ref(false)
+let phaseToastTimer: ReturnType<typeof setTimeout> | null = null
+
+const phaseName = computed<string>(() => {
+  const phase = gameSession.records?.phase ?? workbench.phase
+  if (phase === 'preTurn') return '回合准备'
+  if (phase === 'turnEnd') return '回合结束'
+  return workbench.PHASE_LABELS[phase] ?? phase
+})
+
+const phaseToastKey = computed<string>(() => {
+  const side = workbench.activeSide === 'axis' ? '轴心' : '苏联'
+  return `${workbench.turn}|${phaseName.value}|${workbench.activeSide}|${side}`
+})
+
+function clearPhaseToast(): void {
+  if (phaseToastTimer !== null) {
+    clearTimeout(phaseToastTimer)
+    phaseToastTimer = null
+  }
+  phaseToastText.value = null
+}
+
+watch(phaseToastKey, () => {
+  if (!phaseToastArmed.value || !setup.finished || gameSession.terminated) return
+  const side = workbench.activeSide === 'axis' ? '轴心' : '苏联'
+  phaseToastText.value = `${side} · ${phaseName.value}`
+  phaseToastSeq.value += 1
+  if (phaseToastTimer !== null) clearTimeout(phaseToastTimer)
+  phaseToastTimer = setTimeout(() => {
+    phaseToastText.value = null
+    phaseToastTimer = null
+  }, 1400)
+})
+
+onMounted(() => {
+  void nextTick(() => {
+    phaseToastArmed.value = true
+  })
+})
+
+onBeforeUnmount(clearPhaseToast)
 
 /** 教学模式指格子时用的地图桥（窗口坐标；没挂地图就退回不画环） */
 function tutorialHexToWindow(hex: HexRef): { x: number; y: number } | null {
@@ -1199,6 +1252,7 @@ onBeforeUnmount(() => {
     </div>
 
     <FlowStrip ref="flowStrip" variant="foot" />
+    <PhaseToast v-if="phaseToastText !== null" :key="phaseToastSeq" :text="phaseToastText" />
 
     <TerminationNotice v-if="gameSession.terminated" class="gt__termination" />
     <!-- 用户 2026-11-15：对局终止即弹「判定胜利」窗（胜负 + 判定依据；条款号进 `?`） -->

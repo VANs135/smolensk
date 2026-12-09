@@ -1313,7 +1313,7 @@ export const useMapViewStore = defineStore('mapView', () => {
       if (step === 'reinforcement.arrival')
         return '当日援军（13.6）：右侧「增援」窗点到达条目 → 点地图高亮格落位；放完点「完成」进随机判定与放置'
       if (step === 'reinforcement.replRoll')
-        return '随机事件与统一放置（1.6b / 1.6c / 3.6 / 2.3c）：点「掷骰检定」→ 在待放上手牌点条目 → 点高亮格落位；放完点「完成」'
+        return `随机事件与统一放置（1.6b / 1.6c / 3.6 / 2.3c）：点「${workbench.variableReplRolled ? '掷特殊补员' : '掷骰检定'}」→ 在待放上手牌点条目 → 点高亮格落位；放完点「完成」`
       if (step === 'reinforcement.slowMobilization')
         return '慢动员（专规 2.4）：右侧「增援」窗按表 2-2 勾选要解锁的师 → 点「提交本回合解锁」；用满当日配额后点「结束本段」'
       if (step === 'reinforcement.rebuild')

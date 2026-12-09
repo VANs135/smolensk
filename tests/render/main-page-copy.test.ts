@@ -35,6 +35,17 @@ describe('UI6-a：正式页可见标题不带批次编号', () => {
     expect(read('src/components/save/SaveLoadDialog.vue')).not.toContain('存档 / 读档（W7 C15）')
   })
 
+  it('阶段切换中央提示不挡操作且只在段真变时出现', () => {
+    const game = read('src/views/GameTableView.vue')
+    expect(game).toContain('<PhaseToast')
+    expect(game).toContain('phaseToastKey')
+    expect(game).toContain('phaseToastArmed')
+    const toast = read('src/components/session/PhaseToast.vue')
+    expect(toast).toContain('pointer-events: none')
+    expect(toast).toContain('role="status"')
+    expect(toast).toContain('aria-live="polite"')
+  })
+
   it('共用面板标题不再以 C/W/B 批次码开头', () => {
     const panels = [
       'src/components/air/AirPanel.vue',

@@ -78,17 +78,19 @@ watchEffect(() => {
 })
 
 /**
- * 专规 1.6c + 专规 1.6b 的**一次掷骰检定**（用户 2026-11-13：判定只留一个入口）
+ * 专规 1.6b + 专规 1.6c 的补掷入口（用户 2026-11-13：判定只留一个入口）
  *
- * 次序照原文：先 专规 1.6b 可变增援/补给表，再用同一颗骰结算 专规 1.6c 特殊补员。
- * 按钮在「还没掷过」或「专规 1.6c 仍可掷」时出现；两者都不成立即不再出现。
+ * 正常进 B 段时，1.6b 已由 phase-coordinator 调 ensureReinforcement 自动掷；
+ * 按钮只在 1.6b 没落账时补掷整步（读档/跳段等自动没发生的场景），已落账时
+ * 只剩 1.6c 特殊补员这一掷。文案随状态走，避免已自动掷过还叫“检定”。
  */
 const replCheckVisible = computed(
   () => !workbench.variableReplRolled || specialReplRefusal.value === null,
 )
+const replCheckLabel = computed(() => (workbench.variableReplRolled ? '掷特殊补员' : '掷骰检定'))
 
 function runReplCheck(): void {
-  // 单入口单笔事务：专规 1.6b 掷表 + 专规 1.6c 用**同一颗**骰结算登记（见 containers.runReinforcementCheckNow）。
+  // 1.6b 未落时先补掷；已落时 runReinforcementCheckNow 只掷 1.6c 的独立骰。
   containers.runReinforcementCheckNow()
 }
 
@@ -948,14 +950,17 @@ function beginTotalPlacement(handId: string | null): void {
     <!--
       第二段（v7.1）：**掷骰与落位一个窗**（用户 2026-11-15）
 
-      掷骰全部是自动的：点一次「掷骰检定」，1.6c / 3.6 / 3.3c / 1.6b 一次掷完；
+      正常进段时 1.6b / 3.3c / 3.6 已自动掷完；这里的按钮已落账时只剩 1.6c
+      特殊补员一掷，未落账时才是补掷整步的入口。
       结果（SP / 补员点数与来源）与可落位单位同屏，落完由「结束本段」收束。
       修前随机事件 / 补员表 / 手牌 / 结束本段各占一个窗，玩家点了检定还要再点两次
       「本步完成 / 跳过」才看得到可放的算子。
     -->
     <SessionStep v-if="showsActions" item="reinforce:roll" :bare="embedded" data-testid="roll-step">
       <div v-if="replCheckVisible" class="repl-foot" data-testid="roll-check-row">
-        <BaseButton variant="primary" size="sm" @click="runReplCheck">掷骰检定</BaseButton>
+        <BaseButton variant="primary" size="sm" @click="runReplCheck">
+          {{ replCheckLabel }}
+        </BaseButton>
       </div>
       <template v-if="workbench.variableReplRolled">
         <template v-if="!embedded">

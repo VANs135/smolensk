@@ -203,6 +203,11 @@ describe('增援面板：掷骰与手牌同屏，不再有第二个掷骰窗', (
     expect((panel.match(/runReplCheck/g) ?? []).length).toBeGreaterThanOrEqual(1)
   })
 
+  it('1.6b 已自动落账时按钮改称「掷特殊补员」，未落账才叫「掷骰检定」', () => {
+    expect(panel).toContain("workbench.variableReplRolled ? '掷特殊补员' : '掷骰检定'")
+    expect(panel).toContain('{{ replCheckLabel }}')
+  })
+
   it('一次检定走同一笔事务：面板只调 containers.runReinforcementCheckNow，不再自己串两步', () => {
     expect(panel).toContain('containers.runReinforcementCheckNow()')
     expect(panel.match(/containers\.drawSpecialRepl\(/g) ?? []).toHaveLength(0)
