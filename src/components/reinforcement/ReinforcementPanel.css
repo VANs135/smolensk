@@ -238,11 +238,9 @@
   letter-spacing: 0.05em;
 }
 
-/* 分栏后每个提交键只属于本栏，不再吸底叠在一起 */
-.repl-slow__grp .repl-foot {
-  position: static;
-  bottom: auto;
-  margin-top: 4px;
+/* 分栏只摆阵列；提交键收成窗底一个，吸底但整窗只有一个，不叠 */
+.repl-slow__foot {
+  margin-top: 6px;
 }
 
 .repl-slow__history {

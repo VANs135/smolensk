@@ -336,6 +336,10 @@ describe('B34：拆并四处"指认单位"改成点算子图', () => {
     expect(panel).toContain('v-for="group in slowMobilizationGroups"')
     expect(panel).toContain('v-for="item in group.items"')
     expect(panel).toContain('toggleSlowMobilizationPick(group.army, item.id)')
+    // 用户 2026-12-09：分栏只摆阵列，窗底一个「提交」一次交完所有集团军
+    expect(panel).toContain('@click="submitSlowMobilizationAll()"')
+    expect(panel).not.toContain('submitSlowMobilizationPick')
+    expect(panel).not.toContain('提交本回合解锁')
     // 用户 2026-12-09：同日多支集团军 ⇒ 同一窗口上下分栏，不再用下拉框一次只看一支
     expect(panel).not.toContain('v-model="slowMobilizationArmy"')
     expect(panel).not.toContain('slowMobilizationArmy.value')

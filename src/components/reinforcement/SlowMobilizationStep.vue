@@ -10,8 +10,9 @@ import { counterImageUrlOf, useWorkbenchStore } from '@/stores'
  * 专规 2.4 慢动员（v32 定稿：一行键值 + 40×40 阵列 + 单一提交键）
  *
  * 规则判断仍全部走 store：这里只保留本段未提交的勾选与一句话错误。
- * 同一回合有多支集团军有配额时，全部**上下分栏**放进同一个窗口，各自提交；
- * 不再用下拉框一次只看一支、提交完再跳下一支（用户 2026-12-09）。
+ * 同一回合有多支集团军有配额时，全部**上下分栏**放进同一个窗口；
+ * 每栏只摆阵列，窗底一个「提交」一次交完所有集团军（用户 2026-12-09：
+ * 慢动员是必须且等额解锁，逐支提交没有意义）。仍不再用下拉框逐支切换。
  */
 
 const props = defineProps<{ embedded: boolean }>()
@@ -77,6 +78,7 @@ function hoverUnit(id: string | null): void {
 }
 
 function toggleSlowMobilizationPick(army: SlowArmy, instanceId: string): void {
+  slowFinishErrors[army] = ''
   const picks = slowMobilizationPicks[army]
   const index = picks.indexOf(instanceId)
   if (index >= 0) {
@@ -87,17 +89,37 @@ function toggleSlowMobilizationPick(army: SlowArmy, instanceId: string): void {
   picks.push(instanceId)
 }
 
-/** 单支集团军提交：只交这一栏；最后一栏交完由 store 自动收束到重建段 */
-function submitSlowMobilizationPick(army: SlowArmy): void {
-  slowFinishErrors[army] = ''
-  const picks = slowMobilizationPicks[army]
-  const required = workbench.slowMobilizationRequiredOf(army)
-  if (picks.length !== required) {
-    slowFinishErrors[army] = `还差 ${required - picks.length} 个师未选`
-    return
+/**
+ * 窗底一次提交：先逐栏等额校验，任何一栏没凑满就整次不打草稿地退回；
+ * 全部凑满才按集团军分批发给 store（2.4 一次只收同一集团军），
+ * 最后一笔交完由 store 自动收束到重建段。
+ */
+function submitSlowMobilizationAll(): void {
+  for (const army of SLOW_ARMIES) slowFinishErrors[army] = ''
+  const groups = slowMobilizationGroups.value
+  let missing = false
+  for (const group of groups) {
+    const picks = slowMobilizationPicks[group.army]
+    if (picks.length !== group.required) {
+      slowFinishErrors[group.army] =
+        picks.length < group.required
+          ? `还差 ${group.required - picks.length} 个师未选`
+          : `多选 ${picks.length - group.required} 个师（应等额 ${group.required}）`
+      missing = true
+    }
   }
-  if (!workbench.unlockSlowMobilizationBatch(picks)) return
-  slowMobilizationPicks[army] = []
+  if (missing) return
+  const batches = groups.map((group) => ({
+    army: group.army,
+    ids: [...slowMobilizationPicks[group.army]],
+  }))
+  for (const batch of batches) {
+    if (!workbench.unlockSlowMobilizationBatch(batch.ids)) {
+      slowFinishErrors[batch.army] = '提交被规则拒绝，详见日志'
+      return
+    }
+    slowMobilizationPicks[batch.army] = []
+  }
 }
 
 /** 慢动员段结束（当日仍有未用满配额时拒绝） */
@@ -106,7 +128,7 @@ function finishSlowSegment(): void {
   if (!workbench.endSlowMobilizationSegmentNow()) {
     const first = slowMobilizationGroups.value[0]
     if (first !== undefined) {
-      slowFinishErrors[first.army] = '按表 2-2 还有未用满的当日配额：请先提交本回合解锁'
+      slowFinishErrors[first.army] = '按表 2-2 还有未用满的当日配额：请先在窗底点「提交」'
     }
   }
 }
@@ -146,7 +168,8 @@ const finishLabel = computed<string>(() => (props.embedded ? '完成' : '结束�
     <!--
       用户 2026-11-30（定稿）：2.4 的解锁＝**点这一排算子图**选中本回合要解锁的师（点第二下取消），
       凑满「今日应解锁」后提交；原来并排的「仍锁定」复选框列是同一批师的第二遍，已删。
-      用户 2026-12-09：同日多支集团军 ⇒ 同一窗口上下分栏，各自阵列与提交键。
+      用户 2026-12-09：同日多支集团军 ⇒ 同一窗口上下分栏；每栏只摆阵列，
+      窗底一个「提交」一次交完所有集团军（必须且等额，逐支提交没有意义）。
     -->
     <div
       v-for="group in slowMobilizationGroups"
@@ -187,17 +210,17 @@ const finishLabel = computed<string>(() => (props.embedded ? '完成' : '结束�
       <p v-if="group.error !== ''" class="warn repl-warn" data-testid="slow-finish-error">
         {{ group.error }}
       </p>
-      <div class="repl-foot">
-        <BaseButton variant="primary" size="sm" @click="submitSlowMobilizationPick(group.army)">
-          提交本回合解锁（2.4）
-        </BaseButton>
-      </div>
       <p v-if="!embedded && unlockedOf(group.army).length > 0" class="muted repl-slow__history">
         <BaseTag>已解锁</BaseTag>
         <span v-for="item in unlockedOf(group.army)" :key="item.instanceId">
           {{ item.name }}（{{ item.at }}）
         </span>
       </p>
+    </div>
+    <div class="repl-foot repl-slow__foot" data-testid="slow-submit">
+      <BaseButton variant="primary" size="sm" @click="submitSlowMobilizationAll()">
+        提交
+      </BaseButton>
     </div>
   </SessionStep>
 </template>

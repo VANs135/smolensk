@@ -381,6 +381,10 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     // 用户 2026-11-30（定稿）：解锁＝点这一排算子图（不是打勾）；复选框那第二遍已删
     expect(panel).toContain('v-for="item in group.items"')
     expect(panel).toContain('toggleSlowMobilizationPick(group.army, item.id)')
+    // 用户 2026-12-09：分栏只摆阵列，窗底一个「提交」一次交完所有集团军
+    expect(panel).toContain('@click="submitSlowMobilizationAll()"')
+    expect(panel).not.toContain('submitSlowMobilizationPick')
+    expect(panel).not.toContain('提交本回合解锁')
     expect(panel).not.toContain('slowMobilizationUnitItems(')
     expect(panel).not.toContain('type="checkbox"')
     expect(panel).not.toMatch(/慢动员[\s\S]{0,400}:items="rebuildUnitItems/)
