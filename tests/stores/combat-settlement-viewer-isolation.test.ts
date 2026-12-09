@@ -16,6 +16,7 @@ import { useHotseatStore, useMapViewStore, useWorkbenchStore } from '@/stores'
  */
 
 const panel = readFileSync('src/components/combat/CombatPanel.vue', 'utf8')
+const stackPanel = readFileSync('src/components/combat/AttackingStackPanel.vue', 'utf8')
 
 describe('战斗结算：按视角方收口', () => {
   it('行动值：攻/守两侧的选人与宣布各自收口', () => {
@@ -27,9 +28,14 @@ describe('战斗结算：按视角方收口', () => {
     )
   })
 
-  it('地形：攻方堆叠选项只给攻方，守方地形只给守方', () => {
-    expect(panel).toMatch(/canActCombatRole\('attacker'\)[\s\S]{0,200}combatStackTerrainOptions/)
-    expect(panel).toMatch(/canActCombatRole\('defender'\)[\s\S]{0,200}combatDefenderTerrainOptions/)
+  it('地形：攻方堆叠地形由守方在左侧堆叠栏逐叠指定，守方防御地形也只给守方', () => {
+    expect(panel).toMatch(/canActCombatRole\('defender'\)[\s\S]{0,600}combatDefenderTerrainOptions/)
+    // 地形步保留左侧「进攻堆叠」栏给守方，只给格号/战斗力与地形按钮，不露单位明细
+    expect(stackPanel).toMatch(/terrainDuty[\s\S]{0,300}combatStackTerrainOptions/)
+    expect(stackPanel).toMatch(/总战力[\s\S]{0,300}战斗力/)
+    expect(stackPanel).toMatch(/StackUnitRows v-else/)
+    // 未点选时按防御格地形预选（可改）
+    expect(stackPanel).toMatch(/stackChoiceValue[\s\S]{0,500}defenderTerrain[\s\S]{0,200}hex\|/)
   })
 
   it('强制损失 / 选项：按当前结算方的归属收口', () => {

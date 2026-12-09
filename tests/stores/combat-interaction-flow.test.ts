@@ -1243,6 +1243,35 @@ describe('W7 C16：行进间突袭的地图优先流程', () => {
       expect(store.confirmCombatRetreats()).toBe(true)
     }
 
+    // 9.10b：攻方先撤完才轮到守方；本场守方已灭，攻方撤完即由被动步收束
+    guard = 0
+    while (guard < 12) {
+      guard += 1
+      const state = store.combatState
+      if (state === null || state.finished) break
+      if (state.step === 'losses') {
+        if (!store.confirmCombatLosses()) break
+        continue
+      }
+      if (state.step === 'options') {
+        const requirement = store.combatRequirement!
+        store.combatInputs.optionRetreatHexes = requirement.options
+        store.combatInputs.optionLossPoints = 0
+        if (!store.confirmCombatOptions()) break
+        continue
+      }
+      if (state.step === 'retreat') {
+        for (const plan of store.combatRetreatPlans) {
+          for (const row of plan.units) {
+            expect(store.setRetreatDestinationNow(row.unitId, row.destinations[0]!.hex)).toBe(true)
+          }
+        }
+        if (!store.confirmCombatRetreats()) break
+        continue
+      }
+      break
+    }
+
     const attackerRetreated = (store.combatState!.resolution.attacker.option?.retreatHexes ?? 0) > 0
     expect(attackerRetreated, '本场必须让攻方在选项里撤退才覆盖 9.12g-B').toBe(true)
     // 9.12g-B：攻方撤退 ⇒ 撤退确认即收束，不再留一张只能空点的推进卡
@@ -1321,6 +1350,35 @@ describe('W7 C16：行进间突袭的地图优先流程', () => {
         }
       }
       store.confirmCombatRetreats()
+    }
+
+    // 9.10b：攻方撤退落盘后，守方还须走完自己的损失/选项/撤退
+    guard = 0
+    while (guard < 12) {
+      guard += 1
+      const state = store.combatState
+      if (state === null || state.finished) break
+      if (state.step === 'losses') {
+        if (!store.confirmCombatLosses()) break
+        continue
+      }
+      if (state.step === 'options') {
+        const requirement = store.combatRequirement!
+        store.combatInputs.optionRetreatHexes = requirement.options
+        store.combatInputs.optionLossPoints = 0
+        if (!store.confirmCombatOptions()) break
+        continue
+      }
+      if (state.step === 'retreat') {
+        for (const plan of store.combatRetreatPlans) {
+          for (const row of plan.units) {
+            store.setRetreatDestinationNow(row.unitId, row.destinations[0]!.hex)
+          }
+        }
+        if (!store.confirmCombatRetreats()) break
+        continue
+      }
+      break
     }
 
     const attackerRetreated = (store.combatState!.resolution.attacker.option?.retreatHexes ?? 0) > 0

@@ -282,6 +282,12 @@ describe('F 段实点（Intro: Vitebsk）：守方撤退 → 攻方挺进 / 攻�
       if (workbench.combatState?.step !== 'retreat') continue
       expect(clickAllRetreatsByMap(stores)).toBe(true)
       expect(workbench.confirmCombatRetreats()).toBe(true)
+      // 9.10b：攻方撤退落盘后，守方还须自己走完损失/选项（本夹具让守方把选项全吃成损失）
+      if (!driveResolution(workbench, { attackerRetreats: true, defenderRetreats: false })) continue
+      if (workbench.combatState?.step === 'retreat') {
+        expect(clickAllRetreatsByMap(stores)).toBe(true)
+        expect(workbench.confirmCombatRetreats()).toBe(true)
+      }
       // 8.1f/9.12g-B：攻方在选项中撤退 ⇒ 不推进（引擎以「成功但推进 0 单位」收束，
       // step 仍保留 advance 是既有契约，故这里判 finished / 无推进格 / 无推进单位）
       expect(workbench.combatState?.finished).toBe(true)

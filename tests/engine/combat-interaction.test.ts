@@ -127,6 +127,29 @@ function applyPatches(
   })
 }
 
+/** 9.10b：攻方选项里的撤退要先落盘，守方才能进入损失/选项 */
+function settleAttackerRetreat(
+  state: CombatInteractionState,
+  units: BattleUnitView[],
+): { state: CombatInteractionState; units: BattleUnitView[] } {
+  if (state.step !== 'retreat' || state.resolution.stage !== 'attackerRetreat') {
+    return { state, units }
+  }
+  const live = units.filter((unitView) => unitView.side === 'axis' && unitView.steps > 0)
+  const data = unwrap(
+    resolveRetreats(state, {
+      units,
+      paths: live.map((unitView) => ({
+        unitId: unitView.id,
+        path: [{ col: unitView.hex.col, row: unitView.hex.row - 1 }],
+      })),
+      facts: retreatFacts(),
+      side: 'attacker',
+    }),
+  )
+  return { state: data.state, units: applyPatches(units, data.patches) }
+}
+
 /** 跑到「已宣布地形」为止（9.2 的第 1–4 步） */
 function upToTerrain(input: {
   attackers?: readonly BattleUnitView[]
@@ -735,9 +758,10 @@ describe('9.10 / 9.11 结算：攻方先、守方后，从 AR 单位起算', () 
     const options = unwrap(
       planOptions(losses.state, { units: attackerUnits, retreatHexes: 1, lossPoints: 0 }),
     )
-    // 守方的强制损失（o1 无 L，故无损失）
-    const defenderLosses = unwrap(planLosses(options.state, { units: current }))
-    const defenderUnits = applyPatches(current, defenderLosses.patches).filter(
+    // 9.10b：攻方选项里的撤退先落盘；守方之后才进入强制损失
+    const attackerRetreat = settleAttackerRetreat(options.state, current)
+    const defenderLosses = unwrap(planLosses(attackerRetreat.state, { units: attackerRetreat.units }))
+    const defenderUnits = applyPatches(attackerRetreat.units, defenderLosses.patches).filter(
       (item) => item.side === 'soviet',
     )
     const ignored = unwrap(
@@ -757,7 +781,10 @@ describe('9.10 / 9.11 结算：攻方先、守方后，从 AR 单位起算', () 
     const options = unwrap(
       planOptions(losses.state, { units: attackerUnits, retreatHexes: 1, lossPoints: 0 }),
     )
-    const defenderLosses = unwrap(planLosses(options.state, { units: current }))
+    const attackerRetreat = settleAttackerRetreat(options.state, current)
+    const defenderLosses = unwrap(
+      planLosses(attackerRetreat.state, { units: attackerRetreat.units }),
+    )
     expect(defenderLosses.state.resolution.stage).toBe('defenderOptions')
     // 修前：该字段只在 planOptions 成功提交后写入 ⇒ 界面勾选框永远拿不到 true
     expect(defenderLosses.state.resolution.defender.optionIgnorable).toBe(true)
@@ -931,7 +958,11 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
       }),
     )
     current = applyPatches(current, attackerOptions.patches)
-    const defenderLosses = unwrap(planLosses(attackerOptions.state, { units: current }))
+    // 9.10b：攻方选项撤退先落盘，守方才能进入强制损失
+    const attackerRetreatStart = { state: attackerOptions.state, units: current }
+    const attackerRetreat = settleAttackerRetreat(attackerOptions.state, current)
+    current = attackerRetreat.units
+    const defenderLosses = unwrap(planLosses(attackerRetreat.state, { units: current }))
     current = applyPatches(current, defenderLosses.patches)
     const defenderOptions = unwrap(
       planOptions(defenderLosses.state, {
@@ -941,22 +972,34 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
       }),
     )
     current = applyPatches(current, defenderOptions.patches)
-    return { state: defenderOptions.state, units: current }
+    return { state: defenderOptions.state, units: current, attackerRetreatStart }
   }
 
   it('9.12：撤退格数必须等于选项点数（完整撤退距离）', () => {
-    const { state, units } = atRetreatStep()
+    const { state, units, attackerRetreatStart } = atRetreatStep()
     expect(state.step).toBe('retreat')
+    // 9.10b：攻方先撤 1 格（36.13 → 36.12）
+    const attackerRetreat = unwrap(
+      resolveRetreats(attackerRetreatStart.state, {
+        units: attackerRetreatStart.units,
+        paths: [{ unitId: 'a1', path: [{ col: 36, row: 12 }] }],
+        facts: retreatFacts(),
+        side: 'attacker',
+      }),
+    )
+    expect(attackerRetreat.results.find((item) => item.unitId === 'a1')).toMatchObject({
+      hex: { col: 36, row: 12 },
+    })
     // 给 2 格 ⇒ 与 o1 不符，拒绝
     expect(
       resolveRetreats(state, {
         units,
         paths: [
           {
-            unitId: 'a1',
+            unitId: 'd1',
             path: [
-              { col: 36, row: 12 },
-              { col: 36, row: 11 },
+              { col: 36, row: 15 },
+              { col: 36, row: 16 },
             ],
           },
         ],
@@ -967,16 +1010,12 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
     const retreat = unwrap(
       resolveRetreats(state, {
         units,
-        paths: [
-          { unitId: 'a1', path: [{ col: 36, row: 12 }] },
-          { unitId: 'd1', path: [{ col: 36, row: 15 }] },
-        ],
+        paths: [{ unitId: 'd1', path: [{ col: 36, row: 15 }] }],
         facts: retreatFacts(),
       }),
     )
     expect(retreat.results.find((item) => item.unitId === 'd1')!.gainsDg).toBe(false)
     expect(retreat.state.step).toBe('advance')
-    expect(retreat.patches).toContainEqual({ unitId: 'a1', hex: { col: 36, row: 12 } })
     expect(retreat.patches).toContainEqual({ unitId: 'd1', hex: { col: 36, row: 15 } })
   })
 
@@ -1124,9 +1163,9 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
   })
 
   it('9.12d：未参战战斗单位与编内卡车可跟随撤退（同路径）；其他非战斗单位必须留在原格', () => {
-    const { state, units } = atRetreatStep()
+    const { attackerRetreatStart } = atRetreatStep()
     const withFriends: BattleUnitView[] = [
-      ...units,
+      ...attackerRetreatStart.units,
       unit({ id: 'a9', side: 'axis', hex: ATTACKER_HEX }),
       unit({
         id: 'ot1',
@@ -1143,18 +1182,16 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
         noncombatKind: 'dump',
       }),
     ]
-    const paths = [
-      { unitId: 'a1', path: [{ col: 36, row: 12 }] },
-      { unitId: 'd1', path: [{ col: 36, row: 15 }] },
-    ]
+    const paths = [{ unitId: 'a1', path: [{ col: 36, row: 12 }] }]
 
     // 分派给 a1（参战者）与跟随者；两者都随 a1 的路径落地
     const followed = unwrap(
-      resolveRetreats(state, {
+      resolveRetreats(attackerRetreatStart.state, {
         units: withFriends,
         paths,
         facts: retreatFacts(),
         tagalongIds: ['a9', 'ot1'],
+        side: 'attacker',
       }),
     )
     expect(followed.patches).toContainEqual({ unitId: 'a9', hex: { col: 36, row: 12 } })
@@ -1162,22 +1199,27 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
 
     // 9.12d 反面：补给站（dump）不可跟随
     expect(
-      resolveRetreats(state, {
+      resolveRetreats(attackerRetreatStart.state, {
         units: withFriends,
         paths,
         facts: retreatFacts(),
         tagalongIds: ['dump1'],
+        side: 'attacker',
       }),
     ).toMatchObject({ ok: false, rule: '9.12d' })
 
     // 9.12d：跟随者必须与撤退单位**同格**
-    const afar = [...units, unit({ id: 'a9', side: 'axis', hex: { col: 40, row: 20 } })]
+    const afar = [
+      ...attackerRetreatStart.units,
+      unit({ id: 'a9', side: 'axis', hex: { col: 40, row: 20 } }),
+    ]
     expect(
-      resolveRetreats(state, {
+      resolveRetreats(attackerRetreatStart.state, {
         units: afar,
         paths,
         facts: retreatFacts(),
         tagalongIds: ['a9'],
+        side: 'attacker',
       }),
     ).toMatchObject({ ok: false, rule: '9.12d' })
   })
@@ -1212,11 +1254,11 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
   })
 
   it('9.12（用户 2026-11-12 裁定）：路径长度可 > N——之字形延长后终点直线距离 = N 仍合法', () => {
-    const { state, units } = atRetreatStep()
+    const { attackerRetreatStart } = atRetreatStep()
     // a1 起点 (36,13)，o1 ⇒ N=1；走 2 步、终点 (35,14) 与起点的直线距离仍是 1
     const retreat = unwrap(
-      resolveRetreats(state, {
-        units,
+      resolveRetreats(attackerRetreatStart.state, {
+        units: attackerRetreatStart.units,
         paths: [
           {
             unitId: 'a1',
@@ -1225,9 +1267,9 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
               { col: 35, row: 14 },
             ],
           },
-          { unitId: 'd1', path: [{ col: 36, row: 15 }] },
         ],
         facts: retreatFacts(),
+        side: 'attacker',
       }),
     )
     const a1 = retreat.results.find((item) => item.unitId === 'a1')!
@@ -1238,9 +1280,9 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
   })
 
   it('9.12（用户 2026-11-12 裁定）：简单路径——重复格 / 绕回起点被拒', () => {
-    const { state, units } = atRetreatStep()
-    const repeated = resolveRetreats(state, {
-      units,
+    const { attackerRetreatStart } = atRetreatStep()
+    const repeated = resolveRetreats(attackerRetreatStart.state, {
+      units: attackerRetreatStart.units,
       paths: [
         {
           unitId: 'a1',
@@ -1250,15 +1292,15 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
             { col: 36, row: 12 },
           ],
         },
-        { unitId: 'd1', path: [{ col: 36, row: 15 }] },
       ],
       facts: retreatFacts(),
+      side: 'attacker',
     })
     expect(repeated).toMatchObject({ ok: false, rule: '9.12' })
     expect(repeated.ok === false && repeated.reason).toContain('retreatPathRepeatsHex')
 
-    const backToStart = resolveRetreats(state, {
-      units,
+    const backToStart = resolveRetreats(attackerRetreatStart.state, {
+      units: attackerRetreatStart.units,
       paths: [
         {
           unitId: 'a1',
@@ -1267,25 +1309,26 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
             { col: 36, row: 13 },
           ],
         },
-        { unitId: 'd1', path: [{ col: 36, row: 15 }] },
       ],
       facts: retreatFacts(),
+      side: 'attacker',
     })
     expect(backToStart).toMatchObject({ ok: false, rule: '9.12' })
     expect(backToStart.ok === false && backToStart.reason).toContain('retreatPathReturnsToStart')
   })
 
   it('9.12 第三 bullet：排除不可通行格后无落点 ⇒ noLandingUnitIds 兜底消灭', () => {
-    const { state, units } = atRetreatStep()
+    const { attackerRetreatStart } = atRetreatStep()
     const retreat = unwrap(
-      resolveRetreats(state, {
-        units,
-        paths: [{ unitId: 'd1', path: [{ col: 36, row: 15 }] }],
+      resolveRetreats(attackerRetreatStart.state, {
+        units: attackerRetreatStart.units,
+        paths: [],
         facts: retreatFacts({
           // a1 的六个邻格都是「战斗开始时含敌方战斗单位」⇒ 不可通行、无落点
           startOfCombatEnemyCombatUnitAt: (hex) => hexDistance(ATTACKER_HEX, hex) === 1,
         }),
         noLandingUnitIds: ['a1'],
+        side: 'attacker',
       }),
     )
     expect(retreat.results.find((item) => item.unitId === 'a1')).toMatchObject({
@@ -1297,14 +1340,12 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
   })
 
   it('专规 1.4b：图外路径仍被拒绝', () => {
-    const { state, units } = atRetreatStep()
-    const outcome = resolveRetreats(state, {
-      units,
-      paths: [
-        { unitId: 'a1', path: [{ col: 1, row: 0 }] },
-        { unitId: 'd1', path: [{ col: 36, row: 15 }] },
-      ],
+    const { attackerRetreatStart } = atRetreatStep()
+    const outcome = resolveRetreats(attackerRetreatStart.state, {
+      units: attackerRetreatStart.units,
+      paths: [{ unitId: 'a1', path: [{ col: 1, row: 0 }] }],
       facts: retreatFacts(),
+      side: 'attacker',
     })
     expect(outcome).toMatchObject({ ok: false, rule: '专规 1.4b' })
     expect(outcome.ok === false && outcome.reason).toContain('retreatOffMapForbidden')
@@ -1340,7 +1381,10 @@ describe('9.12g / 9.13 战后推进与进击', () => {
       }),
     )
     current = applyPatches(current, attackerOptions.patches)
-    const defenderLosses = unwrap(planLosses(attackerOptions.state, { units: current }))
+    // 9.10b：攻方选项撤退先落盘，守方才能进入强制损失
+    const attackerRetreat = settleAttackerRetreat(attackerOptions.state, current)
+    current = attackerRetreat.units
+    const defenderLosses = unwrap(planLosses(attackerRetreat.state, { units: current }))
     current = applyPatches(current, defenderLosses.patches)
     const defenderOptions = unwrap(
       planOptions(defenderLosses.state, {
@@ -1495,7 +1539,11 @@ describe('9.10a / 9.12 终局归一：liveRetreatSides 与 skipped', () => {
       }),
     )
     current = applyPatches(current, attackerOptions.patches)
-    const defenderLosses = unwrap(planLosses(attackerOptions.state, { units: current }))
+    // 9.10b：攻方选项撤退先落盘，守方才能进入强制损失
+    const attackerRetreatStart = { state: attackerOptions.state, units: current }
+    const attackerRetreat = settleAttackerRetreat(attackerOptions.state, current)
+    current = attackerRetreat.units
+    const defenderLosses = unwrap(planLosses(attackerRetreat.state, { units: current }))
     current = applyPatches(current, defenderLosses.patches)
     const defenderOptions = unwrap(
       planOptions(defenderLosses.state, {
@@ -1505,7 +1553,7 @@ describe('9.10a / 9.12 终局归一：liveRetreatSides 与 skipped', () => {
       }),
     )
     current = applyPatches(current, defenderOptions.patches)
-    return { state: defenderOptions.state, units: current }
+    return { state: defenderOptions.state, units: current, attackerRetreatStart }
   }
 
   function sidesState(attackerRetreat: number, defenderRetreat: number): CombatInteractionState {
@@ -1564,28 +1612,34 @@ describe('9.10a / 9.12 终局归一：liveRetreatSides 与 skipped', () => {
   })
 
   it('resolveRetreats：点名要撤退但该方已无存活单位 ⇒ 返回 skipped，不报 retreatPathMissing', () => {
-    const { state, units } = atRetreatStepForLive()
-    // 守方 d1 已进死亡堆（不在 input.units 里）；攻方 a1 仍存活且需撤 1 格
+    const { state, units, attackerRetreatStart } = atRetreatStepForLive()
+    // 9.10b：攻方先撤；d1 已进死亡堆（不在 input.units 里）
+    const attackerRetreat = unwrap(
+      resolveRetreats(attackerRetreatStart.state, {
+        units: attackerRetreatStart.units,
+        paths: [{ unitId: 'a1', path: [{ col: 36, row: 12 }] }],
+        facts: retreatFacts(),
+        side: 'attacker',
+      }),
+    )
+    expect(attackerRetreat.results.map((item) => item.unitId)).toEqual(['a1'])
     const live = units.filter((item) => item.id !== 'd1')
     const retreat = unwrap(
       resolveRetreats(state, {
         units: live,
-        paths: [{ unitId: 'a1', path: [{ col: 36, row: 12 }] }],
+        paths: [],
         facts: retreatFacts(),
       }),
     )
     expect(retreat.skipped).toEqual([{ side: 'defender', retreatHexes: 1 }])
-    expect(retreat.results.map((item) => item.unitId)).toEqual(['a1'])
+    expect(retreat.results).toEqual([])
     expect(retreat.state.step).toBe('advance')
   })
 
-  it('resolveRetreats：双方都无存活单位 ⇒ skipped 两方、直接进推进步', () => {
+  it('resolveRetreats：守方已无存活单位 ⇒ skipped 守方、直接进推进步', () => {
     const { state } = atRetreatStepForLive()
     const retreat = unwrap(resolveRetreats(state, { units: [], paths: [], facts: retreatFacts() }))
-    expect(retreat.skipped).toEqual([
-      { side: 'attacker', retreatHexes: 1 },
-      { side: 'defender', retreatHexes: 1 },
-    ])
+    expect(retreat.skipped).toEqual([{ side: 'defender', retreatHexes: 1 }])
     expect(retreat.results).toEqual([])
     expect(retreat.state.step).toBe('advance')
   })

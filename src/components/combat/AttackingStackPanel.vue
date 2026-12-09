@@ -9,11 +9,13 @@
  *
  * 分层纪律：本组件不判规则；能不能加入由 `toggleCombatAttacker` 的既有校验决定，
  * 这里只负责把 `combatAttackerIds` 与 `units` 投影成「按堆叠分行」的样子。
- * 9.5b 开战后本浮层卸载，减员仍在 `CombatPanel` / 地图入口做。
+ * 9.4b 地形步保留本浮层给**守方**：只显示攻方各堆叠的格号与战斗力（不露单位明细），
+ * 地形按钮由守方逐堆叠指定；其余开战后步骤仍卸载，减员在 `CombatPanel` / 地图入口做。
  */
 
 import { computed, ref, watch } from 'vue'
 
+import { BaseButton } from '@/components/base'
 import StackUnitRows from './StackUnitRows.vue'
 import {
   groupUnitsByHex,
@@ -27,18 +29,32 @@ import {
   combatModeAttackBlocked,
   counterImageUrlOf,
   hexLabel,
+  useMapViewStore,
+  useOnlineStore,
   useWorkbenchStore,
   type ConsoleUnit,
 } from '@/stores'
 
 const workbench = useWorkbenchStore()
+const mapView = useMapViewStore()
+const online = useOnlineStore()
 
-/** 本浮层出现的前提：在战斗环节、尚未开战、且已经选了至少一枚攻方 */
+/** 9.4b：进入地形步且轮到守方 ⇒ 本浮层改成「逐攻方堆叠选地形」 */
+const canDefenderChooseTerrain = computed(() => {
+  if (!online.active) return mapView.canActCombatRole('defender')
+  return online.canWrite && mapView.canActCombatRole('defender')
+})
+const terrainDuty = computed(
+  () => workbench.combatState?.step === 'declareTerrain' && canDefenderChooseTerrain.value,
+)
+
+/** 本浮层出现的前提：在战斗环节、尚未开战、且已经选了至少一枚攻方；或守方在地形步 */
 const visible = computed(
   () =>
-    workbench.combatPickActive &&
-    workbench.combatState === null &&
-    workbench.combatAttackerIds.length > 0,
+    terrainDuty.value ||
+    (workbench.combatPickActive &&
+      workbench.combatState === null &&
+      workbench.combatAttackerIds.length > 0),
 )
 
 /** 参战单位（投影顺序＝玩家点选顺序，用于行序） */
@@ -146,6 +162,28 @@ const totalSteps = computed(() =>
   selectedUnits.value.reduce((sum, unit) => sum + Math.max(0, unit.steps), 0),
 )
 
+/** 地形步给守方看的总战力（各攻方堆叠战斗力合计；不露单位枚数） */
+const totalStrength = computed(() =>
+  workbench.combatStackTerrainOptions.reduce((sum, stack) => sum + stack.strength, 0),
+)
+
+/** 9.4b：未点选时按引擎口径预选防御格地形（守方仍可改） */
+function stackChoiceValue(key: string): string {
+  const choice = workbench.combatInputs.stackTerrain[key]
+  if (choice !== undefined) return `${choice.kind}|${choice.terrain}`
+  const terrain =
+    workbench.combatInputs.defenderTerrain || workbench.combatDefenderTerrainOptions[0] || ''
+  return terrain === '' ? '' : `hex|${terrain}`
+}
+
+function onStackTerrainChange(key: string, value: string): void {
+  const [kind, terrain] = value.split('|')
+  workbench.combatInputs.stackTerrain = {
+    ...workbench.combatInputs.stackTerrain,
+    [key]: { kind: kind === 'hexside' ? 'hexside' : 'hex', terrain: terrain ?? '' },
+  }
+}
+
 function pick(id: string): void {
   workbench.toggleCombatAttacker(id)
 }
@@ -175,13 +213,45 @@ function hover(id: string | null): void {
       <span class="attacking__star" aria-hidden="true">★</span>
       <strong class="attacking__title">进攻堆叠</strong>
       <span class="attacking__meta num">
-        <span>总兵力 {{ totalSteps }}</span>
-        <span class="attacking__sep">·</span>
-        <span>{{ workbench.combatAttackerIds.length }} 单位</span>
+        <template v-if="terrainDuty">
+          <span>总战力 {{ totalStrength }}</span>
+        </template>
+        <template v-else>
+          <span>总兵力 {{ totalSteps }}</span>
+          <span class="attacking__sep">·</span>
+          <span>{{ workbench.combatAttackerIds.length }} 单位</span>
+        </template>
       </span>
     </header>
     <div class="attacking__body">
-      <StackUnitRows :rows="rows" @pick="pick" @hover="hover" />
+      <div v-if="terrainDuty" class="terrain">
+        <div
+          v-for="stack in workbench.combatStackTerrainOptions"
+          :key="stack.key"
+          class="terrain__stack"
+        >
+          <div class="terrain__head num">
+            <span>攻方堆叠 {{ stack.label }}</span>
+            <span>战斗力 {{ stack.strength }}</span>
+          </div>
+          <div class="terrain__options">
+            <BaseButton
+              v-for="option in stack.options"
+              :key="`${option.kind}|${option.terrain}`"
+              size="sm"
+              :variant="
+                stackChoiceValue(stack.key) === `${option.kind}|${option.terrain}`
+                  ? 'secondary'
+                  : 'ghost'
+              "
+              @click="onStackTerrainChange(stack.key, `${option.kind}|${option.terrain}`)"
+            >
+              {{ option.kind === 'hex' ? '格内' : '格边' }}：{{ option.terrain }}
+            </BaseButton>
+          </div>
+        </div>
+      </div>
+      <StackUnitRows v-else :rows="rows" @pick="pick" @hover="hover" />
     </div>
   </aside>
 </template>
@@ -251,5 +321,35 @@ function hover(id: string | null): void {
   min-height: 0;
   padding: 2px 8px 6px;
   overflow: auto;
+}
+
+.terrain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px 2px;
+}
+
+.terrain__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 6px 7px;
+  border-bottom: 1px solid var(--color-cold-line);
+}
+
+.terrain__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-cold-ink);
+  font-size: var(--text-xs);
+}
+
+.terrain__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 </style>

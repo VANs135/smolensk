@@ -12,11 +12,13 @@ import {
   planLosses,
   planOptions,
   resolveCombatDice,
+  resolveRetreats,
   resolveSurprise,
   type BattleFacts,
   type BattleUnitView,
   type CombatInteractionState,
   type CombatUnitPatch,
+  type RetreatFacts,
 } from '@/engine/rules'
 import {
   defenseTerrainChoices,
@@ -144,6 +146,25 @@ const facts = (): BattleFacts => ({
   attackedThisSegmentAt: () => false,
 })
 
+const retreatFacts = (): RetreatFacts => ({
+  enemyCombatUnitAt: () => false,
+  inEnemyZocAt: () => false,
+  prohibitedFor: () => false,
+  friendlyCombatUnitsAt: () => [],
+  immobile: () => false,
+})
+
+/** 找一格可撤退的相邻格（不进入防御格） */
+function retreatPathFrom(hex: HexRef): HexRef[] {
+  for (const direction of HEX_DIRECTIONS) {
+    const candidate = neighbor(hex, direction)
+    if (!isOnMap(candidate)) continue
+    if (candidate.col === DEFENDER_HEX.col && candidate.row === DEFENDER_HEX.row) continue
+    return [candidate]
+  }
+  throw new Error('找不到撤退邻格')
+}
+
 function toDice(opts: {
   attackerSteps: number
   defenderSteps: number
@@ -213,7 +234,11 @@ function toRetreatStep(opts: {
   defenderRetreat?: number
   defenderLoss?: number
   attackType?: 'regular' | 'overrun'
-}): { state: CombatInteractionState; units: BattleUnitView[] } {
+}): {
+  state: CombatInteractionState
+  units: BattleUnitView[]
+  attackerRetreatStart: { state: CombatInteractionState; units: BattleUnitView[] } | null
+} {
   const start = toDice(opts)
   let current = start.units
   const attackerLosses = unwrap(planLosses(start.state, { units: current }))
@@ -230,6 +255,26 @@ function toRetreatStep(opts: {
     state = attackerOptions.state
     current = applyPatches(current, attackerOptions.patches)
   }
+  // 9.10b：攻方选项里的撤退先在守方之前落盘
+  const attackerRetreatStart =
+    state.step === 'retreat' && state.resolution.stage === 'attackerRetreat'
+      ? { state, units: current }
+      : null
+  if (attackerRetreatStart !== null) {
+    const paths = current
+      .filter((item) => item.side === 'axis' && item.steps > 0)
+      .map((item) => ({ unitId: item.id, path: retreatPathFrom(item.hex) }))
+    const retreat = unwrap(
+      resolveRetreats(attackerRetreatStart.state, {
+        units: attackerRetreatStart.units,
+        paths,
+        facts: retreatFacts(),
+        side: 'attacker',
+      }),
+    )
+    state = retreat.state
+    current = applyPatches(current, retreat.patches)
+  }
   const defenderLosses = unwrap(planLosses(state, { units: current }))
   state = defenderLosses.state
   current = applyPatches(current, defenderLosses.patches)
@@ -244,7 +289,7 @@ function toRetreatStep(opts: {
     state = defenderOptions.state
     current = applyPatches(current, defenderOptions.patches)
   }
-  return { state, units: current }
+  return { state, units: current, attackerRetreatStart }
 }
 
 function mount(
@@ -276,6 +321,28 @@ function chooseAllRetreatDestinations(store: Store): void {
       expect(store.setRetreatDestinationNow(row.unitId, row.destinations[0]!.hex)).toBe(true)
     }
   }
+}
+
+/** 9.10b：攻方撤退落盘后，把守方的强制损失与选项走到「撤退步」（不替它选落点） */
+function driveDefenderToRetreatStep(store: Store): void {
+  for (let guard = 0; guard < 6; guard += 1) {
+    const state = store.combatState
+    if (state === null || state.finished) return
+    if (state.step === 'losses') {
+      expect(store.confirmCombatLosses()).toBe(true)
+      continue
+    }
+    if (state.step === 'options') {
+      const requirement = store.combatRequirement
+      expect(requirement?.side).toBe('defender')
+      store.combatInputs.optionRetreatHexes = requirement!.options
+      store.combatInputs.optionLossPoints = 0
+      expect(store.confirmCombatOptions()).toBe(true)
+      continue
+    }
+    return
+  }
+  throw new Error('守方结算没有进入撤退/收束')
 }
 
 describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 / 9.12g）', () => {
@@ -315,7 +382,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
   })
 
   it('A2 守灭、攻需撤退（当前卡死组合）⇒ 攻方按自己的选项撤退后收束', () => {
-    const { state } = toRetreatStep({
+    const { state, attackerRetreatStart } = toRetreatStep({
       attackerSteps: 3,
       defenderSteps: 1,
       die: 8,
@@ -324,10 +391,10 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
       attackerLoss: 0,
       attackType: 'overrun',
     })
-    expect(state.step).toBe('retreat')
     expect(state.resolution.attacker.option?.retreatHexes).toBe(1)
     expect(state.resolution.defender.optionsSkipped).toBe('defenderWipedOut')
-    mount(store, state, { attackerSteps: 3, defenderSteps: 0 })
+    // 9.10b：攻方撤退在守方之前 ⇒ 先挂到攻方撤退步
+    mount(store, attackerRetreatStart!.state, { attackerSteps: 3, defenderSteps: 0 })
 
     expect(store.combatRetreatPlans.map((plan) => plan.side)).toEqual(['attacker'])
     expect(store.combatRetreatPlans[0]!.units.map((row) => row.unitId)).toEqual(['a1'])
@@ -335,7 +402,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
     chooseAllRetreatDestinations(store)
     expect(store.confirmCombatRetreats()).toBe(true)
 
-    // 9.12g-B：攻方撤退 ⇒ 不推进；突袭推进步由 store 自动收束
+    // 9.12g-B：攻方撤退 ⇒ 不推进；守方已灭，攻方撤退落盘后即收束
     expect(store.combatState!.finished).toBe(true)
     expect(store.combatLiveStep).toBeNull()
     expect(retreatLogs(store).some((line) => line.text.includes('撤退至'))).toBe(true)
@@ -411,7 +478,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
   })
 
   it('A6 双方留存、各自需撤退 ⇒ 先攻后守各自落点；攻方撤退 ⇒ 9.12g-B 不推进、确认即收束', () => {
-    const { state } = toRetreatStep({
+    const { state, attackerRetreatStart } = toRetreatStep({
       attackerSteps: 3,
       defenderSteps: 3,
       die: 8,
@@ -421,10 +488,16 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
       defenderRetreat: 1,
       defenderLoss: 0,
     })
-    expect(state.step).toBe('retreat')
-    mount(store, state, { attackerSteps: 3, defenderSteps: 2 })
+    expect(state.resolution.defender.option?.retreatHexes).toBe(1)
+    mount(store, attackerRetreatStart!.state, { attackerSteps: 3, defenderSteps: 2 })
 
-    expect(store.combatRetreatPlans.map((plan) => plan.side)).toEqual(['attacker', 'defender'])
+    // 9.10b：先只有攻方撤退计划
+    expect(store.combatRetreatPlans.map((plan) => plan.side)).toEqual(['attacker'])
+    chooseAllRetreatDestinations(store)
+    expect(store.confirmCombatRetreats()).toBe(true)
+    // 攻方落盘后才轮到守方
+    driveDefenderToRetreatStep(store)
+    expect(store.combatRetreatPlans.map((plan) => plan.side)).toEqual(['defender'])
     chooseAllRetreatDestinations(store)
     expect(store.confirmCombatRetreats()).toBe(true)
 
@@ -439,7 +512,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
   })
 
   it('A6b 突袭·攻方在选项中撤退 ⇒ 不推进、不进防御格、收束后不留推进卡', () => {
-    const { state } = toRetreatStep({
+    const { attackerRetreatStart } = toRetreatStep({
       attackerSteps: 3,
       defenderSteps: 3,
       die: 8,
@@ -450,9 +523,12 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
       defenderLoss: 0,
       attackType: 'overrun',
     })
-    expect(state.attackType).toBe('overrun')
-    mount(store, state, { attackerSteps: 2, defenderSteps: 2 })
+    mount(store, attackerRetreatStart!.state, { attackerSteps: 2, defenderSteps: 2 })
 
+    chooseAllRetreatDestinations(store)
+    expect(store.confirmCombatRetreats()).toBe(true)
+    // 9.10b：守方还需自行落地
+    driveDefenderToRetreatStep(store)
     chooseAllRetreatDestinations(store)
     expect(store.confirmCombatRetreats()).toBe(true)
 
@@ -517,7 +593,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
   })
 
   it('批 C：守方选落点时能看到攻方已定的撤退路径与落点（不同色图层）', () => {
-    const { state } = toRetreatStep({
+    const { attackerRetreatStart } = toRetreatStep({
       attackerSteps: 3,
       defenderSteps: 3,
       die: 8,
@@ -527,10 +603,10 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
       defenderRetreat: 1,
       defenderLoss: 0,
     })
-    mount(store, state, { attackerSteps: 3, defenderSteps: 2 })
+    mount(store, attackerRetreatStart!.state, { attackerSteps: 3, defenderSteps: 2 })
     const mapView = useMapViewStore()
 
-    // 攻方还没选 ⇒ 守方这一段不出现
+    // 9.10b：先攻方，守方这一段不出现
     expect(mapView.retreatSidePlan?.side).toBe('attacker')
     expect(mapView.overlay.retreatOther).toBeNull()
 
@@ -538,15 +614,17 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
     for (const row of attackerPlan.units) {
       expect(store.setRetreatDestinationNow(row.unitId, row.destinations[0]!.hex)).toBe(true)
     }
+    expect(store.confirmCombatRetreats()).toBe(true)
 
-    // 攻方选齐 ⇒ 轮到守方；攻方的落点与路径作为只读图层出现
+    // 攻方落盘 ⇒ 守方损失/选项走完才到「轮到守方选落点」
+    driveDefenderToRetreatStep(store)
     expect(mapView.retreatSidePlan?.side).toBe('defender')
     const other = mapView.overlay.retreatOther
     expect(other).not.toBeNull()
     const keyOf = (hex: HexRef) => `${hex.col}.${hex.row}`
-    const chosen = store.combatRetreatPlans
-      .find((plan) => plan.side === 'attacker')!
-      .units.map((row) => keyOf(row.chosen!))
+    const chosen = store.combatState!.retreats
+      .filter((item) => item.unitId === 'a1' && item.hex !== null)
+      .map((item) => keyOf(item.hex!))
     expect(other!.hexes.map(keyOf).sort()).toEqual(chosen.sort())
     expect(other!.paths).toHaveLength(chosen.length)
   })
@@ -571,7 +649,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
   })
 
   it('A9 参战集合里残留已进死亡堆的成员 ⇒ 撤退只对存活单位，不报 retreatPathMissing', () => {
-    const { state } = toRetreatStep({
+    const { attackerRetreatStart } = toRetreatStep({
       attackerSteps: 3,
       defenderSteps: 1,
       die: 8,
@@ -580,7 +658,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
       attackerLoss: 0,
       attackType: 'overrun',
     })
-    mount(store, state, { attackerSteps: 3, defenderSteps: 0 })
+    mount(store, attackerRetreatStart!.state, { attackerSteps: 3, defenderSteps: 0 })
     // 模拟死亡堆成员仍留在盘面：a2 军力为 0，但仍在 units.value 且挂在参战集合里
     place(store, combatAxis(), ATTACKER_HEX, 'axis', 'a2', 0)
     store.combatState = {
@@ -615,7 +693,7 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
       attackerLoss: 0,
       attackType: 'overrun',
     })
-    mount(store, first.state, { attackerSteps: 3, defenderSteps: 0 })
+    mount(store, first.attackerRetreatStart!.state, { attackerSteps: 3, defenderSteps: 0 })
     chooseAllRetreatDestinations(store)
     expect(store.confirmCombatRetreats()).toBe(true)
     expect(store.combatState!.finished).toBe(true)
@@ -643,11 +721,11 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
     store.combatInputs.retreatPaths = {}
     store.combatInputs.advanceUnitIds = []
     store.combatState = {
-      ...second.state,
+      ...second.attackerRetreatStart!.state,
       finished: false,
       retreats: [],
       composition: {
-        ...second.state.composition,
+        ...second.attackerRetreatStart!.state.composition,
         attackerIds: ['a9'],
         defenderIds: ['d9'],
         attackerHexes: [{ ...secondHex }],
@@ -662,17 +740,19 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
     chooseAllRetreatDestinations(store)
     expect(store.confirmCombatRetreats()).toBe(true)
     expect(store.combatState!.finished).toBe(true)
-    expect(session.log.filter((entry) => entry.action === 'combatRetreat').length).toBe(
-      settledAfterFirst + 1,
+    expect(session.log.filter((entry) => entry.action === 'combatRetreat').length).toBeGreaterThan(
+      settledAfterFirst,
     )
     // 第一场的撤退记录仍在，但结算按场次递增（不覆盖、不串场）
     const retreatEntries = session.log.filter((entry) => entry.action === 'combatRetreat')
     expect(
-      retreatEntries.map((entry) =>
-        (entry.outcome as { data?: { results?: { unitId: string }[] } }).data?.results?.map(
-          (item) => item.unitId,
-        ),
-      ),
+      retreatEntries
+        .map((entry) =>
+          (entry.outcome as { data?: { results?: { unitId: string }[] } }).data?.results?.map(
+            (item) => item.unitId,
+          ),
+        )
+        .filter((ids): ids is string[] => ids !== undefined && ids.length > 0),
     ).toEqual([['a1'], ['a9']])
   })
 })

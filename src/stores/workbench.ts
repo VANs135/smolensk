@@ -7418,6 +7418,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     takeCombatLoss,
     confirmCombatAdvance,
     settleOverrunAdvanceIfRequired,
+    settlePassiveCombatSteps,
     specialPending: () => specialPending.value,
   })
   const { confirmCombatRetreats } = combatAdvanceDomain
@@ -8912,6 +8913,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * ★ 突袭的**前置**（`moveInteraction` / `overrunContext` / ZOC 停车者 / 8.1g 参突 pin）
    *   差异太大，不并入本函数——那是「能否发起」的事，这里是「发起之后」的事。
    */
+
   function beginGroundAttack(input: {
     attackType: 'regular' | 'overrun'
     /** 防御格（默认防御地形取它） */
@@ -9941,11 +9943,21 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     for (let hop = 0; hop < 8; hop += 1) {
       const state = combatState.value
       if (state === null || state.finished === true) return
-      if (state.step === 'losses' && (combatRequirement.value?.losses ?? 0) === 0) {
+      const requirement = combatRequirement.value
+      const side = requirement?.side
+      const views = side === 'attacker' ? combatAttackerViews.value : combatDefenderViews.value
+      const noLiveUnits = side !== undefined && views.every((unit) => unit.steps <= 0)
+      if (
+        state.step === 'losses' &&
+        ((requirement?.losses ?? 0) === 0 || noLiveUnits)
+      ) {
         if (!confirmCombatLosses()) return
         continue
       }
-      if (state.step === 'options' && (combatRequirement.value?.options ?? 0) === 0) {
+      if (
+        state.step === 'options' &&
+        ((requirement?.options ?? 0) === 0 || noLiveUnits)
+      ) {
         if (!confirmCombatOptions()) return
         continue
       }

@@ -68,26 +68,7 @@ function declaredDumpOf(side: 'attacker' | 'defender'): string | null {
   return labels.join(' + ')
 }
 
-/* ── 9.4b 逐堆叠地形：`kind|terrain` 的字符串编解码（select 只能绑一个值） ── */
-
-function stackChoiceValue(key: string): string {
-  const choice = workbench.combatInputs.stackTerrain[key]
-  return choice === undefined ? '' : `${choice.kind}|${choice.terrain}`
-}
-
-function onStackTerrainChange(key: string, value: string): void {
-  if (value === '') {
-    const next = { ...workbench.combatInputs.stackTerrain }
-    delete next[key]
-    workbench.combatInputs.stackTerrain = next
-    return
-  }
-  const [kind, terrain] = value.split('|')
-  workbench.combatInputs.stackTerrain = {
-    ...workbench.combatInputs.stackTerrain,
-    [key]: { kind: kind === 'hexside' ? 'hexside' : 'hex', terrain: terrain ?? '' },
-  }
-}
+/* ── 9.4c：守方防御堆叠的地形（逐攻方堆叠的 9.4b 在左侧「进攻堆叠」栏） ── */
 
 /** 9.4c：守方地形未点选时按候选第一项显示为"已选"（引擎落盘时同样取默认） */
 function isDefenderTerrain(name: string): boolean {
@@ -215,12 +196,37 @@ const settledAttacker = computed(() => {
   if (current.resolution.stage.startsWith('attacker')) return null
   const attacker = current.resolution.attacker
   if (attacker.option === undefined && attacker.forcedLosses === undefined) return null
+  const lossRows = [
+    ...(attacker.forcedLosses ?? []).map((item) => ({
+      unitId: item.unitId,
+      steps: item.steps,
+      source: '强制' as const,
+    })),
+    ...(attacker.optionLossAllocation ?? []).map((item) => ({
+      unitId: item.unitId,
+      steps: item.steps,
+      source: '选项' as const,
+    })),
+  ].filter((item) => item.steps > 0)
+  const attackerIds = new Set(current.composition.attackerIds)
   return {
     lostSteps:
       (attacker.forcedLosses ?? []).reduce((sum, item) => sum + item.steps, 0) +
       (attacker.option?.lossPoints ?? 0),
     retreatHexes: attacker.option?.retreatHexes ?? 0,
     ignored: attacker.optionIgnored === true,
+    lossRows: lossRows.map((item) => ({
+      name: unitOf(item.unitId)?.name ?? item.unitId,
+      steps: item.steps,
+      source: item.source,
+    })),
+    retreatRows: current.retreats
+      .filter((item) => attackerIds.has(item.unitId))
+      .map((item) => ({
+        name: unitOf(item.unitId)?.name ?? item.unitId,
+        hex: item.hex === null ? '被消灭' : hexLabel(item.hex),
+        destroyed: item.destroyed,
+      })),
   }
 })
 
@@ -597,35 +603,8 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
       <!-- 第 4 步：宣布地形与初始攻防比（9.4 / 9.7） -->
       <SessionStep item="combat:terrain">
         <RuleTip rule="9.4b / 9.4c">
-          攻方每个攻击堆叠可选「防御格内地形」或「所穿越的格边地形」（不累计）；守方只能选防御格内地形，并决定战斗表横行。
+          守方为攻方每个攻击堆叠选「防御格内地形」或「所穿越的格边地形」（不累计）；守方自己的防御堆叠只能选防御格内地形，并决定战斗表横行。
         </RuleTip>
-        <div
-          v-for="stack in canActCombatRole('attacker') ? workbench.combatStackTerrainOptions : []"
-          :key="stack.key"
-          class="row"
-        >
-          <span class="num">攻方堆叠 {{ stack.label }}</span>
-          <BaseButton
-            size="sm"
-            :variant="stackChoiceValue(stack.key) === '' ? 'secondary' : 'ghost'"
-            @click="onStackTerrainChange(stack.key, '')"
-          >
-            沿用守方
-          </BaseButton>
-          <BaseButton
-            v-for="option in stack.options"
-            :key="`${option.kind}|${option.terrain}`"
-            size="sm"
-            :variant="
-              stackChoiceValue(stack.key) === `${option.kind}|${option.terrain}`
-                ? 'secondary'
-                : 'ghost'
-            "
-            @click="onStackTerrainChange(stack.key, `${option.kind}|${option.terrain}`)"
-          >
-            {{ option.kind === 'hex' ? '格内' : '格边' }}：{{ option.terrain }}
-          </BaseButton>
-        </div>
         <div v-if="canActCombatRole('defender')" class="row">
           <span class="num">守方防御地形</span>
           <BaseButton
@@ -694,6 +673,18 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
           </span>
           <span v-if="settledAttacker.ignored" class="num">忽略选项</span>
         </div>
+        <p v-if="settledAttacker !== null && settledAttacker.lossRows.length > 0" class="num">
+          攻方损失：{{
+            settledAttacker.lossRows
+              .map((row) => `${row.name} ${row.steps} step（${row.source}）`)
+              .join(' · ')
+          }}
+        </p>
+        <p v-if="settledAttacker !== null && settledAttacker.retreatRows.length > 0" class="num">
+          攻方撤退：{{
+            settledAttacker.retreatRows.map((row) => `${row.name} → ${row.hex}`).join(' · ')
+          }}
+        </p>
         <template v-if="canActResolver">
           <p class="num">
             {{
@@ -766,6 +757,18 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
           </span>
           <span v-if="settledAttacker.ignored" class="num">忽略选项</span>
         </div>
+        <p v-if="settledAttacker !== null && settledAttacker.lossRows.length > 0" class="num">
+          攻方损失：{{
+            settledAttacker.lossRows
+              .map((row) => `${row.name} ${row.steps} step（${row.source}）`)
+              .join(' · ')
+          }}
+        </p>
+        <p v-if="settledAttacker !== null && settledAttacker.retreatRows.length > 0" class="num">
+          攻方撤退：{{
+            settledAttacker.retreatRows.map((row) => `${row.name} → ${row.hex}`).join(' · ')
+          }}
+        </p>
         <template v-if="canActResolver">
           <p class="num">
             {{

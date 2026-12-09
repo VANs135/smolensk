@@ -599,13 +599,9 @@ describe('Ⓕ 9.12f：撤退穿越敌方非战斗单位 ⇒ 按 9.14 处置（�
     store.combatInputs.optionLossPoints = 0
     expect(store.confirmCombatOptions()).toBe(true)
 
-    // 守方结算（本夹具里守方被强制损失消灭 ⇒ 其选项按 9.10c 可忽略）
-    expect(store.confirmCombatLosses()).toBe(true)
-    if (store.combatState?.resolution.stage === 'defenderOptions') {
-      store.combatInputs.ignoreOptions = true
-      expect(store.confirmCombatOptions()).toBe(true)
-    }
+    // 9.10b：攻方选项里的撤退先落盘，守方还没进入损失/选项
     expect(store.combatState?.step).toBe('retreat')
+    expect(store.combatState?.resolution.stage).toBe('attackerRetreat')
     expect(store.combatRetreatRequirement.attacker).toBe(distance)
     return { distance, mobility: attacker.raw.mobility as 'leg' | 'truck' | 'track' }
   }

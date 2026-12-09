@@ -32,6 +32,7 @@ import {
   optionsOf,
   planRetreatDestinations,
   resolveRetreats,
+  retreatingSideOf,
   stepChecklist,
   type BattleUnitView,
   type CombatStep,
@@ -518,36 +519,57 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
 
   /** C6：守方格的地形候选（9.4c：**只能**格内地形） */
   const combatDefenderTerrainOptions = computed<string[]>(() => {
-    const target = battleTarget.value
+    // PVP 守方没有本机 `battleTarget`；防御格以战斗构成（随快照下发）为准
+    const target = combatState.value?.composition.defendingHex ?? battleTarget.value?.hex ?? null
     if (target === null) return []
-    return [...combatFacts.value.hexTerrainsAt(target.hex)]
+    return [...combatFacts.value.hexTerrainsAt(target)]
   })
 
   /**
-   * C6：逐攻击堆叠的地形候选（9.4b）
+   * C6：逐**攻击堆叠**的地形候选（9.4b）
    *
-   * 「可以是**防御格内**的地形（如山丘或树林），或者是该堆叠的**攻击穿越的格边地形**」——
-   * 故候选 = 防御格内地形 ∪ 该堆叠与防御格之间的格边地形（二者只能选其一，不累计）。
+   * 9.4b 的选地形者是**守方**：为每一个攻击中的堆叠选择防御格内地形或该堆叠穿越的格边地形。
+   * 故这里按格分组（同一格多枚＝一个堆叠），并带上该堆叠印值战斗力合计，供守方窗口显示；
+   * 候选 = 防御格内地形 ∪ 该堆叠与防御格之间的格边地形（二者只能选其一，不累计）。
    */
   const combatStackTerrainOptions = computed<
-    { key: string; label: string; options: { kind: 'hex' | 'hexside'; terrain: string }[] }[]
+    {
+      key: string
+      label: string
+      strength: number
+      options: { kind: 'hex' | 'hexside'; terrain: string }[]
+    }[]
   >(() => {
-    const target = battleTarget.value
+    const target = combatState.value?.composition.defendingHex ?? battleTarget.value?.hex ?? null
     if (target === null) return []
-    return combatAttackers.value.map((unit) => ({
-      key: hexLabel(unit.hex),
-      label: `${hexLabel(unit.hex)}（${unit.name}）`,
-      options: [
-        ...combatDefenderTerrainOptions.value.map((terrain) => ({
-          kind: 'hex' as const,
-          terrain,
-        })),
-        ...hexsideTerrainNames(unit.hex, target.hex).map((terrain) => ({
-          kind: 'hexside' as const,
-          terrain,
-        })),
-      ],
-    }))
+    const groups = new Map<
+      string,
+      { hex: HexRef; units: ConsoleUnit[] }
+    >()
+    for (const unit of combatAttackers.value) {
+      const key = `${unit.hex.col}.${unit.hex.row}`
+      const group = groups.get(key)
+      if (group === undefined) groups.set(key, { hex: unit.hex, units: [unit] })
+      else group.units.push(unit)
+    }
+    return [...groups.entries()].map(([key, group]) => {
+      const seen = new Set<string>()
+      const options: { kind: 'hex' | 'hexside'; terrain: string }[] = []
+      const add = (kind: 'hex' | 'hexside', terrain: string): void => {
+        const optionKey = `${kind}|${terrain}`
+        if (seen.has(optionKey)) return
+        seen.add(optionKey)
+        options.push({ kind, terrain })
+      }
+      for (const terrain of combatDefenderTerrainOptions.value) add('hex', terrain)
+      for (const terrain of hexsideTerrainNames(group.hex, target)) add('hexside', terrain)
+      return {
+        key,
+        label: hexLabel(group.hex),
+        strength: group.units.reduce((sum, unit) => sum + Math.max(0, unit.raw.attack), 0),
+        options,
+      }
+    })
   })
 
   /**
@@ -814,8 +836,9 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
     // 9.2 收束后同 `combatAdvanceHex`：旧战斗的撤退计划不再对外给（落点图层 / 提示 / 点格分派）
     if (state === null || state.finished === true) return []
     const plans: CombatRetreatSidePlan[] = []
-    for (const side of ['attacker', 'defender'] as const) {
-      // 9.12c/9.12e：攻方先撤、守方后撤；该方撤退格数为 0 则不参与
+    const onlySide = retreatingSideOf(state)
+    for (const side of onlySide === null ? (['attacker', 'defender'] as const) : [onlySide]) {
+      // 9.10b：攻方选项后的撤退先收；守方选项后才收守方。`needsRetreat` 已排除已收过的一方。
       if (!needsRetreat(state, side)) continue
       const record = side === 'attacker' ? state.resolution.attacker : state.resolution.defender
       const distance = record.option?.retreatHexes ?? 0

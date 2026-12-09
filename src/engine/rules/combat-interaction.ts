@@ -79,8 +79,10 @@ export type CombatStep = (typeof COMBAT_STEP_IDS)[number]
 export const COMBAT_RESOLUTION_STAGES = [
   'attackerLosses',
   'attackerOptions',
+  'attackerRetreat',
   'defenderLosses',
   'defenderOptions',
+  'defenderRetreat',
   'done',
 ] as const
 export type CombatResolutionStage = (typeof COMBAT_RESOLUTION_STAGES)[number]
@@ -152,6 +154,15 @@ export interface CombatSideResolution {
   ignoredLosses?: number
   /** 选项分配（9.10a）：撤退格数 + 损失军力数 */
   option?: { points: number; retreatHexes: number; lossPoints: number }
+  /**
+   * 选项损失逐单位分配（9.11a/9.11c）
+   *
+   * `option` 只记总量；守方进入自己的窗口时要看到攻方「哪一枚掉了几步」，
+   * 故把实际落盘的分配一并留在结算记录里。
+   */
+  optionLossAllocation?: { unitId: string; steps: number }[]
+  /** 9.12：该方的撤退落点已经收过（防止攻方早撤后，守方撤退步重复处理攻方） */
+  retreatDone?: boolean
   /** 9.10c：守方是否可以忽略自己的选项 */
   optionIgnorable?: boolean
   /** 守方是否选择行使「忽略」 */
@@ -179,6 +190,8 @@ export interface CombatRetreatRecord {
   gainsDg: boolean
   dgCompanions: string[]
   fullRetreatDistanceMet: boolean
+  /** 本次撤退实际走过的路径（含落点；守方后选时可画出攻方已定路径） */
+  path?: HexRef[]
 }
 
 /** 战斗交互的全部累积决策 */
@@ -986,10 +999,18 @@ export function planOptions(
     patches.push({ unitId: item.unitId, steps: left })
   }
 
-  const nextStage: CombatResolutionStage = side === 'attacker' ? 'defenderLosses' : 'done'
+  const nextStage: CombatResolutionStage =
+    side === 'attacker'
+      ? choice.data.retreatHexes > 0
+        ? 'attackerRetreat'
+        : 'defenderLosses'
+      : choice.data.retreatHexes > 0
+        ? 'defenderRetreat'
+        : 'done'
   const sideRecord: CombatSideResolution = {
     ...current,
     option: { points, retreatHexes: choice.data.retreatHexes, lossPoints: choice.data.lossPoints },
+    ...(allocation.length === 0 ? {} : { optionLossAllocation: allocation }),
     optionIgnorable: ignorable,
     optionIgnored: false,
   }
@@ -997,7 +1018,8 @@ export function planOptions(
   return succeed(exploitPenalty ? '9.10d' : '9.10a', {
     state: {
       ...state,
-      step: side === 'defender' ? 'retreat' : 'losses',
+      // 9.10b：攻方若把选项当撤退，先把撤退落点收完，再让守方进入损失/选项
+      step: side === 'attacker' && choice.data.retreatHexes === 0 ? 'losses' : 'retreat',
       resolution: {
         ...state.resolution,
         stage: nextStage,
@@ -1046,6 +1068,14 @@ export function resolveRetreats(
     noLandingUnitIds?: readonly string[]
     /** 9.12d：加入撤退的**跟随者**（未参战战斗单位 / 编内卡车；可一次传两方的，引擎按方取用） */
     tagalongIds?: readonly string[]
+    /**
+     * 9.10b：只结算这一方的撤退
+     *
+     * 攻方选项里的撤退在守方损失/选项**之前**收（`attackerRetreat`）；守方撤退在守方选项之后
+     * （`defenderRetreat`）。省略＝按当前 `resolution.stage` 推断；旧调用（stage 非两个新阶段）
+     * 仍一次处理双方，保持既有回放/测试兼容。
+     */
+    side?: CombatRole
   },
 ): RuleOutcome<{
   state: CombatInteractionState
@@ -1068,17 +1098,47 @@ export function resolveRetreats(
 }> {
   if (state.step !== 'retreat') return fail('9.2', `notAtRetreatStep:${state.step}`)
 
+  const stageSide: CombatRole | null =
+    state.resolution.stage === 'attackerRetreat'
+      ? 'attacker'
+      : state.resolution.stage === 'defenderRetreat'
+        ? 'defender'
+        : null
+  if (stageSide !== null && input.side !== undefined && input.side !== stageSide)
+    return fail('9.2', `retreatSideMismatch:${input.side}!=${stageSide}`)
+  const onlySide = stageSide ?? input.side ?? null
+
   const stepsById = new Map(input.units.map((unit) => [unit.id, unit.steps]))
-  const requested: CombatRole[] = (['attacker', 'defender'] as const).filter((side) =>
-    needsRetreat(state, side),
+  const requested: CombatRole[] = (onlySide === null ? (['attacker', 'defender'] as const) : [onlySide]).filter(
+    (side) => needsRetreat(state, side),
   )
-  const retreatingSides = liveRetreatSides(state, stepsById)
+  const retreatingSides = liveRetreatSides(state, stepsById).filter((side) =>
+    requested.includes(side),
+  )
   const skipped = requested
     .filter((side) => !retreatingSides.includes(side))
     .map((side) => ({ side, retreatHexes: state.resolution[side].option?.retreatHexes ?? 0 }))
   if (retreatingSides.length === 0) {
     return succeed('9.12', {
-      state: { ...state, step: 'advance' },
+      state: {
+        ...state,
+        step: onlySide === 'attacker' ? 'losses' : 'advance',
+        resolution: {
+          ...state.resolution,
+          stage:
+            onlySide === 'attacker'
+              ? 'defenderLosses'
+              : onlySide === 'defender'
+                ? 'done'
+                : state.resolution.stage,
+          ...(onlySide === 'attacker' || onlySide === null
+            ? { attacker: { ...state.resolution.attacker, retreatDone: true } }
+            : {}),
+          ...(onlySide === 'defender' || onlySide === null
+            ? { defender: { ...state.resolution.defender, retreatDone: true } }
+            : {}),
+        },
+      },
       patches: [],
       results: [],
       extraLoss: { points: 0, eligibleUnitIds: [] },
@@ -1247,6 +1307,7 @@ export function resolveRetreats(
     }
     for (const result of stack.results) {
       results.push(result)
+      const walkedPath = input.paths.find((item) => item.unitId === result.unitId)?.path
       records.push({
         unitId: result.unitId,
         hex: result.hex,
@@ -1254,6 +1315,7 @@ export function resolveRetreats(
         gainsDg: result.gainsDg,
         dgCompanions: result.dgCompanions,
         fullRetreatDistanceMet: result.fullRetreatDistanceMet,
+        ...(result.destroyed || walkedPath === undefined ? {} : { path: [...walkedPath] }),
       })
       patches.push(
         result.destroyed
@@ -1272,7 +1334,26 @@ export function resolveRetreats(
   }
 
   return succeed('9.12', {
-    state: { ...state, step: 'advance', retreats: [...state.retreats, ...records] },
+    state: {
+      ...state,
+      step: onlySide === 'attacker' ? 'losses' : 'advance',
+      resolution: {
+        ...state.resolution,
+        stage:
+          onlySide === 'attacker'
+            ? 'defenderLosses'
+            : onlySide === 'defender'
+              ? 'done'
+              : state.resolution.stage,
+        ...(onlySide === 'attacker' || onlySide === null
+          ? { attacker: { ...state.resolution.attacker, retreatDone: true } }
+          : {}),
+        ...(onlySide === 'defender' || onlySide === null
+          ? { defender: { ...state.resolution.defender, retreatDone: true } }
+          : {}),
+      },
+      retreats: [...state.retreats, ...records],
+    },
     patches,
     results,
     extraLoss: { points: extraLossPoints, eligibleUnitIds: [...new Set(eligibleUnitIds)] },
@@ -1400,7 +1481,21 @@ export function resolveAdvance(
 
 /** 该方是否还需要在选项中撤退（决定第 9 步是否要收撤退方向） */
 export function needsRetreat(state: CombatInteractionState, side: CombatRole): boolean {
-  return (state.resolution[side].option?.retreatHexes ?? 0) > 0
+  const record = state.resolution[side]
+  return record.retreatDone !== true && (record.option?.retreatHexes ?? 0) > 0
+}
+
+/**
+ * 当前正处于「哪一方撤退」的独立阶段
+ *
+ * - `attackerRetreat`：9.10b 攻方选项后的撤退，必须在守方损失/选项之前收完；
+ * - `defenderRetreat`：9.12 守方撤退，在守方选项之后。
+ * 返回 null ⇒ 旧状态（一次处理双方）或不在撤退阶段。
+ */
+export function retreatingSideOf(state: CombatInteractionState): CombatRole | null {
+  if (state.resolution.stage === 'attackerRetreat') return 'attacker'
+  if (state.resolution.stage === 'defenderRetreat') return 'defender'
+  return null
 }
 
 /**

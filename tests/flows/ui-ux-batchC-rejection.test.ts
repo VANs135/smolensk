@@ -159,12 +159,9 @@ function driveToRetreat(store: Store): { distance: number; unitId: string } {
   store.combatInputs.optionRetreatHexes = distance
   store.combatInputs.optionLossPoints = 0
   expect(store.confirmCombatOptions()).toBe(true)
-  expect(store.confirmCombatLosses()).toBe(true)
-  if (store.combatState?.resolution.stage === 'defenderOptions') {
-    store.combatInputs.ignoreOptions = true
-    expect(store.confirmCombatOptions()).toBe(true)
-  }
+  // 9.10b：攻方选项里的撤退先落盘
   expect(store.combatState?.step).toBe('retreat')
+  expect(store.combatState?.resolution.stage).toBe('attackerRetreat')
   return { distance, unitId: 'a1' }
 }
 

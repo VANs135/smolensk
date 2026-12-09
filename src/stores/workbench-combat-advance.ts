@@ -20,7 +20,7 @@
 import { computed } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
-import { resolveRetreats } from '@/engine/rules'
+import { resolveRetreats, retreatingSideOf } from '@/engine/rules'
 import type {
   BreakdownCreateTiming,
   CombatInteractionState,
@@ -76,6 +76,8 @@ export interface CombatAdvanceDeps {
   confirmCombatAdvance: () => boolean
   /** 8.0 突袭战后推进强制项（facade 14888 函数声明 ⇒ 按值传） */
   settleOverrunAdvanceIfRequired: () => boolean
+  /** 零损失/零选项的空屏自动推进（facade 9958 函数声明） */
+  settlePassiveCombatSteps: () => void
   /** facade 14466 才声明且是 ref ⇒ 唯一 getter */
   specialPending: () => SpecialCombatPending | null
 }
@@ -101,6 +103,7 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     takeCombatLoss,
     confirmCombatAdvance,
     settleOverrunAdvanceIfRequired,
+    settlePassiveCombatSteps,
   } = deps
 
   /** 9.14 位移/分配待决（facade 14466 的 ref，晚声明 ⇒ 就地 computed 包一层保住 `.value`） */
@@ -147,6 +150,8 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
   function confirmCombatRetreats(): boolean {
     const state = combatState.value
     if (state === null) return false
+    const retreatingSide = retreatingSideOf(state)
+    const attackerEarlyRetreat = retreatingSide === 'attacker'
     const input = retreatResolutionInput()
     if (input === null) return false
     const data = acceptCombat(resolveRetreats(state, input), '撤退')
@@ -215,19 +220,23 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     recordSettlement({
       action: 'combatRetreat',
       rule: '9.12',
-      pending: combatDefendingHexCleared.value
-        ? [
-            {
-              kind: 'advanceAfterCombat',
-              // 9.12 以单位为对象：只点名仍存活的攻方（已进死亡堆者不再等待动作）
-              unitIds: state.composition.attackerIds.filter((id) =>
-                units.value.some((unit) => unit.instanceId === id && unit.steps > 0),
-              ),
-              rule: '9.12g',
-            },
-          ]
-        : [],
+      // 9.10b：攻方选项后的撤退只是战斗的前半段；防御格推进要等守方也结算完
+      pending: attackerEarlyRetreat
+        ? []
+        : combatDefendingHexCleared.value
+          ? [
+              {
+                kind: 'advanceAfterCombat',
+                // 9.12 以单位为对象：只点名仍存活的攻方（已进死亡堆者不再等待动作）
+                unitIds: state.composition.attackerIds.filter((id) =>
+                  units.value.some((unit) => unit.instanceId === id && unit.steps > 0),
+                ),
+                rule: '9.12g',
+              },
+            ]
+          : [],
       data: {
+        side: retreatingSide,
         results: data.results.map((result) => ({
           unitId: result.unitId,
           hex: result.hex === null ? null : { ...result.hex },
@@ -240,6 +249,27 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
         extraLossPoints: extra.points,
       },
     })
+    /*
+     * 9.10b：攻方选项里的撤退先落盘；此时守方还没做强制损失/选项，不能进入 9.12g 推进，
+     * 也不能提前开「战后撤退」拆分窗。把控制权交回守方损失步。
+     */
+    if (attackerEarlyRetreat) {
+      // 9.12f 与移动同口径：攻方撤退途经敌方非战斗单位/设施同样按 9.14 即时处置。
+      triggerSpecialCombatAfterRetreat()
+      // 9.14 待决（位移/分配）时停住，等玩家在盘上选完再回守方损失步。
+      if (specialPending.value !== null) return true
+      settlePassiveCombatSteps()
+      // 守方也无损失/选项/撤退（纯被动结算）且无推进候选 ⇒ 直接收束，不留空推进卡。
+      const after = combatState.value
+      if (
+        after !== null &&
+        after.step === 'advance' &&
+        (combatAdvanceCandidates.value.length === 0 || combatAttackerRetreated.value)
+      ) {
+        return confirmCombatAdvance()
+      }
+      return true
+    }
     /*
      * 9.12f（批 F·E1）：撤退**穿越**敌方非战斗单位 / 设施 ⇒ 按 9.14 处置（同移动时穿越）。
      * 放在撤退落盘与入账**之后**（骰序与会话日志时序＝先撤退、后夺取，与物理先后一致）。

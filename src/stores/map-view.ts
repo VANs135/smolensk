@@ -285,9 +285,9 @@ function combatEmphasisOf(state: CombatInteractionState): 'attacker' | 'defender
     case 'losses':
     case 'options':
       return state.resolution.stage.startsWith('attacker') ? 'attacker' : 'defender'
-    // 9.12：守方选撤退落点
+    // 9.10b：攻方选项里的撤退先收（attackerRetreat），守方撤退在守方选项之后
     case 'retreat':
-      return 'defender'
+      return state.resolution.stage === 'attackerRetreat' ? 'attacker' : 'defender'
     // 9.12g：攻方推进
     case 'advance':
       return 'attacker'
@@ -1487,19 +1487,15 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 只在「当前轮到守方」且攻方确有已选落点时给；否则 null（守方这一段不出现）。
    */
   const retreatOther = computed<{ hexes: HexRef[]; paths: HexRef[][] } | null>(() => {
-    if (workbench.combatState?.step !== 'retreat') return null
+    const state = workbench.combatState
+    if (state?.step !== 'retreat') return null
     const pending = retreatSidePlan.value
     if (pending === null || pending.side !== 'defender') return null
-    const attacker = workbench.combatRetreatPlans.find((plan) => plan.side === 'attacker')
-    if (attacker === undefined) return null
-    const paths: HexRef[][] = []
-    for (const row of attacker.units) {
-      if (row.chosen === null) continue
-      const destination = row.destinations.find(
-        (item) => item.hex.col === row.chosen!.col && item.hex.row === row.chosen!.row,
-      )
-      if (destination !== undefined) paths.push([...destination.path])
-    }
+    // 9.10b 之后攻方撤退已落盘，不再出现在「当前撤退计划」里 ⇒ 从会话记录取已走过的路径
+    const attackerIds = new Set(state.composition.attackerIds)
+    const paths = state.retreats
+      .filter((item) => attackerIds.has(item.unitId) && !item.destroyed && item.path !== undefined)
+      .map((item) => [...item.path!])
     if (paths.length === 0) return null
     return { hexes: paths.map((path) => path[path.length - 1]!), paths }
   })

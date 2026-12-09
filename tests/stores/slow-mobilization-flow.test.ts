@@ -326,6 +326,12 @@ describe('专规 2.4：慢动员（store 流程）', () => {
       fs.readFileSync('src/components/reinforcement/SlowMobilizationStep.vue', 'utf8')
     // 用户 2026-12-06：慢动员是**独立一段**（不是当日援军、不是重建），但仍挂在「重建」页签内显示
     expect(panel).toContain('v-if="showsRebuild && workbench.slowMobilizationVisible"')
+    // 2026-12-09 实盘：面板里同一段被挂了两遍（重建前后各一次）⇒ 只留“援军之后、重建之前”的一处
+    expect(
+      fs
+        .readFileSync('src/components/reinforcement/ReinforcementPanel.vue', 'utf8')
+        .match(/<SlowMobilizationStep/g),
+    ).toHaveLength(1)
     expect(panel).toContain('item="reinforce:slow"')
     expect(panel).toContain('slowMobilizationLockedOf(slowMobilizationArmy.value)')
     // 用户 2026-11-30（定稿）：解锁＝点这一排算子图（不是打勾）；复选框那第二遍已删

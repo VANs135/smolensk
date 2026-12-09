@@ -260,8 +260,13 @@ function landedSignature(workbench: Stores['workbench']): string {
  *
  * 本场景里同堆叠的各枚单位参数相同，故每枚单位的落点串相同、落地格相同。
  * 修后必须逐字相同 —— 剪枝只剪「不可能到达」的分支，缓存只复用同参数同事实的结论。
+ *
+ * 2026-12-09 9.10b 改序（攻方损失/选项/撤退 → 守方损失/选项/撤退）后，攻方撤退时守方
+ * 尚未吃强制损失，`5.25` / `7.25` 两个落点因此带上 `z`（撤退终点处于敌方 ZOC 的提示）。
+ * 落点集合与落地格未变，仅这一提示位随规则顺序变化。
  */
-const EXPECTED_UNIT_DESTINATIONS = '5.25![5.25],5.26[5.26],6.26[6.26],7.25[7.25],7.26[7.26]'
+const EXPECTED_UNIT_DESTINATIONS =
+  '5.25!z[5.25],5.26[5.26],6.26[6.26],7.25z[7.25],7.26[7.26]'
 const EXPECTED_LANDED_HEX = '5.26'
 
 function expectedPlansSignature(unitCount: number): string {

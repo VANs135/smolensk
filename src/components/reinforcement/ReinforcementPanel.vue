@@ -1634,10 +1634,6 @@ function beginTotalPlacement(handId: string | null): void {
         死亡堆 {{ workbench.deadPile.length }} 个｜永久移除 {{ workbench.removedForever.length }} 个
       </p>
     </SessionStep>
-    <SlowMobilizationStep
-      v-if="showsRebuild && workbench.slowMobilizationVisible"
-      :embedded="embedded"
-    />
 
     <SessionStep
       v-if="showsActions && workbench.activeSide === 'soviet'"
