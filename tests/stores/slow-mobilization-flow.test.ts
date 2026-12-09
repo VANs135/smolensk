@@ -375,9 +375,12 @@ describe('专规 2.4：慢动员（store 流程）', () => {
         .match(/<SlowMobilizationStep/g),
     ).toHaveLength(1)
     expect(panel).toContain('item="reinforce:slow"')
-    expect(panel).toContain('slowMobilizationLockedOf(slowMobilizationArmy.value)')
+    // 用户 2026-12-09：同日多支集团军 ⇒ 同一窗口上下分栏（不再单支下拉 + 自动跳下一支）
+    expect(panel).toContain('v-for="group in slowMobilizationGroups"')
+    expect(panel).toContain('slowMobilizationLockedOf(army)')
     // 用户 2026-11-30（定稿）：解锁＝点这一排算子图（不是打勾）；复选框那第二遍已删
-    expect(panel).toContain(':items="slowMobilizationItems"')
+    expect(panel).toContain('v-for="item in group.items"')
+    expect(panel).toContain('toggleSlowMobilizationPick(group.army, item.id)')
     expect(panel).not.toContain('slowMobilizationUnitItems(')
     expect(panel).not.toContain('type="checkbox"')
     expect(panel).not.toMatch(/慢动员[\s\S]{0,400}:items="rebuildUnitItems/)
@@ -450,6 +453,9 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     }
 
     armSlowSegment(store)
+    // 7.15 三支集团军同回合都有配额 ⇒ 界面应在同一个窗口里上下分三栏
+    const armies = ['30th', '28th', '24th'] as const
+    expect(armies.map((army) => store.slowMobilizationRequiredOf(army))).toEqual([1, 1, 1])
     expect(store.slowMobilizationOutstanding()).toBe(true)
     // 7.15 三个集团军各 3 个配额；每方盘上只有 1 枚 ⇒ 逐个提交，前两批后仍留在本段
     expect(store.unlockSlowMobilizationBatch([ids.get('30th')!])).toBe(true)

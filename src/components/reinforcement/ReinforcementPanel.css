@@ -220,6 +220,40 @@
   margin: 6px 10px 0;
 }
 
+/* 慢动员同日多支集团军：同一窗口上下分栏，各自键值 / 阵列 / 提交键 */
+.repl-slow__grp {
+  padding-bottom: 6px;
+}
+
+.repl-slow__grp + .repl-slow__grp {
+  padding-top: 6px;
+  border-top: 1px solid var(--color-cold-line);
+}
+
+.repl-slow__army {
+  color: var(--color-cold-brass-2);
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+/* 分栏后每个提交键只属于本栏，不再吸底叠在一起 */
+.repl-slow__grp .repl-foot {
+  position: static;
+  bottom: auto;
+  margin-top: 4px;
+}
+
+.repl-slow__history {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 10px 0;
+  font-size: var(--window-text-xs);
+}
+
 /* 本次检定的点数：一行大数字，细则仍列在下方（非 sheet 的完整页） */
 .repl-stats {
   display: flex;

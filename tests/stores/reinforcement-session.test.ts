@@ -333,8 +333,12 @@ describe('B34：拆并四处"指认单位"改成点算子图', () => {
     // 用户 2026-11-30（定稿）：2.4 的解锁＝**点算子图**选中（不是打勾）；复选框那第二遍已删，
     // 「锁定/解除锁定」那对按钮（能绕过表 2-2 配额）也一并去掉
     expect(panel).not.toContain('slowMobilizationUnitItems')
-    expect(panel).toContain(':items="slowMobilizationItems"')
-    expect(panel).toContain('@pick="toggleSlowMobilizationPick"')
+    expect(panel).toContain('v-for="group in slowMobilizationGroups"')
+    expect(panel).toContain('v-for="item in group.items"')
+    expect(panel).toContain('toggleSlowMobilizationPick(group.army, item.id)')
+    // 用户 2026-12-09：同日多支集团军 ⇒ 同一窗口上下分栏，不再用下拉框一次只看一支
+    expect(panel).not.toContain('v-model="slowMobilizationArmy"')
+    expect(panel).not.toContain('slowMobilizationArmy.value')
     expect(panel).not.toContain('type="checkbox"')
     expect(panel).not.toContain('setUnitLockedNow')
     // 候选来自 store 的投影（组件不自己筛单位；阵列删掉后由 `slowMobilizationLockedOf` 供数）
