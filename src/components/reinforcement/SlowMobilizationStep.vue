@@ -78,7 +78,15 @@ function submitSlowMobilizationPick(): void {
   if (!workbench.unlockSlowMobilizationBatch(slowMobilizationPick.value)) return
   slowMobilizationPick.value = []
   // 2.3 口径：当日已无未用满配额 ⇒ 提交即收束本段（慢动员段 → 重建段）
-  if (!workbench.slowMobilizationOutstanding()) workbench.endSlowMobilizationSegmentNow()
+  if (!workbench.slowMobilizationOutstanding()) {
+    workbench.endSlowMobilizationSegmentNow()
+    return
+  }
+  // 同日还有别的集团军配额：自动切到下一个仍有应解锁师的分组，避免停在 0/0 空阵列
+  const next = (['30th', '28th', '24th'] as const).find(
+    (army) => workbench.slowMobilizationRequiredOf(army) > 0,
+  )
+  if (next !== undefined) slowMobilizationArmy.value = next
 }
 
 /** 慢动员段结束（当日仍有未用满配额时拒绝） */

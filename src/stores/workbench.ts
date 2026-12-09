@@ -13723,7 +13723,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * 未用满当日配额不得提交（2.3 放弃增援时例外）；提交即推进到重建段。
    */
   function endSlowMobilizationSegmentNow(): boolean {
-    if (segmentStep.value?.id !== 'reinforcement.slowMobilization') return false
+    const current = segmentStep.value?.id
+    // 链缩短后已落到重建段：本段已完成（末环夹取会让 stepToNext 返回 false）
+    if (current === 'reinforcement.rebuild') return true
+    if (current !== 'reinforcement.slowMobilization') return false
     if (slowMobilizationOutstanding() && !arrivalAbandoned.value) return false
     ackReinforcementItem('reinforce:slow')
     return stepToNextSegmentStep()
@@ -17965,6 +17968,8 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       rule: '2.4',
       data: { army, date: date.value, selectedIds: ids },
     })
+    // 最后一笔当日配额用尽 ⇒ 解锁动作本身就把本段收束到重建（用户 2026-12-09）
+    if (!slowMobilizationOutstanding()) endSlowMobilizationSegmentNow()
     return true
   }
 

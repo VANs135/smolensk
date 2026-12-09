@@ -267,6 +267,48 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     expect(map.sessionSteps.map((step) => step.id)).not.toContain('reinforce:slow')
   })
 
+  it('2.4：慢动员窗只在表 2-2 有配额的回合出现（第 2–5 回合）', () => {
+    const store = newStore()
+    store.setActiveSide('soviet')
+    store.setPhase('reinforcement')
+
+    // 三个集团军各放一枚锁定师：只要当日表 2-2 有该集团军配额，就应出窗
+    const record = pickSovietDivision()
+    for (const army of ['30th', '28th', '24th'] as const) {
+      const locked = toConsoleUnit({
+        record,
+        instanceId: `ru-slow-quota-${army}`,
+        hex: { col: 36, row: 13 },
+        side: 'soviet',
+      })
+      locked.locked = true
+      locked.slowMobilizationArmy = army
+      store.units.push(locked)
+    }
+
+    const dates: Record<number, string> = {
+      1: '1941-07-08',
+      2: '1941-07-12',
+      3: '1941-07-15',
+      4: '1941-07-19',
+      5: '1941-07-22',
+      6: '1941-07-26',
+      7: '1941-07-29',
+    }
+    const quotaTurns = new Set([2, 3, 4, 5])
+
+    for (let turn = 1; turn <= 7; turn += 1) {
+      store.setTurn(turn)
+      store.setPhase('reinforcement')
+      const visible = quotaTurns.has(turn)
+      expect(store.date).toBe(dates[turn])
+      expect(store.slowMobilizationVisible).toBe(visible)
+      expect(
+        store.playerSegmentSteps.map((step) => step.id).includes('reinforcement.slowMobilization'),
+      ).toBe(visible)
+    }
+  })
+
   it('2.4：有活的慢动员窗可正常关掉（× / Esc 共用 cancelSession）', () => {
     const store = newStore()
     store.setActiveSide('soviet')
@@ -385,6 +427,42 @@ describe('专规 2.4：慢动员（store 流程）', () => {
     armSlowSegment(store)
     expect(store.unlockSlowMobilizationNow('ru-unverifiable')).toBe(false)
     expect(unit.locked).toBe(true)
+  })
+
+  it('2.4：最后一个集团军提交完 ⇒ 自动进入重建段', () => {
+    const store = newStore()
+    store.setActiveSide('soviet')
+    store.setTurn(3)
+    store.setPhase('reinforcement')
+    const record = pickSovietDivision()
+    const ids = new Map<'30th' | '28th' | '24th', string>()
+    for (const army of ['30th', '28th', '24th'] as const) {
+      const locked = toConsoleUnit({
+        record,
+        instanceId: `ru-slow-auto-${army}`,
+        hex: { col: 36, row: 13 },
+        side: 'soviet',
+      })
+      locked.locked = true
+      locked.slowMobilizationArmy = army
+      store.units.push(locked)
+      ids.set(army, locked.instanceId)
+    }
+
+    armSlowSegment(store)
+    expect(store.slowMobilizationOutstanding()).toBe(true)
+    // 7.15 三个集团军各 3 个配额；每方盘上只有 1 枚 ⇒ 逐个提交，前两批后仍留在本段
+    expect(store.unlockSlowMobilizationBatch([ids.get('30th')!])).toBe(true)
+    expect(store.slowMobilizationOutstanding()).toBe(true)
+    expect(store.endSlowMobilizationSegmentNow()).toBe(false)
+    expect(store.unlockSlowMobilizationBatch([ids.get('28th')!])).toBe(true)
+    expect(store.slowMobilizationOutstanding()).toBe(true)
+    expect(store.endSlowMobilizationSegmentNow()).toBe(false)
+    expect(store.unlockSlowMobilizationBatch([ids.get('24th')!])).toBe(true)
+    expect(store.slowMobilizationOutstanding()).toBe(false)
+    expect(store.segmentStep?.id).toBe('reinforcement.rebuild')
+    expect(store.endSlowMobilizationSegmentNow()).toBe(true)
+    expect(store.segmentStep?.id).toBe('reinforcement.rebuild')
   })
 
   it('2.4：慢动员是独立一段——放完援军之后、重建之前，既不并进当日援军也不并进重建', () => {
