@@ -137,8 +137,10 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
       const requirement = combatRequirement.value
       const noLiveUnits =
         requirement !== null &&
-        (requirement.side === 'attacker' ? combatAttackerViews.value : combatDefenderViews.value)
-          .every((unit) => unit.steps <= 0)
+        (requirement.side === 'attacker'
+          ? combatAttackerViews.value
+          : combatDefenderViews.value
+        ).every((unit) => unit.steps <= 0)
       if (state.step === 'losses' && ((requirement?.losses ?? 0) === 0 || noLiveUnits)) {
         if (!confirmCombatLosses()) return
         continue

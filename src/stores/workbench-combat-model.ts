@@ -542,10 +542,7 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
   >(() => {
     const target = combatState.value?.composition.defendingHex ?? battleTarget.value?.hex ?? null
     if (target === null) return []
-    const groups = new Map<
-      string,
-      { hex: HexRef; units: ConsoleUnit[] }
-    >()
+    const groups = new Map<string, { hex: HexRef; units: ConsoleUnit[] }>()
     for (const unit of combatAttackers.value) {
       const key = `${unit.hex.col}.${unit.hex.row}`
       const group = groups.get(key)

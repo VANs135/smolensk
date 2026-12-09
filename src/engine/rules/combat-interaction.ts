@@ -1109,9 +1109,9 @@ export function resolveRetreats(
   const onlySide = stageSide ?? input.side ?? null
 
   const stepsById = new Map(input.units.map((unit) => [unit.id, unit.steps]))
-  const requested: CombatRole[] = (onlySide === null ? (['attacker', 'defender'] as const) : [onlySide]).filter(
-    (side) => needsRetreat(state, side),
-  )
+  const requested: CombatRole[] = (
+    onlySide === null ? (['attacker', 'defender'] as const) : [onlySide]
+  ).filter((side) => needsRetreat(state, side))
   const retreatingSides = liveRetreatSides(state, stepsById).filter((side) =>
     requested.includes(side),
   )

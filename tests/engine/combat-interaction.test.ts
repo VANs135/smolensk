@@ -760,7 +760,9 @@ describe('9.10 / 9.11 结算：攻方先、守方后，从 AR 单位起算', () 
     )
     // 9.10b：攻方选项里的撤退先落盘；守方之后才进入强制损失
     const attackerRetreat = settleAttackerRetreat(options.state, current)
-    const defenderLosses = unwrap(planLosses(attackerRetreat.state, { units: attackerRetreat.units }))
+    const defenderLosses = unwrap(
+      planLosses(attackerRetreat.state, { units: attackerRetreat.units }),
+    )
     const defenderUnits = applyPatches(attackerRetreat.units, defenderLosses.patches).filter(
       (item) => item.side === 'soviet',
     )

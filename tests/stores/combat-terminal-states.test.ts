@@ -622,8 +622,8 @@ describe('战斗终局组合：7 种都必须收束（9.2 / 9.10a / 9.11 / 9.12 
     const other = mapView.overlay.retreatOther
     expect(other).not.toBeNull()
     const keyOf = (hex: HexRef) => `${hex.col}.${hex.row}`
-    const chosen = store.combatState!.retreats
-      .filter((item) => item.unitId === 'a1' && item.hex !== null)
+    const chosen = store
+      .combatState!.retreats.filter((item) => item.unitId === 'a1' && item.hex !== null)
       .map((item) => keyOf(item.hex!))
     expect(other!.hexes.map(keyOf).sort()).toEqual(chosen.sort())
     expect(other!.paths).toHaveLength(chosen.length)
