@@ -2661,10 +2661,31 @@ export const useMapViewStore = defineStore('mapView', () => {
     /*
      * ★ 15.1（2026-11-17 收口）：整备段点**基地内的飞机**也只摊堆叠/开小窗，
      *   由小窗里的基地卡进整备；不再借"点飞机"另开一条基地动作会话。
+     *
+     * ★ 2026-12-11（用户）：13.9-4 飞机合并的入口是「选两架同型减损飞机 → 右键合并」，
+     *   故闲置态点飞机不再只选这一枚，而是在**与地面同一份选择集**里切换（两枚才凑得出一对）。
+     *   只累积**同一格**：换格点飞机即以这一枚重开选择集，不让别格的旧选择留在集合里
+     *   （跨格本来也合不了——13.9 判据是同一格 / 同一图外盒）。
      */
-    if (isIdleForStack() && token.air === true && workbench.phase === 'aircraftRefit') {
-      stackSelection.value = [token.id]
-      openPopup(hex, anchor?.x ?? 0, anchor?.y ?? 0, 'content', { airFocus: true })
+    if (isIdleForStack() && token.air === true) {
+      const prevAirHexes = stackSelection.value.flatMap((id) => {
+        const air = workbench.airUnits.find((item) => item.instanceId === id)
+        return air === undefined ? [] : [air.hex]
+      })
+      const sameHexAsPrev = prevAirHexes.every(
+        (prev) => prev.col === hex.col && prev.row === hex.row,
+      )
+      stackSelection.value = sameHexAsPrev
+        ? toggleSelection(stackSelection.value, token.id)
+        : [token.id]
+      openPopup(
+        hex,
+        anchor?.x ?? 0,
+        anchor?.y ?? 0,
+        'content',
+        // 整备段的窗要落到基地飞机名册（15.1 的入口在那儿）；其余环节照旧只摊堆叠
+        workbench.phase === 'aircraftRefit' ? { airFocus: true } : undefined,
+      )
       return true
     }
     /*
@@ -4202,8 +4223,19 @@ export const useMapViewStore = defineStore('mapView', () => {
      * （模式/加油/铁路等都按环节闸门不出），但同格多选仍可整编。
      * 修前这里只保留"逐枚有动作"的目标 ⇒ 目标被清空、右键连菜单都不开，13.9 没有任何入口。
      * 故只要能成对整编，就把这一组单位一并作为菜单目标（组动作由 `contextOptions` 补上）。
+     *
+     * ★ 2026-12-11（用户）：13.9-4 的飞机**不是** `units` 里的条目，`ownCounterAt` 取不到
+     *   ⇒ 修前两架减损飞机永远凑不满"own ≥2"，菜单项出不来。这里把本方飞机令牌也算进
+     *   这一组（同一格；图外盒内的飞机仍走盒菜单，不在本处）。
      */
-    const own = unique.filter((id) => id !== HEX_CONTEXT_ID && ownCounterAt(hex, id) !== undefined)
+    const own = unique.filter(
+      (id) =>
+        id !== HEX_CONTEXT_ID &&
+        (ownCounterAt(hex, id) !== undefined ||
+          workbench.airUnits.some(
+            (air) => air.instanceId === id && air.hex.col === hex.col && air.hex.row === hex.row,
+          )),
+    )
     const targets =
       own.length >= 2 && workbench.canConsolidateSelectionNow(own)
         ? [...new Set([...withActions, ...own])]
@@ -4323,13 +4355,30 @@ export const useMapViewStore = defineStore('mapView', () => {
      * 本方算子仍按旧口径只出这一枚自己的菜单。
      */
     const enemyHit = token !== null && token.side !== actingSide.value
+    /*
+     * ★ 2026-12-11（用户）：13.9-4 飞机是"选中两架 → 右键合并"。
+     *   两架飞机都在选择集里时，右键**命中其中一架**也必须出共用菜单 —— 否则走的是那一枚
+     *   自己的单枚菜单（空军任务 / 转场），整编项永远见不到。只认**显式选择集**里的那一对
+     *   （`stackSelection`），不对"整格全算"的兜底名单放宽，避免右键单枚时菜单被换掉。
+     */
+    const selectedHere = stackSelection.value.filter(
+      (id) =>
+        ownCounterAt(hex, id) !== undefined ||
+        workbench.airUnits.some(
+          (air) => air.instanceId === id && air.hex.col === hex.col && air.hex.row === hex.row,
+        ),
+    )
+    const pairSelected =
+      selectedHere.length >= 2 && workbench.canConsolidateSelectionNow(selectedHere)
     if (
       token !== null &&
       !(enemyHit && hexActions.length > 0) &&
+      !pairSelected &&
       openUnitContext(hex, token.id, anchor)
     )
       return
     const ids = enemyHit && hexActions.length > 0 ? [token.id] : contextSelectionAt(hex)
+    if (pairSelected) for (const id of selectedHere) if (!ids.includes(id)) ids.push(id)
     /*
      * 用户 2026-11-12：目标侧空军任务以"格"为对象（空投点、铁路/桥梁格、敌方激活空军基地）。
      * 格上有算子时也补一份"目标格"菜单，让破交/扫荡/空运/空投有唯一入口。
@@ -4579,6 +4628,15 @@ export const useMapViewStore = defineStore('mapView', () => {
       // 13.9 整编：合成项不属于任何单枚，直接对整组选择落账
       if (key === 'rein.consolidate.selection') {
         const merged = workbench.consolidateSelectionNow([...contextTargets.value])
+        /*
+         * 2026-12-11：被并掉的那一枚（地面 / 飞机都算）已不在账上 ⇒ 从选择集里剔掉，
+         * 否则下一次右键还会带着一个死 id 去开菜单（`pairSelected` 也会被它拖成假）。
+         */
+        const alive = new Set([
+          ...workbench.units.map((unit) => unit.instanceId),
+          ...workbench.airUnits.map((air) => air.instanceId),
+        ])
+        stackSelection.value = stackSelection.value.filter((id) => alive.has(id))
         closePopup()
         return merged
       }
