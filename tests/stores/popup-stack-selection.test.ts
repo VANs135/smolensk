@@ -153,19 +153,22 @@ describe('左键堆叠窗：选中集只有 movePick 一份', () => {
     expect([...(s.workbench.movePick?.ids ?? [])].sort()).toEqual(['inf-a', 'inf-b'])
   })
 
-  it('★ 13.5 补员算子不算战斗单位：同格的 Pax 补员不进选中集', () => {
-    // 补员记录在数据层写 `isCombat: true`，若不按 `replKind` 剔掉就会混进这个窗
+  it('★ 13.5 补员算子仍不算战斗单位：默认选中集不收它，但可以逐枚点它开拔', () => {
+    // 补员记录在数据层写 `isCombat: true`，默认集一律按 `replKind` 剔掉
     s.workbench.setReplHoldingsNow({ ...emptyReplHoldings(), pax: 1 }, HEX)
     const repls = s.workbench.units.filter((unit) => unit.replKind !== null)
     expect(repls).toHaveLength(1)
+    const replId = repls[0]!.instanceId
 
     s.mapView.expandStackAt(HEX)
     expect([...(s.workbench.movePick?.ids ?? [])].sort()).toEqual(['inf-a', 'inf-b'])
-    // 取子清单（chip 与旧清单共用的那一份）同样看不见补员算子
-    expect(s.workbench.movePickChoices.map((unit) => unit.instanceId).sort()).toEqual([
-      'inf-a',
-      'inf-b',
-    ])
+    /*
+     * ★ 2026-12-11（用户）：补员算子能开拔（13.5a 的盘面补步要它走到打残单位同格），
+     *   故取子清单（chip 的目标集）必须列出它；默认是否勾上仍按战斗单位的口径。
+     */
+    expect(s.workbench.movePickChoices.map((unit) => unit.instanceId)).toContain(replId)
+    s.workbench.toggleMovePick(replId)
+    expect(s.workbench.movePick?.ids).toContain(replId)
   })
 
   it('★ 组件接线：堆叠窗不再列算子，逐枚勾选改由下方堆叠栏承担', () => {

@@ -12,8 +12,8 @@ import { isReplUnit, replRecordOf, toConsoleUnit, unitChoices, useWorkbenchStore
  *
  * 判据（6.1f「取子」/ 8.1h「未勾选者留在格内」）：
  *   · 开拔集＝玩家点选/勾选的那些实例，任何路径都不得把未选中的同格算子塞进来；
- *   · 补员算子（13.5，`replKind !== null`）不在可开拔池里 ⇒ 不能被顺手带走；
- *   · 它仍可按 §5-D ③ 用自己的入口单独移动（`beginMoveFor([repl])`），本文件不改那条链。
+ *   · 补员算子（13.5，`replKind !== null`）**默认不进**开拔集，但玩家可以逐枚勾它
+ *     （★ 2026-12-11 用户：两族补员算子都要能开拔，13.5a 的盘面补步才能凑到同格）。
  */
 const HEX: HexRef = { col: 36, row: 13 }
 
@@ -42,7 +42,7 @@ beforeEach(() => {
 })
 
 describe('#8：点选集合＝开拔集合，不自动扩堆叠', () => {
-  it('只选摩步旅：同格的补员算子不得被带进开拔集', () => {
+  it('只选摩步旅：默认开拔集不带同格的补员算子（补员可逐枚点选）', () => {
     const store = useWorkbenchStore()
     store.setActiveSide('axis')
     store.setPhase('movement')
@@ -50,18 +50,19 @@ describe('#8：点选集合＝开拔集合，不自动扩堆叠', () => {
     const repl = place(store, replRecordOf('axis', 'pax')!, 'r1')
     expect(isReplUnit(repl)).toBe(true)
 
-    // 点这一格 ⇒ 取子清单只应有战斗单位
+    // 点这一格 ⇒ 默认取子清单只应有战斗单位
     store.clickHex(HEX)
     expect(store.movePick?.ids).toEqual([brigade.instanceId])
-    expect(store.movePickChoices.some((unit) => isReplUnit(unit))).toBe(false)
+    // ★ 2026-12-11（用户）：补员算子能开拔 ⇒ 取子清单必须列出它，默认不勾
+    expect(store.movePickChoices.some((unit) => isReplUnit(unit))).toBe(true)
 
-    // 任何把补员算子塞进选中集的路径（地图点枚 / 堆叠窗 chip）都必须被裁掉
-    store.setMovePickIds([brigade.instanceId, repl.instanceId])
-    expect(store.movePick?.ids).toEqual([brigade.instanceId])
+    // 玩家显式点它才进集合（13.5a 要把补员走到打残单位同格）
+    store.toggleMovePick(repl.instanceId)
+    expect(store.movePick?.ids).toEqual([brigade.instanceId, repl.instanceId].sort())
+
+    // 回到"只点战斗单位"：开拔的实例集合＝点选集合
     store.toggleMovePick(repl.instanceId)
     expect(store.movePick?.ids).toEqual([brigade.instanceId])
-
-    // 开拔的实例集合＝点选集合
     expect(store.confirmMovePick()).toBe(true)
     expect(store.moveInteraction?.unitIds).toEqual([brigade.instanceId])
   })

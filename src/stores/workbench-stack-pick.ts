@@ -24,7 +24,6 @@ import type { ComputedRef, Ref } from 'vue'
 
 import type { createGroundMovementDomain } from './ground-movement'
 import type { createMovementDomain } from './workbench-move'
-import { isReplUnit } from './workbench-model'
 import type { ConsolePhase, ConsoleUnit, WorkbenchLogEntry } from './workbench-model'
 import type { MoveStepSnapshot } from './movement-types'
 import type { Derivation } from '@/engine/derivation'
@@ -99,10 +98,14 @@ export function createStackPickDomain(ports: StackPickDomainPorts) {
   const movePickHex = computed<HexRef | null>(() => movePick.value?.hex ?? null)
 
   /**
-   * 6.1 取子的**可开拔集**：同格本方单位，剔掉 13.5 的补员算子
+   * 6.1 取子的**可开拔集**：同格本方单位
    *
-   * 补员算子只为「消耗补员重建」存在（数据层也是 `isCombat: true`），不参加移动；
-   * 左键窗的 chip 与取子清单共用这一份，避免 chip 看不见它、`movePick` 里却留着它。
+   * ★ 2026-12-11（用户）：13.5 的**补员算子也要能开拔**——Pax 印徒步移动力、EQ 印履带移动力，
+   *   两族都得走到被打残单位所在格才做得了 13.5a 的盘面补步（引擎 `planRebuild` 要求同格，
+   *   补员落点又被 2.1 限在 HQ 格，若算子不能移动，盘面补员永远凑不到同格 ⇒ 只剩死亡堆重建）。
+   *   修前这里用 `!isReplUnit(unit)` 整类剔掉，与引擎口径相反：`beginMove` 本来就放行它们
+   *   （同样的 MA / 机动类型、同样的燃料判据），只有界面把入口挡死了。
+   *   它们**不进默认集合**（见 `defaultMovePickIdsAt`：默认只收战斗单位），玩家显式点它才进集合。
    *
    * 13.2g：编内卡车＝**特殊的运输点数**（「与其他运输点数基本一样」）⇒ 照常进可开拔集，
    * 可单独选中/单独移动；原文没有"不能独立移动"这一条。
@@ -111,9 +114,7 @@ export function createStackPickDomain(ports: StackPickDomainPorts) {
     // #15：已结束本轮移动的实例不再进池（没有"开始移动"入口、不占配额）；
     // 13.2a 显式暂停的运输点数仍可继续 ⇒ 保留在池里。
     const pool = friendlyUnitsAt(hex).filter(
-      (unit) =>
-        !isReplUnit(unit) &&
-        (!unit.movementEnded || pausedTransportIds.value.includes(unit.instanceId)),
+      (unit) => !unit.movementEnded || pausedTransportIds.value.includes(unit.instanceId),
     )
     /*
      * 7.0a / 11.0a：反应段只有**已释放的预备**、进击段只有**进击模式或已释放的预备**可以开拔。

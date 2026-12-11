@@ -2153,8 +2153,12 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 于是本栏必须**列全**该格算子（含没被选中的），未选者由组件压暗、点一枚即勾选
    * ——否则一旦取消勾选，这一枚就从栏里消失，再也点不回来（6.1 取子会断）。
    *
-   * 口径与原先的堆叠窗一致（批 F）：**战斗单位 + 编内卡车**（13.2g）；补员不算（13.5）；
+   * 口径与原先的堆叠窗一致（批 F）：**战斗单位 + 编内卡车**（13.2g）+ **补员算子**（13.5）；
    * 敌方照列（4.9a 已裁到可见），只是不可选。空军不进地面栏（14.2a 走空军面板）。
+   *
+   * ★ 2026-12-11（用户）：补员算子在 13.5a 里要走到被打残单位所在格去做盘面补步，
+   *   已进可开拔集（`movePickPoolAt`）；若这里仍把它们滤掉，玩家就只能在地图上盲点，
+   *   取消勾选后也点不回来 —— 故此栏按"可开拔即列出"补齐补员算子。
    */
   /**
    * 2026-12-05（用户）：「选中堆叠移动时，下方堆叠栏就该是**那一堆**的单位；取消选中就停下」
@@ -2192,8 +2196,7 @@ export const useMapViewStore = defineStore('mapView', () => {
       (token) =>
         token.hiddenStack !== true &&
         token.air !== true &&
-        (token.noncombatKind === 'organic_truck' ||
-          (token.combat === true && (token.replKind ?? null) === null)),
+        (token.noncombatKind === 'organic_truck' || token.combat === true),
     )
   })
 
