@@ -65,6 +65,8 @@ import { createRngState, RNG_ALGORITHM, roll1d6, roll2d6 } from '@/engine/rng'
 import { validBoardEntities } from '@/engine/board-validation'
 import { actingSideFor } from '@/engine/game-lifecycle'
 import { createSnapshotRegistry } from './snapshot-registry'
+// 13.5a：补员能否用于补充损失（移动模式）的唯一投影，计数与摘取共用
+import { usableReplsAtHex } from './repl-counters'
 // B0（解构第一批）：日志与结算账本的实现搬到 workbench-core，facade 只留薄转发
 import { createWorkbenchCore, type SettlementRecordInput } from './workbench-core'
 // B0（解构第二批）：环节闸门搬到 workbench-gates，facade 只留同名转发
@@ -12153,16 +12155,12 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     tac: replFtrTac.value.tac,
   }))
 
-  /** 13.5a：某一格里的 Pax / Eq 补员枚数（"所需补员必须都在一个格中"由结构保证） */
+  /** 13.5a：某一格**可用于补充损失**的 Pax / Eq 枚数（只数移动模式的补员，见 `usableReplsAtHex`） */
   function replCountsAtHex(hex: HexRef): { pax: number; eq: number } {
-    let pax = 0
-    let eq = 0
-    for (const unit of replBoardUnits.value) {
-      if (unit.hex.col !== hex.col || unit.hex.row !== hex.row) continue
-      if (unit.replKind === 'pax') pax += 1
-      else if (unit.replKind === 'eq') eq += 1
+    return {
+      pax: usableReplsAtHex(replBoardUnits.value, hex, 'pax').length,
+      eq: usableReplsAtHex(replBoardUnits.value, hex, 'eq').length,
     }
-    return { pax, eq }
   }
 
   /**
@@ -12193,13 +12191,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     return true
   }
 
-  /** §5-D：从盘面移除 `count` 枚某一族的补员（重建成功路径调用；按实例 id 逐枚摘） */
+  /** §5-D：从盘面移除 `count` 枚某一族的补员（重建成功路径调用；只摘移动模式的那几枚，13.5a） */
   function removeReplCounters(hex: HexRef, kind: ReplKind, count: number): void {
     const total = Math.max(0, Math.trunc(count))
     if (total === 0) return
-    const victims = replBoardUnits.value.filter(
-      (unit) => unit.replKind === kind && unit.hex.col === hex.col && unit.hex.row === hex.row,
-    )
+    const victims = usableReplsAtHex(replBoardUnits.value, hex, kind)
     const doomed = new Set(victims.slice(0, total).map((unit) => unit.instanceId))
     if (doomed.size === 0) return
     units.value = units.value.filter((unit) => !doomed.has(unit.instanceId))
@@ -20074,7 +20070,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (candidates.length === 0) {
       pushLog(
         'warning',
-        '没有可重建的合法落点（13.5a：所需补员须全在该格、在战斗模式友方 HQ 2 格内、且不在未抵消的敌方 ZOC 内）',
+        '没有可重建的合法落点（13.5a：补员须处于移动模式、所需补员全在该格、在战斗模式友方 HQ 2 格内、且不在未抵消的敌方 ZOC 内）',
         '13.5a',
       )
       return false

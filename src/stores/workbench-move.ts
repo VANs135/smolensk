@@ -1364,22 +1364,20 @@ export function createMovementDomain(ports: MovementDomainPorts) {
       const unit = units.value.find((item) => item.instanceId === id)
       if (unit === undefined) continue
       /*
-       * 13.5（§5-D）：「补员永远无法进入战斗模式，但可以进入所有其他模式」⇒ 目标若为战斗模式
-       * （或战斗面朝向），对补员算子直接拒。移动/战略/预备照常放行（它们都是"其他模式"）。
+       * 13.5：补员不能进战斗模式，但可进所有其他模式；它只有移动面（5.6b）⇒ 朝向恒取移动面。
        */
       if (isReplUnit(unit) && to === 'combat') {
         pushLog('warning', `${unit.name} 是补员算子，不能进入战斗模式（13.5）`, '13.5')
         continue
       }
       // 朝向：战斗/移动面＝模式本身；战略必为移动面（5.8）；预备可任选（5.7a）
-      const target: Orientation =
-        to === 'combat'
-          ? 'combat'
-          : to === 'move'
+      const target: Orientation = isReplUnit(unit)
+        ? 'move'
+        : to === 'reserve'
+          ? (orientation ?? unit.mode.orientation)
+          : to === 'strat'
             ? 'move'
-            : to === 'strat'
-              ? 'move'
-              : (orientation ?? unit.mode.orientation)
+            : to
       const verdict = canSwitchModeNow({
         context: moveContext.value,
         unitId: id,

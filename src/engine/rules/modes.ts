@@ -219,6 +219,17 @@ export function isVoluntaryMode(mode: EffectiveMode): boolean {
   return (VOLUNTARY_MODES as readonly string[]).includes(mode)
 }
 
+/**
+ * 13.5a：补员算子能否**用于补充损失**——必须处于移动模式
+ *
+ * 原文（中文规则书 13.5a 首句）：「用于补充损失的补员必须处于移动模式。」
+ * 补员只有移动面（通规 5.5c / 5.6b），但可叠加预备/战略/DG 等模式标记（13.5）⇒ 生效模式（通规 5.4a）
+ * 可能是别的，这些状态下的补员**不得**用于重建。
+ */
+export function replUsableForRebuild(state: ModeState): boolean {
+  return effectiveMode(state) === 'move'
+}
+
 /** 是否处于被动模式（通规 5.3） */
 export function isInvoluntaryMode(mode: EffectiveMode): boolean {
   return (INVOLUNTARY_MODES as readonly string[]).includes(mode)
@@ -839,6 +850,10 @@ export function canSwitchMode(req: ModeSwitchRequest): ModeSwitchResult {
   // 通规 5.5c：补员单位和运输点数不能进入战斗模式
   if (req.to === 'combat' && (req.unitClass === 'repl' || req.unitClass === 'transportPoint'))
     return { ok: false, rule: '5.5c', reason: '补员单位与运输点数不能进入战斗模式' }
+
+  // 通规 5.6b：补员单位只有移动面（永远朝向移动模式）⇒ 若给了朝向，只能是移动面
+  if (req.unitClass === 'repl' && req.orientation !== 'move')
+    return { ok: false, rule: '5.6b', reason: '补员单位只有移动面，必须朝向移动模式' }
 
   // 通规 5.7f：运输点数不允许进入预备模式（例外：编内卡车）
   if (req.to === 'reserve' && req.unitClass === 'transportPoint')
