@@ -46,7 +46,10 @@ function goToRebuildStep(store: Workbench): void {
   expect(store.segmentStep?.id).toBe('reinforcement.rebuild')
 }
 
-/** 摆好「HQ + 打残师 + 1 枚 Pax 同格」的场，进到下一回合重建段 */
+/**
+ * 摆好「HQ + 打残师 + Pax 补员同格」的场，进到下一回合重建段。
+ * 4 步师打剩 1 步，补满 3 步按重建表 2 Pax/step 计 6 点，故摆 8 枚留余量。
+ */
 function scenario(): { store: Workbench; hurtId: string; paxId: string } {
   const store = newConsole()
   store.setTurn(2)
@@ -61,10 +64,14 @@ function scenario(): { store: Workbench; hurtId: string; paxId: string } {
 }
 
 describe('13.5a：只有移动模式的补员能用于补充损失', () => {
-  it('补员在移动模式 ⇒ 计入重建，盘面补步可用', () => {
+  it('补员在移动模式 ⇒ 计入重建，盘面补步可用，且只扣 6 点', () => {
     const { store, hurtId } = scenario()
     expect(store.replCountsAtHex(CORE_HEX).pax).toBe(8)
     expect(store.canRebuildOnMapNow(hurtId)).toBe(true)
+
+    expect(store.rebuildOnMapUnitNow(hurtId)).toBe(true)
+    expect(store.units.find((unit) => unit.instanceId === hurtId)?.steps).toBe(4)
+    expect(store.replCountsAtHex(CORE_HEX).pax).toBe(2)
   })
 
   it('补员可进入其他模式（战略），但进了战略就不再计入重建、补步入口关闭', () => {
@@ -93,7 +100,7 @@ describe('13.5a：只有移动模式的补员能用于补充损失', () => {
     expect(store.rebuildOnMapUnitNow(hurt.instanceId)).toBe(false)
   })
 
-  it('补员在 DG（混乱）⇒ 同样不能用于补充损失（生效模式非移动）', () => {
+  it('补员在 DG（混乱）⇒ 那一枚不计入，其余移动模式的仍可补步', () => {
     const { store, hurtId, paxId } = scenario()
     const pax = store.units.find((unit) => unit.instanceId === paxId)
     if (pax === undefined) throw new Error('找不到 Pax 补员算子')
@@ -101,6 +108,13 @@ describe('13.5a：只有移动模式的补员能用于补充损失', () => {
 
     expect(store.replCountsAtHex(CORE_HEX).pax).toBe(7)
     expect(store.canRebuildOnMapNow(hurtId)).toBe(true)
+
+    // 扣点只摘移动模式的那几枚：DG 的那枚留在盘面，7 − 6 = 1 枚移动模式
+    expect(store.rebuildOnMapUnitNow(hurtId)).toBe(true)
+    expect(store.replCountsAtHex(CORE_HEX).pax).toBe(1)
+    expect(
+      store.units.filter((unit) => unit.replKind === 'pax' && unit.mode.dg === true),
+    ).toHaveLength(1)
   })
 
   it('全格补员都不在移动模式 ⇒ 补步入口关闭（13.5a 首句）', () => {
