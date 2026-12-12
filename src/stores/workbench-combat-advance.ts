@@ -322,22 +322,23 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
         '9.12d',
       )
     }
-    // 9.12e：撤退堆叠在进入敌方 ZOC 前已有 DG 单位 ⇒ 该堆叠损失 1 点，由拥有者从候选 DG 单位中选
+    // 9.12e：每个触发损失的撤退堆叠各 1 点（4.8：堆叠＝同一格），逐点由拥有者从该堆叠的 DG 单位里选
     const extra = data.extraLoss
     if (extra.points > 0) {
-      const chosen = combatInputs.value.extraLossTakerId
-      const taker =
-        chosen !== null && extra.eligibleUnitIds.includes(chosen)
-          ? chosen
-          : extra.eligibleUnitIds[0]
-      if (taker !== undefined) {
-        takeCombatLoss(taker, extra.points)
+      const picks = combatInputs.value.extraLossTakerIds ?? []
+      extra.groups.forEach((group, index) => {
+        const chosen = picks[index]
+        const taker =
+          chosen !== undefined && group.unitIds.includes(chosen) ? chosen : group.unitIds[0]
+        if (taker === undefined) return
+        takeCombatLoss(taker, 1)
         pushLog(
           'warning',
-          `9.12e：撤退堆叠进入敌方 ZOC 前已有 DG 单位 ⇒ 该堆叠损失 ${extra.points} 点军力（由 ${nameOf(taker)} 承受）`,
+          `9.12e：撤退堆叠进入敌方 ZOC 前已有 DG 单位 ⇒ 该堆叠损失 1 点军力（由 ${nameOf(taker)} 承受）` +
+            (extra.points > 1 ? `［第 ${index + 1}/${extra.points} 个堆叠］` : ''),
           '9.12e',
         )
-      }
+      })
     }
     // ⑭ 接线：撤退结算（9.12）入会话日志（本笔不掷骰）；防御格若已清空 ⇒ 9.12g 推进仍待决
     recordSettlement({

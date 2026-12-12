@@ -1092,10 +1092,90 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
         facts: retreatFacts({ inEnemyZocAt: (hex) => hex.row === 15 }),
       }),
     )
-    expect(retreat.extraLoss).toEqual({ points: 1, eligibleUnitIds: ['d1'] })
+    expect(retreat.extraLoss).toEqual({
+      points: 1,
+      groups: [{ unitIds: ['d1'], hex: DEFENDER_HEX }],
+    })
     expect(retreat.results.find((item) => item.unitId === 'd1')!.extraLoss).toBe(1)
     // 进入 ZOC 一律 DG（9.12e），且只报「候选承受者」，不自行决定由谁承担
     expect(retreat.results.find((item) => item.unitId === 'd1')!.gainsDg).toBe(true)
+  })
+
+  it('9.12e：分开撤退时**按堆叠**各 1 点——攻方两个起始格各触发 ⇒ 2 点、候选各归本堆叠', () => {
+    // 4.8「堆叠＝同一格内的单位」：两个攻方格＝两个堆叠，不是「整方 1 点」
+    const base = atRetreatStep(true).state
+    const state: CombatInteractionState = {
+      ...base,
+      resolution: {
+        ...base.resolution,
+        stage: 'attackerRetreat',
+        attacker: {
+          ...base.resolution.attacker,
+          retreatDone: false,
+          option: { points: 1, retreatHexes: 1, lossPoints: 0 },
+        },
+      },
+      composition: { ...base.composition, attackerIds: ['a1', 'a2'] },
+    }
+    const units = [
+      { ...unit({ id: 'a1', steps: 3, printedSteps: 3 }), hex: { col: 36, row: 13 }, dg: true },
+      { ...unit({ id: 'a2', attack: 10 }), hex: { col: 37, row: 13 }, dg: true },
+      defenderUnit({ id: 'd1' }),
+    ]
+    const retreat = unwrap(
+      resolveRetreats(state, {
+        units,
+        paths: [
+          { unitId: 'a1', path: [{ col: 36, row: 12 }] },
+          { unitId: 'a2', path: [{ col: 37, row: 12 }] },
+        ],
+        // 两个落点都在敌方 ZOC 内，且两枚起撤时都已 DG ⇒ 两堆叠各触发 1 点
+        facts: retreatFacts({ inEnemyZocAt: (hex) => hex.row === 12 }),
+      }),
+    )
+    expect(retreat.extraLoss).toEqual({
+      points: 2,
+      groups: [
+        { unitIds: ['a1'], hex: { col: 36, row: 13 } },
+        { unitIds: ['a2'], hex: { col: 37, row: 13 } },
+      ],
+    })
+  })
+
+  it('9.12e：9.12a 第 2 格才 DG、第 3 格进 ZOC ⇒ 仍触发额外损失，且候选非空（取撤退后的 DG 单位）', () => {
+    const { state, units } = atRetreatStep()
+    const withThree = {
+      ...state,
+      resolution: {
+        ...state.resolution,
+        defender: {
+          ...state.resolution.defender,
+          option: { points: 3, retreatHexes: 3, lossPoints: 0 },
+        },
+      },
+    }
+    const retreat = unwrap(
+      resolveRetreats(withThree, {
+        units,
+        paths: [
+          { unitId: 'a1', path: [{ col: 36, row: 12 }] },
+          {
+            unitId: 'd1',
+            path: [
+              { col: 36, row: 15 },
+              { col: 36, row: 16 },
+              { col: 36, row: 17 },
+            ],
+          },
+        ],
+        // 只有第 3 格在 ZOC：第 2 格先按 9.12a 拿到 DG ⇒ 第 3 格属于「进 ZOC 前已 DG」
+        facts: retreatFacts({ inEnemyZocAt: (hex) => hex.row === 17 }),
+      }),
+    )
+    expect(retreat.extraLoss).toEqual({
+      points: 1,
+      groups: [{ unitIds: ['d1'], hex: DEFENDER_HEX }],
+    })
   })
 
   it('9.12e：撤退进入敌方 ZOC 时，与该格同格的友方战斗单位一并 DG', () => {
@@ -1114,7 +1194,7 @@ describe('9.12 撤退方向：完整撤退距离、DG 与敌方 ZOC', () => {
       }),
     )
     expect(retreat.patches).toContainEqual({ unitId: 'bystander', dg: true })
-    expect(retreat.extraLoss).toEqual({ points: 0, eligibleUnitIds: [] })
+    expect(retreat.extraLoss).toEqual({ points: 0, groups: [] })
   })
 
   it('9.12：落点与起撤格的**直线距离**必须等于撤退格数（等长但落点不对的之字形路径被拒）', () => {

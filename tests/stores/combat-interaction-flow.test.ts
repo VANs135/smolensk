@@ -777,13 +777,15 @@ describe('C6 9.2 九步流程：顺序推进', () => {
     const preview = store.combatExtraLossPreview
     expect(preview).not.toBeNull()
     expect(preview!.points).toBe(1)
+    // 9.12e：守方一个防御格＝一个堆叠 ⇒ 只有一组候选
+    expect(preview!.groups).toHaveLength(1)
     expect(preview!.choices.map((choice) => choice.unit.instanceId).sort()).toEqual(['d1', 'd2'])
     // 未选时与引擎仲裁同口径：第一枚为默认
     expect(preview!.choices.find((choice) => choice.unit.instanceId === 'd1')!.selected).toBe(true)
 
     // 改选第二枚 ⇒ 写入玩家意图
     expect(store.chooseExtraLossTaker('d2')).toBe(true)
-    expect(store.combatInputs.extraLossTakerId).toBe('d2')
+    expect(store.combatInputs.extraLossTakerIds).toEqual(['d2'])
 
     const before = new Map(
       ['d1', 'd2'].map((id) => [id, store.units.find((unit) => unit.instanceId === id)!.steps]),

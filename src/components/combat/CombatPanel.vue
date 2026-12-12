@@ -973,25 +973,29 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
                 只有必被消灭的落点
               </span>
             </div>
-            <!-- 9.12e：撤退堆叠在进入敌方 ZOC 前已有 DG ⇒ 额外 1 点损失的承受者由拥有者选 -->
-            <div v-if="canEditRetreatPlan && extraLossPreview !== null" class="row">
-              <span class="warn num">
-                额外损失 {{ extraLossPreview.points }} 点：由谁承受
-                <RuleTip rule="9.12e">
-                  撤退堆叠在进入敌方 ZOC 前已有 DG ⇒ 额外损失 1 点军力；承受者由拥有者从撤退中的 DG
-                  单位里选。
-                </RuleTip>
-              </span>
-              <BaseButton
-                v-for="choice in extraLossPreview.choices"
-                :key="choice.unit.instanceId"
-                :variant="choice.selected ? 'primary' : 'secondary'"
-                size="sm"
-                @click="workbench.chooseExtraLossTaker(choice.unit.instanceId)"
-              >
-                {{ choice.selected ? '✓ ' : '' }}{{ choice.unit.name }}
-              </BaseButton>
-            </div>
+            <!-- 9.12e：每个触发额外损失的撤退堆叠各 1 点（4.8：堆叠＝同一格）⇒ 逐堆叠选承受者 -->
+            <template v-if="canEditRetreatPlan && extraLossPreview !== null">
+              <div v-for="group in extraLossPreview.groups" :key="group.index" class="row">
+                <span class="warn num">
+                  额外损失 1 点{{
+                    extraLossPreview.groups.length > 1 ? `（${hexLabel(group.hex)} 那一堆）` : ''
+                  }}：由谁承受
+                  <RuleTip rule="9.12e">
+                    撤退堆叠在进入敌方 ZOC 前已有 DG ⇒ 该堆叠额外损失 1 点军力；承受者由拥有者从该
+                    堆叠撤退中的 DG 单位里选（分开撤退时每个堆叠各 1 点）。
+                  </RuleTip>
+                </span>
+                <BaseButton
+                  v-for="choice in group.choices"
+                  :key="choice.unit.instanceId"
+                  :variant="choice.selected ? 'primary' : 'secondary'"
+                  size="sm"
+                  @click="workbench.chooseExtraLossTaker(choice.unit.instanceId)"
+                >
+                  {{ choice.selected ? '✓ ' : '' }}{{ choice.unit.name }}
+                </BaseButton>
+              </div>
+            </template>
             <!-- 9.12d：跟随者并入候选按钮（已选的显示 ✓），不再另起一份只读名单 -->
             <div v-if="canEditRetreatPlan && tagalongCandidates.length > 0" class="row">
               <BaseButton

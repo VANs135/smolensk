@@ -51,7 +51,7 @@ export interface CombatInputs {
    * 旧存档没有该字段 ⇒ 读取方一律按 `?? []` 处理。
    */
   retreatExtraIds?: string[]
-  /** 9.12e：额外 1 点军力损失的承受者（从候选 DG 单位中选） */
+  /** 9.12e：额外军力损失的承受者（**按撤退堆叠逐项**：第 i 项＝第 i 个触发损失的堆叠） */
   /** 9.11a（批 F 切片 2）：把"多受的那一点"改派给这一枚（null＝按规范分配） */
   lossTakerId: string | null
   /**
@@ -65,7 +65,14 @@ export interface CombatInputs {
    * 合法性仍由引擎 `validateBattleLossAllocation` 判（本字段只是玩家意图）。
    */
   forcedLossAllocation: Record<string, number>
-  extraLossTakerId: string | null
+  /**
+   * 9.12e：额外损失（每点 1 点军力）的承受者，**按撤退堆叠逐项**
+   *
+   * 第 i 项对应引擎 `extraLoss.groups[i]`（同一方可能有多个堆叠各触发 1 点，如攻方多格
+   * 进攻后分开撤退）；每项只能从**该堆叠**的候选里选，缺省＝该组第一枚。
+   * 旧存档没有该字段 ⇒ 读取方一律按 `?? []` 处理。
+   */
+  extraLossTakerIds?: string[]
 
   /** 9.12g：战后推进单位 id（常规战斗可空＝不推进） */
   advanceUnitIds: string[]
@@ -102,7 +109,7 @@ export function createCombatInputs(): CombatInputs {
     retreatExtraIds: [],
     lossTakerId: null,
     forcedLossAllocation: {},
-    extraLossTakerId: null,
+    extraLossTakerIds: [],
     advanceUnitIds: [],
   }
 }

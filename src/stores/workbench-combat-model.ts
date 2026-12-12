@@ -1048,6 +1048,13 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
    */
   const combatExtraLossPreview = computed<{
     points: number
+    /** 逐堆叠的候选组：第 i 组对应引擎 `extraLoss.groups[i]`（同一方可有多个堆叠各 1 点） */
+    groups: {
+      index: number
+      hex: { col: number; row: number }
+      choices: { unit: ConsoleUnit; selected: boolean }[]
+    }[]
+    /** 所有组的候选并集（AI 快照 / 培训候选仍按平面列表读） */
     choices: { unit: ConsoleUnit; selected: boolean }[]
   } | null>(() => {
     const state = combatState.value
@@ -1058,26 +1065,37 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
     const outcome = resolveRetreats(state, input)
     if (!outcome.ok) return null
     const extra = outcome.data.extraLoss
-    if (extra.points <= 0 || extra.eligibleUnitIds.length === 0) return null
-    const chosen = combatInputs.value.extraLossTakerId
-    // 没选 / 选的已不在候选里 ⇒ 与确认时的仲裁同口径：落在第一枚
-    const effective =
-      chosen !== null && extra.eligibleUnitIds.includes(chosen) ? chosen : extra.eligibleUnitIds[0]!
-    return {
-      points: extra.points,
-      choices: extra.eligibleUnitIds.flatMap((id) => {
+    if (extra.points <= 0 || extra.groups.length === 0) return null
+    const picks = combatInputs.value.extraLossTakerIds ?? []
+    const choicesOf = (index: number, ids: readonly string[]) => {
+      const chosen = picks[index]
+      // 没选 / 选的已不在该组候选里 ⇒ 与确认时的仲裁同口径：落在该组第一枚
+      const effective = chosen !== undefined && ids.includes(chosen) ? chosen : ids[0]!
+      return ids.flatMap((id) => {
         const unit = units.value.find((item) => item.instanceId === id)
         return unit === undefined ? [] : [{ unit, selected: id === effective }]
-      }),
+      })
     }
+    const groups = extra.groups.map((group, index) => ({
+      index,
+      hex: { ...group.hex },
+      choices: choicesOf(index, group.unitIds),
+    }))
+    return { points: extra.points, groups, choices: groups.flatMap((group) => group.choices) }
   })
 
   /** 9.12e：点选额外损失的承受者（只写玩家意图；候选以预演为界，最终由引擎仲裁） */
   function chooseExtraLossTaker(unitId: string): boolean {
     const preview = combatExtraLossPreview.value
     if (preview === null) return false
-    if (!preview.choices.some((choice) => choice.unit.instanceId === unitId)) return false
-    combatInputs.value = { ...combatInputs.value, extraLossTakerId: unitId }
+    // 一个单位只可能属于一个堆叠 ⇒ 找到它所在的那一组，按组写入
+    const group = preview.groups.find((item) =>
+      item.choices.some((choice) => choice.unit.instanceId === unitId),
+    )
+    if (group === undefined) return false
+    const picks = [...(combatInputs.value.extraLossTakerIds ?? [])]
+    picks[group.index] = unitId
+    combatInputs.value = { ...combatInputs.value, extraLossTakerIds: picks }
     return true
   }
 

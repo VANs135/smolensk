@@ -1099,13 +1099,14 @@ export function resolveRetreats(
   patches: CombatUnitPatch[]
   results: RetreatResult[]
   /**
-   * 9.12e：撤退堆叠的额外军力损失
+   * 9.12e：撤退堆叠的额外军力损失（**按堆叠**计；通规 4.8：堆叠＝同一格内的单位）
    *
    * 「如果撤退的堆叠中有任何单位在进入敌方 ZOC **之前**是 DG 的，则该堆叠损失**一点**军力
-   *   （由拥有者玩家从撤退中的 DG 单位中选择承受损失）」——故损失归属是玩家的选择，
-   *   本函数只报「该由哪些单位中选」与「共几点」，实际落盘由状态层按玩家选择写入。
+   *   （由拥有者玩家从撤退中的 DG 单位中选择承受损失）」——每个撤退堆叠各至多 1 点。
+   *   攻方多格进攻后分开撤退＝多个堆叠（9.12c 允许分开撤退），故点数可以 ≥ 2。
+   *   本函数只报「每一点由哪些单位中选」，实际落盘由状态层按玩家选择写入。
    */
-  extraLoss: { points: number; eligibleUnitIds: string[] }
+  extraLoss: { points: number; groups: { unitIds: string[]; hex: HexRef }[] }
   /**
    * 9.12：**点名要撤退、但已无存活参战单位**的一方
    *
@@ -1158,7 +1159,7 @@ export function resolveRetreats(
       },
       patches: [],
       results: [],
-      extraLoss: { points: 0, eligibleUnitIds: [] },
+      extraLoss: { points: 0, groups: [] },
       skipped,
     })
   }
@@ -1166,8 +1167,8 @@ export function resolveRetreats(
   const patches: CombatUnitPatch[] = []
   const results: RetreatResult[] = []
   const records: CombatRetreatRecord[] = []
-  const eligibleUnitIds: string[] = []
-  let extraLossPoints = 0
+  /** 9.12e：每个触发额外损失的撤退堆叠一项（组内＝该堆叠的候选承受者；`hex`＝该堆叠起始格） */
+  const extraLossGroups: { unitIds: string[]; hex: HexRef }[] = []
 
   for (const side of retreatingSides) {
     const required = side === 'attacker' ? state.resolution.attacker : state.resolution.defender
@@ -1311,41 +1312,65 @@ export function resolveRetreats(
     }
 
     if (stackUnits.length === 0) continue
-    const stack = resolveStackRetreat({
-      units: stackUnits,
-      paths: resolvedPaths,
-      facts: input.facts,
-      distance,
-    })
-    if (stack.extraLoss > 0) {
-      extraLossPoints += stack.extraLoss
-      // 9.12e：承受者只能在「撤退中的、进入 ZOC 前已是 DG 的」单位里选
-      eligibleUnitIds.push(...stackUnits.filter((unit) => unit.dg).map((unit) => unit.id))
+    /*
+     * 9.12e 的额外损失是**堆叠级**的：通规 4.8 定义「堆叠＝同一格内的单位」，而 9.12c 允许
+     * 把单位分开撤退 ⇒ 按**起始格**分组，各组（堆叠）各自至多 1 点。攻方多格进攻后分开
+     * 撤退＝多个堆叠，故整方点数可以 > 1。
+     */
+    const byStartHex = new Map<string, typeof stackUnits>()
+    for (const unit of stackUnits) {
+      const key = `${unit.hex.col},${unit.hex.row}`
+      const bucket = byStartHex.get(key)
+      if (bucket === undefined) byStartHex.set(key, [unit])
+      else bucket.push(unit)
     }
-    for (const result of stack.results) {
-      results.push(result)
-      const walkedPath = input.paths.find((item) => item.unitId === result.unitId)?.path
-      records.push({
-        unitId: result.unitId,
-        hex: result.hex,
-        destroyed: result.destroyed,
-        gainsDg: result.gainsDg,
-        dgCompanions: result.dgCompanions,
-        fullRetreatDistanceMet: result.fullRetreatDistanceMet,
-        ...(result.destroyed || walkedPath === undefined ? {} : { path: [...walkedPath] }),
-      })
-      patches.push(
-        result.destroyed
-          ? { unitId: result.unitId, steps: 0 }
-          : {
-              unitId: result.unitId,
-              hex: result.hex!,
-              ...(result.gainsDg ? { dg: true as const } : {}),
-            },
+    for (const group of byStartHex.values()) {
+      const groupPaths = resolvedPaths.filter((item) =>
+        group.some((unit) => unit.id === item.unitId),
       )
-      // 9.12e：与撤退单位「恰好」同格的友方战斗单位一并 DG
-      for (const companion of result.dgCompanions) {
-        patches.push({ unitId: companion, dg: true })
+      const stack = resolveStackRetreat({
+        units: group,
+        paths: groupPaths,
+        facts: input.facts,
+        distance,
+      })
+      if (stack.extraLoss > 0) {
+        /*
+         * 9.12e：承受者从「撤退中的 DG 单位」里选 —— 取该堆叠**撤退结束后**仍 DG 且未被消灭者。
+         * 触发条件仍是「进 ZOC 前已 DG」（含 9.12a 第 2 格 DG 之后再进 ZOC 的情形）；若候选只按
+         * 「起撤时已 DG」取，上述情形会出现空候选 ⇒ 损失无人承受。
+         */
+        const takerIds = stack.results
+          .filter((result) => !result.destroyed && result.gainsDg)
+          .map((result) => result.unitId)
+        if (takerIds.length > 0)
+          extraLossGroups.push({ unitIds: takerIds, hex: { ...group[0]!.hex } })
+      }
+      for (const result of stack.results) {
+        results.push(result)
+        const walkedPath = input.paths.find((item) => item.unitId === result.unitId)?.path
+        records.push({
+          unitId: result.unitId,
+          hex: result.hex,
+          destroyed: result.destroyed,
+          gainsDg: result.gainsDg,
+          dgCompanions: result.dgCompanions,
+          fullRetreatDistanceMet: result.fullRetreatDistanceMet,
+          ...(result.destroyed || walkedPath === undefined ? {} : { path: [...walkedPath] }),
+        })
+        patches.push(
+          result.destroyed
+            ? { unitId: result.unitId, steps: 0 }
+            : {
+                unitId: result.unitId,
+                hex: result.hex!,
+                ...(result.gainsDg ? { dg: true as const } : {}),
+              },
+        )
+        // 9.12e：与撤退单位「恰好」同格的友方战斗单位一并 DG
+        for (const companion of result.dgCompanions) {
+          patches.push({ unitId: companion, dg: true })
+        }
       }
     }
   }
@@ -1373,7 +1398,7 @@ export function resolveRetreats(
     },
     patches,
     results,
-    extraLoss: { points: extraLossPoints, eligibleUnitIds: [...new Set(eligibleUnitIds)] },
+    extraLoss: { points: extraLossGroups.length, groups: extraLossGroups },
     skipped,
   })
 }
