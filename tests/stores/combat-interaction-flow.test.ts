@@ -621,7 +621,7 @@ describe('C6 9.2 九步流程：顺序推进', () => {
     expect(store.combatState!.step).toBe('losses')
   })
 
-  it('9.12d：未参战战斗单位可加入撤退并随堆叠一起落地（同一条路径）', () => {
+  it('9.12d：未参战战斗单位可加入撤退，且**落点由玩家自己选**（不绑任何宿主）', () => {
     setupBattle(store)
     driveToResolution(store)
     driveResolution(store)
@@ -642,18 +642,27 @@ describe('C6 9.2 九步流程：顺序推进', () => {
       (item) => item.unit.instanceId === extra.instanceId,
     )
     expect(candidate).toBeDefined()
-    expect(candidate!.hostId).toBe(host.unitId)
 
     store.toggleCombatTagalong(extra.instanceId)
     expect(store.combatTagalongIds).toContain(extra.instanceId)
-    // 点它的落点（第一个合法落点）给宿主，跟随者自动沿用
-    const destination = host.destinations[0]!
-    expect(store.setRetreatDestinationNow(host.unitId, destination.hex)).toBe(true)
-    for (const other of plan.units) {
-      if (other.unitId === host.unitId) continue
-      expect(store.setRetreatDestinationNow(other.unitId, other.destinations[0]!.hex)).toBe(true)
-    }
-    // 攻方先选完才轮到守方：把其余各方也选齐
+    // 9.12d/9.12c：跟随者成为**独立落点行**，玩家自己给它选落点
+    const joinRow = () =>
+      store.combatRetreatPlans
+        .flatMap((sidePlan) => sidePlan.units)
+        .find((row) => row.unitId === extra.instanceId)
+    expect(joinRow()?.tagalong).toBe(true)
+    expect(joinRow()!.destinations.length).toBeGreaterThan(0)
+
+    // 故意选一个与宿主**不同**的落点：跟随者不该被抄成宿主的路径
+    const ownDestination =
+      joinRow()!.destinations.find(
+        (item) =>
+          item.hex.col !== host.destinations[0]!.hex.col ||
+          item.hex.row !== host.destinations[0]!.hex.row,
+      ) ?? joinRow()!.destinations[0]!
+    expect(store.setRetreatDestinationNow(host.unitId, host.destinations[0]!.hex)).toBe(true)
+    expect(store.setRetreatDestinationNow(extra.instanceId, ownDestination.hex)).toBe(true)
+    // 其余各方也选齐
     for (const sidePlan of store.combatRetreatPlans) {
       for (const row of sidePlan.units) {
         if (row.chosen !== null) continue
@@ -661,9 +670,9 @@ describe('C6 9.2 九步流程：顺序推进', () => {
       }
     }
     expect(store.confirmCombatRetreats()).toBe(true)
-    // 9.12c/9.12d：跟随者与宿主落在同一格
+    // 跟随者落在**玩家给它选的**那一格
     expect(store.units.find((unit) => unit.instanceId === extra.instanceId)!.hex).toEqual(
-      destination.hex,
+      ownDestination.hex,
     )
   })
 

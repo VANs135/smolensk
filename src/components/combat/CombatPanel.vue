@@ -946,7 +946,8 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
                 @click="pickRetreatUnit(row.unitId)"
                 @contextmenu.prevent="openUnitContext(row.unitId, $event)"
               >
-                {{ row.label }} @ {{ hexLabel(row.from) }}
+                {{ row.label }}{{ row.tagalong === true ? '（跟随）' : '' }} @
+                {{ hexLabel(row.from) }}
               </BaseButton>
               <span class="num">
                 落点：{{ row.chosen === null ? '（未选）' : hexLabel(row.chosen) }}
@@ -1006,9 +1007,17 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
                 @click="workbench.toggleCombatTagalong(item.unit.instanceId)"
               >
                 {{ workbench.combatTagalongIds.includes(item.unit.instanceId) ? '✓ ' : ''
-                }}{{ item.unit.name }}（随 {{ item.hostLabel }}）
+                }}{{ item.unit.name }}（9.12d 加入）
               </BaseButton>
             </div>
+            <!-- 9.12d：加入后无合法落点 ⇒ 不能撤（取消加入即留在原格），不得放行确认 -->
+            <p
+              v-for="item in retreatPlan.tagalongs.filter((entry) => !entry.joinable)"
+              :key="`no-landing-${item.unitId}`"
+              class="warn num"
+            >
+              {{ item.label }} 无合法撤退落点，不能加入（取消勾选即留在原格）
+            </p>
           </template>
           <p v-else class="muted">对方正在选择撤退落点…</p>
         </template>

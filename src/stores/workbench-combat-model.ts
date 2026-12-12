@@ -86,18 +86,25 @@ export interface CombatRetreatUnitPlan {
    * ⇒ 第 9 步不再要求点落点，确认后按「无合法落点 ⇒ 消灭」兜底（界面必须红字明示）。
    */
   noLanding?: boolean
+  /**
+   * 9.12d：本行是**加入撤退的跟随者**（未参战战斗单位 / 编内卡车），不是参战者
+   *
+   * 跟随者与参战者一样**各选各的落点**：9.12d 只规定「可以在它们所在格中加入撤退」，
+   * 没有规定必须跟着哪一枚走；9.12c「双方玩家分别撤退自己的单位」⇒ 逐格方向由拥有者选。
+   */
+  tagalong?: boolean
 }
 /**
- * W7 C16 + 9.12d：跟随撤退者（随其同格的主撤退单位一起撤）
+ * W7 C16 + 9.12d：已点选「加入撤退」的跟随者
  *
- * 界面只做展示：路径自动沿用宿主的（9.12c「以一整个堆叠进行撤退」），故无「chosen」。
+ * 9.12d 只说「可以在它们所在格中加入撤退」；9.12c 把撤退交给拥有者逐格执行，
+ * 故跟随者的落点与路径同样由玩家选（本项只做名单与可用性展示，落点行见 `units`）。
  */
 export interface CombatRetreatTagalongPlan {
   unitId: string
   label: string
-  /** 宿主（同格的主撤退单位） */
-  hostId: string
-  hostLabel: string
+  /** 该跟随者是否有合法撤退落点（无 ⇒ 不能加入，面板红字要求取消加入） */
+  joinable: boolean
 }
 /**
  * W7 C16：**一方**的撤退落点规划（9.12c：双方各自撤自己的单位；攻方先、守方后）
@@ -655,12 +662,10 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
    *   ① 与该方某一**参战撤退单位同格**；② 不是参战者本人；③ 是战斗单位或编内卡车
    *   （`canJoinRetreat`，其余非战斗单位必须留在原格）。
    */
-  const combatTagalongCandidates = computed<
-    { unit: ConsoleUnit; side: CombatRole; hostId: string; hostLabel: string }[]
-  >(() => {
+  const combatTagalongCandidates = computed<{ unit: ConsoleUnit; side: CombatRole }[]>(() => {
     const state = combatState.value
     if (state === null) return []
-    const out: { unit: ConsoleUnit; side: CombatRole; hostId: string; hostLabel: string }[] = []
+    const out: { unit: ConsoleUnit; side: CombatRole }[] = []
     for (const side of ['attacker', 'defender'] as const) {
       if (!needsRetreat(state, side)) continue
       // 9.12 以单位为对象：军力归零/已进死亡堆的参战者不再是「可动作对象」
@@ -675,7 +680,7 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
           (item) => item.hex.col === unit.hex.col && item.hex.row === unit.hex.row,
         )
         if (host === undefined) continue
-        out.push({ unit, side, hostId: host.instanceId, hostLabel: host.name })
+        out.push({ unit, side })
       }
     }
     return out
@@ -693,11 +698,7 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
       return
     }
     combatTagalongIds.value = [...combatTagalongIds.value, unitId]
-    pushLog(
-      'info',
-      `${candidate.unit.name} 加入撤退（9.12d：与 ${candidate.hostLabel} 同格，随该堆叠一起撤）`,
-      '9.12d',
-    )
+    pushLog('info', `${candidate.unit.name} 加入撤退（9.12d：在所在格加入；落点由玩家选）`, '9.12d')
   }
 
   /** C6：撤退事实（9.12/9.12b/9.12e/9.12f；注入引擎） */
@@ -894,6 +895,44 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
       const safe: HexRef[] = []
       const zoc: HexRef[] = []
       const doomed: HexRef[] = []
+      /*
+       * 9.12d：加入撤退的跟随者（未参战战斗单位 / 编内卡车）**也是独立的落点行**。
+       * 9.12d 只说「可以在它们所在格中加入撤退」，没有规定必须跟着哪一枚主撤退单位走；
+       * 9.12c 把逐格方向交给拥有者玩家 ⇒ 跟随者的落点/路径由玩家自己选，不和任何宿主绑定。
+       */
+      const tagalongs: CombatRetreatTagalongPlan[] = combatTagalongIds.value.flatMap((id) => {
+        const candidate = combatTagalongCandidates.value.find(
+          (item) => item.unit.instanceId === id && item.side === side,
+        )
+        if (candidate === undefined) return []
+        const unit = candidate.unit
+        if (unit.steps <= 0) return []
+        const escaped = combatInputs.value.retreatPaths[unit.instanceId] ?? ''
+        const chosen = parseHexPath(escaped)
+        const destinations = planRetreatDestinations({
+          from: unit.hex,
+          distance,
+          mobility: effectiveMobilityOf(unit),
+          side: unit.side,
+          facts: combatRetreatFacts.value,
+          immobile: combatRetreatFacts.value.immobile(unit.instanceId),
+          strat: unit.mode.mode === 'strat',
+          dg: unit.mode.dg === true,
+          unitId: unit.instanceId,
+        })
+        const joinable = destinations.length > 0
+        if (joinable) {
+          rows.push({
+            unitId: unit.instanceId,
+            label: unit.name,
+            from: { col: unit.hex.col, row: unit.hex.row },
+            chosen: chosen.length > 0 ? chosen[chosen.length - 1]! : null,
+            destinations,
+            tagalong: true,
+          })
+        }
+        return [{ unitId: unit.instanceId, label: unit.name, joinable }]
+      })
       for (const row of rows) {
         for (const destination of row.destinations) {
           const bucket =
@@ -905,28 +944,15 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
           if (!bucket.some((hex) => sameHex(hex, destination.hex))) bucket.push(destination.hex)
         }
       }
-      // 9.12d：跟随者（随其同格宿主一起撤；路径自动沿用宿主）
-      const tagalongs: CombatRetreatTagalongPlan[] = combatTagalongIds.value.flatMap((id) => {
-        const candidate = combatTagalongCandidates.value.find(
-          (item) => item.unit.instanceId === id && item.side === side,
-        )
-        return candidate === undefined
-          ? []
-          : [
-              {
-                unitId: candidate.unit.instanceId,
-                label: candidate.unit.name,
-                hostId: candidate.hostId,
-                hostLabel: candidate.hostLabel,
-              },
-            ]
-      })
       plans.push({
         side,
         distance,
         units: rows,
         tagalongs,
-        complete: rows.every((row) => row.chosen !== null || row.noLanding === true),
+        complete:
+          rows.every((row) => row.chosen !== null || row.noLanding === true) &&
+          // 9.12d：跟随者无合法落点 ⇒ 不能加入（取消勾选即留在原格），不得放行确认
+          tagalongs.every((item) => item.joinable),
         safe,
         zoc,
         doomed,

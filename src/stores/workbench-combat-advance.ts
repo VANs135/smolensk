@@ -318,7 +318,7 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     if (combatTagalongIds.value.length > 0) {
       pushLog(
         'info',
-        `9.12d 跟随撤退：${combatTagalongIds.value.map(nameOf).join('、')} 随其所在堆叠一起撤退`,
+        `9.12d 跟随撤退：${combatTagalongIds.value.map(nameOf).join('、')} 在所在格加入（落点由玩家各选）`,
         '9.12d',
       )
     }

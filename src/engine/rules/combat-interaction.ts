@@ -1239,7 +1239,11 @@ export function resolveRetreats(
         strat: view.mode === 'strat',
       })
     }
-    // 跟随者与该格的主撤退单位走同一条路径（9.12c「以一整个堆叠进行撤退」）
+    /*
+     * 跟随者与参战者同处一堆：9.12d 只规定「可以在它们所在格中加入撤退」，谁也没规定它必须
+     * 跟着哪一枚走；9.12c 的逐格方向由拥有者玩家定 ⇒ 调用方给了它的路径就按那条走（下面逐条
+     * 校验 9.12 的格数/重复/终点距离），没给才退回「与本格主撤退单位同路」。
+     */
     const stackUnits = [...liveUnits, ...joiners]
     const resolvedPaths: { unitId: string; path: readonly HexRef[] }[] = [
       ...input.paths.filter((item) => liveUnits.some((unit) => unit.id === item.unitId)),

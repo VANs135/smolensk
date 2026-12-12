@@ -1514,7 +1514,7 @@ export const useMapViewStore = defineStore('mapView', () => {
       plan.doomed.length > 0 ? ` · 暗红点线＝选了会被消灭（${plan.doomed.length} 格）` : ''
     const tagalongs =
       plan.tagalongs.length > 0
-        ? ` · 跟随：${plan.tagalongs.map((item) => item.label).join('、')}（9.12d）`
+        ? ` · 跟随：${plan.tagalongs.map((item) => item.label).join('、')}（9.12d，各自选落点）`
         : ''
     return `9.12 撤退：${side}撤 ${plan.distance} 格 · 正在选 ${
       unit === null ? '—' : unit.label
