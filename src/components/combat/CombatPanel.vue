@@ -162,6 +162,27 @@ const canEditRetreatPlan = computed(() => {
   return true
 })
 
+/**
+ * 9.12（用户 2026-12-12）：已选落点的**最优结果**（沿最优路径逐格结算，与确认撤退同源）
+ *
+ * 文字口径：绕开 ZOC / 进 ZOC·DG（9.12e）/ 堆叠再损 1 点 / 被消灭。
+ */
+function retreatOutcomeLabel(row: (typeof retreatRows.value)[number]): string {
+  const chosen = row.chosen
+  if (chosen === null) return ''
+  const destination = row.destinations.find(
+    (item) => item.hex.col === chosen.col && item.hex.row === chosen.row,
+  )
+  if (destination === undefined) return ''
+  const { outcome } = destination
+  if (outcome.destroyed) return '结果：被消灭'
+  const parts: string[] = []
+  if (outcome.zocEntries > 0) parts.push('进 ZOC·DG')
+  if (outcome.extraLoss > 0) parts.push('堆叠再损 1 点')
+  if (parts.length === 0) parts.push('绕开 ZOC')
+  return `结果：${parts.join(' · ')}`
+}
+
 function pickRetreatUnit(unitId: string): void {
   if (!canEditRetreatPlan.value) return
   mapView.setRetreatUnit(unitId)
@@ -929,6 +950,14 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
               </BaseButton>
               <span class="num">
                 落点：{{ row.chosen === null ? '（未选）' : hexLabel(row.chosen) }}
+              </span>
+              <!-- 9.12：到该落点的最优结果（与结算同源；进 ZOC 会 DG、已 DG 再损 1 点） -->
+              <span
+                v-if="retreatOutcomeLabel(row) !== ''"
+                class="num"
+                :class="{ warn: retreatOutcomeLabel(row).includes('再损') }"
+              >
+                {{ retreatOutcomeLabel(row) }}
               </span>
               <!-- 9.12（C1）：不可通行格排除后无落点 ⇒ 允许确认，但必须明示消灭后果 -->
               <span v-if="row.noLanding === true" class="warn num">

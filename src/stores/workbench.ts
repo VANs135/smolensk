@@ -2803,7 +2803,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       pushLog(
         'info',
         `${row.label} 撤退至 ${hexLabel(hex)}（${plan.distance} 格）` +
-          (destination.inEnemyZoc ? '；该格在敌方 ZOC 内 ⇒ 进入即 DG（9.12e）' : ''),
+          // 用户 2026-12-12：写的是「到该落点的最优结果」，与确认撤退的结算同源
+          (destination.outcome.destroyed
+            ? '；⇒ 该单位被消灭'
+            : (destination.outcome.zocEntries > 0 ? '；路径进入敌方 ZOC ⇒ DG（9.12e）' : '') +
+              (destination.outcome.extraLoss > 0 ? '；进 ZOC 前已 DG ⇒ 堆叠再损 1 点军力' : '')),
         '9.12',
       )
       return true

@@ -246,6 +246,8 @@ export interface AiCombatSnapshot {
       hex: AiHex
       forcedDestruction: boolean
       inEnemyZoc: boolean
+      /** 9.12e：到该格的最优路径进入敌方 ZOC 的格数（0＝可绕开；`inEnemyZoc` 只看落点） */
+      zocEntries?: number
       path: readonly AiHex[]
     }[]
   }[]
@@ -1091,13 +1093,20 @@ function pickRetreatDestination(
     hex: AiHex
     forcedDestruction: boolean
     inEnemyZoc: boolean
+    /** 9.12e：最优路径进敌方 ZOC 的格数（0＝绕开；缺省按落点是否在 ZOC 估） */
+    zocEntries?: number
     path: readonly AiHex[]
   }[],
   enemyHexes: readonly AiHex[] = [],
   anchorHexes: readonly AiHex[] = [],
 ): readonly AiHex[] | null {
-  const rank = (item: { forcedDestruction: boolean; inEnemyZoc: boolean }): number =>
-    item.forcedDestruction ? 2 : item.inEnemyZoc ? 1 : 0
+  // 9.12e 的 DG 取决于**路径**是否进 ZOC，故按 `zocEntries` 分档（`inEnemyZoc` 只看落点）
+  const rank = (item: {
+    forcedDestruction: boolean
+    inEnemyZoc: boolean
+    zocEntries?: number
+  }): number =>
+    item.forcedDestruction ? 2 : (item.zocEntries ?? (item.inEnemyZoc ? 1 : 0)) > 0 ? 1 : 0
   /*
    * 姿态档只在有 anchor 时参与比较：空 anchor 两边都是 Infinity，相减会得 NaN，
    * 排序比较器返回 NaN 时顺序未定义（不能靠它"什么都不做"）。

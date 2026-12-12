@@ -238,8 +238,9 @@ export interface MovementOverlay {
   /**
    * 9.12 撤退落点（W7 C16：战斗收尾的「就在地图上选撤退格」）
    *
-   * 分两组画：`safe`＝不在敌方未抵消 ZOC 内的落点，`zoc`＝在 ZOC 内（9.12e：进入即 DG）。
-   * 数据来自 `engine/rules/battle.ts#planRetreatDestinations`。
+   * 分两组画：`safe`＝走**最优路径**可绕开敌方未抵消 ZOC 的落点，`zoc`＝最优也必须进 ZOC
+   * （9.12e：进入即 DG；此前已 DG 再损 1 点）。分档取自 `RetreatDestinationPlan.outcome`，
+   * 与确认撤退的逐格结算是同一份判定；数据来自 `engine/rules/battle.ts#planRetreatDestinations`。
    */
   retreat?: RetreatOverlay | null
   /**

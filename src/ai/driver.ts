@@ -1513,6 +1513,7 @@ export function snapshotOf(
                   hex: destination.hex,
                   forcedDestruction: destination.forcedDestruction,
                   inEnemyZoc: destination.inEnemyZoc,
+                  zocEntries: destination.outcome.zocEntries,
                   path: destination.path,
                 })),
               })),

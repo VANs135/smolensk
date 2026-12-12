@@ -1509,6 +1509,97 @@ describe('9.12 撤退落点规划：完整撤退距离、路径与 ZOC 分类', 
 })
 
 /**
+ * 9.12 最优路径（用户 2026-12-12）
+ *
+ * 「显示玩家可撤退的落点和到那一个格子最好的结果」：撤退路径由玩家定，玩家必然在规则内取最优，
+ * 故规划器给**最优路径**（先求全程不进敌方 ZOC），并把逐格结算结果放进 `outcome`，
+ * 界面据此上色与报结果，不再按「落点是否在 ZOC」猜。
+ */
+describe('9.12 最优路径：同落点先避开敌方 ZOC，结果逐格结算', () => {
+  /** (36.13) → (36.11) 恰 2 格；唯一的 2 步走法是 36.12 → 36.11 */
+  const from: HexRef = { col: 36, row: 13 }
+  const to: HexRef = { col: 36, row: 11 }
+  const zocHex: HexRef = { col: 36, row: 12 }
+
+  it('绕行：36.12 在 ZOC 内 ⇒ 最优路径改为 3 步之字形（37.13→37.12→36.11），不进 ZOC', () => {
+    // 对照：无 ZOC 时是 2 步直上
+    expect(
+      retreatPathTo({
+        from,
+        to,
+        distance: 2,
+        mobility: 'leg',
+        side: 'axis',
+        facts: retreatFacts(),
+      }),
+    ).toEqual([zocHex, to])
+
+    const facts = retreatFacts({
+      inEnemyZocAt: (hex) => hex.col === zocHex.col && hex.row === zocHex.row,
+    })
+    expect(retreatPathTo({ from, to, distance: 2, mobility: 'leg', side: 'axis', facts })).toEqual([
+      { col: 37, row: 13 },
+      { col: 37, row: 12 },
+      to,
+    ])
+    const plan = planRetreatDestinations({
+      from,
+      distance: 2,
+      mobility: 'leg',
+      side: 'axis',
+      facts,
+    }).find((item) => item.hex.col === to.col && item.hex.row === to.row)
+    expect(plan).toBeDefined()
+    expect(plan!.outcome).toEqual({ destroyed: false, dg: true, extraLoss: 0, zocEntries: 0 })
+    expect(plan!.forcedDestruction).toBe(false)
+    // 9.12a：撤 2 格 ⇒ 进第 2 格即 DG（与是否进 ZOC 无关）
+    expect(plan!.path).toHaveLength(3)
+  })
+
+  it('无法绕行：落点本身在敌方 ZOC ⇒ 最优也必须进 ZOC，DG 且此前已 DG 则堆叠再损 1 点（9.12e）', () => {
+    const one: HexRef = { col: 36, row: 12 }
+    const facts = retreatFacts({
+      inEnemyZocAt: (hex) => hex.col === one.col && hex.row === one.row,
+    })
+    const fresh = planRetreatDestinations({
+      from,
+      distance: 1,
+      mobility: 'leg',
+      side: 'axis',
+      facts,
+    }).find((item) => item.hex.col === one.col && item.hex.row === one.row)
+    expect(fresh?.outcome).toEqual({ destroyed: false, dg: true, extraLoss: 0, zocEntries: 1 })
+
+    const alreadyDg = planRetreatDestinations({
+      from,
+      distance: 1,
+      mobility: 'leg',
+      side: 'axis',
+      facts,
+      dg: true,
+    }).find((item) => item.hex.col === one.col && item.hex.row === one.row)
+    expect(alreadyDg?.outcome).toEqual({ destroyed: false, dg: true, extraLoss: 1, zocEntries: 1 })
+  })
+
+  it('5.8a：能绕开 ZOC 的落点对战略模式单位不再是必死（修前按先找到的路径误判）', () => {
+    const facts = retreatFacts({
+      inEnemyZocAt: (hex) => hex.col === zocHex.col && hex.row === zocHex.row,
+    })
+    const plan = planRetreatDestinations({
+      from,
+      distance: 2,
+      mobility: 'leg',
+      side: 'axis',
+      facts,
+      strat: true,
+    }).find((item) => item.hex.col === to.col && item.hex.row === to.row)
+    expect(plan?.outcome.destroyed).toBe(false)
+    expect(plan?.outcome.zocEntries).toBe(0)
+    expect(plan?.forcedDestruction).toBe(false)
+  })
+})
+
+/**
  * 模式折算进战斗值（B1：5.10b-A / 5.7 / 5.8）
  *
  * 这三条此前**只在模式矩阵里算着、没人用**：`resolveModeStats` 的数值被丢弃，

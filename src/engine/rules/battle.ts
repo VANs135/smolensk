@@ -1199,7 +1199,9 @@ export function resolveStackRetreat(input: {
 export interface RetreatDestinationPlan {
   /** 落点格 */
   hex: HexRef
-  /** 9.12e：该格是否在敌方未抵消 ZOC 内（进入即 DG，且撤退堆叠此前已 DG 时再损失 1 点） */
+  /**
+   * 9.12e：**该格**是否在敌方未抵消 ZOC 内（只看落点本身；路径上是否穿 ZOC 见 `outcome.zocEntries`）
+   */
   inEnemyZoc: boolean
   /** 起始格 → 落点的合法路径（含落点、**不含**起始格；长度＝完整撤退距离） */
   path: HexRef[]
@@ -1212,6 +1214,27 @@ export interface RetreatDestinationPlan {
    * 单独标注，由玩家自负后果。
    */
   forcedDestruction: boolean
+  /**
+   * 到该落点的**最优结果**（用户 2026-12-12：「显示玩家可撤退的落点和到那一个格子最好的结果」）
+   *
+   * 玩家必然在规则内选最优路径 ⇒ `path` 即最优路径，这里给出沿该路径逐格结算的结果：
+   * 9.12a 第 2 格 DG、9.12e 进 ZOC 的 DG / 堆叠额外损失、9.12 / 9.12b / 通规 5.8a 的消灭。
+   * 界面按 `outcome` 上色（而不是只看落点是否在 ZOC），保证「画出来的」与「结算的」同源。
+   */
+  outcome: RetreatDestinationOutcome
+}
+
+/** 到某落点的最优撤退结果（判据与 `resolveRetreat` 同源，不另立一套） */
+export interface RetreatDestinationOutcome {
+  /** 该单位被消灭（原因见 `reason`，含义同 `RetreatResult.reason`） */
+  destroyed: boolean
+  reason?: RetreatDestructionReason
+  /** 撤退结束时处于 DG（9.12a 的第 2 格 / 9.12e 进入敌方 ZOC） */
+  dg: boolean
+  /** 9.12e：进 ZOC 前已 DG ⇒ 撤退堆叠额外损失 1 点军力 */
+  extraLoss: number
+  /** 路径上进入敌方 ZOC 的格数（0＝全程绕开，9.12e 不触发） */
+  zocEntries: number
 }
 
 /**
@@ -1336,6 +1359,9 @@ function monotonePath(input: {
  *     **不会必死**的路径，找不到就返回 null（必死路径由 `planRetreatDestinations` 另行标注）。
  *
  * 走法顺序固定按 `HEX_DIRECTIONS`，故同一输入永远给出同一条路径（可复算、可测试）。
+ * **最优口径**（用户 2026-12-12）：先求全程不进敌方 ZOC 的路径（必要时多走几格绕行），
+ * 求不到才允许进 ZOC —— 撤退路径由玩家定，玩家必然在规则允许范围内取最优；故本函数给出的是
+ * 「到该落点的最优路径」，而非「随便一条合法路径」。
  */
 export function retreatPathTo(input: {
   from: HexRef
@@ -1355,6 +1381,34 @@ export function retreatPathTo(input: {
     facts.outsidePlayArea?.(toHex) !== true &&
     !facts.enemyCombatUnitAt(toHex, input.side) &&
     facts.startOfCombatEnemyCombatUnitAt?.(toHex, input.side) !== true
+  /*
+   * 9.12 路线最优解（用户 2026-12-12）：「显示玩家可撤退的落点和到那一个格子最好的结果」——
+   * 撤退路径本身由玩家定，玩家必然在规则允许范围内取最优 ⇒ 规划器直接给**最优路径**：
+   *   1. 先求**全程不进敌方 ZOC** 的路径（9.12e 的 DG 与堆叠额外损失因此都不发生）；
+   *   2. 求不到（落点本身在 ZOC 内、或 ZOC 封锁了全部走廊）才退回「允许进 ZOC」的路径。
+   * 两种都仍是「不穿当前敌方战斗单位/禁入地形」的合法路径；必死路径由 `planRetreatDestinations`
+   * 另用回退搜索给出，并逐格结算成 `outcome`。
+   */
+  const avoidZoc =
+    facts.inEnemyZocAt(input.to, input.side) === true
+      ? null
+      : (monotonePath({
+          from: input.from,
+          to: input.to,
+          distance: input.distance,
+          passable: (fromHex, toHex) =>
+            passable(fromHex, toHex) && !facts.inEnemyZocAt(toHex, input.side),
+        }) ??
+        simplePathWithin({
+          from: input.from,
+          to: input.to,
+          minLength: input.distance + 1,
+          maxLength: input.distance + RETREAT_PATH_EXTRA_STEPS,
+          passable: (fromHex, toHex) =>
+            passable(fromHex, toHex) && !facts.inEnemyZocAt(toHex, input.side),
+        }))
+  if (avoidZoc !== null) return avoidZoc
+
   const shortest = monotonePath({
     from: input.from,
     to: input.to,
@@ -1378,7 +1432,8 @@ export function retreatPathTo(input: {
  * 玩家点格即选定（`combatInputs.retreatPaths` 需要的就是这里的 `path` 文本）。
  *
  *   · 落点集合＝`hexesWithin(from, distance)` 中**直线距离恰为 distance** 的格（9.12 的完整撤退距离）；
- *   · 逐格先求**不会必死**的路径（`retreatPathTo`，允许之字形延长，见其注释）；
+ *   · 逐格先求**最优路径**（`retreatPathTo`：优先绕开敌方 ZOC，允许之字形延长，见其注释），
+ *     再用 `resolveRetreat` 逐格结算成 `outcome`（界面显示的「到该格最好的结果」就是它）；
  *   · 求不出再求「只避开不可通行格」的回退路径并标 `forcedDestruction: true`：
  *       - 路径必须穿过**当前**敌方战斗单位格或禁入地形 ⇒ 9.12 第三 bullet 消灭该单位；
  *       - 9.12b 不可移动者被迫撤退 ⇒ 直接摧毁；
@@ -1413,6 +1468,14 @@ export function planRetreatDestinations(input: {
    *   并让界面在提示里与 9.12e 的 DG 落点区分开。
    */
   strat?: boolean
+  /**
+   * 该单位当前是否已 DG（默认 false）
+   *
+   * 只影响 `outcome.extraLoss`：9.12e 的「进 ZOC 前已 DG ⇒ 堆叠再损 1 点」。落点与路径不受影响。
+   */
+  dg?: boolean
+  /** 该单位 id（供 `facts.immobile` 判定；省略时只认 `immobile` 入参） */
+  unitId?: string
   /** 可选的额外禁入判据（如落点已被堆叠占满；由调用方给） */
   blocked?: (hex: HexRef) => boolean
 }): RetreatDestinationPlan[] {
@@ -1442,6 +1505,15 @@ export function planRetreatDestinations(input: {
     !sameHex(toHex, input.from) &&
     input.facts.outsidePlayArea?.(toHex) !== true &&
     input.facts.startOfCombatEnemyCombatUnitAt?.(toHex, input.side) !== true
+  /*
+   * 逐格结算用的事实：`outcome` 里的 9.12b 由 `resolveRetreat` 经 `facts.immobile(unit.id)` 判。
+   * 调用方没给 `unitId` 时，实现层对未知 id 的默认值可能是 true（workbench 的 `immobileById`
+   * 就按「查不到即不可移动」）⇒ 这里用入参 `immobile` 覆盖，避免把「不知道是谁」当成不可移动。
+   */
+  const settleFacts: RetreatFacts =
+    input.unitId === undefined
+      ? { ...input.facts, immobile: () => input.immobile === true }
+      : input.facts
   for (const hex of candidates) {
     if (input.blocked?.(hex) === true) continue
     const clean = retreatPathTo({
@@ -1468,14 +1540,38 @@ export function planRetreatDestinations(input: {
         passable: doomedPassable,
       })
     if (path === null) continue
+    /*
+     * 逐格结算（用户 2026-12-12）：与确认撤退走**同一个** `resolveRetreat`，
+     * 界面标出的「到该格最好的结果」＝实际结算所得（9.12a 第 2 格 DG、9.12e 的 DG/额外损失、
+     * 9.12 / 9.12b / 通规 5.8a 的消灭），不再让界面自己按落点猜。
+     */
+    const settled = resolveRetreat({
+      unit: {
+        id: input.unitId ?? 'retreatPlan',
+        side: input.side,
+        hex: input.from,
+        mobility: input.mobility,
+        dg: input.dg === true,
+        strat: input.strat,
+      },
+      path,
+      facts: settleFacts,
+      distance: input.distance,
+    })
+    const zocEntries = path.filter((step) => input.facts.inEnemyZocAt(step, input.side)).length
+    const destroyed = settled.destroyed || input.immobile === true
     plans.push({
       hex,
       inEnemyZoc: input.facts.inEnemyZocAt(hex, input.side),
       path,
-      forcedDestruction:
-        clean === null ||
-        input.immobile === true ||
-        (input.strat === true && path.some((step) => input.facts.inEnemyZocAt(step, input.side))),
+      forcedDestruction: clean === null || destroyed,
+      outcome: {
+        destroyed,
+        ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+        dg: settled.gainsDg,
+        extraLoss: settled.extraLoss,
+        zocEntries,
+      },
     })
   }
   const result = preferAwayFromEnemy(
@@ -1538,6 +1634,7 @@ function retreatDestinationCacheKey(input: {
   side: Side
   immobile?: boolean
   strat?: boolean
+  dg?: boolean
 }): string {
   return [
     `${String(input.from.col)},${String(input.from.row)}`,
@@ -1546,6 +1643,8 @@ function retreatDestinationCacheKey(input: {
     input.side,
     input.immobile === true ? 'immobile' : '-',
     input.strat === true ? 'strat' : '-',
+    // `outcome.extraLoss` 取决于该单位进 ZOC 前是否已 DG（9.12e）⇒ 必须入键
+    input.dg === true ? 'dg' : '-',
   ].join('|')
 }
 

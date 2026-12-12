@@ -875,6 +875,9 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
           immobile: combatRetreatFacts.value.immobile(unit.instanceId),
           // 5.8a：战略模式单位撤退路径进入敌方 ZOC ⇒ 被摧毁
           strat: unit.mode.mode === 'strat',
+          // 9.12e：进 ZOC 前是否已 DG 决定「额外损失 1 点」是否发生
+          dg: unit.mode.dg === true,
+          unitId: unit.instanceId,
         })
         return {
           unitId: unit.instanceId,
@@ -886,17 +889,19 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
           ...(destinations.length === 0 ? { noLanding: true } : {}),
         }
       })
-      // 地图上画「该方能退到哪」的并集：安全格 / 有 ZOC 影响格 / 选了会被消灭的格
+      // 地图上画「该方能退到哪」的并集：安全格 / 会进 ZOC 的格 / 选了会被消灭的格
+      // （用户 2026-12-12：按「到该格的最优结果」分类，与结算同源 —— 不再只看落点是否在 ZOC）
       const safe: HexRef[] = []
       const zoc: HexRef[] = []
       const doomed: HexRef[] = []
       for (const row of rows) {
         for (const destination of row.destinations) {
-          const bucket = destination.forcedDestruction
-            ? doomed
-            : destination.inEnemyZoc
-              ? zoc
-              : safe
+          const bucket =
+            destination.outcome.destroyed === true
+              ? doomed
+              : destination.outcome.zocEntries > 0
+                ? zoc
+                : safe
           if (!bucket.some((hex) => sameHex(hex, destination.hex))) bucket.push(destination.hex)
         }
       }
@@ -993,6 +998,8 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
           immobile: facts.immobile(unit.instanceId),
           // 5.8a：战略模式撤退路径进入敌方 ZOC ⇒ 被摧毁
           strat: unit.mode.mode === 'strat',
+          dg: unit.mode.dg === true,
+          unitId: unit.instanceId,
         })
         const landing: OptionLanding =
           landings.length === 0
@@ -1105,6 +1112,8 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
           facts: combatRetreatFacts.value,
           immobile: combatRetreatFacts.value.immobile(unit.instanceId),
           strat: unit.mode.mode === 'strat',
+          dg: unit.mode.dg === true,
+          unitId: unit.instanceId,
         })
         if (landings.length === 0)
           return [{ unitId: unit.instanceId, label: unit.name, kind: 'noLanding' as const }]

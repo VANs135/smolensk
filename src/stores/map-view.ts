@@ -1029,6 +1029,8 @@ export const useMapViewStore = defineStore('mapView', () => {
        *   会高亮只属于别人的落点，点它无动作还弹「请先结算完 9.2」）。
        *   用户 2026-11-18 第 3 条：选项步不再点地图定撤退（改为点参战单位），
        *   故这里只在 9.2 的撤退步铺出。
+       *   用户 2026-12-12：分档按 `outcome`（到该格走**最优路径**后的结算结果），
+       *   不再只看落点本身是否在 ZOC —— 否则画出来的是「青绿安全格」、结算却中途进 ZOC 掉 DG。
        */
       retreat:
         workbench.combatState?.step === 'retreat'
@@ -1036,13 +1038,15 @@ export const useMapViewStore = defineStore('mapView', () => {
             ? null
             : {
                 safe: retreatUnit.value.destinations
-                  .filter((item) => !item.forcedDestruction && !item.inEnemyZoc)
+                  .filter(
+                    (item) => item.outcome.destroyed !== true && item.outcome.zocEntries === 0,
+                  )
                   .map((item) => item.hex),
                 zoc: retreatUnit.value.destinations
-                  .filter((item) => !item.forcedDestruction && item.inEnemyZoc)
+                  .filter((item) => item.outcome.destroyed !== true && item.outcome.zocEntries > 0)
                   .map((item) => item.hex),
                 doomed: retreatUnit.value.destinations
-                  .filter((item) => item.forcedDestruction)
+                  .filter((item) => item.outcome.destroyed === true)
                   .map((item) => item.hex),
               }
           : null,
@@ -1514,7 +1518,7 @@ export const useMapViewStore = defineStore('mapView', () => {
         : ''
     return `9.12 撤退：${side}撤 ${plan.distance} 格 · 正在选 ${
       unit === null ? '—' : unit.label
-    } · 青绿＝安全格，橙红＝敌方 ZOC 格（进入即 DG，9.12e）${doomed}${tagalongs}`
+    } · 青绿＝可绕开敌方 ZOC，橙红＝最优也要进敌方 ZOC（DG；此前已 DG 再损 1 点，9.12e）${doomed}${tagalongs}`
   })
 
   /* ────────────────────── 12.4 战斗补给的付款来源 ────────────────────── */
