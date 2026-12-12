@@ -274,6 +274,25 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
     if (input === null) return false
     const data = acceptCombat(resolveRetreats(state, input), '撤退')
     if (data === null) return false
+    /*
+     * 9.12e：「由拥有者玩家从撤退中的 DG 单位中选择单位承受损失」——每个触发额外损失的堆叠
+     * 都必须有拥有者**明确选过**的承受者；未选不得由代码代选（修前会静默退到候选第一枚，
+     * 玩家没做决定也被扣掉一枚）。没选 ⇒ 整次确认不落盘，留在撤退步继续选。
+     */
+    const extra = data.extraLoss
+    const extraPicks = combatInputs.value.extraLossTakerIds ?? []
+    const unpicked = extra.groups.filter((group, index) => {
+      const pick = extraPicks[index]
+      return pick === undefined || !group.unitIds.includes(pick)
+    })
+    if (unpicked.length > 0) {
+      pushLog(
+        'warning',
+        `9.12e：还有 ${String(unpicked.length)} 个撤退堆叠未选定额外损失的承受者（由拥有者从其 DG 单位中选），暂不能确认撤退`,
+        '9.12e',
+      )
+      return false
+    }
     combatState.value = data.state
     applyCombatPatches(data.patches)
     // 20.0a：本阶段拆出的子单位已随本次撤退落盘，名单只对刚才那一方有效；
@@ -322,15 +341,11 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
         '9.12d',
       )
     }
-    // 9.12e：每个触发损失的撤退堆叠各 1 点（4.8：堆叠＝同一格），逐点由拥有者从该堆叠的 DG 单位里选
-    const extra = data.extraLoss
+    // 9.12e：每个触发损失的撤退堆叠各 1 点（通规 4.8：堆叠＝同一格），逐点按拥有者选定的承受者落账
     if (extra.points > 0) {
-      const picks = combatInputs.value.extraLossTakerIds ?? []
-      extra.groups.forEach((group, index) => {
-        const chosen = picks[index]
-        const taker =
-          chosen !== undefined && group.unitIds.includes(chosen) ? chosen : group.unitIds[0]
-        if (taker === undefined) return
+      extra.groups.forEach((_group, index) => {
+        // 上面已挡掉未选的堆叠 ⇒ 这里一定是拥有者明确选过、且仍在该组候选里的那一枚
+        const taker = extraPicks[index]!
         takeCombatLoss(taker, 1)
         pushLog(
           'warning',
@@ -340,6 +355,11 @@ export function createCombatAdvanceDomain(deps: CombatAdvanceDeps) {
         )
       })
     }
+    /*
+     * 9.12e 的承受者选择已随本次撤退消费掉：清空，免得 9.10b「攻方先撤、守方后撤」时守方那一步
+     * 按同一批下标误读攻方的旧选择（下标对得上，单位却不同）。
+     */
+    if (extraPicks.length > 0) combatInputs.value = { ...combatInputs.value, extraLossTakerIds: [] }
     // ⑭ 接线：撤退结算（9.12）入会话日志（本笔不掷骰）；防御格若已清空 ⇒ 9.12g 推进仍待决
     recordSettlement({
       action: 'combatRetreat',

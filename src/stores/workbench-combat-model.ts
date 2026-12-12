@@ -1078,6 +1078,8 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
     groups: {
       index: number
       hex: { col: number; row: number }
+      /** 该堆叠是否已由拥有者选过承受者（未选 ⇒ 确认撤退被拒，界面标「待选」） */
+      picked: boolean
       choices: { unit: ConsoleUnit; selected: boolean }[]
     }[]
     /** 所有组的候选并集（AI 快照 / 培训候选仍按平面列表读） */
@@ -1094,19 +1096,26 @@ export function createCombatModelDomain(deps: CombatModelDeps) {
     if (extra.points <= 0 || extra.groups.length === 0) return null
     const picks = combatInputs.value.extraLossTakerIds ?? []
     const choicesOf = (index: number, ids: readonly string[]) => {
+      /*
+       * 9.12e：承受者「由拥有者玩家从撤退中的 DG 单位中选择」⇒ 没选就是没选，**不预设默认**。
+       * 修前这里把未选状态显示成第一枚已选、确认时也退到第一枚 ⇒ 玩家没做决定也被代码代选。
+       */
       const chosen = picks[index]
-      // 没选 / 选的已不在该组候选里 ⇒ 与确认时的仲裁同口径：落在该组第一枚
-      const effective = chosen !== undefined && ids.includes(chosen) ? chosen : ids[0]!
+      const picked = chosen !== undefined && ids.includes(chosen)
       return ids.flatMap((id) => {
         const unit = units.value.find((item) => item.instanceId === id)
-        return unit === undefined ? [] : [{ unit, selected: id === effective }]
+        return unit === undefined ? [] : [{ unit, selected: picked && id === chosen }]
       })
     }
-    const groups = extra.groups.map((group, index) => ({
-      index,
-      hex: { ...group.hex },
-      choices: choicesOf(index, group.unitIds),
-    }))
+    const groups = extra.groups.map((group, index) => {
+      const choices = choicesOf(index, group.unitIds)
+      return {
+        index,
+        hex: { ...group.hex },
+        picked: choices.some((choice) => choice.selected),
+        choices,
+      }
+    })
     return { points: extra.points, groups, choices: groups.flatMap((group) => group.choices) }
   })
 

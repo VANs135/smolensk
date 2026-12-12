@@ -2400,6 +2400,20 @@ function execute(
       const retreatPaths = { ...w.combatInputs.retreatPaths }
       for (const entry of action.paths) retreatPaths[entry.unitId] = formatHexPath(entry.path)
       w.combatInputs = { ...w.combatInputs, retreatPaths }
+      /*
+       * 9.12e：承受者必须由拥有者玩家（这里就是 AI 自己）明确选，store 已不再代为默认。
+       * AI 的决策：每个还没选的堆叠取该堆叠候选第一枚，写进意图后再确认。
+       */
+      const preview = w.combatExtraLossPreview
+      if (preview !== null) {
+        const picks = [...(w.combatInputs.extraLossTakerIds ?? [])]
+        for (const group of preview.groups) {
+          if (group.picked) continue
+          const first = group.choices[0]
+          if (first !== undefined) picks[group.index] = first.unit.instanceId
+        }
+        w.combatInputs = { ...w.combatInputs, extraLossTakerIds: picks }
+      }
       return w.confirmCombatRetreats()
     }
     case 'combatAdvance':

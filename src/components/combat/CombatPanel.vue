@@ -97,6 +97,14 @@ const advanceHexLabel = computed(() => {
 
 /** 9.12e：撤退堆叠的额外损失由谁承受（候选＝撤退中的 DG 单位，与引擎确认同源） */
 const extraLossPreview = computed(() => workbench.combatExtraLossPreview)
+/**
+ * 9.12e：额外损失的承受者必须由**拥有者玩家**选（原文「由拥有者玩家从撤退中的 DG 单位中
+ * 选择单位承受损失」）⇒ 每个堆叠都选了才允许确认撤退，不再由代码退到候选第一枚。
+ */
+const extraLossReady = computed(() => {
+  const preview = extraLossPreview.value
+  return preview === null || preview.groups.every((group) => group.picked)
+})
 /** 9.12d 跟随单位候选 */
 const tagalongCandidates = computed(() => workbench.combatTagalongCandidates)
 
@@ -980,10 +988,10 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
                 <span class="warn num">
                   额外损失 1 点{{
                     extraLossPreview.groups.length > 1 ? `（${hexLabel(group.hex)} 那一堆）` : ''
-                  }}：由谁承受
+                  }}：由谁承受<template v-if="!group.picked">（待选）</template>
                   <RuleTip rule="9.12e">
                     撤退堆叠在进入敌方 ZOC 前已有 DG ⇒ 该堆叠额外损失 1 点军力；承受者由拥有者从该
-                    堆叠撤退中的 DG 单位里选（分开撤退时每个堆叠各 1 点）。
+                    堆叠撤退中的 DG 单位里选（分开撤退时每个堆叠各 1 点），未选不得确认。
                   </RuleTip>
                 </span>
                 <BaseButton
@@ -1024,7 +1032,8 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
         <div class="row">
           <BaseButton
             v-if="
-              retreatPlan === null || (retreatPlan.complete && canActCombatRole(retreatPlan.side))
+              retreatPlan === null ||
+              (retreatPlan.complete && extraLossReady && canActCombatRole(retreatPlan.side))
             "
             variant="primary"
             size="sm"

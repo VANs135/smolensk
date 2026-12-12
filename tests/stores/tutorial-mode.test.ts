@@ -177,6 +177,15 @@ describe('教学模式：Vitebsk', () => {
               .map((hex) => `${String(hex.col)}.${String(hex.row)}`)
               .join(',')
           }
+        // 9.12e：每个触发额外损失的堆叠都要由拥有者选承受者（store 不再代为默认）
+        const extraLoss = ctx.w.combatExtraLossPreview
+        if (extraLoss !== null && !extraLoss.groups.every((group) => group.picked)) {
+          const picks = [...(ctx.w.combatInputs.extraLossTakerIds ?? [])]
+          for (const group of extraLoss.groups) {
+            if (!group.picked) picks[group.index] = group.choices[0]!.unit.instanceId
+          }
+          ctx.w.combatInputs = { ...ctx.w.combatInputs, extraLossTakerIds: picks }
+        }
         expect(ctx.w.confirmCombatRetreats()).toBe(true)
       } else if (step === 'advance') expect(ctx.w.confirmCombatAdvance()).toBe(true)
     }

@@ -291,7 +291,8 @@ export interface AiCombatSnapshot {
    * 9.12e：撤退步的**额外军力损失承受者**（只在 `step === 'retreat'` 且撤退落点已选齐时有值）
    *
    * `choices` 是 store `combatExtraLossPreview` 的候选（用 `retreatResolutionInput` + `resolveRetreats`
-   * 做纯预演得出，不落盘）；`selected` 跟 `combatInputs.extraLossTakerIds` 比对，未选时 store 会退到第一枚。
+   * 做纯预演得出，不落盘）；`selected` 跟 `combatInputs.extraLossTakerIds` 比对。9.12e 的承受者
+   * 归拥有者玩家选，**未选时没有默认**（store 会拒确认）——AI 侧由 driver 在确认撤退前按策略显式写入。
    */
   extraLoss?: {
     points: number
