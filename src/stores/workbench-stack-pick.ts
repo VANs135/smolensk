@@ -105,7 +105,8 @@ export function createStackPickDomain(ports: StackPickDomainPorts) {
    *   补员落点又被 2.1 限在 HQ 格，若算子不能移动，盘面补员永远凑不到同格 ⇒ 只剩死亡堆重建）。
    *   修前这里用 `!isReplUnit(unit)` 整类剔掉，与引擎口径相反：`beginMove` 本来就放行它们
    *   （同样的 MA / 机动类型、同样的燃料判据），只有界面把入口挡死了。
-   *   它们**不进默认集合**（见 `defaultMovePickIdsAt`：默认只收战斗单位），玩家显式点它才进集合。
+   *   它们**不进默认集合**（见 `defaultMovePickIdsAt`：默认只收非补员的战斗单位；
+   *   整格只剩补员时默认集为空），玩家显式点它才进集合。
    *
    * 13.2g：编内卡车＝**特殊的运输点数**（「与其他运输点数基本一样」）⇒ 照常进可开拔集，
    * 可单独选中/单独移动；原文没有"不能独立移动"这一条。
@@ -137,13 +138,22 @@ export function createStackPickDomain(ports: StackPickDomainPorts) {
    *
    * 用户 2026-11-10 实机：默认全选把最后一枚 SP 补给站也收进来了。
    * 补给站 / SP / 编内卡车（13.2g）这类非战斗算子不参加默认集，但仍留在可选清单里，
-   * 玩家显式点它才进集合（点一枚取消、再点恢复）。若整格没有战斗单位，退回全部可开拔算子，
-   * 免得运输点数/编内卡车在没有战斗单位的格子里无法开拔。
+   * 玩家显式点它才进集合（点一枚取消、再点恢复）。若整格没有战斗单位，退回**其余非补员**算子
+   * （编内卡车等），免得它们在没有战斗单位的格子里无法开拔。
+   * ★ 2026-12-12（用户）：**补员算子一律不进默认集**——整格只剩补员时默认集为空，
+   *   玩家显式点那一枚才起作业（`expandStackAt` 遇到空默认集不再建作业）。
    */
   function defaultMovePickIdsAt(hex: HexRef): string[] {
     const pool = movePickPoolAt(hex)
-    const combat = pool.filter((unit) => unit.isCombat && unit.replKind === null)
-    return (combat.length > 0 ? combat : pool).map((unit) => unit.instanceId)
+    /*
+     * ★ 2026-12-12（用户「默认不选补员单位」）：补员可开拔（见 `movePickPoolAt`），但摊开这一格时
+     *   **不连带选中**——它们是独立战斗单位、数量又多，默认带进集合会把编队移动带歪。
+     *   第一支＝战斗单位（不含补员）；这一格没有战斗单位时退到其余非补员单位（编内卡车等）；
+     *   只剩补员 ⇒ 默认空集，玩家显式点它才进集合。
+     */
+    const others = pool.filter((unit) => unit.replKind === null)
+    const combat = others.filter((unit) => unit.isCombat)
+    return (combat.length > 0 ? combat : others).map((unit) => unit.instanceId)
   }
 
   /** 取子清单的候选单位（该格当前方可开拔的算子，按摆放顺序） */

@@ -156,7 +156,9 @@ describe('批 F：多选右键＝交集共用菜单', () => {
   it('★ 源码守卫：栏内点选 / 右键共用入口与过滤口径都在', () => {
     const view = readFileSync('src/stores/map-view.ts', 'utf8')
     expect(view).toContain("token.noncombatKind === 'organic_truck'")
-    expect(view).toContain('(token.replKind ?? null) === null')
+    // 2026-12-12（用户「可以放开，但默认不选补员单位」）：堆叠窗按 `combat` 收，
+    // 补员不再按 `replKind` 剔掉——默认集不含它由 `defaultMovePickIdsAt` 负责
+    expect(view).toContain('token.combat === true')
     expect(view).toContain('selectableIds')
     expect(view).toContain('function selectStackChip')
     expect(view).toContain('function openStackChipContext')

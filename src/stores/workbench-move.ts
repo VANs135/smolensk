@@ -717,7 +717,8 @@ export function createMovementDomain(ports: MovementDomainPorts) {
     /*
      * ★ 用户 2026-11-10：地图上**点某一枚** ⇒ 就选这一枚（`only`），不再整格全选；
      *   整格全选走"点格内空白"（`expandStackAt`）。
-     * #8：`only` 指向池外实例（补员 / 已结束移动）⇒ 不建清单，绝不用默认集顶替。
+     * #8：`only` 指向池外实例（已结束移动等）⇒ 不建清单，绝不用默认集顶替。
+     *   （13.5 的补员算子自 2026-12-12 起在池内，只是不进默认集，见 `defaultMovePickIdsAt`。）
      */
     const pickedOnly =
       only === undefined ? [] : friendlies.filter((unit) => only.includes(unit.instanceId))

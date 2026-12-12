@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { useMapViewStore } from '@/stores'
+
 import { CORE_HEX, NEAR_HEX, groundRecord, newConsole, placeGround } from '../flows/sop-harness'
 import type { Workbench } from '../flows/sop-harness'
 
@@ -83,6 +85,36 @@ describe('13.5：补员算子可开拔', () => {
     store.setUnitFuelled(eq.instanceId, true)
     expect(store.beginMoveFor([eq.instanceId])).toBe(true)
     expect(store.moveInteraction?.unitIds).toEqual([eq.instanceId])
+  })
+})
+
+describe('13.5：堆叠窗列补员，但默认不选（用户 2026-12-12）', () => {
+  it('整格只有补员 ⇒ 窗里列得出、池里有它，默认集为空；显式点它才起作业', () => {
+    const store = newConsole()
+    store.setReplHoldingsNow({ pax: 2, eq: 1, ftr: 0, tac: 0 }, CORE_HEX)
+    const mapView = useMapViewStore()
+
+    // ① 堆叠窗（左键小窗）列全：3 枚补员都在
+    mapView.openPopup(CORE_HEX, 10, 10)
+    const listed = (mapView.popupContent?.units ?? []).map((token) => token.id)
+    expect(listed).toHaveLength(3)
+
+    // ② 可开拔集里有它们（13.5a 要走到打残单位同格）——堆叠栏可点即同一份池；
+    //    但默认集为空
+    store.setPhase('movement')
+    mapView.expandStackAt(CORE_HEX)
+    expect(mapView.stackTraySelectableIds).toHaveLength(3)
+    expect(store.defaultMovePickIdsAt(CORE_HEX)).toEqual([])
+
+    // ③ 摊开这一格：默认不选、也不建作业（否则 beginMovePick 会顶上一枚补员）
+    expect(store.movePick).toBeNull()
+    expect(mapView.stackSelection).toEqual([])
+
+    // ④ 显式点那一枚 ⇒ 才进集合、作业随之立起来
+    const pax = replOn(store, 'pax')
+    expect(mapView.selectStackChip(pax.instanceId)).toBe(true)
+    expect(mapView.stackSelection).toContain(pax.instanceId)
+    expect(store.movePick?.ids ?? []).toContain(pax.instanceId)
   })
 })
 

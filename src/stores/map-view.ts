@@ -2264,7 +2264,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    * ★ 2026-11-10 用户口径：堆叠窗口「列全 + 默认全选」。摊开即把该格**本方全部可开拔算子**
    * 选进 `stackSelection`（地图扇面金环），点某一枚仍可取消/恢复。
    * 候选集＝该格**可开拔的本方战斗单位 ∪ 编内卡车**（SP / 补给站等非战斗不进默认集；
-   * 补员与已结束移动者由 `movePickPoolAt` 剔除）。
+   * 已结束移动者由 `movePickPoolAt` 剔除；**补员算子可开拔但默认不选**，2026-12-12）。
    */
   function expandStackAt(hex: HexRef): void {
     /*
@@ -2292,12 +2292,21 @@ export const useMapViewStore = defineStore('mapView', () => {
       activeHex.value = { col: hex.col, row: hex.row }
       return
     }
-    workbench.beginMovePick(hex, ids)
+    /*
+     * ★ 2026-12-12（用户「默认不选补员单位」）：这一格**只有补员**（没有战斗单位/编内卡车）⇒
+     *   默认集为空。此时**不建作业**：`beginMovePick` 收到空集会把"池里最后一枚"顶上来，
+     *   等于又默认选了一枚补员。摊开只负责"列出来"，玩家点那一枚补员（`selectStackChip`
+     *   的就地重合路径）才起作业。
+     */
+    if (ids.length === 0) workbench.cancelMovePick()
+    else workbench.beginMovePick(hex, ids)
     /*
      * 默认全选：选中集与 `movePick.ids` 同源（只有一份状态）。
      * 该格没有本方算子时 `beginMovePick` 清空清单 ⇒ 选中集为空（没有可选对象）。
      */
-    stackSelection.value = defaultSelectionOf(workbench.movePick?.ids ?? [])
+    stackSelection.value = defaultSelectionOf(
+      ids.length === 0 ? [] : (workbench.movePick?.ids ?? []),
+    )
     expandedStack.value = { hex: { col: hex.col, row: hex.row }, page: 0 }
     activeHex.value = { col: hex.col, row: hex.row }
     /*
@@ -5580,13 +5589,14 @@ export const useMapViewStore = defineStore('mapView', () => {
         }
       })
     /*
-     * 批 F（用户 2026-11-16）：堆叠栏只装**战斗单位 + 编内卡车**。
-     * 补员记录在数据层也是 `isCombat: true`，按 `replKind` 剔掉（13.5）。
+     * 批 F（用户 2026-11-16）：堆叠窗只装**战斗单位 + 编内卡车**。
+     * ★ 2026-12-12（用户「可以放开，但默认不选补员单位」）：13.5 的补员算子也列进来，
+     *   与下方堆叠栏同口径（它在数据层本就是 `isCombat: true` 的独立战斗单位）；
+     *   但**不进默认选中集**（默认集由 `workbench.defaultMovePickIdsAt` 给，补员一律不在其中），
+     *   玩家在堆叠栏/地图上显式点它才进集合。
      */
     const stackUnits = all.filter(
-      (token) =>
-        token.noncombatKind === 'organic_truck' ||
-        (token.combat === true && (token.replKind ?? null) === null),
+      (token) => token.noncombatKind === 'organic_truck' || token.combat === true,
     )
     return {
       hex: state.hex,
