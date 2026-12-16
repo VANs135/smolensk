@@ -166,7 +166,17 @@ function refresh(): void {
     }
   }
 
-  // ① 按钮级目标优先：直接框住该点的按钮（整备 / 发起任务 / 拦截复选框…）
+  // ① 精确选择器优先（同名按钮/格子无法靠文字区分时，如 9.12e 承受者组）
+  const selector = step.target.selector
+  if (selector !== undefined) {
+    const node = document.querySelector<HTMLElement>(`[data-guide-target="${selector}"]`)
+    if (node !== null && visible(node.getBoundingClientRect())) {
+      ringFrom(node)
+      return
+    }
+  }
+
+  // ② 按钮级目标优先：直接框住该点的按钮（整备 / 发起任务 / 拦截复选框…）
   const buttonTexts = step.target.buttonTexts ?? []
   if (buttonTexts.length > 0) {
     const node = findText(buttonTexts, BUTTONS)

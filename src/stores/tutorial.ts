@@ -50,6 +50,11 @@ export interface TutorialTarget {
   /** 任务选机面板里**这一枚**飞机（逐枚高亮，避免同名机误指到已选/已飞的那枚） */
   airInstanceId?: string
   /**
+   * 精确 DOM 选择器（教学指针层直接 querySelector 框住）。
+   * 用于同名按钮/格子无法靠文字区分的场景（如 9.12e 逐堆叠的承受者按钮）。
+   */
+  selector?: string
+  /**
    * 卡片上的一行**当前该做什么**（比 `hint` 更细的子状态提示）
    *
    * `hint` 是这一步的总目标（例如"右键该城，菜单点轰炸"），走到半途（被拦截、等结算）
@@ -723,6 +728,56 @@ export const useTutorialStore = defineStore('tutorial', () => {
     return { hex: BOMB_HEX }
   }
 
+  /**
+   * 9.12 撤退步的动态指引（只指引**当前由玩家操作的那一方**）
+   *
+   * 顺序与战斗窗一致：
+   *   ① 还有单位没选落点 ⇒ 环住它的第一个合法落点（地图上的高亮格），卡片提示点格；
+   *   ② 落点齐了、但 9.12e 额外损失的承受者还没选 ⇒ 框住承受者按钮组；
+   *   ③ 都齐了 ⇒ 框「确认撤退」。
+   * 跟随者（9.12d）也是独立落点行，走第①分支，不另开口径。
+   * 非玩家方（教学脚本自动结算的攻方）不抢指引，只给等待文案。
+   */
+  function retreatTarget(actorSide: 'attacker' | 'defender'): TutorialTarget {
+    const state = workbench.combatState
+    if (state === null || state.step !== 'retreat') return { texts: ['确认撤退'] }
+    const plan = workbench.combatRetreatPlans.find((item) => item.side === actorSide)
+    if (plan === undefined) {
+      // 该方没有撤退格数/已收束：确认按钮在面板上仍可能出现（retreatPlan===null 时）
+      return { buttonTexts: ['确认撤退'], texts: ['确认撤退'] }
+    }
+    const blockedTagalong = plan.tagalongs.find((item) => !item.joinable)
+    if (blockedTagalong !== undefined) {
+      return {
+        note: `${blockedTagalong.label} 没有合法撤退落点：在战斗窗取消它的「加入」勾选（留在原格），再继续。`,
+      }
+    }
+    const unchosen = plan.units.find((row) => row.chosen === null && row.noLanding !== true)
+    if (unchosen !== undefined) {
+      const destination =
+        unchosen.destinations.find((item) => !item.forcedDestruction) ?? unchosen.destinations[0]
+      if (destination !== undefined) {
+        return {
+          hex: { col: destination.hex.col, row: destination.hex.row },
+          note: `在地图上点高亮格，给「${unchosen.label}」选撤退落点（9.12：直线距离等于撤退格数）。`,
+        }
+      }
+    }
+    const extra = workbench.combatExtraLossPreview
+    const unpickedGroup = extra?.groups.find((group) => !group.picked)
+    if (unpickedGroup !== undefined) {
+      return {
+        selector: 'extra-loss-group',
+        note: '9.12e：这一堆进敌方 ZOC 前已有 DG 单位，额外损失 1 点军力——在战斗窗里选由谁承受。',
+      }
+    }
+    return {
+      buttonTexts: ['确认撤退'],
+      texts: ['确认撤退'],
+      note: '落点与承受者都选好了，点「确认撤退」。',
+    }
+  }
+
   function targetOf(id: string): TutorialTarget {
     switch (id) {
       case 'setup-soviet': {
@@ -858,7 +913,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
         }
         if (step === 'losses') return { texts: ['确认强制损失'] }
         if (step === 'options') return { texts: ['提交选项', '忽略选项'] }
-        if (step === 'retreat') return { texts: ['确认撤退'] }
+        if (step === 'retreat') return retreatTarget('defender')
         if (step === 'advance') return { texts: ['推进并结束', '结束战斗（不推进）'] }
         return { buttonTexts: ['进入下一环节'] }
       }
@@ -936,7 +991,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
         if (step === 'losses') return { buttonTexts: ['确认强制损失'], texts: ['确认强制损失'] }
         if (step === 'options')
           return { buttonTexts: ['提交选项', '忽略选项'], texts: ['提交选项', '忽略选项'] }
-        if (step === 'retreat') return { buttonTexts: ['确认撤退'], texts: ['确认撤退'] }
+        if (step === 'retreat') return retreatTarget('attacker')
         return { texts: ['战果'] }
       }
       default:
@@ -1105,7 +1160,8 @@ export const useTutorialStore = defineStore('tutorial', () => {
         id: 'combat-finish',
         title: '结算战斗',
         hint: '霍特：一段一段走完，顺序不能颠倒。',
-        intro: '战斗是固定的几段，每一段都要确认。',
+        intro:
+          '战斗是固定的几段，每一段都要确认。轮到你撤退时，先在地图上逐枚点落点；若出现「额外损失」，由你从 DG 单位里选承受者，再确认撤退。',
         done: () => combatFinished(),
       },
       {
@@ -1169,7 +1225,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
         title: '承受战果',
         hint: '霍特：损失、撤退、推进，一屏一个决定。',
         intro:
-          '敌人那一半由敌军自己结，你只管自己这一半：先认强制损失，再把选项点数分到单位或格子上去。',
+          '敌人那一半由敌军自己结，你只管自己这一半：先认强制损失，再把选项点数分到单位或格子上去。撤退时在地图上逐枚点落点；若出现「额外损失」，由你从 DG 单位里选承受者。',
         // 教学不能跳步：这一仗不收束，引导不动
         done: () => reaction.value === 'done',
       },
@@ -1644,6 +1700,15 @@ export const useTutorialStore = defineStore('tutorial', () => {
         )
         const attackerSettled = attackerPlans.every((plan) => plan.complete)
         if (defenderPlans.length === 0 && attackerSettled) {
+          // 9.12e：攻方撤退若触发额外损失，脚本作为攻方拥有者显式选承受者（store 不再代选）
+          const extraLoss = workbench.combatExtraLossPreview
+          if (extraLoss !== null) {
+            const picks = [...(workbench.combatInputs.extraLossTakerIds ?? [])]
+            for (const group of extraLoss.groups) {
+              if (!group.picked) picks[group.index] = group.choices[0]!.unit.instanceId
+            }
+            workbench.combatInputs = { ...workbench.combatInputs, extraLossTakerIds: picks }
+          }
           if (!workbench.confirmCombatRetreats()) break
           progressed = true
           continue

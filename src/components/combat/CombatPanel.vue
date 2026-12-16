@@ -984,7 +984,12 @@ const forcedLossRows = computed<readonly StackRowView[]>(() => {
             </div>
             <!-- 9.12e：每个触发额外损失的撤退堆叠各 1 点（4.8：堆叠＝同一格）⇒ 逐堆叠选承受者 -->
             <template v-if="canEditRetreatPlan && extraLossPreview !== null">
-              <div v-for="group in extraLossPreview.groups" :key="group.index" class="row">
+              <div
+                v-for="group in extraLossPreview.groups"
+                :key="group.index"
+                class="row"
+                :data-guide-target="group.picked ? undefined : 'extra-loss-group'"
+              >
                 <span class="warn num">
                   额外损失 1 点{{
                     extraLossPreview.groups.length > 1 ? `（${hexLabel(group.hex)} 那一堆）` : ''
