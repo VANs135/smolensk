@@ -736,12 +736,19 @@ export const useTutorialStore = defineStore('tutorial', () => {
    *   ② 落点齐了、但 9.12e 额外损失的承受者还没选 ⇒ 框住承受者按钮组；
    *   ③ 都齐了 ⇒ 框「确认撤退」。
    * 跟随者（9.12d）也是独立落点行，走第①分支，不另开口径。
-   * 非玩家方（教学脚本自动结算的攻方）不抢指引，只给等待文案。
+   *
+   * `actorSide` 省略 ⇒ 跟**当前正在撤的那一方**（`combatRetreatPlans` 在 9.10b 分阶段里只会造一份）。
+   * 主线那一仗玩家两边都自己点（补给 / 行动值都是「攻方…」「守方…」两个按钮），所以传省略；
+   * 反扑那一仗苏军由脚本代演、玩家只当守方 ⇒ 传 `'defender'`，别去框玩家点不动的敌方格。
    */
-  function retreatTarget(actorSide: 'attacker' | 'defender'): TutorialTarget {
+  function retreatTarget(actorSide?: 'attacker' | 'defender'): TutorialTarget {
     const state = workbench.combatState
     if (state === null || state.step !== 'retreat') return { texts: ['确认撤退'] }
-    const plan = workbench.combatRetreatPlans.find((item) => item.side === actorSide)
+    const plans = workbench.combatRetreatPlans
+    const plan =
+      actorSide === undefined
+        ? (plans.find((item) => item.side === 'attacker') ?? plans[0])
+        : plans.find((item) => item.side === actorSide)
     if (plan === undefined) {
       // 该方没有撤退格数/已收束：确认按钮在面板上仍可能出现（retreatPlan===null 时）
       return { buttonTexts: ['确认撤退'], texts: ['确认撤退'] }
@@ -913,7 +920,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
         }
         if (step === 'losses') return { texts: ['确认强制损失'] }
         if (step === 'options') return { texts: ['提交选项', '忽略选项'] }
-        if (step === 'retreat') return retreatTarget('defender')
+        if (step === 'retreat') return retreatTarget()
         if (step === 'advance') return { texts: ['推进并结束', '结束战斗（不推进）'] }
         return { buttonTexts: ['进入下一环节'] }
       }
@@ -991,7 +998,12 @@ export const useTutorialStore = defineStore('tutorial', () => {
         if (step === 'losses') return { buttonTexts: ['确认强制损失'], texts: ['确认强制损失'] }
         if (step === 'options')
           return { buttonTexts: ['提交选项', '忽略选项'], texts: ['提交选项', '忽略选项'] }
-        if (step === 'retreat') return retreatTarget('attacker')
+        // 9.10b 苏军（脚本）先撤：那一段玩家无事可做，只给等待文案；守方撤退才归玩家点
+        if (step === 'retreat') {
+          if (workbench.combatRetreatPlans.some((plan) => plan.side === 'defender'))
+            return retreatTarget('defender')
+          return { note: '这一半是苏军在撤（脚本代演），等它撤完就轮到你。' }
+        }
         return { texts: ['战果'] }
       }
       default:

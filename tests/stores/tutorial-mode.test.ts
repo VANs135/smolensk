@@ -144,6 +144,55 @@ describe('教学模式：Vitebsk', () => {
     tutorial.stop()
   }, 60_000)
 
+  /*
+   * 9.12 撤退指引必须跟着「当前正在撤的那一方」走。
+   * 主线这一仗玩家两边都自己点（攻方补给 / 攻方 AR 都在玩家手里）⇒ 9.10b 攻方先撤时
+   * 也必须框玩家自己的落点；修前按固定 'defender' 去查，此刻只有攻方计划 ⇒ 回落成
+   * 「确认撤退」，玩家没有任何落点指引。
+   */
+  it('9.12 撤退指引：攻方先撤时框的是攻方自己的落点', async () => {
+    const ctx = await startTutorial()
+    const tutorial = useTutorialStore()
+    await hipShoot(ctx, 18, 27)
+    await hipShoot(ctx, 18, 27)
+    expect(ctx.w.overrunNow({ col: 18, row: 27 })).toBe(true)
+    const attackerDump = ctx.w.combatSupplyDumps.find((item) => item.side === 'attacker')?.dumps[0]
+    if (attackerDump !== undefined) ctx.w.pickCombatSupplyDump('attacker', attackerDump.id)
+    ctx.w.confirmCombatSupplySide('attacker')
+    ctx.w.confirmCombatSupplySide('defender')
+    expect(ctx.w.confirmCombatSupply()).toBe(true)
+    expect(ctx.w.declareCombatArStep('attacker')).toBe(true)
+    expect(ctx.w.declareCombatArStep('defender')).toBe(true)
+    expect(ctx.w.autoResolveCombatToOutcome()).toBe(true)
+    expect(ctx.w.combatRequirement?.options ?? 0).toBeGreaterThan(0)
+
+    // 9.10a：攻方把选项全点成撤退 ⇒ stage=attackerRetreat，但落点还没选
+    for (let guard = 0; guard < 8 && ctx.w.combatState?.step !== 'retreat'; guard++) {
+      const step = ctx.w.combatState?.step
+      if (step === 'losses') expect(ctx.w.confirmCombatLosses()).toBe(true)
+      else if (step === 'options') {
+        ctx.w.combatInputs.optionRetreatHexes = ctx.w.combatRequirement?.options ?? 0
+        ctx.w.combatInputs.optionLossPoints = 0
+        expect(ctx.w.confirmCombatOptions()).toBe(true)
+      } else break
+    }
+    expect(ctx.w.combatState?.step).toBe('retreat')
+    expect(ctx.w.combatRetreatPlans.map((plan) => plan.side)).toEqual(['attacker'])
+    const row = ctx.w.combatRetreatPlans[0]!.units.find(
+      (item) => item.chosen === null && item.noLanding !== true,
+    )
+    expect(row).toBeDefined()
+    const target = tutorialStep(ctx).target
+    expect(target.hex).toBeDefined()
+    expect(
+      row!.destinations.some(
+        (item) => item.hex.col === target.hex!.col && item.hex.row === target.hex!.row,
+      ),
+    ).toBe(true)
+    expect(target.note).toContain('选撤退落点')
+    tutorial.stop()
+  }, 90_000)
+
   it('战机扫荡：另一架 Bf110 扫 LaGG.3，两败俱伤都返航，然后才轮到轰炸', async () => {
     const ctx = await startTutorial()
     const tutorial = useTutorialStore()
