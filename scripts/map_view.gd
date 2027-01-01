@@ -175,6 +175,8 @@ var unit_actions := {}
 var loose_unit_actions: Array = []
 ## "u:side:library:n"（候选 key 里的稳定 id）-> 引擎实体 id
 var entity_by_stable := {}
+## 单位库步数（side|libraryId → 印刷步数），用于战斗损失阵列的 step 血条文本
+var printed_steps_by_key := {}
 ## "side|libraryId" -> 单位名（候选 key 只给稳定 id，名字要从单位库补）
 var names_by_library := {}
 ## 当前选中的单位（用于右栏"单位动作"区；点铁路单位不会自动开拔）
@@ -1026,6 +1028,15 @@ func _load_counter_index() -> void:
 			var front = images.get("front", null)
 			if front != null:
 				counter_files["%s|%s" % [side, unit.get("id", "")]] = str(front)
+			var step_raw = unit.get("steps", null)
+			var total_steps := 1
+			if step_raw is Dictionary:
+				var step_total = (step_raw as Dictionary).get("total", null)
+				if step_total != null:
+					total_steps = int(step_total)
+			elif step_raw != null:
+				total_steps = int(step_raw)
+			printed_steps_by_key["%s|%s" % [side, unit.get("id", "")]] = maxi(1, total_steps)
 			# 候选 key 里只有稳定 id（u:axis:ax-armor_pz-ge-10-pz-90-arty:1），中式名靠这张表翻译
 			names_by_library["%s|%s" % [side, unit.get("id", "")]] = str(unit.get("vassalName", unit.get("id", "")))
 	var aircraft: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/aircraft.json"))
@@ -2879,6 +2890,37 @@ func _name_of_entity(entity_id: String) -> String:
 	return entity_id
 
 
+## 按稳定 id / 运行时 id 找当前盘面实体（损失分配里的 id 两种都可能是）
+func _find_entity_any(entity_id: String) -> Dictionary:
+	var ids: Array = [entity_id]
+	if entity_by_stable.has(entity_id):
+		ids.append(str(entity_by_stable[entity_id]))
+	for uid in ids:
+		if not hex_by_entity.has(uid):
+			continue
+		for entity in entities_by_hex.get(hex_by_entity[uid], []):
+			if entity is Dictionary and str((entity as Dictionary).get("id", "")) == str(uid):
+				return entity
+	return {}
+
+
+## 战斗损失阵列的 step 血条文本：●当前步 ○剩余印刷步；本次分配损失另写「−N」
+func _step_pips_for(entity_id: String, allocated_loss: int = 0) -> String:
+	var entity := _find_entity_any(entity_id)
+	if entity.is_empty():
+		return ""
+	var side := str(entity.get("side", ""))
+	var lib := str(entity.get("libraryId", ""))
+	var printed := int(printed_steps_by_key.get("%s|%s" % [side, lib], 0))
+	if printed <= 0:
+		return ""
+	var cur := clampi(int(entity.get("steps", 0)), 0, printed)
+	var empty := printed - cur
+	var pips := "●".repeat(cur) + "○".repeat(empty)
+	var tail := " −%d" % allocated_loss if allocated_loss > 0 else ""
+	return "[%s]%s" % [pips, tail]
+
+
 ## 战斗 / 炮击步骤的中文名（只做显示，步骤顺序由引擎的 state.step 说话）
 const COMBAT_STEP_LABELS := {
 	"combatSupply": "战斗补给（9.5b）",
@@ -2925,15 +2967,22 @@ func _session_detail() -> String:
 			# 9.11c 规范分配：由 store 的 allocateBattleLosses 唯一确定，这里只翻译名字（不重算分配）
 			var bits := PackedStringArray()
 			for item in loss_plan_canonical:
-				bits.append("%s −%d" % [_name_of_entity(str(item.get("unitId", ""))), int(item.get("steps", 0))])
+				var loss_uid := str(item.get("unitId", ""))
+				var loss_n := int(item.get("steps", 0))
+				var pips := _step_pips_for(loss_uid)
+				var bit := "%s −%d" % [_name_of_entity(loss_uid), loss_n]
+				if pips != "":
+					bit = "%s %s" % [bit, pips]
+				bits.append(bit)
 			out.append("   规范分配（9.11c）：%s" % "、".join(bits))
 			if loss_plan_ignored > 0:
 				out.append("   超出可承受军力：忽略 %d 点（9.11b）" % loss_plan_ignored)
 		if extra_loss_points > 0 and not extra_loss_labels.is_empty():
 			# 9.12e：承受者是 store 预演给的候选，未选时它自己退到第一枚 ⇒ 这里照它说的显示
 			var taker_name2 := str(extra_loss_labels.get(extra_loss_selected, "（未定）"))
-			out.append("   额外 %d 点损失：由 %s 承受（可改派 %d 枚，9.12e）" % [
-				extra_loss_points, taker_name2, extra_loss_labels.size()])
+			var taker_pips := _step_pips_for(extra_loss_selected) if extra_loss_selected != "" else ""
+			out.append("   额外 %d 点损失：由 %s%s 承受（可改派 %d 枚，9.12e）" % [
+				extra_loss_points, taker_name2, (" " + taker_pips) if taker_pips != "" else "", extra_loss_labels.size()])
 			if not loss_swap_labels.is_empty():
 				out.append("   可改派：%s（9.11a 拥有人选择）" % "、".join(PackedStringArray(loss_swap_labels.values())))
 		if combat_step == "combatSupply":
