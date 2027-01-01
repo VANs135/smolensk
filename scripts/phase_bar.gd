@@ -211,6 +211,17 @@ func last_status_line() -> String:
 	return _log.text
 
 
+## 换段中央提示的文本（只做显示：方 · 阶段，取自引擎 observation）
+func toast_text(obs: Dictionary) -> String:
+	var phase := str(obs.get("phase", ""))
+	var side := str(obs.get("activeSide", ""))
+	var phase_cn := str(PHASE_LABELS.get(phase, phase))
+	var side_cn := str(SIDE_LABELS.get(side, side))
+	if phase_cn == "":
+		return ""
+	return "%s · %s" % [side_cn, phase_cn] if side_cn != "—" else phase_cn
+
+
 ## 阶段条只有一行：把长实体 id 压掉、超长直接省略（完整原文仍在右侧面板）
 func _short(text: String) -> String:
 	var out := text.replace("u:axis:", "").replace("u:soviet:", "").replace("ax-armor_pz-", "").replace("ax-inf_", "").replace("sv-", "")

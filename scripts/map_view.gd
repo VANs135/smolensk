@@ -5,6 +5,7 @@ extends Node2D
 ## 数据来源：地图与格网来自 res://data（标定封版），棋子来自 engine_bridge 拉取的 observation.entities
 
 const Palette = preload("res://scripts/palette.gd")
+const StackFan = preload("res://scripts/stack_fan.gd")
 const MAP_PATH := "res://assets/map/Smolensk-map-011717.png"
 const COUNTER_DIR := "res://assets/counters"
 
@@ -26,6 +27,51 @@ var legend_panel: Control
 var selected := Vector2i(-9999, -9999)
 ## 当前选中的算子实体 id（同格多枚时决定给谁出整张信息卡）
 var selected_entity := ""
+## 选择集（同格可以多选；与 Web `stackSelection` 同口径）：当前格参与后续动作的实体 id
+var selection_ids: Array = []
+## 堆叠扇形布局/命中：hex -> {layout, entities, ids, page}
+var stack_views := {}
+## hex -> 当前翻到第几页（>4 枚时）
+var expanded_stack_pages := {}
+## 当前展开/选中的算子堆格（底部堆叠条跟这一格）
+var active_stack_hex := Vector2i(-9999, -9999)
+## 实体 id -> 贴图（堆叠条用，避免重新 ResourceLoader）
+var counter_textures := {}
+var stack_tray: Control
+## 鼠标/触控手势：按下点、是否移动过（2px 容差）、拖动平移/拖子、双击由事件 double_click 给出
+var press_active := false
+var press_button_mask := 0
+var press_screen := Vector2.ZERO
+var press_world := Vector2.ZERO
+var press_hex := Vector2i(-9999, -9999)
+var press_entity := ""
+var press_moved := false
+var press_started_move := false
+var press_is_touch := false
+var press_hold := 0.0
+var press_long_fired := false
+var press_exceed_click := false
+var touches := {}
+var pinch_active := false
+var pinch_last_center := Vector2.ZERO
+var pinch_last_dist := 0.0
+var pinch_last_world := Vector2.ZERO
+var menu_touch_mode := false
+var menu_was_open := false
+var panning_map := false
+var dragging_unit := false
+var drag_hover_hex := Vector2i(-9999, -9999)
+## 拖子时若刚下发 moveBegin，抬起落点先记下，等引擎 observation 回来再判是否可达
+var pending_drop_hex := Vector2i(-9999, -9999)
+## 阶段切换提示 / 就地拒绝行
+var phase_toast: Label
+var reject_label: Label
+var reject_clear_token := 0
+var last_phase_tag := ""
+var hotkey_help: Control
+var panel_hidden_by_hotkey := false
+## 右键菜单当前按哪一版 observation 构建（菜单开着时内容变了要重建）
+var menu_built_version := -1
 var hover := Vector2i(-9999, -9999)
 var dragging := false
 var obs_ready := false
@@ -88,6 +134,7 @@ var barrage_cost_t := 0.0
 ## 会话框当前这一步（引擎 `state.panel` 投影：kind + {id,title,why,decision,optional}）
 var panel_kind := ""
 var panel_step: Dictionary = {}
+var panel_steps: Array = []
 ## 关闭语义（`state.panel.close`：cancel / collapse / refused）与原因
 var panel_close_policy := "cancel"
 var panel_close_reason := ""
@@ -109,6 +156,8 @@ var rejected_units: Array = []
 var last_phase_key := ""
 ## 目标格型候选：Vector2i -> Array[候选]（建造/爆破/炮击/战斗都会落进这里，点格子即下发）
 var hex_actions := {}
+## 统一候选高亮（所有带格子的候选，含撤退/推进/工程/铁路等；与专用色环叠加，不替代）
+var candidate_outline: Array = []
 ## 实体 id -> 所在格（dump 类候选只给 dumpId，要靠它反查格子）
 var hex_by_entity := {}
 ## 单位族候选：实体 id -> Array[候选]（铁路/装载/卸载/换模式/储备释放，动作对象是"某个单位"而不是格子）
@@ -616,6 +665,9 @@ func _build_hud() -> void:
 	panel.restore_requested.connect(_on_restore_requested)
 	panel.move_finish_requested.connect(_on_move_finish_requested)
 	panel.close_requested.connect(_on_session_close_requested)
+	panel.reset_position_requested.connect(func() -> void:
+		if panel != null:
+			panel.position = _panel_home_position())
 
 	# 图例：默认收起，阶段条上的「图例」按钮开关（数据来自 data/charts-tec.json）
 	legend_panel = preload("res://scripts/legend_panel.gd").new()
@@ -634,6 +686,126 @@ func _build_hud() -> void:
 	menu_popover.closed.connect(func() -> void:
 		if _has_candidate("contextClose"):
 			_send_step("contextClose"))
+
+	# 底部堆叠条（Web `StackTray`）：当前选中格的算子全列，已选亮/未选压暗
+	stack_tray = preload("res://scripts/stack_tray.gd").new()
+	ui.add_child(stack_tray)
+	stack_tray.chip_clicked.connect(_on_tray_chip_clicked)
+	stack_tray.chip_context.connect(_on_tray_chip_context)
+
+	# 换段中央提示（Web `PhaseToast`）：真换段才闪，不挡操作
+	phase_toast = Label.new()
+	phase_toast.add_theme_font_size_override("font_size", Palette.FS_XL)
+	phase_toast.add_theme_color_override("font_color", Palette.INK)
+	phase_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phase_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	phase_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	phase_toast.offset_left = -220
+	phase_toast.offset_right = 220
+	phase_toast.offset_top = -34
+	phase_toast.offset_bottom = 34
+	var toast_box := StyleBoxFlat.new()
+	toast_box.bg_color = Color(Palette.PANEL, 0.94)
+	toast_box.border_color = Palette.HIGHLIGHT
+	toast_box.set_border_width_all(1)
+	toast_box.set_corner_radius_all(8)
+	toast_box.content_margin_left = 18
+	toast_box.content_margin_right = 18
+	phase_toast.add_theme_stylebox_override("normal", toast_box)
+	phase_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phase_toast.modulate = Color(1, 1, 1, 0.0)
+	ui.add_child(phase_toast)
+
+	# 就地拒绝行（Web mdeny）：挂在被拒对象格附近，成功后清
+	reject_label = Label.new()
+	reject_label.add_theme_font_size_override("font_size", Palette.FS_XS)
+	reject_label.add_theme_color_override("font_color", Palette.PANEL)
+	var deny_box := StyleBoxFlat.new()
+	deny_box.bg_color = Color(Palette.BLOCKED, 0.94)
+	deny_box.set_corner_radius_all(4)
+	deny_box.content_margin_left = 8
+	deny_box.content_margin_right = 8
+	deny_box.content_margin_top = 3
+	deny_box.content_margin_bottom = 3
+	reject_label.add_theme_stylebox_override("normal", deny_box)
+	reject_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	reject_label.visible = false
+	ui.add_child(reject_label)
+
+	_build_hotkey_help(ui)
+
+
+func _build_hotkey_help(ui: CanvasLayer) -> void:
+	var card := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(Palette.PANEL, 0.98)
+	box.border_color = Palette.LINE
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 10
+	box.content_margin_bottom = 10
+	box.shadow_color = Color(0, 0, 0, 0.18)
+	box.shadow_size = 8
+	card.add_theme_stylebox_override("panel", box)
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	card.offset_left = -260
+	card.offset_right = 260
+	card.offset_top = -230
+	card.offset_bottom = 230
+	card.visible = false
+	ui.add_child(card)
+	hotkey_help = card
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 5)
+	card.add_child(col)
+	var title := Label.new()
+	title.text = "快捷键（？ 开合）"
+	title.add_theme_font_size_override("font_size", Palette.FS_LG)
+	title.add_theme_color_override("font_color", Palette.INK)
+	col.add_child(title)
+	var docs := [
+		["1 / M", "工具：移动（点己方堆叠开始移动）", "6.1"],
+		["2 / B / F", "工具：战斗 / 炮击 / 空军", "9.0 / 10.0"],
+		["S", "整堆叠开关（同格一起选）", "6.1"],
+		["Enter", "结束本次移动；无待决时推进下一环节", "6.1 / 2.2"],
+		["U / Backspace", "撤销一步", "6.1"],
+		["Esc", "逐层退出：帮助 → 菜单 → 会话 → 移动", "—"],
+		["T", "交给对手（热座切方）", "2.2"],
+		["+ / -", "地图放大 / 缩小", "—"],
+		["0", "适应窗口", "—"],
+		["H", "折叠 / 展开会话框", "—"],
+		["Ctrl + S", "存档 / 读档", "D1 / C15"],
+		["?", "显示 / 隐藏本说明", "—"],
+	]
+	for item in docs:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var key_label := Label.new()
+		key_label.text = str(item[0])
+		key_label.custom_minimum_size = Vector2(96, 0)
+		key_label.add_theme_font_size_override("font_size", Palette.FS_SM)
+		key_label.add_theme_color_override("font_color", Palette.HIGHLIGHT)
+		row.add_child(key_label)
+		var desc := Label.new()
+		desc.text = str(item[1])
+		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		desc.add_theme_font_size_override("font_size", Palette.FS_SM)
+		desc.add_theme_color_override("font_color", Palette.INK)
+		row.add_child(desc)
+		var rule := Label.new()
+		rule.text = str(item[2])
+		rule.add_theme_font_size_override("font_size", Palette.FS_XS)
+		rule.add_theme_color_override("font_color", Palette.MUTED)
+		row.add_child(rule)
+		col.add_child(row)
+	var tip := Label.new()
+	tip.text = "注：整堆移动 / 分枚放下 / 热座 / 文件存档受桥接候选限制的项会在状态行如实提示；规则判定全在引擎。"
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.add_theme_font_size_override("font_size", Palette.FS_XS)
+	tip.add_theme_color_override("font_color", Palette.MUTED)
+	col.add_child(tip)
 
 
 ## 小浮窗里点了一项：把 key 换成引擎候选里那一条（不自己拼 key，候选是唯一真源）
@@ -751,6 +923,15 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	for hex2 in (move_state.get("enemyHexes", []) as Array):
 		move_enemy.append(Vector2i(int(hex2["col"]), int(hex2["row"])))
 	move_active = not (move_state.get("selectedIds", []) as Array).is_empty()
+	# 选择集与引擎同步：移动中引擎的 selectedIds 是唯一参与集；闲置时保留本地选择并剔除已不存在的实体
+	if move_active:
+		selection_ids.clear()
+		for sid in (move_state.get("selectedIds", []) as Array):
+			if not selection_ids.has(str(sid)):
+				selection_ids.append(str(sid))
+		if selected_entity == "" and not selection_ids.is_empty():
+			selected_entity = str(selection_ids[0])
+	_reconcile_selection()
 	# ── 战斗 / 炮击会话（C 阶段）：字段逐项照 engine driver 的投影，不在这里推规则
 	combat_adjacent.clear()
 	combat_defender_hex = Vector2i(-9999, -9999)
@@ -837,7 +1018,8 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	panel_title = str(panel_block.get("title", ""))
 	panel_rule = str(panel_block.get("rule", ""))
 	panel_step_index = int(panel_block.get("stepIndex", -1))
-	panel_steps_count = (panel_block.get("steps", []) as Array).size()
+	panel_steps = (panel_block.get("steps", []) as Array).duplicate(true)
+	panel_steps_count = panel_steps.size()
 	var panel_one = panel_block.get("step", null)
 	if panel_one is Dictionary:
 		panel_step = panel_one
@@ -885,16 +1067,40 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	for unit_id in (barrage_block.get("selectedUnitIds", []) as Array):
 		barrage_units.append(str(unit_id))
 	# 换段（含换回合/换方）就重置"被拒记忆"：triedUnits 在引擎里也是按段重开的
+	# 同时按 Web 口径清空选择集/摊开分页（换环节、换方、换回合都清）
 	var phase_key := "%s|%s|%s" % [str(obs.get("turn", "")), str(obs.get("segment", "")), str(obs.get("activeSide", ""))]
 	if phase_key != last_phase_key:
+		if last_phase_key != "":
+			selection_ids.clear()
+			selected_entity = ""
+			focus_entity = ""
+			active_stack_hex = Vector2i(-9999, -9999)
+			expanded_stack_pages.clear()
+			pending_drop_hex = Vector2i(-9999, -9999)
+			_clear_reject()
 		last_phase_key = phase_key
 		rejected_units.clear()
+	# 换段中央提示：只在 turn + phase + activeSide 真变时闪；段内换环节（segment）不弹
+	var toast_tag := "%s|%s|%s" % [
+		str(obs.get("turn", "")), str(obs.get("phase", "")), str(obs.get("activeSide", "")),
+	]
+	if last_phase_tag != "" and toast_tag != last_phase_tag and phase_bar != null:
+		_show_phase_toast(str(phase_bar.toast_text(obs)))
+	last_phase_tag = toast_tag
 	_build_hex_actions()
 	_build_unit_actions()
 	_redraw_layers()
 	bridge_label.text = "引擎：已连接 pid=%d · 协议 ocs-train-stdio/1 · 候选 %d · 棋子 %d 枚（缺图 %d）" % [
 		bridge.proc_pid, candidates.size(), counter_count, missing_counters,
 	]
+	# 拖子落点：开拔的 observation 回来后，若抬起格已在可达集里就下发 moveClick
+	if pending_drop_hex.x > -9000:
+		var drop_hex := pending_drop_hex
+		pending_drop_hex = Vector2i(-9999, -9999)
+		if move_active and move_reachable.has(drop_hex):
+			_send_step("moveClick:%d.%d" % [drop_hex.x, drop_hex.y])
+		elif not move_active:
+			last_status = "拖放未生效：引擎当前没有给 moveBegin/moveClick 候选"
 	_refresh_panel()
 
 
@@ -902,8 +1108,17 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 ## 不自造目标、不猜范围——解析不出格子的候选就不上徽标（宁可看不见，也不误导）
 func _build_hex_actions() -> void:
 	hex_actions.clear()
+	candidate_outline.clear()
+	var barrage_step := str(barrage_state.get("step", ""))
 	for candidate in candidates:
 		var family := str(candidate.get("family", ""))
+		# 炮击已开盘后：旧的目标格/选炮/开炮候选仍在表里（引擎会拒），地图上不再显示，避免误点把当前轰炸打回
+		if not barrage_state.is_empty() and (family == "barrageTarget" or family == "barrageToggleUnit" or family == "barrageBegin"):
+			continue
+		# 炮击补给来源：只在 supply 步上图的补给站徽标（点补给站＝用这个补给堆支付）
+		if family == "barrageSupply":
+			if barrage_step != "supply" or str(candidate.get("key", "")) == "barrageSupply:none":
+				continue
 		# moveClick 是移动内部动作（已由绿格高亮表达），不做徽标，否则每格都多个"·"
 		if family == "moveClick":
 			continue
@@ -917,6 +1132,10 @@ func _build_hex_actions() -> void:
 		if not hex_actions.has(hex):
 			hex_actions[hex] = []
 		hex_actions[hex].append(candidate)
+	# 统一候选高亮：凡是引擎给出的带格候选都描一圈青线（点在非徽标候选格上也能看出“这里现在能点”）
+	for h in hex_actions:
+		if not candidate_outline.has(h):
+			candidate_outline.append(h)
 	# 选中的单位若有铁路运输，把它的目的地格画成"铁"徽标（点该格就是运这个单位）
 	if focus_entity != "" and unit_actions.has(focus_entity):
 		for candidate2 in unit_actions[focus_entity]:
@@ -929,6 +1148,9 @@ func _build_hex_actions() -> void:
 			if not hex_actions.has(dest_hex):
 				hex_actions[dest_hex] = []
 			hex_actions[dest_hex].append(candidate2)
+			# 铁路目的格同样属于带格候选，同步纳入统一细青描边
+			if not candidate_outline.has(dest_hex):
+				candidate_outline.append(dest_hex)
 
 
 func _hex_of_candidate(candidate: Dictionary) -> Vector2i:
@@ -948,7 +1170,56 @@ func _hex_of_candidate(candidate: Dictionary) -> Vector2i:
 			var entity_id := key.substr("dumpBlow:".length())
 			if hex_by_entity.has(entity_id):
 				return hex_by_entity[entity_id]
+	if kind == "barrageSupply":
+		return _barrage_supply_hex(str(candidate.get("key", "")))
 	return Vector2i(-9999, -9999)
+
+
+## 炮击补给来源候选（`barrageSupply:d:...`）对应的图上补给站格：
+## 地面补给堆直接查实体；车载 dump 拆出所属车辆再查；查不到就不上图，不猜
+func _barrage_supply_hex(key: String) -> Vector2i:
+	if not key.begins_with("barrageSupply:"):
+		return Vector2i(-9999, -9999)
+	var dump_id := key.substr("barrageSupply:".length())
+	if hex_by_entity.has(dump_id):
+		return hex_by_entity[dump_id]
+	if dump_id.contains(":carrier:"):
+		var carrier := dump_id.split(":carrier:")[1]
+		var parts := carrier.split(":")
+		if parts.size() > 1:
+			var unit_id := ":".join(parts.slice(0, parts.size() - 1))
+			if not hex_by_entity.has(unit_id) and entity_by_stable.has(unit_id):
+				unit_id = str(entity_by_stable[unit_id])
+			if hex_by_entity.has(unit_id):
+				return hex_by_entity[unit_id]
+	if dump_id.contains(":ground:"):
+		var seg := dump_id.split(":ground:")[1].split(":")[0]
+		var cr := seg.split(".")
+		if cr.size() == 2 and cr[0].is_valid_int() and cr[1].is_valid_int():
+			return Vector2i(int(cr[0]), int(cr[1]))
+	return Vector2i(-9999, -9999)
+
+
+## 炮击结果步：点目标格里的某一枚算子＝按引擎候选记这枚的损失（`barrageOutcome:<实体id>:<步数>`）
+func _barrage_outcome_key_for(entity_id: String) -> String:
+	if str(barrage_state.get("step", "")) != "outcome" or entity_id == "":
+		return ""
+	for candidate in candidates:
+		if str((candidate as Dictionary).get("family", "")) != "barrageOutcome":
+			continue
+		var key := str((candidate as Dictionary).get("key", ""))
+		if key == "barrageOutcome:" or not key.begins_with("barrageOutcome:"):
+			continue
+		var rest := key.substr("barrageOutcome:".length())
+		var cut := rest.rfind(":")
+		if cut <= 0:
+			continue
+		var unit_part := rest.substr(0, cut)
+		# 候选 key 用稳定 id（u:side:library:1），地图实体可能是运行时分到的 u-xxxx：
+		# 直接相等认不出时，经 entity_by_stable 反查回运行实体
+		if unit_part == entity_id or str(entity_by_stable.get(unit_part, "")) == entity_id:
+			return key
+	return ""
 
 
 ## 候选 key 的结构：<family>:u:<side>:<libraryId>:<序号>[:额外参数]
@@ -1077,13 +1348,31 @@ func action_badge_text(kind: String) -> String:
 			return "卸"
 		"reserveRelease":
 			return "备"
+		"barrageSupply":
+			return "付"
 	return "·"
+
+
+func _entity_texture(entity: Dictionary) -> Texture2D:
+	var file := str(counter_files.get("%s|%s" % [entity.get("side", ""), entity.get("libraryId", "")], ""))
+	if file == "":
+		return null
+	# 中立条目（机场/中立补给）图在 markers 目录，不在 side 目录
+	for sub in [str(entity.get("side", "")), "markers"]:
+		var candidate := "%s/%s/%s" % [COUNTER_DIR, sub, file]
+		if ResourceLoader.exists(candidate):
+			var tex = load(candidate)
+			if tex is Texture2D:
+				return tex
+	return null
 
 
 func _place_counters(entities: Array) -> void:
 	for child in counters_layer.get_children():
 		child.queue_free()
 	entities_by_hex.clear()
+	stack_views.clear()
+	counter_textures.clear()
 	dump_chips.clear()
 	labels_by_id.clear()
 	hex_by_entity.clear()
@@ -1098,22 +1387,33 @@ func _place_counters(entities: Array) -> void:
 		if not entities_by_hex.has(key):
 			entities_by_hex[key] = []
 		entities_by_hex[key].append(entity)
+	# 清掉已不存在的格的翻页记忆
+	for key in expanded_stack_pages.keys():
+		if not entities_by_hex.has(key):
+			expanded_stack_pages.erase(key)
 	for key in entities_by_hex:
 		var stack: Array = entities_by_hex[key]
 		var base: Vector2 = layout.hex_centers.get(key, layout.center(key.x, key.y))
+		var ground: Array = []
 		var dump_index := 0
-		for index in stack.size():
-			var entity: Dictionary = stack[index]
-			# 补给堆在 OCS 里是筹码不是算子，没有 operator 图，单独画
-			if str(entity.get("kind", "")) == "dump":
+		for entity in stack:
+			var kind := str(entity.get("kind", ""))
+			if kind == "dump":
+				# 补给堆在 OCS 里是筹码不是算子，没有 operator 图，单独画
 				dump_chips.append({
 					"pos": base + Vector2(-26.0 + dump_index * 26.0, 34.0),
 					"text": "%sSP" % str(entity.get("sp", "?")),
 				})
 				dump_index += 1
+			elif kind == "ground":
+				ground.append(entity)
+		# 基地/空军等非地面算子：沿用原来的单独绘制（不参与地面扇面分页）
+		var extra_index := 0
+		for entity in stack:
+			var kind := str(entity.get("kind", ""))
+			if kind == "dump" or kind == "ground":
 				continue
-			# 空军基地：引擎不给 libraryId，按 level 取中立机场标记图（Neutral_Airbase_1..3）
-			if str(entity.get("kind", "")) == "base":
+			if kind == "base":
 				var level := int(entity.get("level", 1))
 				var base_path := "%s/markers/Neutral_Airbase_%d.png" % [COUNTER_DIR, level]
 				if ResourceLoader.exists(base_path):
@@ -1127,29 +1427,234 @@ func _place_counters(entities: Array) -> void:
 				else:
 					missing_counters += 1
 				continue
-			var file := str(counter_files.get("%s|%s" % [entity.get("side", ""), entity.get("libraryId", "")], ""))
-			if file == "":
+			var tex2 := _entity_texture(entity)
+			if tex2 == null:
 				missing_counters += 1
 				continue
-			# 中立条目（机场/中立补给）图在 markers 目录，不在 side 目录
-			var path := ""
-			for sub in [str(entity.get("side", "")), "markers"]:
-				var candidate := "%s/%s/%s" % [COUNTER_DIR, sub, file]
-				if ResourceLoader.exists(candidate):
-					path = candidate
-					break
-			if path == "":
+			counter_textures[str(entity.get("id", ""))] = tex2
+			var sprite2 := Sprite2D.new()
+			sprite2.texture = tex2
+			sprite2.centered = true
+			# 同格多个非地面算子逐个错开，避免完全重叠只剩最后一张可见
+			sprite2.position = base + Vector2(extra_index * 3.0, (0.0 if ground.is_empty() else 20.0) + extra_index * 3.0)
+			sprite2.scale = Vector2.ONE * (StackFan.token_size(layout.radius) / float(tex2.get_width())) * (1.0 if ground.is_empty() else 0.56)
+			counters_layer.add_child(sprite2)
+			counter_count += 1
+			extra_index += 1
+		# 地面堆叠：Web `stack-fan.ts` 同式（1 原尺 / 2 并排 0.6 / 3–4 四角 0.52，每页 4 枚）
+		if ground.is_empty():
+			continue
+		# 先把本格所有地面算子贴图登记进缓存：底部堆叠条要列整堆（不只当前页）
+		for entity_all in ground:
+			var id_all := str((entity_all as Dictionary).get("id", ""))
+			if not counter_textures.has(id_all):
+				var tex_all := _entity_texture(entity_all)
+				if tex_all != null:
+					counter_textures[id_all] = tex_all
+		var order: Array = StackFan.fan_order(ground)
+		var page := int(expanded_stack_pages.get(key, 0))
+		var lay: Dictionary = StackFan.layout(base, layout.radius, ground.size(), page, order)
+		expanded_stack_pages[key] = int(lay["page"])
+		var shown_slots: Array = []
+		var visible_ids: Array = []
+		for slot in (lay["slots"] as Array):
+			var arr_index := int(slot["index"])
+			if arr_index < 0 or arr_index >= ground.size():
+				continue
+			var entity2: Dictionary = ground[arr_index]
+			var id2 := str(entity2.get("id", ""))
+			var tex := _entity_texture(entity2)
+			var slot_size := float(slot["size"])
+			var slot_center := Vector2(float(slot["x"]) + slot_size * 0.5, float(slot["y"]) + slot_size * 0.5)
+			if tex == null:
 				missing_counters += 1
 				continue
+			counter_textures[id2] = tex
 			var sprite := Sprite2D.new()
-			sprite.texture = load(path)
+			sprite.texture = tex
 			sprite.centered = true
-			# 同格多子：斜向错开，后画的在上（OCS 堆叠惯例的简化版）
-			sprite.position = base + Vector2(index * 3.0, index * 3.0)
-			sprite.scale = Vector2.ONE * 0.94
+			sprite.position = slot_center
+			sprite.scale = Vector2.ONE * (slot_size / float(tex.get_width()))
 			counters_layer.add_child(sprite)
 			counter_count += 1
+			shown_slots.append(slot)
+			visible_ids.append(id2)
+		# 命中/画金环用：只保留真实画出来的槽位
+		var hit_layout := lay.duplicate(true)
+		hit_layout["slots"] = shown_slots
+		stack_views[key] = {
+			"layout": hit_layout,
+			"entities": ground,
+			"ids": visible_ids,
+			"page": int(lay["page"]),
+			"total": ground.size(),
+		}
 	_redraw_layers()
+
+
+func _reconcile_selection() -> void:
+	var kept: Array = []
+	for sid in selection_ids:
+		var id := str(sid)
+		if hex_by_entity.has(id) and not kept.has(id):
+			kept.append(id)
+	selection_ids = kept
+	if selected_entity != "" and not hex_by_entity.has(selected_entity):
+		selected_entity = ""
+	if selected_entity == "" and not selection_ids.is_empty():
+		selected_entity = str(selection_ids[0])
+	elif selection_ids.is_empty() and selected_entity != "" and hex_by_entity.has(selected_entity):
+		selection_ids = [selected_entity]
+	# 当前展开格没有棋子了就收掉堆叠条锚点
+	if active_stack_hex.x > -9000 and entities_by_hex.get(active_stack_hex, []).is_empty():
+		active_stack_hex = Vector2i(-9999, -9999)
+
+
+func _select_at(hex: Vector2i, ids: Array, primary: String = "") -> void:
+	selected = hex
+	selection_ids.clear()
+	for sid in ids:
+		var id := str(sid)
+		if id != "" and hex_by_entity.has(id) and not selection_ids.has(id):
+			selection_ids.append(id)
+	selected_entity = primary
+	if selected_entity == "" and not selection_ids.is_empty():
+		selected_entity = str(selection_ids[0])
+	active_stack_hex = hex
+	focus_entity = selected_entity
+	_build_hex_actions()
+	_refresh_panel()
+	_redraw_layers()
+
+
+func _stack_hit_at(hex: Vector2i, world_pos: Vector2) -> Dictionary:
+	var view_data = stack_views.get(hex, null)
+	if not (view_data is Dictionary):
+		return {}
+	var lay: Dictionary = view_data["layout"]
+	return StackFan.hit_test(lay, world_pos, maxf(cam.zoom.x, 0.01))
+
+
+func _entity_id_from_slot(hex: Vector2i, arr_index: int) -> String:
+	var view_data = stack_views.get(hex, null)
+	if not (view_data is Dictionary):
+		return ""
+	var ents: Array = view_data["entities"]
+	if arr_index < 0 or arr_index >= ents.size():
+		return ""
+	return str((ents[arr_index] as Dictionary).get("id", ""))
+
+
+func _show_phase_toast(text: String) -> void:
+	if phase_toast == null or text == "":
+		return
+	phase_toast.text = text
+	phase_toast.visible = true
+	phase_toast.modulate = Color(1, 1, 1, 1)
+	if phase_toast.has_meta("tween"):
+		var old = phase_toast.get_meta("tween")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var tw := create_tween()
+	tw.tween_interval(1.35)
+	tw.tween_property(phase_toast, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func() -> void: phase_toast.visible = false)
+	phase_toast.set_meta("tween", tw)
+
+
+func _clear_reject() -> void:
+	reject_clear_token += 1
+	if reject_label != null:
+		reject_label.visible = false
+
+
+## 就地拒绝行：`对象 不可选：原因 条款号`，挂在被拒对象所在格旁；4 秒或下一次成功后清
+func _show_reject(text: String, hex: Vector2i) -> void:
+	if reject_label == null:
+		return
+	reject_clear_token += 1
+	var token := reject_clear_token
+	reject_label.text = text
+	reject_label.visible = true
+	reject_label.reset_size()
+	var view := get_viewport().get_visible_rect().size
+	var pos := Vector2(view.x * 0.5 - reject_label.size.x * 0.5, UI_BAR_HEIGHT + 14.0)
+	if layout.has_hex(hex):
+		var anchor := _world_to_screen(layout.hex_centers[hex])
+		pos = anchor + Vector2(18.0, -reject_label.size.y - 12.0)
+		pos.x = clampf(pos.x, 8.0, maxf(8.0, view.x - reject_label.size.x - 8.0))
+		pos.y = clampf(pos.y, UI_BAR_HEIGHT + 8.0, maxf(UI_BAR_HEIGHT + 8.0, view.y - reject_label.size.y - 40.0))
+	reject_label.position = pos
+	await get_tree().create_timer(4.0).timeout
+	if token == reject_clear_token and reject_label != null:
+		reject_label.visible = false
+
+
+func _refresh_stack_tray() -> void:
+	if stack_tray == null:
+		return
+	var hex := active_stack_hex
+	if not layout.has_hex(hex):
+		hex = selected if layout.has_hex(selected) else Vector2i(-9999, -9999)
+	var tokens: Array = []
+	if layout.has_hex(hex):
+		for entity in entities_by_hex.get(hex, []):
+			var id := str((entity as Dictionary).get("id", ""))
+			var kind := str((entity as Dictionary).get("kind", ""))
+			if kind == "dump" or not counter_textures.has(id):
+				continue
+			tokens.append({
+				"id": id,
+				"label": str((entity as Dictionary).get("label", id)),
+				"texture": counter_textures[id],
+				"selected": selection_ids.has(id),
+			})
+	stack_tray.show_tokens(tokens)
+
+
+func _on_tray_chip_clicked(entity_id: String) -> void:
+	if not hex_by_entity.has(entity_id):
+		return
+	var hex: Vector2i = hex_by_entity[entity_id]
+	if move_active:
+		# 移动中：桥接候选只有整次 moveFinish/moveUndo，没有「分枚就地放下」候选（6.1f）
+		if selection_ids.has(entity_id) and selection_ids.size() <= 1 and _has_candidate("moveFinish"):
+			_send_step("moveFinish")
+		else:
+			last_status = "移动中：桥接端候选只有整次结束/撤销，不能把单枚就地放下（6.1f）；请用结束移动或撤销一步"
+			_refresh_panel()
+		return
+	if selection_ids.has(entity_id):
+		selection_ids.erase(entity_id)
+		if selected_entity == entity_id:
+			selected_entity = str(selection_ids[0]) if not selection_ids.is_empty() else ""
+	else:
+		selection_ids.append(entity_id)
+		selected_entity = entity_id
+	active_stack_hex = hex
+	selected = hex
+	focus_entity = selected_entity
+	_build_hex_actions()
+	_refresh_panel()
+	_redraw_layers()
+
+
+func _on_tray_chip_context(entity_id: String, screen_pos: Vector2) -> void:
+	if move_active:
+		last_status = "移动中：先落步或结束这次移动，再右键这一枚"
+		_refresh_panel()
+		return
+	if not hex_by_entity.has(entity_id):
+		return
+	var menu_key := "contextOpen:" + entity_id
+	if not _has_candidate(menu_key):
+		last_status = "%s 当前没有右键动作菜单候选" % str(labels_by_id.get(entity_id, entity_id))
+		_refresh_panel()
+		return
+	menu_anchor_screen = screen_pos
+	var hex: Vector2i = hex_by_entity[entity_id]
+	_select_at(hex, [entity_id], entity_id)
+	_send_step(menu_key)
 
 
 func _on_bridge_log(message: String) -> void:
@@ -1173,37 +1678,468 @@ func fit_board() -> void:
 	_redraw_layers()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var button: int = (event as InputEventMouseButton).button_index
-		if button == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			zoom_at(get_global_mouse_position(), 1.12)
+func _screen_to_world(screen: Vector2) -> Vector2:
+	var view := get_viewport().get_visible_rect().size
+	return cam.position + (screen - view * 0.5) / cam.zoom
+
+
+func _reset_press() -> void:
+	press_active = false
+	press_button_mask = 0
+	press_moved = false
+	press_exceed_click = false
+	press_hold = 0.0
+	press_long_fired = false
+	press_is_touch = false
+	panning_map = false
+	dragging_unit = false
+	drag_hover_hex = Vector2i(-9999, -9999)
+	press_hex = Vector2i(-9999, -9999)
+	press_entity = ""
+	press_started_move = false
+
+
+func _begin_press(mask: int, screen: Vector2, world: Vector2, is_touch: bool = false) -> void:
+	press_active = true
+	press_button_mask = mask
+	press_screen = screen
+	press_world = world
+	press_moved = false
+	press_exceed_click = false
+	press_hold = 0.0
+	press_long_fired = false
+	press_is_touch = is_touch
+	panning_map = mask == MOUSE_BUTTON_MASK_MIDDLE
+	dragging_unit = false
+	drag_hover_hex = Vector2i(-9999, -9999)
+	press_hex = Vector2i(-9999, -9999)
+	press_entity = ""
+	press_started_move = false
+	if mask == MOUSE_BUTTON_MASK_LEFT:
+		var hit := layout.nearest_hex(world)
+		if hit["ok"]:
+			press_hex = hit["hex"]
+			var sh := _stack_hit_at(press_hex, world)
+			if str(sh.get("kind", "")) == "slot":
+				press_entity = _entity_id_from_slot(press_hex, int(sh["index"]))
+
+
+func _on_pointer_motion(screen: Vector2, world: Vector2, buttons: int, relative: Vector2) -> void:
+	if press_active:
+		if press_long_fired:
 			return
-		if button == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			zoom_at(get_global_mouse_position(), 1.0 / 1.12)
+		# 抬起事件丢失（按钮位已松）：就地复位且不算点击（Web dragMove aborted 同口径）
+		if not press_is_touch and press_button_mask == MOUSE_BUTTON_MASK_LEFT and (buttons & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_reset_press()
 			return
-		if button == MOUSE_BUTTON_MIDDLE:
-			dragging = event.pressed
-			return
-		if button == MOUSE_BUTTON_LEFT and event.pressed:
-			var hit := layout.nearest_hex(get_global_mouse_position())
-			if hit["ok"]:
-				_click_hex(hit["hex"])
-		if button == MOUSE_BUTTON_RIGHT and event.pressed:
-			# 右键与左键分开（web：左键＝点选/开该算子的会话，右键＝弹动作菜单）
-			var hit_r := layout.nearest_hex(get_global_mouse_position())
-			if hit_r["ok"]:
-				_right_click_hex(hit_r["hex"])
-	if event is InputEventMouseMotion:
-		var motion := event as InputEventMouseMotion
-		if dragging:
-			cam.position -= motion.relative / cam.zoom.x
-		else:
-			var hit2 := layout.nearest_hex(get_global_mouse_position())
-			hover = hit2["hex"] if hit2["ok"] else Vector2i(-9999, -9999)
-			hover_label.text = ("格 %s" % layout.label_of(hover)) if layout.has_hex(hover) else "格 —（图外/留白）"
+		var dist := absf(screen.x - press_screen.x) + absf(screen.y - press_screen.y)
+		if dist > 2.0:
+			press_exceed_click = true
+		# 触控长按允许 10px 内抖动；超过 10px 才升级为拖动/平移（桌面 2px）
+		var drag_threshold := 10.0 if press_is_touch else 2.0
+		if not press_moved:
+			if dist <= drag_threshold:
+				return
+			press_moved = true
+			if press_button_mask == MOUSE_BUTTON_MASK_MIDDLE:
+				panning_map = true
+			elif press_entity != "":
+				var can_drag := move_active or _has_candidate("moveBegin:" + press_entity)
+				if can_drag and not _has_multi_action(press_entity):
+					dragging_unit = true
+					panning_map = false
+					if not move_active:
+						# 从算子拖出＝以这一枚开拔；等引擎回可达格后再看抬起落点
+						selected = press_hex
+						selection_ids = [press_entity]
+						selected_entity = press_entity
+						focus_entity = press_entity
+						active_stack_hex = press_hex
+						_send_step("moveBegin:" + press_entity)
+						press_started_move = true
+						_redraw_layers()
+				else:
+					panning_map = true
+			else:
+				panning_map = true
+		if panning_map:
+			cam.position -= relative / cam.zoom.x
+			_redraw_layers()
+		elif dragging_unit:
+			var hit := layout.nearest_hex(world)
+			drag_hover_hex = hit["hex"] if hit["ok"] else Vector2i(-9999, -9999)
+			hover = drag_hover_hex
 			_update_path_preview()
 			_redraw_layers()
+		return
+	var hit2 := layout.nearest_hex(world)
+	hover = hit2["hex"] if hit2["ok"] else Vector2i(-9999, -9999)
+	hover_label.text = ("格 %s" % layout.label_of(hover)) if layout.has_hex(hover) else "格 —（图外/留白）"
+	_update_path_preview()
+	_redraw_layers()
+
+
+func _end_press(mask: int, screen: Vector2, world: Vector2) -> void:
+	if not press_active or press_button_mask != mask:
+		return
+	var was_moved := press_moved
+	var was_panning := panning_map
+	var was_dragging := dragging_unit
+	var started_move := press_started_move
+	var long_fired := press_long_fired
+	var exceeded_click := press_exceed_click
+	var ph := press_hex
+	var pe := press_entity
+	_reset_press()
+	if mask == MOUSE_BUTTON_MASK_MIDDLE or was_panning or long_fired:
+		return
+	if not was_moved:
+		if exceeded_click:
+			return
+		var hit := layout.nearest_hex(world)
+		if hit["ok"]:
+			_handle_left_click(hit["hex"], world, pe)
+		return
+	if was_dragging:
+		var hit2 := layout.nearest_hex(world)
+		if not hit2["ok"]:
+			return
+		var th: Vector2i = hit2["hex"]
+		if move_active and move_reachable.has(th):
+			_send_step("moveClick:%d.%d" % [th.x, th.y])
+		elif move_active:
+			last_status = "拖放目标 %s 不在引擎可达格内（不是合法落点）" % layout.label_of(th)
+			_refresh_panel()
+		elif started_move:
+			pending_drop_hex = th
+		elif ph.x > -9000:
+			last_status = "拖放未生效：引擎当前没有 moveBegin/moveClick 候选"
+			_refresh_panel()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		var button: int = mb.button_index
+		if button == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			zoom_at(_screen_to_world(mb.position), 1.12)
+			return
+		if button == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			zoom_at(_screen_to_world(mb.position), 1.0 / 1.12)
+			return
+		var world := _screen_to_world(mb.position)
+		if button == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				if mb.double_click:
+					_reset_press()
+					_handle_double_click_at(world)
+					return
+				_begin_press(MOUSE_BUTTON_MASK_LEFT, mb.position, world)
+			else:
+				_end_press(MOUSE_BUTTON_MASK_LEFT, mb.position, world)
+			return
+		if button == MOUSE_BUTTON_MIDDLE:
+			if mb.pressed:
+				_begin_press(MOUSE_BUTTON_MASK_MIDDLE, mb.position, world)
+			else:
+				_end_press(MOUSE_BUTTON_MASK_MIDDLE, mb.position, world)
+			return
+		if button == MOUSE_BUTTON_RIGHT and mb.pressed:
+			_reset_press()
+			# 右键与左键分开（web：左键＝点选/开该算子的会话，右键＝弹动作菜单）
+			var hit_r := layout.nearest_hex(world)
+			if hit_r["ok"]:
+				_right_click_hex(hit_r["hex"], mb.position)
+	elif event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		_on_pointer_motion(motion.position, _screen_to_world(motion.position), motion.button_mask, motion.relative)
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			touches[st.index] = st.position
+			if touches.size() == 1:
+				if st.double_tap:
+					_reset_press()
+					_handle_double_click_at(_screen_to_world(st.position))
+					return
+				_begin_press(MOUSE_BUTTON_MASK_LEFT, st.position, _screen_to_world(st.position), true)
+			elif touches.size() == 2:
+				# 第二根手指落下：作废单指点击/长按/拖子，进入双指捏合缩放
+				_reset_press()
+				_begin_pinch()
+		else:
+			touches.erase(st.index)
+			if pinch_active:
+				if touches.size() < 2:
+					pinch_active = false
+					_reset_press()
+				return
+			if touches.is_empty():
+				_end_press(MOUSE_BUTTON_MASK_LEFT, st.position, _screen_to_world(st.position))
+			else:
+				_reset_press()
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if touches.has(sd.index):
+			touches[sd.index] = sd.position
+		if pinch_active and touches.size() >= 2:
+			_update_pinch()
+		elif touches.size() <= 1 and not pinch_active:
+			_on_pointer_motion(sd.position, _screen_to_world(sd.position), MOUSE_BUTTON_MASK_LEFT, sd.relative)
+
+
+func _process(delta: float) -> void:
+	# 触控长按：500ms、位移 ≤10px 在指针处打开同一棵动作树；触发后抑制随后的 click
+	if press_active and press_is_touch and not press_moved and not press_long_fired and not pinch_active:
+		press_hold += delta
+		if press_hold >= 0.5:
+			press_long_fired = true
+			_long_press_context(press_screen)
+
+
+func _notification(what: int) -> void:
+	# 指针取消/窗口失焦：作废当前按压与捏合，避免抬起时补发一次点击
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		touches.clear()
+		pinch_active = false
+		_reset_press()
+
+
+func _long_press_context(screen: Vector2) -> void:
+	var hit := layout.nearest_hex(_screen_to_world(screen))
+	if not hit["ok"]:
+		last_status = "长按：这里没有六角格"
+		_refresh_panel()
+		return
+	_right_click_hex(hit["hex"], screen, true)
+
+
+func _begin_pinch() -> void:
+	var keys := touches.keys()
+	if keys.size() < 2:
+		return
+	var p1: Vector2 = touches[keys[0]]
+	var p2: Vector2 = touches[keys[1]]
+	pinch_last_center = (p1 + p2) * 0.5
+	pinch_last_dist = maxf(p1.distance_to(p2), 1.0)
+	pinch_last_world = _screen_to_world(pinch_last_center)
+	pinch_active = true
+
+
+func _update_pinch() -> void:
+	var keys := touches.keys()
+	if keys.size() < 2:
+		return
+	var p1: Vector2 = touches[keys[0]]
+	var p2: Vector2 = touches[keys[1]]
+	var center := (p1 + p2) * 0.5
+	var dist := maxf(p1.distance_to(p2), 1.0)
+	var factor := clampf(dist / maxf(pinch_last_dist, 1.0), 0.5, 2.0)
+	var new_zoom := clampf(cam.zoom.x * factor, 0.04, 8.0)
+	cam.zoom = Vector2(new_zoom, new_zoom)
+	# 双指中点下的世界点保持跟手（同时完成平移与缩放）
+	var view := get_viewport().get_visible_rect().size
+	cam.position = pinch_last_world - (center - view * 0.5) / cam.zoom
+	pinch_last_center = center
+	pinch_last_dist = dist
+	pinch_last_world = cam.position + (center - view * 0.5) / cam.zoom
+	_redraw_layers()
+
+
+## 鼠标/触控左键单击（已通过 2px 容差）：合法落点 > 堆叠页标 > 算子 > 工格面 > 目标格徽标
+func _handle_left_click(hex: Vector2i, world: Vector2, hit_entity: String = "") -> void:
+	if move_active and move_reachable.has(hex):
+		selected = hex
+		_send_step("moveClick:%d.%d" % [hex.x, hex.y])
+		return
+	var sh := _stack_hit_at(hex, world)
+	if str(sh.get("kind", "")) == "page":
+		expanded_stack_pages[hex] = int(sh["next_page"])
+		_place_counters(observation.get("entities", []))
+		_refresh_panel()
+		_redraw_layers()
+		last_status = "堆叠翻到第 %d/%d 页（整堆 %d 枚，每页 4 枚）" % [
+			int(expanded_stack_pages[hex]) + 1,
+			StackFan.page_count((entities_by_hex.get(hex, []) as Array).size()),
+			(entities_by_hex.get(hex, []) as Array).size()]
+		_refresh_panel()
+		return
+	var ent_id := hit_entity
+	if ent_id == "" and str(sh.get("kind", "")) == "slot":
+		ent_id = _entity_id_from_slot(hex, int(sh["index"]))
+	if ent_id != "":
+		_click_counter(hex, ent_id)
+		return
+	_click_hex_face(hex)
+
+
+## 点中某一枚算子：只选这一枚；再按引擎候选决定是开拔 / 开单位动作 / 只出卡
+func _click_counter(hex: Vector2i, entity_id: String) -> void:
+	if not hex_by_entity.has(entity_id):
+		return
+	active_stack_hex = hex
+	selected = hex
+	var active_side := str(observation.get("activeSide", ""))
+	var hit_ent: Dictionary = {}
+	for e in entities_by_hex.get(hex, []):
+		if str((e as Dictionary).get("id", "")) == entity_id:
+			hit_ent = e
+	# 炮击进行中：图上直接办当前步的事
+	#   supply ＝点补给站/补给车支付；outcome ＝点目标格某枚算子记它的损失
+	if not barrage_state.is_empty():
+		var bstep := str(barrage_state.get("step", ""))
+		if bstep == "supply":
+			var picked_supply := ""
+			for candidate in candidates:
+				if str((candidate as Dictionary).get("family", "")) != "barrageSupply":
+					continue
+				if str((candidate as Dictionary).get("key", "")) == "barrageSupply:none":
+					continue
+				if _barrage_supply_hex(str((candidate as Dictionary).get("key", ""))) == hex:
+					picked_supply = str((candidate as Dictionary).get("key", ""))
+					break
+			if picked_supply != "":
+				selected_entity = entity_id
+				selection_ids = [entity_id]
+				_send_step(picked_supply)
+				_redraw_layers()
+				return
+		elif bstep == "outcome":
+			var loss_key := _barrage_outcome_key_for(entity_id)
+			if loss_key != "":
+				selected = hex
+				selected_entity = entity_id
+				selection_ids = [entity_id]
+				_send_step(loss_key)
+				_redraw_layers()
+				return
+	# 移动中点正在移动的这一枚自己：单枚移动可发 moveFinish 停步（Web 同口径）
+	if move_active and selection_ids.has(entity_id):
+		if selection_ids.size() <= 1 and _has_candidate("moveFinish"):
+			_send_step("moveFinish")
+		else:
+			last_status = "%s 正在移动：桥接端只有整次 moveFinish/moveUndo，没有分枚就地停下候选" % str(hit_ent.get("label", entity_id))
+			_refresh_panel()
+		return
+	var ent_side := str(hit_ent.get("side", ""))
+	if hex_actions.has(hex) and ent_side != "" and ent_side != active_side:
+		selected_entity = entity_id
+		selection_ids = [entity_id]
+		var badge_key := str(((hex_actions[hex] as Array)[0] as Dictionary).get("key", ""))
+		_send_step(badge_key)
+		return
+	selection_ids = [entity_id]
+	selected_entity = entity_id
+	focus_entity = entity_id
+	if not move_active:
+		if not _has_candidate("moveBegin:" + entity_id) and _has_candidate("unitOpen:" + entity_id):
+			_build_hex_actions()
+			_send_step("unitOpen:" + entity_id)
+			return
+		if _has_multi_action(entity_id):
+			_build_hex_actions()
+			last_status = "%s 有多种动作（见右栏「单位动作」）：要走路点「常规移动」，其余（铁路/装载等）直接点对应条目" % str(hit_ent.get("label", entity_id))
+			_refresh_panel()
+			_redraw_layers()
+			return
+		if _has_candidate("moveBegin:" + entity_id) and not rejected_units.has(entity_id):
+			_build_hex_actions()
+			_send_step("moveBegin:" + entity_id)
+			_redraw_layers()
+			return
+	if _has_candidate("fuelPay:" + entity_id):
+		_build_hex_actions()
+		last_status = "%s 还没付油（4.5）：右栏「单位动作」里有「付油」，付完再点它开拔" % str(hit_ent.get("label", entity_id))
+		_refresh_panel()
+		_redraw_layers()
+		return
+	var tried_ids: Array = (observation.get("state", {}).get("move", {}) as Dictionary).get("triedUnits", [])
+	if rejected_units.has(entity_id) or tried_ids.has(entity_id):
+		last_status = "%s 在本段已尝试过开拔（引擎 triedUnits 记账），本段不再提供该候选；推进阶段或回退存档点后才会重新出现" % str(hit_ent.get("label", entity_id))
+	_build_hex_actions()
+	_refresh_panel()
+	_redraw_layers()
+
+
+## 点格面（没点中某一枚算子／空白）：整堆选中并展开堆叠条；单枚且可开拔时向下发 moveBegin
+func _click_hex_face(hex: Vector2i) -> void:
+	active_stack_hex = hex
+	if hex_actions.has(hex):
+		var badge_list: Array = hex_actions[hex]
+		var badge_key := str((badge_list[0] as Dictionary).get("key", ""))
+		selected = hex
+		focus_entity = _focus_unit_at(hex)
+		selected_entity = focus_entity
+		if selected_entity != "":
+			selection_ids = [selected_entity]
+		if badge_list.size() > 1:
+			last_status = "该格有 %d 个目标格动作，已下发第一条：%s" % [badge_list.size(), badge_key]
+		_send_step(badge_key)
+		return
+	var stack: Array = entities_by_hex.get(hex, [])
+	if stack.is_empty():
+		_select_at(hex, [], "")
+		return
+	var ids: Array = []
+	var top_id := ""
+	var order: Array = StackFan.fan_order(stack)
+	var ordered_ids: Array = []
+	for idx in order:
+		var e: Dictionary = stack[int(idx)]
+		var kind := str(e.get("kind", ""))
+		if kind == "dump":
+			continue
+		ordered_ids.append(str(e.get("id", "")))
+		if kind == "ground" or kind == "air":
+			ids.append(str(e.get("id", "")))
+	if ids.is_empty():
+		ids = ordered_ids
+	if not ordered_ids.is_empty():
+		top_id = str(ordered_ids[ordered_ids.size() - 1])
+	var primary := top_id
+	if ids.has(selected_entity) and selection_ids.size() == 1:
+		primary = selected_entity
+	_select_at(hex, ids, primary)
+	if ids.size() == 1 and not move_active and not _has_multi_action(primary) and not rejected_units.has(primary):
+		if _has_candidate("moveBegin:" + primary):
+			_send_step("moveBegin:" + primary)
+		elif _has_candidate("unitOpen:" + primary):
+			_send_step("unitOpen:" + primary)
+
+
+func _handle_double_click_at(world: Vector2) -> void:
+	var hit := layout.nearest_hex(world)
+	if not hit["ok"]:
+		return
+	var hex: Vector2i = hit["hex"]
+	if move_active:
+		if _has_candidate("moveFinish"):
+			_send_step("moveFinish")
+		else:
+			last_status = "移动中：引擎当前没有 moveFinish 候选"
+			_refresh_panel()
+		return
+	var ent_id := ""
+	var sh := _stack_hit_at(hex, world)
+	if str(sh.get("kind", "")) == "slot":
+		ent_id = _entity_id_from_slot(hex, int(sh["index"]))
+	if ent_id == "":
+		# 没点中具体算子就取该格栈顶
+		var stack: Array = entities_by_hex.get(hex, [])
+		if not stack.is_empty():
+			var order := StackFan.fan_order(stack)
+			if not order.is_empty():
+				ent_id = str((stack[int(order[order.size() - 1])] as Dictionary).get("id", ""))
+	if ent_id != "" and _has_candidate("unitOpen:" + ent_id):
+		_select_at(hex, [ent_id], ent_id)
+		_send_step("unitOpen:" + ent_id)
+		return
+	if ent_id != "" and _has_candidate("moveBegin:" + ent_id):
+		_select_at(hex, [ent_id], ent_id)
+		_send_step("moveBegin:" + ent_id)
+		return
+	last_status = "双击：这一格当前没有可打开的单位动作候选（%s）" % layout.label_of(hex)
+	_refresh_panel()
 
 
 ## 悬停预演：只用引擎给的路径（move_paths）；移动没开或悬停格不在可达集里就清空
@@ -1217,18 +2153,170 @@ func _update_path_preview() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		var code := (event as InputEventKey).keycode
-		if code == KEY_R and bridge != null:
-			bridge.request({"type": "observe"})
-		elif code == KEY_BACKSPACE and _has_candidate("moveUndo"):
-			# web 的 Backspace＝撤销上一步（6.1 C5）；这里只照发候选，被拒的原因照旧走状态行
-			_send_step("moveUndo")
-		elif code == KEY_ESCAPE and _has_candidate("moveFinish"):
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var key_event := event as InputEventKey
+	var code := key_event.keycode
+	# 输入类控件聚焦放行；按钮聚焦时回车/空格归按钮自己
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
+	if focus is BaseButton and (code == KEY_ENTER or code == KEY_KP_ENTER or code == KEY_SPACE):
+		return
+	var ctrl := key_event.ctrl_pressed or key_event.meta_pressed
+	if ctrl:
+		if code == KEY_S:
+			last_status = "Ctrl+S：桥接端当前只有内存存档点（右栏「存档点 / 回退」），文件存档读档尚未接入"
+			_refresh_panel()
+		return
+	if key_event.alt_pressed:
+		return
+	match code:
+		KEY_R:
+			if bridge != null:
+				bridge.request({"type": "observe"})
+		KEY_1, KEY_M:
+			last_status = "工具：移动（点己方算子或整堆开始移动）"
+			_refresh_panel()
+		KEY_2, KEY_B, KEY_F:
+			last_status = "工具：战斗 / 炮击（点红圈 / 琥珀圈目标格）"
+			_refresh_panel()
+		KEY_S:
+			_hotkey_toggle_stack()
+		KEY_ENTER, KEY_KP_ENTER:
+			_hotkey_enter()
+		KEY_U, KEY_BACKSPACE:
+			_hotkey_undo()
+		KEY_ESCAPE:
+			_hotkey_escape()
+		KEY_T:
+			last_status = "T（交给对手 / 热座切方）：桥接端没有切行动方候选，当前不可用"
+			_refresh_panel()
+		KEY_PLUS, KEY_EQUAL, KEY_KP_ADD:
+			zoom_at(cam.position, 1.12)
+		KEY_MINUS, KEY_UNDERSCORE, KEY_KP_SUBTRACT:
+			zoom_at(cam.position, 1.0 / 1.12)
+		KEY_0, KEY_KP_0:
+			fit_board()
+		KEY_H:
+			panel_hidden_by_hotkey = not panel_hidden_by_hotkey
+			last_status = "侧栏已%s（H 开合）" % ("收起" if panel_hidden_by_hotkey else "展开")
+			_refresh_panel()
+		KEY_SLASH:
+			if key_event.shift_pressed:
+				_toggle_hotkey_help()
+		_:
+			pass
+
+
+func _toggle_hotkey_help() -> void:
+	if hotkey_help == null:
+		return
+	hotkey_help.visible = not hotkey_help.visible
+
+
+func _hotkey_toggle_stack() -> void:
+	var hex := active_stack_hex if layout.has_hex(active_stack_hex) else selected
+	if not layout.has_hex(hex):
+		last_status = "S：先选中一格算子堆"
+		_refresh_panel()
+		return
+	var ids: Array = []
+	for e in entities_by_hex.get(hex, []):
+		var kind := str((e as Dictionary).get("kind", ""))
+		if kind == "dump" or kind == "base":
+			continue
+		ids.append(str((e as Dictionary).get("id", "")))
+	if ids.is_empty():
+		last_status = "S：这一格没有可成堆选择的算子"
+		_refresh_panel()
+		return
+	var all_selected := true
+	for id in ids:
+		if not selection_ids.has(id):
+			all_selected = false
+			break
+	if all_selected:
+		var keep: Array = []
+		if selected_entity != "" and ids.has(selected_entity):
+			keep = [selected_entity]
+		_select_at(hex, keep, selected_entity)
+		last_status = "整堆选择已关"
+	else:
+		var primary := selected_entity if ids.has(selected_entity) else str(ids[ids.size() - 1])
+		_select_at(hex, ids, primary)
+		last_status = "整堆选择已开：%d 枚（桥接端 moveBegin 仍按单枚候选下发）" % ids.size()
+	_refresh_panel()
+
+
+func _hotkey_enter() -> void:
+	if move_active:
+		if _has_candidate("moveFinish"):
 			_send_step("moveFinish")
-		elif code == KEY_ESCAPE and panel_kind != "":
-			# web：Esc 与 ✕ 同一条路（都落到"关这次会话"）；refused 时在函数里被吞
-			_on_session_close_requested()
+		else:
+			last_status = "移动中：引擎当前没有 moveFinish 候选"
+			_refresh_panel()
+		return
+	# 有待决（会话 / 战斗 / 炮击 / 盘面提问）时不推进环节（Web H4 同口径）
+	var awaiting = observation.get("awaitingPrompt", null) != null or not (observation.get("awaitingOptionIds", []) as Array).is_empty()
+	if panel_kind != "" or not combat_step.is_empty() or not barrage_state.is_empty() or awaiting:
+		last_status = "当前有待决事项，Enter 不推进；先办完或按 Esc 退出"
+		_refresh_panel()
+		return
+	if _has_candidate("advance"):
+		_send_step("advance")
+	else:
+		last_status = "引擎当前没有 advance 候选（该段还有待处理的盘面动作）"
+		_refresh_panel()
+
+
+func _hotkey_undo() -> void:
+	if _has_candidate("moveUndo"):
+		_send_step("moveUndo")
+	elif _has_candidate("moveCancel") and move_active:
+		_send_step("moveCancel")
+	else:
+		last_status = "U / Backspace：当前没有可撤销的一步（引擎未给 moveUndo 候选）"
+		_refresh_panel()
+
+
+func _hotkey_escape() -> void:
+	# 按 Web 口径逐层退：会话 → 摊位（分页/选择集） → 浮窗/菜单 → 整次移动（不是结束移动）
+	if hotkey_help != null and hotkey_help.visible:
+		hotkey_help.visible = false
+		return
+	if panel_kind != "" and not move_active:
+		_on_session_close_requested()
+		return
+	if not move_active and (not selection_ids.is_empty() or not expanded_stack_pages.is_empty()):
+		# 收起就地摊开的堆叠与选择集（保留当前格）
+		selection_ids.clear()
+		selected_entity = ""
+		focus_entity = ""
+		expanded_stack_pages.clear()
+		_place_counters(observation.get("entities", []))
+		last_status = "已收起摊开的堆叠与选择集（Esc）"
+		_refresh_panel()
+		_redraw_layers()
+		return
+	if observation.get("state", {}).get("contextMenu", null) is Dictionary:
+		if _has_candidate("contextClose"):
+			_send_step("contextClose")
+		elif menu_popover != null:
+			menu_popover.visible = false
+		return
+	if move_active:
+		# Web：Esc = 取消整次移动（moveCancel），结束移动走 Enter / 双击移动中算子
+		if _has_candidate("moveCancel"):
+			_send_step("moveCancel")
+		elif _has_candidate("moveFinish"):
+			_send_step("moveFinish")
+		else:
+			last_status = "移动中：引擎当前没有 moveCancel / moveFinish 候选"
+			_refresh_panel()
+		return
+	last_status = "Esc：没有可退的会话、摊开堆叠或移动"
+	_refresh_panel()
 
 
 func _has_candidate(candidate_key: String) -> bool:
@@ -1241,32 +2329,52 @@ func _has_candidate(candidate_key: String) -> bool:
 ## 右键（与左键分开）：web 的 `MapActionPopover` —— 在点击的那一枚算子上弹动作菜单。
 ## 训练态里"右键"只是客户端自己的输入语义，规则侧只看候选：这一格有哪一枚设施带
 ## `contextOpen:<稳定id>` 就下发哪一枚；被拒的原因照旧走状态行。
-func _right_click_hex(hex: Vector2i) -> void:
+func _right_click_hex(hex: Vector2i, screen_pos: Vector2 = Vector2(-1, -1), categories_only: bool = false) -> void:
 	if move_active:
-		last_status = "移动中：先落步（或 Esc 结束这次移动）再右键"
+		last_status = "移动中：先落步（或 Esc 取消这次移动）再右键"
+		_refresh_panel()
 		return
-	# 小浮窗贴在鼠标落点（硬点给"格中心"），不铺右栏
-	menu_anchor_screen = get_global_mouse_position()
+	# 小浮窗贴在鼠标/手指落点；自动化演示没传屏幕点时退回锚格中心
+	var world := _screen_to_world(screen_pos) if screen_pos.x >= 0 else Vector2.INF
+	menu_anchor_screen = screen_pos if screen_pos.x >= 0 else _world_to_screen(layout.hex_centers.get(hex, layout.center(hex.x, hex.y)))
 	if not layout.has_hex(hex):
 		return
+	# 先试当前点中的那一枚（堆叠扇面），再回退整格顺序；每一枚都只走引擎的 contextOpen 候选
+	var candidates_ids: Array = []
+	if screen_pos.x >= 0:
+		var sh := _stack_hit_at(hex, world)
+		if str(sh.get("kind", "")) == "slot":
+			var hit_id := _entity_id_from_slot(hex, int(sh["index"]))
+			if hit_id != "":
+				candidates_ids.append(hit_id)
 	var stack: Array = entities_by_hex.get(hex, [])
 	for entity in stack:
-		var facility_id := str((entity as Dictionary).get("id", ""))
-		var menu_key := "contextOpen:" + facility_id
+		var sid := str((entity as Dictionary).get("id", ""))
+		if sid != "" and not candidates_ids.has(sid):
+			candidates_ids.append(sid)
+	for facility_id in candidates_ids:
+		var menu_key := "contextOpen:" + str(facility_id)
 		if not _has_candidate(menu_key):
 			continue
 		selected = hex
-		focus_entity = facility_id
-		selected_entity = facility_id
+		selection_ids = [str(facility_id)]
+		focus_entity = str(facility_id)
+		selected_entity = str(facility_id)
+		active_stack_hex = hex
+		menu_touch_mode = categories_only
+		menu_built_version = -1
 		_build_hex_actions()
 		_send_step(menu_key)
 		_redraw_layers()
 		return
 	last_status = "右键：这一格没有可弹的动作菜单（%s）" % layout.label_of(hex)
+	_refresh_panel()
 
 
 ## 地图点选的唯一下发入口（鼠标点击与自动化演示共用，避免两套逻辑走偏）
 func _click_hex(hex: Vector2i) -> void:
+	# 手工/演示入口（按格派发，不按扇面槽位命中；鼠标点击走 _handle_left_click）
+	active_stack_hex = hex
 	# 1) 移动中点到可达格 → moveClick
 	if move_active and move_reachable.has(hex):
 		selected = hex
@@ -1394,6 +2502,10 @@ func _world_to_screen(world: Vector2) -> Vector2:
 func _place_panel_near_hex(hex: Vector2i) -> void:
 	if panel == null:
 		return
+	# Web `MapDock`：战斗窗默认贴左，其余默认右上；双击标题栏回到这个默认位
+	if panel_kind == "combat":
+		panel.position = _panel_home_position()
+		return
 	if hex.x < -9000:
 		panel.position = _panel_home_position()
 		return
@@ -1414,6 +2526,9 @@ func _panel_home_position() -> Vector2:
 	if get_viewport() != null:
 		view = get_viewport().get_visible_rect().size
 	var w := panel.size.x if panel != null else 430.0
+	# 战斗窗贴左（Web MapDock 默认），其余右上
+	if panel_kind == "combat":
+		return Vector2(12.0, UI_BAR_HEIGHT + 8.0)
 	return Vector2(view.x - w - 8.0, UI_BAR_HEIGHT + 8.0)
 
 
@@ -1656,6 +2771,7 @@ func _refresh_panel() -> void:
 		# 全局列表里刷 50～90 条会把战斗/炮击条目埋掉；
 		# combatSelect / barrageTarget 是「目标格」，地图上已有红圈/琥珀圈且点格即下发，也不再堆列表。
 		var menu_open := observation.get("state", {}).get("contextMenu", null) is Dictionary
+		var active_barrage_step := str(barrage_state.get("step", ""))
 		var shown := candidates.filter(func(c: Dictionary) -> bool:
 			var key := str(c.get("key", ""))
 			var family := str(c.get("family", ""))
@@ -1663,6 +2779,18 @@ func _refresh_panel() -> void:
 			# 右栏这块大面板整块收起来 —— 小的才不挡屏幕，两套通道也就不会混
 			if menu_open:
 				return false
+			# 炮击开盘后候选表仍保留其它步的旧候选（点了会被拒）：面板只列当前步真正可办的事
+			if active_barrage_step != "":
+				if family == "barrageBegin" or family == "barrageToggleUnit":
+					return false
+				if family == "barrageSupply" and active_barrage_step != "supply":
+					return false
+				if family == "barrageOutcome" and active_barrage_step != "outcome":
+					return false
+				if family == "barrageShifts" and active_barrage_step != "shifts":
+					return false
+				if family == "barrageDice" and active_barrage_step != "dice":
+					return false
 			return (
 				key != "advance"
 				and family != "fuelPay"
@@ -1714,16 +2842,17 @@ func _refresh_panel() -> void:
 			meta += " · %d/%d" % [panel_step_index + 1, panel_steps_count]
 		panel.set_session_meta(meta)
 		panel.set_move_state(move_active, _has_candidate("moveFinish"))
-		panel.set_engine_step(panel_kind, panel_step)
+		panel.set_engine_step(panel_kind, panel_step, panel_steps, panel_step_index)
 		panel.set_close_policy(panel_close_policy, panel_close_reason)
 		_set_focus_actions()
 		var detail := _session_detail()
 		if detail != "":
 			status += "\n" + detail
 		panel.refresh(title, lines, shown, status)
-		# 右键菜单开着 ⇒ 右栏整块收起，只留贴点击处的小浮窗（web 的 `MapActionPopover`）
-		panel.visible = not menu_open
+		# 右键菜单开着 ⇒ 右栏整块收起，只留贴点击处的小浮窗（web 的 `MapActionPopover`）；H 也可手动收起
+		panel.visible = not menu_open and not panel_hidden_by_hotkey
 		_sync_menu_popover(menu_open)
+	_refresh_stack_tray()
 	if phase_bar != null:
 		phase_bar.sync(observation, candidates, last_status)
 
@@ -1734,12 +2863,18 @@ func _sync_menu_popover(menu_open: bool) -> void:
 		return
 	if not menu_open:
 		menu_popover.visible = false
+		menu_built_version = -1
+		if menu_was_open:
+			menu_touch_mode = false
+		menu_was_open = false
 		return
+	menu_was_open = true
 	var menu_block: Dictionary = observation.get("state", {}).get("contextMenu", {})
 	var items: Array = menu_block.get("items", []) as Array
-	if menu_popover.item_count() == 0 or menu_popover.visible == false:
-		menu_popover.show_menu(str(menu_block.get("targetLabel", "")), items)
-	menu_popover.place_at(menu_anchor_screen, UI_BAR_HEIGHT, 28.0)
+	if menu_built_version != obs_version or not menu_popover.visible:
+		menu_popover.show_menu(str(menu_block.get("targetLabel", "")), items, menu_touch_mode)
+		menu_built_version = obs_version
+	menu_popover.place_at(menu_anchor_screen, UI_BAR_HEIGHT, 32.0)
 
 
 ## 推进阶段：只在候选里真的存在 advance 时才下发（按钮禁用已挡住误点）
@@ -1830,6 +2965,25 @@ func _on_restore_requested() -> void:
 	last_status = "已回退到最近存档点"
 
 
+func _reject_anchor_of(action_key: String) -> Vector2i:
+	var family := _family_of(action_key)
+	if family == "moveClick" or family == "barrageTarget":
+		var tail := action_key.substr(family.length() + 1)
+		var bits := tail.split(".")
+		if bits.size() >= 2 and bits[0].is_valid_int() and bits[1].is_valid_int():
+			return Vector2i(int(bits[0]), int(bits[1]))
+		return selected
+	var suffix := action_key.substr(family.length() + 1) if action_key.contains(":") else ""
+	if suffix != "" and hex_by_entity.has(suffix):
+		return hex_by_entity[suffix]
+	# 已知稳定 id（u:...）转运行时实体
+	if entity_by_stable.has(suffix) and hex_by_entity.has(str(entity_by_stable[suffix])):
+		return hex_by_entity[str(entity_by_stable[suffix])]
+	if layout.has_hex(selected):
+		return selected
+	return Vector2i(-9999, -9999)
+
+
 func _on_step_result(info: Dictionary, action_key: String) -> void:
 	var ok := bool(info.get("ok", true))
 	var rule = info.get("rule", null)
@@ -1842,6 +2996,13 @@ func _on_step_result(info: Dictionary, action_key: String) -> void:
 	if ok and action_key.begins_with("moveBegin:"):
 		# 从"单位动作"区点的常规移动，开拔成功后焦点单位交回地图上的绿格流程
 		focus_entity = ""
+	if ok and (action_key == "moveFinish" or action_key == "moveCancel"):
+		# 一次移动收束/取消：清选择集、堆叠翻页记忆与当前堆叠条锚点（Web 同口径）
+		selection_ids.clear()
+		selected_entity = ""
+		active_stack_hex = Vector2i(-9999, -9999)
+		expanded_stack_pages.clear()
+		pending_drop_hex = Vector2i(-9999, -9999)
 	# 但"未加油不能动"是会被加油解开的：燃料/补给一有结果就清空这份记忆，
 	# 否则加完油的单位会被永久跳过（这是真实可复现的死锁）
 	if ok and (action_key.begins_with("fuelPay:") or action_key.begins_with("supply")):
@@ -1860,6 +3021,20 @@ func _on_step_result(info: Dictionary, action_key: String) -> void:
 	]
 	if reason != null and str(reason) != "":
 		last_status += " · %s" % str(reason)
+	if ok:
+		_clear_reject()
+	else:
+		var failed_key := action_key if action_key != "" else str(info.get("executedKey", ""))
+		var anchor := _reject_anchor_of(failed_key)
+		var obj_text := layout.label_of(anchor) if layout.has_hex(anchor) else "当前动作"
+		var suffix := failed_key.substr(_family_of(failed_key).length() + 1) if failed_key.contains(":") else ""
+		if suffix != "" and hex_by_entity.has(suffix):
+			obj_text = "%s @ %s" % [str(labels_by_id.get(suffix, suffix)), layout.label_of(anchor)]
+		elif panel_title != "":
+			obj_text = panel_title
+		var why := str(reason) if reason != null and str(reason) != "" else "当前不可执行"
+		var clause := "" if rule == null or str(rule) == "" else "（%s）" % str(rule)
+		_show_reject("%s 不可选：%s%s" % [obj_text, why, clause], anchor)
 	_refresh_panel()
 
 

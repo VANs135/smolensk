@@ -14,6 +14,7 @@ signal checkpoint_requested()
 signal restore_requested()
 signal move_finish_requested()
 signal close_requested()
+signal reset_position_requested()
 
 const FAMILY_LABELS := {
 	"advance": "推进阶段",
@@ -51,6 +52,7 @@ var _rule_tag: Label
 var _body: VBoxContainer
 var _units: Label
 var _step_title: Label
+var _step_strip: HFlowContainer
 var _step_detail: Label
 var _status: Label
 var _count: Label
@@ -195,6 +197,13 @@ func _ready() -> void:
 	_step_title.visible = false
 	_body.add_child(_step_title)
 
+	# 步骤条：只列引擎 `state.panel.steps` 里真实出现的段（不摆灰段、不预占编号），当前段高亮
+	_step_strip = HFlowContainer.new()
+	_step_strip.add_theme_constant_override("h_separation", 4)
+	_step_strip.add_theme_constant_override("v_separation", 4)
+	_step_strip.visible = false
+	_body.add_child(_step_strip)
+
 	_step_detail = _label(Palette.FS_XS, Palette.MUTED)
 	_step_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_step_detail.visible = false
@@ -318,6 +327,11 @@ func _on_head_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			if mouse.pressed and mouse.double_click:
+				_dragging = false
+				reset_position_requested.emit()
+				get_viewport().set_input_as_handled()
+				return
 			_dragging = mouse.pressed
 			_drag_from = mouse.global_position
 			get_viewport().set_input_as_handled()
@@ -377,14 +391,55 @@ func set_session_meta(rule_text: String) -> void:
 
 ## 会话框「这一步要办什么」：文字整段由引擎投影（web 版 session-steps 复用而来）
 ## kind / step 为空＝本环节没有待决事项，整块隐藏（与 web「无待决就不渲染」同口径）
-func set_engine_step(kind: String, step: Dictionary) -> void:
+func set_engine_step(kind: String, step: Dictionary, steps: Array = [], step_index: int = -1) -> void:
 	var has_step := kind != "" and not step.is_empty() and str(step.get("title", "")) != ""
 	_step_title.visible = has_step
 	_step_detail.visible = has_step
+	for child in _step_strip.get_children():
+		_step_strip.remove_child(child)
+		child.queue_free()
+	_step_strip.visible = false
 	if not has_step:
 		_step_title.text = ""
 		_step_detail.text = ""
 		return
+	# 步骤条：steps 每项 {id,title,why,decision,optional}；只有 >1 步才摆，当前步高亮
+	if steps.size() > 1:
+		var cur := step_index
+		if cur < 0:
+			var cur_id := str(step.get("id", ""))
+			for i in steps.size():
+				if steps[i] is Dictionary and str((steps[i] as Dictionary).get("id", "")) == cur_id:
+					cur = i
+					break
+		for i in steps.size():
+			var item = steps[i]
+			if not (item is Dictionary):
+				continue
+			var chip := Label.new()
+			var text := "%d %s" % [i + 1, str((item as Dictionary).get("title", ""))]
+			if bool((item as Dictionary).get("optional", false)):
+				text += "·选做"
+			chip.text = text
+			chip.add_theme_font_size_override("font_size", Palette.FS_XS)
+			var box := StyleBoxFlat.new()
+			box.set_corner_radius_all(3)
+			box.content_margin_left = 6
+			box.content_margin_right = 6
+			box.content_margin_top = 2
+			box.content_margin_bottom = 2
+			if i == cur:
+				box.bg_color = Color(Palette.HIGHLIGHT, 0.20)
+				box.border_color = Palette.HIGHLIGHT
+				box.set_border_width_all(1)
+				chip.add_theme_color_override("font_color", Palette.INK)
+			else:
+				box.bg_color = Color(Palette.RAISED, 0.7)
+				chip.add_theme_color_override("font_color", Palette.MUTED)
+			chip.add_theme_stylebox_override("normal", box)
+			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_step_strip.add_child(chip)
+		_step_strip.visible = true
 	var title := str(step.get("title", ""))
 	if bool(step.get("optional", false)):
 		title += "（选做）"

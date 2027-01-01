@@ -122,6 +122,15 @@ func _draw_overlay() -> void:
 		ring3.append(ring3[0])
 		draw_polyline(ring3, Color(Palette.HIGHLIGHT, 0.95), 3.2 / zoom, true)
 
+	# 统一候选高亮（Web `highlightHexes` 同口径）：所有引擎给的带格候选先描一圈细青线，
+	# 可选/已选/不可选再用下面的专用色环与徽标区分；不只靠颜色，徽标带动作字
+	for hex_c in view.candidate_outline:
+		if not view.layout.has_hex(hex_c):
+			continue
+		var ring_c: PackedVector2Array = view.layout.corners(view.layout.hex_centers[hex_c])
+		ring_c.append(ring_c[0])
+		draw_polyline(ring_c, Color(Palette.TEAL, 0.72), 1.6 / zoom, true)
+
 	# 目标格动作徽标：候选自带六角格（建造/爆破/炮击/战斗/补给的落点），点该格即下发
 	for key in view.hex_actions:
 		var badge_hex: Vector2i = key
@@ -141,18 +150,41 @@ func _draw_overlay() -> void:
 		draw_string(font, box_center + Vector2(-box_radius, box_radius * 0.42), text,
 			HORIZONTAL_ALIGNMENT_CENTER, box_radius * 2.0, 15, Palette.HIGHLIGHT)
 
-	# 堆叠角标：同格超过 2 枚时标出总数，否则只看得到最上面一枚
-	for key in view.entities_by_hex:
-		var count: int = view.entities_by_hex[key].size()
-		if count <= 2:
+	# 选择集金框（Web `stackSelection` 同口径）：选中格内 belong to selection_ids 的算子各描一圈
+	# 堆叠扇面的槽位坐标与绘制共用 map_view.stack_views
+	for hex_s in view.stack_views:
+		var sv: Dictionary = view.stack_views[hex_s]
+		var lay: Dictionary = sv.get("layout", {})
+		var ents: Array = sv.get("entities", [])
+		if ents.is_empty():
 			continue
-		var center: Vector2 = view.layout.hex_centers.get(key, view.layout.center(key.x, key.y))
-		var radius := 11.0 / zoom
-		var anchor := center + Vector2(-radius * 2.4, -radius * 2.4)
-		draw_circle(anchor, radius, Color(Palette.INK, 0.9))
-		draw_arc(anchor, radius, 0.0, TAU, 24, Color(Palette.RAISED, 0.95), 1.0 / zoom, true)
-		draw_string(font, anchor + Vector2(-radius, radius * 0.36), str(count),
-			HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, int(maxf(11.0 / zoom, 11.0)), Color("#f8f5ee"))
+		for slot in (lay.get("slots", []) as Array):
+			var idx := int(slot.get("index", -1))
+			if idx < 0 or idx >= ents.size():
+				continue
+			var eid := str((ents[idx] as Dictionary).get("id", ""))
+			if not view.selection_ids.has(eid):
+				continue
+			var ss := float(slot.get("size", 0.0))
+			if ss <= 0.0:
+				continue
+			var rect_s := Rect2(Vector2(float(slot["x"]), float(slot["y"])), Vector2(ss, ss))
+			draw_rect(rect_s, Color(Palette.HIGHLIGHT, 0.95), false, 2.6 / zoom)
+			draw_rect(rect_s.grow(2.0 / zoom), Color(Palette.HIGHLIGHT, 0.35), false, 1.0 / zoom)
+
+	# 堆叠页标：>4 枚时显示 `+N`（本页未摆出的枚数），位置/半径与 stack_fan.layout 同源
+	for key_b in view.stack_views:
+		var svb: Dictionary = view.stack_views[key_b]
+		var lb: Dictionary = svb.get("layout", {})
+		var badge = lb.get("badge", null)
+		if not (badge is Dictionary):
+			continue
+		var bc := Vector2(float(badge["x"]), float(badge["y"]))
+		var br := float(badge["radius"])
+		draw_circle(bc, br, Color(Palette.INK, 0.92))
+		draw_arc(bc, br, 0.0, TAU, 24, Color(Palette.HIGHLIGHT, 0.95), 1.4 / zoom, true)
+		draw_string(font, bc + Vector2(-br, br * 0.42), str(badge.get("text", "+N")),
+			HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, int(maxf(11.0 / zoom, 11.0)), Color("#f8f5ee"))
 
 	# 补给堆筹码（引擎只给 sp，没有算子图）
 	for chip in view.dump_chips:
