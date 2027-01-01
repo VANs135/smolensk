@@ -45,6 +45,7 @@ const COMBAT_FAMILY_TEXT := {
 	"supplyPlan": "补给阶段：加载补给计划（12.0）",
 	"supplyRecovery": "补给恢复（12.10e）",
 	"supplyFeeding": "补给喂送 / 断补结算（12.6）",
+	"overstackDestroy": "摧毁超堆叠单位（4.8a）",
 }
 
 var _title: Label

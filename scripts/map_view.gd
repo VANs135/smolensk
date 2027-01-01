@@ -75,6 +75,8 @@ var question_modal: Control
 var question_title: Label
 var question_body: VBoxContainer
 var question_sig := ""
+var overstack_banner: Control
+var overstack_destroy_btn: Button
 var panel_hidden_by_hotkey := false
 ## 右键菜单当前按哪一版 observation 构建（菜单开着时内容变了要重建）
 var menu_built_version := -1
@@ -740,8 +742,64 @@ func _build_hud() -> void:
 	reject_label.visible = false
 	ui.add_child(reject_label)
 
+	_build_overstack_banner(ui)
 	_build_hotkey_help(ui)
 	_build_question_modal(ui)
+
+
+## 超堆叠提示条（4.8a）：引擎 state.overstack.active 为真时出现，唯一动作是候选里的 overstackDestroy
+func _build_overstack_banner(ui: CanvasLayer) -> void:
+	overstack_banner = PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(Palette.PANEL, 0.98)
+	box.border_color = Palette.BLOCKED
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 12
+	box.content_margin_right = 12
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	box.shadow_color = Color(0, 0, 0, 0.16)
+	box.shadow_size = 6
+	overstack_banner.add_theme_stylebox_override("panel", box)
+	overstack_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	overstack_banner.offset_left = -310
+	overstack_banner.offset_right = 310
+	overstack_banner.offset_top = UI_BAR_HEIGHT + 8
+	overstack_banner.offset_bottom = UI_BAR_HEIGHT + 50
+	overstack_banner.visible = false
+	ui.add_child(overstack_banner)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	overstack_banner.add_child(row)
+	var warn := Label.new()
+	warn.text = "⚠ 超堆叠（4.8a）：本环节结束时战斗单位 >10 RE，须摧毁单位直至满足限制"
+	warn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	warn.add_theme_font_size_override("font_size", Palette.FS_SM)
+	warn.add_theme_color_override("font_color", Palette.BLOCKED)
+	row.add_child(warn)
+	overstack_destroy_btn = Button.new()
+	overstack_destroy_btn.text = "摧毁超堆叠单位"
+	overstack_destroy_btn.custom_minimum_size = Vector2(128, 32)
+	overstack_destroy_btn.add_theme_font_size_override("font_size", Palette.FS_SM)
+	overstack_destroy_btn.pressed.connect(func() -> void:
+		if _has_candidate("overstackDestroy"):
+			_send_step("overstackDestroy")
+		else:
+			last_status = "超堆叠：引擎当前没有 overstackDestroy 候选"
+			_refresh_panel())
+	row.add_child(overstack_destroy_btn)
+
+
+func _refresh_overstack_banner() -> void:
+	if overstack_banner == null:
+		return
+	var st: Dictionary = observation.get("state", {})
+	var over: Dictionary = st.get("overstack", {}) if st.get("overstack", {}) is Dictionary else {}
+	var active := bool(over.get("active", false))
+	overstack_banner.visible = active
+	if overstack_destroy_btn != null:
+		overstack_destroy_btn.disabled = not _has_candidate("overstackDestroy")
 
 
 ## 待答模态（W6 C10 / web `QuestionPrompt.vue`）：由当前观察驱动的强制选择呈现。
@@ -2913,6 +2971,8 @@ func _refresh_panel() -> void:
 				and family != "barrageTarget"
 				# 待答由 QuestionModal 承担；候选表不再重复摆作答按钮
 				and family != "answer"
+				# 超堆叠由顶部提示条提供唯一「摧毁超堆叠单位」按钮
+				and family != "overstackDestroy"
 				# F 阶段：设施入口照 web —— 是**点地图上的算子**（左键点它才开会话/菜单），
 				# 列表里不摆 20 条"点选 XXX"，否则真正要办的事会被埋掉
 				and family != "contextOpen"
@@ -2970,6 +3030,7 @@ func _refresh_panel() -> void:
 		_sync_menu_popover(menu_open)
 	_refresh_stack_tray()
 	_refresh_question_modal()
+	_refresh_overstack_banner()
 	if phase_bar != null:
 		phase_bar.sync(observation, candidates, last_status)
 
