@@ -629,12 +629,6 @@ const AIR_MISSION_KIND_CHOICES = (Object.keys(AIR_MISSION_KIND_LABELS) as AirMis
   .filter((key) => key !== 'base_transfer' && key !== 'interception')
   .map((key) => ({ key, label: AIR_MISSION_KIND_LABELS[key] ?? key }))
 
-/** C9：14.1a 激活状态中文名 */
-const AIR_STATUS_LABELS: Record<string, string> = {
-  active: '激活（14.1a）',
-  inactive: '非激活（14.1a）',
-}
-
 /**
  * 专规 2.1a：补给源关闭判据的地图事实
  *
@@ -2211,7 +2205,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    * ★ 装配点必须**早于** `createAirDomain`：它的 deps 按值吃 setAirStatus / markAirMissionFlown /
    *   drawAir2d6 / applyAirStepLoss / drawAir1d6（建域即求值）。
    * ★ fire 域（`createFireResolutionDomain`）更早，按值吃 applyAirStepLoss ⇒ 那一处改转发箭头。
-   * ★ `airStatusLabel` 来自 air 域解构（晚于本处）⇒ deps 给转发箭头。
+   * ★ 手动激活时才读取 air 域的基地和图外盒，避免提前求值。
    * ★ 端口 13 项 = 6 依赖（5 按值 + 1 箭头）+ 7 返回。
    */
   const airPrimitivesDomain = createAirPrimitivesDomain({
@@ -2225,7 +2219,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     drawCount,
     pushLog,
     eliminateEntry,
-    airStatusLabel: (status) => airStatusLabel(status),
   })
   const { setAirStatus, applyAirStepLoss, markAirMissionFlown, drawAir2d6, drawAir1d6, drawD6 } =
     airPrimitivesDomain
@@ -2300,7 +2293,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     setSpDumpHoldings,
     clearAir: () => clearAir(),
     AIR_MISSION_KIND_LABELS,
-    AIR_STATUS_LABELS,
     // 晚绑定（B2-2a）：声明在 3682–22425，晚于建域点
     get barrageFacts() {
       return barrageFacts
@@ -2388,7 +2380,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     finishAutomaticAirReturn,
     // B2-2d：搬走后回补（区外仍引用）
     airMissionKindLabel,
-    airStatusLabel,
   } = airDomain
 
   /**

@@ -10,9 +10,9 @@
  *   `applyAirStepLoss` / `drawAir1d6`（建域即求值）⇒ 本切片必须先建好；而更早的 fire 域
  *   （`createFireResolutionDomain`）也按值吃 `applyAirStepLoss` ⇒ facade 侧那一处改成转发箭头。
  *
- * ## 端口（14 项 = 7 依赖 + 7 返回）
+ * ## 端口（13 项 = 6 依赖 + 7 返回）
  *   按值 5：`airUnits` / `rng` / `drawCount` / `pushLog` / `eliminateEntry`（后两者是 `function` 声明，提升）。
- *   延迟到调用期读取 air 域的 `airStatusLabel` 和 `canActivate`。
+ *   仅在手动激活时通过 `canActivate` 检查机场容量。
  *   7 个函数 facade 内部仍要用 ⇒ 全部 return。
  */
 
@@ -21,6 +21,16 @@ import type { AirStatus, RngState } from '@/engine/state-types'
 import { roll1d6, roll2d6 } from '@/engine/rng'
 import type { Derivation } from '@/engine/derivation'
 import type { ConsoleAirUnit, DeadPileEntry, WorkbenchLogEntry } from './workbench-model'
+
+const AIR_STATUS_LABELS: Record<string, string> = {
+  active: '激活（14.1a）',
+  inactive: '非激活（14.1a）',
+}
+
+/** 通规 14.1a：手动切换日志与空军面板共用同一组状态名称。 */
+export function airStatusLabel(status: string): string {
+  return AIR_STATUS_LABELS[status] ?? status
+}
 
 /** C9 空军原语域的端口。 */
 export interface AirPrimitiveDeps {
@@ -35,12 +45,10 @@ export interface AirPrimitiveDeps {
     derivation?: Derivation,
   ) => void
   eliminateEntry: (entry: DeadPileEntry, rule: string, text: string, refresh?: boolean) => void
-  /** air 域解构，晚于装配点 ⇒ 转发箭头 */
-  airStatusLabel: (status: AirStatus) => string
 }
 
 export function createAirPrimitivesDomain(deps: AirPrimitiveDeps) {
-  const { airUnits, rng, drawCount, pushLog, eliminateEntry, airStatusLabel } = deps
+  const { airUnits, rng, drawCount, pushLog, eliminateEntry } = deps
 
   /** C9：14.1a 激活状态写盘（整备 ⇒ 激活；返航 ⇒ 非激活） */
   function setAirStatus(instanceId: string, status: AirStatus): void {

@@ -133,7 +133,7 @@ export function topCombatUnitOf(units: readonly FogUnitView[]): FogUnitView | nu
     if (candidate !== undefined) return candidate
     // 有 ZOC 单位但没有任何「战斗模式的可攻击单位」⇒ 退回最上方战斗单位（通规 4.9a 括号内规则）
   }
-  // 4.9a：整叠失去 ZOC 后，原顶牌若仍在，不因回退到数组首项而额外翻出一枚。
+  // 通规 4.9a：整叠失去 ZOC 后，原顶牌若仍在，不因回退到数组首项而额外翻出一枚。
   const retained = ground.find((unit) => unit.isCombat && unit.dg && unit.dgStackTop)
   return retained ?? ground.find((unit) => unit.isCombat) ?? null
 }
