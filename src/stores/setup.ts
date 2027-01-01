@@ -6,6 +6,8 @@ import { aircraft, scenarios, unitsAxis, unitsSoviet } from '@/data'
 import type { HexRef, Side } from '@/data'
 import {
   AIR_BASE_SITE_RULE,
+  activeStackingRefusal,
+  airBaseAt,
   airBoxEdgeColumn,
   assessSetupTruckLoad,
   assessSetupSpOwnership,
@@ -45,6 +47,7 @@ import {
   setupTransportKindOf,
   validateRequiredSetupPlacements,
   type AirSetupPlan,
+  type AirSetupPlacement,
   type SetupCandidateFacts,
   type SetupEntryView,
   type SetupFlowStep,
@@ -1049,11 +1052,16 @@ export const useSetupStore = defineStore('setup', () => {
       })
   }
 
-  /**
-   * 把某一型的**当前下一面**握到杆上（不做可落性判断）
-   *
-   * 同型连放与跨型接续共用：只负责让 `placing` 指向该型还剩的第一面。
-   */
+  /** 14.2a 只限制选中的激活面。非激活面和专规 1.4a 的入盒操作仍可选。 */
+  function airTargets(row: AirSetupPlacement, face: number | undefined): HexRef[] {
+    if (face === undefined || row.statuses[face] !== 'active') return [...row.candidates]
+    return row.candidates.filter((hex) => {
+      const base = airBaseAt(workbench.airBases, hex)
+      return base !== null && activeStackingRefusal(base, workbench.allAirViews) === null
+    })
+  }
+
+  /** 同型连放或换型后，用下一枚的激活状态重新计算高亮。 */
   function armAirRow(side: Side, entryIndex: number): boolean {
     const row = airPlanOf(side)?.placements.find((item) => item.entryIndex === entryIndex)
     if (row === undefined) return false
@@ -1072,7 +1080,7 @@ export const useSetupStore = defineStore('setup', () => {
       placed,
       remaining: Math.max(0, row.count - placed),
       chunk: 1,
-      candidates: row.candidates.map((hex) => ({ col: hex.col, row: hex.row })),
+      candidates: airTargets(row, faceOrder[placed]),
       category: 'air',
       // 第六批条 1（S1）：机型图档
       imageUrl: imageUrlOfAircraftId(row.aircraftId),
@@ -1369,19 +1377,20 @@ export const useSetupStore = defineStore('setup', () => {
      *   真正的口径是"玩家给一个格"（与 `containers.beginDrawShiftHexPickNow` 的 `candidates: 'any'`
      *   同一口径）⇒ 这里只校验在图上（IV-I 的一半），不给玩家添一层会被拒的框。
      */
-    if (current.kind !== 'shift') {
+    // 飞机在 placeAirRowNow 按最新盘面校验基地与容量，满员时报告 14.2a。
+    if (current.kind !== 'shift' && current.kind !== 'air') {
       const hit = current.candidates.some(
         (candidate) => candidate.col === hex.col && candidate.row === hex.row,
       )
       if (!hit) {
         record({
           ok: false,
-          rule: current.kind === 'air' ? AIR_BASE_SITE_RULE : SETUP_RULE,
+          rule: SETUP_RULE,
           reason: `notSetupCandidate:${hex.col}.${hex.row}`,
         })
         return true
       }
-    } else if (!isOnMap(hex)) {
+    } else if (current.kind === 'shift' && !isOnMap(hex)) {
       record({ ok: false, rule: SETUP_RULE, reason: `setupHexOffMap:${hex.col}.${hex.row}` })
       return true
     }
@@ -1405,14 +1414,11 @@ export const useSetupStore = defineStore('setup', () => {
         : selfPlacedOf(current.entryIndex)
     // 飞机落一枚后，卡片要指向**下一枚**的面；否则「入盒」会仍停在已落位的那一枚上。
     // 同型落满 ⇒ 直接握下一型，玩家不必回栏重选。
-    if (current.kind === 'air' && key >= current.total) {
-      armNextAirRow(current.side, current.entryIndex)
+    if (current.kind === 'air') {
+      if (key >= current.total) armNextAirRow(current.side, current.entryIndex)
+      else armAirRow(current.side, current.entryIndex)
       return true
     }
-    const nextFace =
-      current.kind === 'air'
-        ? airFaceOrderOf(current.side, current.entryIndex, current.total)[key]
-        : undefined
     placing.value =
       key >= current.total
         ? null
@@ -1422,7 +1428,6 @@ export const useSetupStore = defineStore('setup', () => {
             remaining: current.total - key,
             // 下次默认点完剩余（玩家可再改 chunk）
             chunk: Math.max(0, current.total - key),
-            ...(nextFace === undefined ? {} : { faceIndex: nextFace }),
           }
     return true
   }
@@ -1493,6 +1498,14 @@ export const useSetupStore = defineStore('setup', () => {
     }
     const faceOrder = airFaceOrderOf(side, entryIndex, row.count)
     const faceIndex = faceOrder[index] ?? index
+    const airStatus = row.statuses[faceIndex] ?? 'inactive'
+    if (!inBox && airStatus === 'active') {
+      const base = airBaseAt(workbench.airBases, target)
+      if (base === null)
+        return record({ ok: false, rule: AIR_BASE_SITE_RULE, reason: '请选择本方空军基地格' })
+      const reason = activeStackingRefusal(base, workbench.allAirViews)
+      if (reason !== null) return record({ ok: false, rule: '14.2a', reason })
+    }
     const air = toConsoleAirUnit({
       aircraft: recordAir,
       instanceId: createId('a'),
@@ -1500,7 +1513,7 @@ export const useSetupStore = defineStore('setup', () => {
       hex: inBox ? { col: airBoxEdgeColumn(side), row: 1 } : { ...target },
       side,
       // 批 G：四栏点选可能已置换过顺序（只换同型等价飞机的落位次序）
-      airStatus: row.statuses[faceIndex] ?? 'inactive',
+      airStatus,
     })
     // IV-E / 剧本明示的减损：同一下标的三条数组一起取，状态与军力不错位
     air.steps = row.steps[faceIndex] ?? air.steps
@@ -1554,14 +1567,7 @@ export const useSetupStore = defineStore('setup', () => {
         // 同型入盒落满 ⇒ 自动握下一型，下一枚不必回栏重选
         armNextAirRow(side, entryIndex)
       } else {
-        const nextFace =
-          row === undefined ? undefined : airFaceOrderOf(side, entryIndex, row.count)[placed]
-        placing.value = {
-          ...current,
-          placed,
-          remaining: current.total - placed,
-          ...(nextFace === undefined ? {} : { faceIndex: nextFace }),
-        }
+        armAirRow(side, entryIndex)
       }
     }
     // B1：飞机进盒与地面落位同一撤回栈
@@ -1585,6 +1591,7 @@ export const useSetupStore = defineStore('setup', () => {
     const air = workbench.onMapAirUnits.find((item) => item.instanceId === instanceId)
     const undoSnapshot = capturePlacementState()
     workbench.setAirInBoxMembership(instanceId, true)
+    if (placing.value?.kind === 'air') armAirRow(placing.value.side, placing.value.entryIndex)
     // B1：图上飞机移入盒也是可撤回的落位
     recordPlacementUndo(`${air?.name ?? instanceId} → 地图外盒`, undoSnapshot)
     return record({ ok: true, rule: '1.4a', data: { detail: '飞机已放入地图外空军盒' } })
@@ -1641,7 +1648,7 @@ export const useSetupStore = defineStore('setup', () => {
           placed,
           remaining: Math.max(0, row.count - placed),
           chunk: 1,
-          candidates: row.candidates,
+          candidates: airTargets(row, nextFace),
           category: 'air',
           offMapAllowed: row.offMapAllowed && canEditAirSetup(side),
           // 第六批条 1（S1）：机型图档
@@ -4328,7 +4335,9 @@ export const useSetupStore = defineStore('setup', () => {
     if (!outcome.ok) return record(outcome)
     const built = outcome.data
 
-    const placed: { air: ReturnType<typeof toConsoleAirUnit> }[] = []
+    const placed: ReturnType<typeof toConsoleAirUnit>[] = []
+    const finishedRows: AirSetupPlacement[] = []
+    const incoming = new Map<string, number>()
     const notesLocal: string[] = []
     for (const row of built.placements) {
       const text = airChoices.value[row.entryIndex]
@@ -4350,7 +4359,19 @@ export const useSetupStore = defineStore('setup', () => {
         notesLocal.push(`空军专表找不到 ${row.aircraftId} ⇒ 未落位`)
         continue
       }
-      for (let index = 0; index < row.count; index += 1) {
+      // 批量放置只补未落位的面，先合计同一基地的所有机型，再一次写盘。
+      const offset = placedAirInstances.value[airProgressKey(side, row.entryIndex)] ?? 0
+      const remaining = airFaceOrderOf(side, row.entryIndex, row.count).slice(offset)
+      if (remaining.length === 0) continue
+      const base = airBaseAt(workbench.airBases, hex)
+      if (base === null) continue
+      const count =
+        (incoming.get(base.id) ?? 0) + remaining.filter((i) => row.statuses[i] === 'active').length
+      const reason = activeStackingRefusal(base, workbench.allAirViews, count)
+      if (reason !== null) return record({ ok: false, rule: '14.2a', reason })
+      incoming.set(base.id, count)
+      finishedRows.push(row)
+      for (const index of remaining) {
         const air = toConsoleAirUnit({
           aircraft: recordAir,
           instanceId: createId('a'),
@@ -4359,11 +4380,22 @@ export const useSetupStore = defineStore('setup', () => {
           airStatus: row.statuses[index] ?? 'inactive',
         })
         air.steps = row.steps[index] ?? air.steps
-        placed.push({ air })
+        placed.push(air)
       }
     }
 
-    workbench.airUnits.push(...placed.map((item) => item.air))
+    workbench.airUnits.push(...placed)
+    for (const row of finishedRows) {
+      placedAirInstances.value[airProgressKey(side, row.entryIndex)] = row.count
+      completed.value[`air:${side}:${row.entryIndex}`] = true
+    }
+    if (
+      placing.value?.kind === 'air' &&
+      placing.value.side === side &&
+      finishedRows.some((row) => row.entryIndex === placing.value?.entryIndex)
+    ) {
+      placing.value = null
+    }
     notes.value = [...notes.value, ...built.dataGaps, ...notesLocal]
     return record({
       ok: true,

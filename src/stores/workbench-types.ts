@@ -79,7 +79,10 @@ export interface ConsoleUnit {
   branch: string | null
   re: number
   /** 模式状态（5.x：基础面 + 层叠标记） */
-  mode: ModeState
+  mode: ModeState & {
+    /** 整叠 DG 前对手看到的顶牌，仅对本次 DG 的原格有效。 */
+    dgTopHex?: HexRef
+  }
   /** 朝向那一面的印值（= `faces[朝向]`；5.4a：一切数值以朝向那一面为基准） */
   raw: FaceFactors
   /** 两面的印值（5.4a / 5.7a：改朝向即改读哪一面；模式切换后须刷新 `raw`） */

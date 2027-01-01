@@ -146,6 +146,33 @@ describe('B1 绘制层次（用户 2026-09-16 #2）', () => {
     expect(hedgeIdx, '工事必须在算子之后画').toBeGreaterThan(tokenIdx)
   })
 
+  it('24.24 触发 DG 时，画布只在第 38 师原图上叠 DG 标记', () => {
+    const calls: DrawCall[] = []
+    stubImages([])
+    const token = tokenAt(
+      { col: 24, row: 24 },
+      {
+        unitId: 'su-infantry-ru-38-rifle-div',
+        label: '11-1-1',
+        images: { front: 'Ru_38_Inf_Div_F.png', back: 'Ru_38_Inf_Div_B.png' },
+        hiddenStack: true,
+        selected: false,
+      },
+    )
+    for (const dg of [false, true]) {
+      calls.length = 0
+      drawMovementOverlay(
+        recordingCtx(calls),
+        { tokens: [{ ...token, dg }], reachable: [], path: [], startHex: null, selectedIds: [] },
+        SCALE,
+      )
+      const images = calls.filter((call) => call.op === 'drawImage').map((call) => call.url)
+      expect(images).toEqual(
+        dg ? ['soviet/Ru_38_Inf_Div_F.png', 'markers/misc_DG.png'] : ['soviet/Ru_38_Inf_Div_F.png'],
+      )
+    }
+  })
+
   it('状态贴图压在该单位**自己的图**之上（模式贴图晚于本单位算子图）', () => {
     const hex = { col: 15, row: 10 }
     const calls: DrawCall[] = []

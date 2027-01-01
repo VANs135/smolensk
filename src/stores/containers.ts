@@ -19,6 +19,8 @@ import { MARKER_TEXTURES, markerTextureUrl } from '@/render/token-images'
 import { createId } from '@/shared'
 import {
   ALARM_MIX_RULE,
+  activeStackingRefusal,
+  airBaseAt,
   alarmMixRows,
   allBoxViews,
   applyModeSwitch,
@@ -2851,6 +2853,17 @@ export const useContainersStore = defineStore('containers', () => {
         flight.rule,
       )
       return false
+    }
+    if (!inBox && air.airStatus === 'active' && workbench.airBoxMembers.includes(instanceId)) {
+      const base = airBaseAt(workbench.airBases, air.hex)
+      if (base !== null) {
+        const reason = activeStackingRefusal(base, workbench.allAirViews)
+        if (reason !== null) {
+          lastAction.value = { ok: false, rule: '14.2a', detail: reason, scope: '地图外空军盒' }
+          workbench.pushLog('warning', reason, '14.2a')
+          return false
+        }
+      }
     }
     workbench.setAirInBoxMembership(instanceId, inBox)
     lastAction.value = {

@@ -207,6 +207,37 @@ describe('v7.1 §4.1：飞机重建的两个子项（地图基地 / 地图外盒
     expect(store.replHoldings.tac).toBe(0)
   })
 
+  it('14.2a：满员基地不能直接重建，不扣 Tac，仍可改放图外盒', () => {
+    const store = newStore()
+    setupRebuild(store, true)
+    placeInDeadPile(store, 'su-aircraft-ru-il-2', 'air-il2')
+    store.setReplHoldingsNow({ ...emptyReplHoldings(), tac: 1 }, CORE_HEX)
+    const limit = store.airBases[0]!.level + 4
+    for (let i = 0; i < limit; i++) {
+      store.airUnits.push(
+        toConsoleAirUnit({
+          aircraft: recordOf('soviet', 'su-aircraft-ru-il-2'),
+          instanceId: `resident-${i}`,
+          hex: CORE_HEX,
+          side: 'soviet',
+          airStatus: 'active',
+        }),
+      )
+    }
+    expect(
+      store.rebuildUnitNow({
+        unitId: 'air-il2',
+        rebuildType: 'Aircraft',
+        replHexText: label(CORE_HEX),
+      }),
+    ).toBe(false)
+    expect(store.replHoldings.tac).toBe(1)
+    expect(store.deadPile.some((item) => item.instanceId === 'air-il2')).toBe(true)
+    expect(store.rebuildAircraftIntoBoxNow('air-il2')).toBe(true)
+    expect(store.airBoxMembers).toContain('air-il2')
+    expect(store.replHoldings.tac).toBe(0)
+  })
+
   it('★ 子项 2：点即移入地图外盒（不弹二次确认），撤回回到死亡堆并退 Tac', () => {
     const store = newStore()
     setupRebuild(store, true)

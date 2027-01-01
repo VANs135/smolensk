@@ -213,28 +213,28 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
     return true
   }
 
+  // 移动步与装卸共用。被迫停车也会 finished，但没有额外的 end 记录。
+  function undoEndMarker(): boolean {
+    const interaction = moveInteraction.value
+    if (interaction?.steps.at(-1)?.kind !== 'end' || refuseRollback(false)) return false
+    const end = revertInteractionStep(interaction)
+    applyMovePatches(end.patches)
+    moveInteraction.value = end.interaction
+    moveBlocked.value = null
+    lastStep.value = null
+    return true
+  }
+
   function undoLastStep(): boolean {
     if (refuseRollback(false)) return false
-    let interaction = moveInteraction.value
+    const reopened = undoEndMarker()
+    const interaction = moveInteraction.value
     if (interaction === null) return false
-    /*
-     * 2026-12-08（用户实测口径）：结束移动只是收束标记（`kind:'end'`），不是提交边界。
-     * 掷骰之外都应能撤 ⇒ finished 时先静默退掉这条结束记录（它不改变盘面），
-     * 再把真正的最后一步退掉；本次本来没走过步则退掉结束标记即止。
-     */
-    if (interaction.finished) {
-      const end = revertInteractionStep(interaction)
-      applyMovePatches(end.patches)
-      interaction = end.interaction
-      moveInteraction.value = interaction
-      moveBlocked.value = null
-      lastStep.value = null
-      if (interaction.steps.length === 0) {
+    if (interaction.steps.length === 0) {
+      if (reopened) {
         pushLog('info', '撤销「结束移动」（6.1）', '6.1')
         return true
       }
-    }
-    if (interaction.steps.length === 0) {
       pushLog('info', '本次移动还没有可撤销的步骤')
       return false
     }
@@ -273,6 +273,7 @@ export function createGroundMovementDomain(ports: GroundMovementPorts) {
     moveBlocked,
     begin,
     commitStep,
+    undoEndMarker,
     undoLastStep,
     cancelWholeMove,
     markIrreversible,

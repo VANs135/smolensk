@@ -13,9 +13,11 @@ import type { Derivation } from '@/engine/derivation'
 import type { RuleOutcome } from '@/engine/result-types'
 import {
   activeAircraftInBase,
+  activeStackingRefusal,
   airBoxEdgeColumn,
   airDistanceToOffMapBox,
   planBaseTransfer,
+  resolveBaseTransfer,
   type AirBaseView,
   type AirMissionAircraftView,
   type BaseTransferPlan,
@@ -114,23 +116,40 @@ export function createAirTransferDomain(deps: AirTransferDeps) {
       }),
   )
 
-  /** 14.11：基地→基地距离**可增加一倍**（`*2`）；图外盒按 专规 1.4a 也是空军基地，盒→基地按 专规 1.4a 盒代价 */
+  /** 14.11 / 14.2a：候选和提交都按整批落地状态检查，确认前不移出图外盒。 */
+  function planLandings(planes: readonly ConsoleAirUnit[], dest: AirBaseView, fromBox: boolean) {
+    const landings = []
+    for (const air of planes) {
+      if (air.side !== dest.side || (!fromBox && sameHex(air.hex, dest.hex))) return null
+      const distanceHexes = fromBox
+        ? airDistanceToOffMapBox(air.side, dest.hex)
+        : deps.airDistanceFromRealBase(air, dest.hex)
+      const result = resolveBaseTransfer({
+        isFighter: isFighterAircraft(air.aircraftType),
+        rangeHexes: air.rangeHexes,
+        distanceHexes,
+      })
+      if (!result.ok) return null
+      landings.push({ air, distanceHexes, ...result.data })
+    }
+    const active = landings.filter((item) => item.airStatus === 'active').length
+    return { landings, refusal: activeStackingRefusal(dest, allAirViews.value, active) }
+  }
+
+  const selectedForTransfer = computed(() =>
+    transferCandidates.value.filter((air) => transferSelectedIds.value.includes(air.instanceId)),
+  )
+
   const transferBaseCandidates = computed<HexRef[]>(() => {
-    if (transferMode.value !== 'base' || transferSelectedIds.value.length === 0) return []
-    const selected = transferSelectedIds.value
-      .map((id) => airUnits.value.find((item) => item.instanceId === id))
-      .filter((air): air is ConsoleAirUnit => air !== undefined)
-    if (selected.length === 0) return []
-    const fromBox = transferFromBox.value
+    const selected = selectedForTransfer.value
+    if (
+      transferMode.value !== 'base' ||
+      !selected.length ||
+      selected.length !== transferSelectedIds.value.length
+    )
+      return []
     return ownAirBases.value
-      .filter((base) => base.id !== transferBaseId.value)
-      .filter((base) =>
-        selected.every((air) =>
-          fromBox
-            ? airDistanceToOffMapBox(air.side, base.hex) <= air.rangeHexes * 2
-            : deps.airDistanceFromRealBase(air, base.hex) <= air.rangeHexes * 2,
-        ),
-      )
+      .filter((base) => planLandings(selected, base, transferFromBox.value)?.refusal === null)
       .map((base) => base.hex)
   })
 
@@ -146,12 +165,7 @@ export function createAirTransferDomain(deps: AirTransferDeps) {
     const base = ownAirBases.value.find((item) => item.id === baseId)
     if (base === undefined) return false
     const planes = deps.airUnitsAt(base.hex, base.side)
-    return planes.some((air) =>
-      ownAirBases.value.some(
-        (dest) =>
-          dest.id !== baseId && deps.airDistanceFromRealBase(air, dest.hex) <= air.rangeHexes * 2,
-      ),
-    )
+    return planes.some((air) => canTransferAirToBaseNow(air.instanceId))
   }
 
   /**
@@ -164,12 +178,7 @@ export function createAirTransferDomain(deps: AirTransferDeps) {
     const air = airUnits.value.find((item) => item.instanceId === instanceId)
     if (air === undefined) return false
     const fromBox = airBoxMembers.value.includes(instanceId)
-    return ownAirBases.value.some((dest) => {
-      if (!fromBox && sameHex(dest.hex, air.hex)) return false
-      return fromBox
-        ? airDistanceToOffMapBox(air.side, dest.hex) <= air.rangeHexes * 2
-        : deps.airDistanceFromRealBase(air, dest.hex) <= air.rangeHexes * 2
-    })
+    return ownAirBases.value.some((dest) => planLandings([air], dest, fromBox)?.refusal === null)
   }
 
   /** 14.11：开始一次转场（`baseId` 为空 ⇒ 从盒出发） */
@@ -220,21 +229,25 @@ export function createAirTransferDomain(deps: AirTransferDeps) {
    * 盒→图上基地：先 `setAirInBoxMembership(false)` 把飞机放回图上，再改格。
    */
   function completeTransferToBaseNow(dest: HexRef): boolean {
-    const selected = transferSelectedIds.value
-      .map((id) => airUnits.value.find((item) => item.instanceId === id))
-      .filter((air): air is ConsoleAirUnit => air !== undefined)
-    if (selected.length === 0) return false
-    if (!transferBaseCandidates.value.some((hex) => sameHex(hex, dest))) return false
-    for (const air of selected) {
-      // 14.11：盒→基地按 专规 1.4a 盒代价（20/30 + 列距）；图上基地→基地按格距
-      const distance = transferFromBox.value
-        ? airDistanceToOffMapBox(air.side, dest)
-        : deps.airDistanceFromRealBase(air, dest)
+    const selected = selectedForTransfer.value
+    if (
+      transferMode.value !== 'base' ||
+      !selected.length ||
+      selected.length !== transferSelectedIds.value.length
+    )
+      return false
+    const base = ownAirBases.value.find((item) => sameHex(item.hex, dest))
+    if (base === undefined) return false
+    const plan = planLandings(selected, base, transferFromBox.value)
+    if (plan === null) return false
+    if (plan.refusal !== null) {
+      pushLog('warning', plan.refusal, '14.2a')
+      return false
+    }
+    for (const { air, airStatus } of plan.landings) {
       if (transferFromBox.value) setAirInBoxMembership(air.instanceId, false)
       air.hex = { col: dest.col, row: dest.row }
-      // 14.11：只有**战斗机**在正常距离内保持激活；其余机型/超出正常距离一律非激活
-      air.airStatus =
-        isFighterAircraft(air.aircraftType) && distance <= air.rangeHexes ? 'active' : 'inactive'
+      air.airStatus = airStatus
     }
     pushLog('info', `转场（14.11）：${selected.length} 架飞机转到 ${hexLabel(dest)}`, '14.11')
     cancelTransferNow()
@@ -267,19 +280,20 @@ export function createAirTransferDomain(deps: AirTransferDeps) {
     }
     // 专规 1.4a：盒 → 图上基地。代价＝连接列 20/30 + 列距；14.11 转移可用双倍航程。
     if (inBox) {
-      const distance = airDistanceToOffMapBox(air.side, toHex)
-      if (distance > air.rangeHexes * 2) {
-        pushLog(
-          'warning',
-          `${air.name} 飞出盒超出航程：${String(distance)} > ${String(air.rangeHexes * 2)}（14.11 / 1.4a）`,
-          '14.11',
-        )
+      const plan = planLandings([air], toBase, true)
+      const landing = plan?.landings[0]
+      if (plan === null || landing === undefined) {
+        pushLog('warning', `${air.name} 飞出盒须选择航程内的本方基地（14.11 / 1.4a）`, '14.11')
         return false
       }
+      if (plan.refusal !== null) {
+        pushLog('warning', plan.refusal, '14.2a')
+        return false
+      }
+      const distance = landing.distanceHexes
       setAirInBoxMembership(air.instanceId, false)
       air.hex = { ...toHex }
-      air.airStatus =
-        isFighterAircraft(air.aircraftType) && distance <= air.rangeHexes ? 'active' : 'inactive'
+      air.airStatus = landing.airStatus
       lastTransfer.value = {
         aircraftId: air.instanceId,
         fromHex: { col: airBoxEdgeColumn(air.side), row: 1 },

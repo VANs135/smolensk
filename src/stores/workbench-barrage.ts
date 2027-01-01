@@ -1,6 +1,7 @@
 import type { RuleOutcome, RuleFailure } from '@/engine/result-types'
 import {
   beginBarrage,
+  topCombatUnitOf,
   countSupplyDistanceToUnitViaTable,
   canThrowViaHQ,
   drawableDumpsFor,
@@ -51,6 +52,7 @@ import type {
 } from './workbench-model'
 import { createId } from '@/shared'
 import { sameHex } from '@/engine/hex-geometry'
+import { toFogUnit } from './fog-unit'
 import { ruleErrorTextOf } from '@/engine/rules/rule-error-text'
 import { roll1d6 } from '@/engine/rng'
 import type { RngState } from '@/engine/state-types'
@@ -252,7 +254,13 @@ export function createBarrageDomain(deps: BarragePorts) {
   }
 
   /** C7：把引擎给出的轰炸变更落盘（DG 与军力损失；军力归零者移入死亡堆） */
-  function applyBarragePatches(patches: readonly BarrageUnitPatch[]): void {
+  function applyBarragePatches(patches: readonly BarrageUnitPatch[], turn: number): void {
+    // 10.0a 同时影响整叠。先按 4.9a 取公开顶牌，再逐枚清除模式，保留原有单位顺序。
+    const targets = barrageLossTargets.value
+    const top =
+      targets.length > 1 && patches.some((patch) => patch.dg)
+        ? topCombatUnitOf(targets.map((unit) => toFogUnit(unit, turn)))
+        : null
     const eliminated: ConsoleUnit[] = []
     for (const patch of patches) {
       const unit = units.value.find((item) => item.instanceId === patch.unitId)
@@ -261,7 +269,10 @@ export function createBarrageDomain(deps: BarragePorts) {
         unit.steps = Math.max(0, unit.steps - patch.stepLoss)
         if (unit.steps <= 0) eliminated.push(unit)
       }
-      if (patch.dg === true) applyDgToUnit(unit)
+      if (patch.dg === true) {
+        applyDgToUnit(unit)
+        if (unit.instanceId === top?.id && unit.mode.dg) unit.mode.dgTopHex = { ...unit.hex }
+      }
     }
     for (const unit of eliminated)
       eliminateEntry(unit, '10.0a', `${unit.name} 军力归零，移入死亡堆（10.0a）`)

@@ -554,7 +554,7 @@ function sideLabel(side: Side): string {
       </span>
       <BaseButton variant="ghost" size="sm" @click="setup.cancelPlacement()">取消</BaseButton>
       <p v-if="setup.placing.kind === 'air' && setup.placing.candidates.length === 0" class="muted">
-        没有可用的空军基地格（14.1a）：点这一枚上方的「入盒」直接进图外盒。
+        没有可用的图内基地（14.1a、14.2a）。点这枚飞机上方的「入盒」可放进图外机场。
       </p>
       <p v-else class="muted">
         在地图上点青柠色高亮格落位（候选格由引擎按 IV-A / IV-I / 14.1a 给出）。

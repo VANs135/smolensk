@@ -238,6 +238,20 @@ export function activeAircraftInBase(
     .length
 }
 
+/** 14.2a：按落位后的激活枚数整批检查。图外盒不占图内格，调用方只传图内驻机。 */
+export function activeStackingRefusal(
+  base: AirBaseView,
+  onMap: readonly AirMissionAircraftView[],
+  incoming = 1,
+): string | null {
+  if (incoming === 0) return null
+  const current = activeAircraftInBase(onMap, base.hex)
+  const limit = activeStackingLimitOf(base)
+  return current + incoming > limit
+    ? `${base.hex.col}.${base.hex.row} 已有 ${current} 枚激活飞机，再放 ${incoming} 枚将超过上限 ${limit}（14.2a）`
+    : null
+}
+
 /* ────────────────────────────── ② 巡逻区（14.4c） ────────────────────────────── */
 
 /** 巡逻区来源：一个拥有 ≥1 架激活战斗机的**本方**基地 */

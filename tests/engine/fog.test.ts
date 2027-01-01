@@ -78,6 +78,15 @@ describe('W7 C13：4.9a 敌方堆叠的可见性', () => {
     expect(topCombatUnitOf(stack)?.id).toBe('top-combat')
   })
 
+  it('整叠 DG 只保留仍在的公开顶牌，新进入的 ZOC 单位照常优先', () => {
+    const other = unit({ id: 'other', dg: true, inCombatMode: false, projectsZoc: false })
+    const previous = { ...other, id: 'previous', dgStackTop: true }
+    expect(topCombatUnitOf([other, previous])?.id).toBe('previous')
+    expect(topCombatUnitOf([other, previous, unit({ id: 'new' })])?.id).toBe('new')
+    expect(topCombatUnitOf([other, { ...previous, dg: false }])?.id).toBe('other')
+    expect(topCombatUnitOf([other])?.id).toBe('other')
+  })
+
   it('C13：有 ZOC 单位时，可见的是「最上方战斗模式的可攻击单位」而非普通最上方', () => {
     const stack = [
       // 最上方是一个已 DG（非战斗模式）的单位 ⇒ 它不是 4.9a 的那个「可攻击单位」

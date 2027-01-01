@@ -12,7 +12,7 @@
  *
  * ## 端口（13 项 = 6 依赖 + 7 返回）
  *   按值 5：`airUnits` / `rng` / `drawCount` / `pushLog` / `eliminateEntry`（后两者是 `function` 声明，提升）。
- *   转发箭头 1：`airStatusLabel`——它来自 air 域解构、晚于本装配点，包一层箭头把求值推迟到调用期。
+ *   仅在手动激活时通过 `canActivate` 检查机场容量。
  *   7 个函数 facade 内部仍要用 ⇒ 全部 return。
  */
 
@@ -22,9 +22,20 @@ import { roll1d6, roll2d6 } from '@/engine/rng'
 import type { Derivation } from '@/engine/derivation'
 import type { ConsoleAirUnit, DeadPileEntry, WorkbenchLogEntry } from './workbench-model'
 
-/** C9 空军原语域的端口（13 项 = 6 依赖 + 7 返回，2026-11-21 实测）。 */
+const AIR_STATUS_LABELS: Record<string, string> = {
+  active: '激活（14.1a）',
+  inactive: '非激活（14.1a）',
+}
+
+/** 通规 14.1a：手动切换日志与空军面板共用同一组状态名称。 */
+export function airStatusLabel(status: string): string {
+  return AIR_STATUS_LABELS[status] ?? status
+}
+
+/** C9 空军原语域的端口。 */
 export interface AirPrimitiveDeps {
   airUnits: Ref<ConsoleAirUnit[]>
+  canActivate: (air: ConsoleAirUnit) => boolean
   rng: WritableComputedRef<RngState>
   drawCount: WritableComputedRef<number>
   pushLog: (
@@ -34,12 +45,10 @@ export interface AirPrimitiveDeps {
     derivation?: Derivation,
   ) => void
   eliminateEntry: (entry: DeadPileEntry, rule: string, text: string, refresh?: boolean) => void
-  /** air 域解构，晚于装配点 ⇒ 转发箭头 */
-  airStatusLabel: (status: AirStatus) => string
 }
 
 export function createAirPrimitivesDomain(deps: AirPrimitiveDeps) {
-  const { airUnits, rng, drawCount, pushLog, eliminateEntry, airStatusLabel } = deps
+  const { airUnits, rng, drawCount, pushLog, eliminateEntry } = deps
 
   /** C9：14.1a 激活状态写盘（整备 ⇒ 激活；返航 ⇒ 非激活） */
   function setAirStatus(instanceId: string, status: AirStatus): void {
@@ -70,6 +79,7 @@ export function createAirPrimitivesDomain(deps: AirPrimitiveDeps) {
   function toggleAirUnitStatus(instanceId: string): boolean {
     const air = airUnits.value.find((item) => item.instanceId === instanceId)
     if (air === undefined) return false
+    if (air.airStatus !== 'active' && !deps.canActivate(air)) return false
     air.airStatus = air.airStatus === 'active' ? 'inactive' : 'active'
     pushLog('info', `${air.name} → ${airStatusLabel(air.airStatus)}`, '14.1a')
     return true

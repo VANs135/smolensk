@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { HexRef } from '@/data'
 import { areAdjacent } from '@/engine/hex-geometry'
+import { hexCanvasPoint } from '@/render/map-layout'
 import {
   toConsoleUnit,
   unitChoices,
@@ -63,6 +64,64 @@ beforeEach(() => {
 })
 
 describe('堆叠栏跟随移动中的这一堆', () => {
+  it('剧本 1：右键 Lepel 可选 3 点马车，进友军格后能点底栏停车', () => {
+    const setup = useSetupStore()
+    const w = useWorkbenchStore()
+    const map = useMapViewStore()
+    useHotseatStore().setMode('solo')
+    expect(setup.enterSetup('1')).toBe(true)
+    useHotseatStore().setViewerSide('axis')
+    const lepel = { col: 5, row: 27 }
+    const wagon = w.units.find(
+      (u) => u.hex.col === 5 && u.hex.row === 27 && u.noncombatTransportKind === 'wagon',
+    )!
+    expect(wagon?.noncombatTransport).toBe(3)
+    const point = hexCanvasPoint(lepel)
+    map.onHexContext(lepel, point, point, 1)
+    expect(map.stackTrayTokens.map((t) => t.id)).toContain(wagon.instanceId)
+    expect(setup.presetSelfSetupNow().remaining).toBe(0)
+    expect(setup.startGameNow()).toBe(true)
+    useHotseatStore().setViewerSide('axis')
+    w.setActiveSide('axis')
+    w.setPhase('movement')
+    w.setSegmentStepIndex(
+      w.playerSegmentSteps.findIndex((s) => s.id === 'movement.modeAndMovement'),
+    )
+    map.onHexContext(lepel, point, point, 1)
+    expect(map.stackTraySelectableIds).toContain(wagon.instanceId)
+    expect(map.stackTrayTokens.some((t) => t.combat)).toBe(true)
+    expect(map.stackTrayTokens.some((t) => t.noncombatKind === 'sp')).toBe(false)
+    expect(map.selectStackChip(wagon.instanceId)).toBe(true)
+    expect(w.movePick?.ids).toEqual([wagon.instanceId])
+    const dest = w.groupReachable.hexes.find((n) => n.path.length === 2)?.hex
+    if (!dest) throw new Error('Lepel 马车没有相邻可达格')
+    const staying = place(w, legRecord('axis'), dest, 'axis', 'already-here')
+    map.onHexClick(dest, undefined, hexCanvasPoint(dest), 1)
+    expect(wagon.hex).toEqual(dest)
+    expect(map.stackTrayTokens.map((t) => t.id)).toEqual([wagon.instanceId])
+    expect(map.selectStackChip(wagon.instanceId)).toBe(true)
+    expect(wagon.movementEnded).toBe(true)
+    expect(staying.movementEnded).toBe(false)
+    expect(w.moveInteraction?.finished).toBe(true)
+    map.onHexContext(dest, hexCanvasPoint(dest), point, 1)
+    expect(map.stackTrayTokens.map((t) => t.id)).toEqual(
+      expect.arrayContaining([wagon.instanceId, staying.instanceId]),
+    )
+  })
+
+  it.each(['wagon', 'truck'])('非编队运输点 %s 在混合堆叠里可选，默认不随战斗单位移动', (kind) => {
+    const { workbench: w, mapView: map } = newStores()
+    const transport = unitChoices('axis').find((r) => r.id === `ax-transport-${kind}-1`)!
+    place(w, legRecord('axis'), START, 'axis', 'inf')
+    place(w, transport, START, 'axis', 'tp')
+    map.openPopup(START, 0, 0)
+    expect(map.popupContent?.selectableIds).toContain('tp')
+    map.expandStackAt(START)
+    expect(w.movePick?.ids).toEqual(['inf'])
+    expect(map.selectStackChip('tp')).toBe(true)
+    expect(w.movePick?.ids).toContain('tp')
+  })
+
   it('★ 开拔后栏里就是这一堆（不是整格全部），走一步后仍跟着它', () => {
     const { workbench, mapView } = newStores()
     // 一格两枚可开拔的战斗单位（同格会一起摊开）

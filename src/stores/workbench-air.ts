@@ -27,6 +27,7 @@ import { createAirCargoResolutionDomain } from './air-cargo-resolution'
 import { createAirMissionDomain } from './air-mission'
 import { createAirSupplyDomain } from './air-supply'
 import { createAirUnitTransitDomain } from './air-unit-transit'
+import { airStatusLabel } from './workbench-air-primitives'
 import { createAirTransferDomain } from './workbench-air-transfer'
 import type { SpDump } from './supply-types'
 import { isHqUnit } from './workbench-shared'
@@ -220,13 +221,12 @@ export interface AirDomainPorts {
   barragePickHex: Ref<HexRef | null>
   barrageLossRequired: ComputedRef<number>
   barrageLossReady: ComputedRef<boolean>
-  /** ── 以下 6 项 B2-2d 新增（按值；建域点前声明，或函数声明可提升） ── */
+  /** ── 以下 5 项 B2-2d 新增（按值；建域点前声明，或函数声明可提升） ── */
   captureUndoSnapshot: (label: string) => number | null
   dropUndoBySeq: (seq: number) => void
   setSpDumpHoldings: (id: string, holdings: SpHoldings) => void
   clearAir: () => void
   AIR_MISSION_KIND_LABELS: Record<string, string>
-  AIR_STATUS_LABELS: Record<string, string>
 }
 
 export function createAirDomain(ports: AirDomainPorts) {
@@ -275,7 +275,6 @@ export function createAirDomain(ports: AirDomainPorts) {
     setSpDumpHoldings,
     clearAir,
     AIR_MISSION_KIND_LABELS,
-    AIR_STATUS_LABELS,
   } = ports
 
   /**
@@ -2962,11 +2961,6 @@ export function createAirDomain(ports: AirDomainPorts) {
     return AIR_MISSION_KIND_LABELS[kind] ?? kind
   }
 
-  /** C9：激活状态中文名（14.1a） */
-  function airStatusLabel(status: string): string {
-    return AIR_STATUS_LABELS[status] ?? status
-  }
-
   /**
    * 公开面清单（P1-c）：原 facade `workbench.ts` return 区的 air 段，搬回域内。
    *
@@ -3226,7 +3220,6 @@ export function createAirDomain(ports: AirDomainPorts) {
     toggleAirReductionUnit,
     reduceBaseNow,
     airMissionKindLabel,
-    airStatusLabel,
   }
 }
 
