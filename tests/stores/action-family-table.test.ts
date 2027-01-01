@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
@@ -95,7 +96,7 @@ const BOX_ENTRY_PROBES: Record<string, { files: readonly string[]; pattern: RegE
 }
 
 function repoPath(relative: string): string {
-  return new URL(`../../${relative}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+  return fileURLToPath(new URL(`../../${relative}`, import.meta.url))
 }
 
 function read(path: string): string {

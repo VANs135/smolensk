@@ -18,8 +18,8 @@ import { useMapViewStore, useWorkbenchStore } from '@/stores'
 const mapView = useMapViewStore()
 const workbench = useWorkbenchStore()
 
-/** 该格全部可见地面算子（上限 12 枚；超出的靠地图扇面看） */
-const tokens = computed(() => mapView.stackTrayTokens.slice(0, 12))
+/** 超宽横滑。不能截掉堆叠末尾需要单独停车的运输点。 */
+const tokens = computed(() => mapView.stackTrayTokens)
 
 /** 该枚此刻是否在选中集里（未选＝压暗，仍可点回来） */
 function picked(id: string): boolean {

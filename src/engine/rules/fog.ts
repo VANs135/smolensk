@@ -89,6 +89,8 @@ export interface FogUnitView {
   mode?: 'combat' | 'move' | 'strat' | 'reserve'
   /** 通规 5.10：混乱（4.9a：须告知对手） */
   dg?: boolean
+  /** 本次整叠 DG 前已经公开的顶牌，仍在原格。 */
+  dgStackTop?: boolean
   /** 12.8：断补（通规 4.9a：须告知对手） */
   outOfSupply?: boolean
   /** 13.5b：当前军力与印值（通规 4.9a：对手**无权**知道损失军力） */
@@ -131,7 +133,9 @@ export function topCombatUnitOf(units: readonly FogUnitView[]): FogUnitView | nu
     if (candidate !== undefined) return candidate
     // 有 ZOC 单位但没有任何「战斗模式的可攻击单位」⇒ 退回最上方战斗单位（通规 4.9a 括号内规则）
   }
-  return ground.find((unit) => unit.isCombat) ?? null
+  // 4.9a：整叠失去 ZOC 后，原顶牌若仍在，不因回退到数组首项而额外翻出一枚。
+  const retained = ground.find((unit) => unit.isCombat && unit.dg && unit.dgStackTop)
+  return retained ?? ground.find((unit) => unit.isCombat) ?? null
 }
 
 /** 通规 4.9a：最上方的激活飞机（与地面单位分开计算 —— 4.8b E 要求激活飞机置于所有地面单位之上） */

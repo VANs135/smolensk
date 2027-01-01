@@ -74,6 +74,11 @@ export function fillSetup(ctx: ReturnType<typeof fresh>) {
         return load(a) - load(b)
       })
       const choices = sorted
+      // 14.2a：所有图内基地的激活机位用完后，余机可以进入图外空军盒（1.4a）。
+      if (item.kind === 'air' && choices.length === 0 && item.offMapAllowed) {
+        expect(setup.placeAirInOffMapBoxNow(item.side, item.entryIndex, item.faceIndex)).toBe(true)
+        continue
+      }
       expect(choices.length).toBeGreaterThan(0)
       if (item.kind !== 'self') {
         // 飞机 / 西移仍是"一次一枚/一批"，沿用原单点逻辑

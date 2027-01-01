@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { activeStackingLimitOf } from '@/engine/rules'
 import { airBarrageStrengthOf, airCombatRatingOf, useSetupStore, useWorkbenchStore } from '@/stores'
 
 /**
@@ -43,10 +44,18 @@ describe('初设减损飞机（剧本 7 苏军）', () => {
   it('落盘后每型只有 1 枚减损（steps=印值−1），空战 / 轰炸取背面印值', () => {
     const plan = setup.airPlanOf('soviet')
     if (plan === null) throw new Error('剧本 7 苏军应有飞机初设计划')
-    const base = plan.placements[0]?.candidates[0]
-    if (base === undefined) throw new Error('自动初设应先落空军基地')
+    // 剧本 7 苏军全激活，按 14.2a 把各型分配到有余位的基地。
+    const bases = workbench.airBases
+      .filter((b) => b.side === 'soviet')
+      .map((b) => ({
+        hex: b.hex,
+        free: activeStackingLimitOf(b),
+      }))
     for (const row of plan.placements) {
-      setup.setAirChoice(row.entryIndex, `${base.col}.${base.row}`)
+      const base = bases.find((b) => b.free >= row.count)
+      if (base === undefined) throw new Error(`没有足够的激活机位：${row.name}`)
+      setup.setAirChoice(row.entryIndex, `${base.hex.col}.${base.hex.row}`)
+      base.free -= row.count
     }
     expect(setup.runAirSetup('soviet')).toBe(true)
 

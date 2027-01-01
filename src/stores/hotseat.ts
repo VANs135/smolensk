@@ -6,7 +6,6 @@ import { actingSideFor } from '@/engine/game-lifecycle'
 import type { SaveHotseat } from '@/engine/save-file'
 import type { HexRef, Side } from '@/data'
 import { HEX_DIRECTIONS, isOnMap, neighbor, sameHex } from '@/engine/hex-geometry'
-import { exertsZoc } from '@/engine/rules'
 import {
   COMBAT_REVEAL_RULE,
   FOG_RULE,
@@ -29,12 +28,8 @@ import {
 
 import { useGameSessionStore } from './session'
 import { useWorkbenchStore } from './workbench'
-import {
-  airCombatRatingOf,
-  supplyStatusOf,
-  type ConsoleAirUnit,
-  type ConsoleUnit,
-} from './workbench-model'
+import { airCombatRatingOf, type ConsoleAirUnit } from './workbench-model'
+import { toFogUnit } from './fog-unit'
 
 /**
  * 切方与信息展示纪律（W7 C13）
@@ -277,36 +272,6 @@ export const useHotseatStore = defineStore('hotseat', () => {
 
   /* ────────────────────────────── 盘面 → 引擎视图 ────────────────────────────── */
 
-  /** 操作台算子 → 战雾视图（模式判定复用 modes.exertsZoc，不在本文件另立口径） */
-  function toFogUnit(unit: ConsoleUnit): FogUnitView {
-    const inCombatMode = exertsZoc(unit.mode)
-    // 12.6 / 4.5：唯一派生（`supplyStatusOf`）—— 12.8e 续命当回合不算断补
-    const supply = supplyStatusOf(unit, workbench.turn)
-    return {
-      id: unit.instanceId,
-      side: unit.side,
-      name: unit.name,
-      kind: 'ground',
-      isCombat: unit.isCombat,
-      attackCapable: unit.attackCapable,
-      inCombatMode,
-      // 4.5：可攻击 ∧ 战斗模式 ∧ 非断补（与 zoc.ts 同一判据）
-      projectsZoc: unit.attackCapable && inCombatMode && !supply.marked,
-      mode: unit.mode.mode,
-      dg: unit.mode.dg,
-      outOfSupply: supply.marked,
-      steps: unit.steps,
-      printedSteps: unit.printedSteps,
-      internalStocks: unit.internalStocks,
-      // B31b：设施类算子（机场 / SP / 工事）——战雾对它们放行
-      //（不是"部队"，枚数口径与堆叠无关；"这格有设施"是盘面事实）
-      isFacility:
-        unit.noncombatKind === 'air_base' ||
-        unit.noncombatKind === 'sp' ||
-        unit.noncombatKind === 'hedgehog',
-    }
-  }
-
   /** 一架飞机的战雾视图（4.8b E / 4.9a 的「最上方激活飞机」） */
   function fogAirView(air: ConsoleAirUnit): FogUnitView {
     return {
@@ -338,7 +303,7 @@ export const useHotseatStore = defineStore('hotseat', () => {
       if (list === undefined) byHex.set(key, [view])
       else list.push(view)
     }
-    for (const unit of workbench.units) push(unit.hex, toFogUnit(unit))
+    for (const unit of workbench.units) push(unit.hex, toFogUnit(unit, workbench.turn))
     for (const air of workbench.onMapAirUnits) push(air.hex, fogAirView(air))
     return byHex
   })

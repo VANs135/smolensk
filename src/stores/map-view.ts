@@ -163,13 +163,7 @@ export interface MapPopupState {
 /** 小窗里「这一格有什么」的清单（地面 + 本方飞机；按战雾纪律裁剪） */
 export interface MapPopupContent {
   hex: HexRef
-  /**
-   * 堆叠栏只装**可操作单位**（批 F，用户 2026-11-16）
-   *
-   * ＝该格可见的**战斗单位** + **编内卡车**（13.2g：它虽是运输点数，但随编队行动，要能在这里点到）。
-   * 设施（机场 / SP / 工事）、普通运输点、补员算子不再进这一栏 —— 它们改由地图上的固定角位
-   * （批 E）或右键菜单进入，避免"先开窗、再在窗口里找"。
-   */
+  /** 地面清单列战斗单位（含补员）、编内卡车和独立运输点。设施另列。 */
   units: UnitToken[]
   /** 堆叠栏里**可点选**的 id（本方；敌方令牌是 4.9a 的目标，照列但不可选） */
   selectableIds: readonly string[]
@@ -1819,6 +1813,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     if (onlineViewerReadOnly.value) return false
     // 2026-12-08：已结束的移动与单击同口径——先收掉，再按闲置态双击
     if (workbench.moveInteraction?.finished === true) workbench.dismissFinishedMoveNow()
+    reopenPickAfterRewind()
     const interaction = workbench.moveInteraction
     if (interaction === null && !isIdleForStack()) return false
     const token = hitHexToken({
@@ -2150,6 +2145,16 @@ export const useMapViewStore = defineStore('mapView', () => {
     return stackTokensAt(hex).map((token) => token.id)
   }
 
+  // 小窗和底栏共用清单。独立马车、卡车可单独勾选，不改整格默认参移名单。
+  function isGroundStackUnit(token: UnitToken): boolean {
+    return (
+      token.air !== true &&
+      (token.combat === true ||
+        token.noncombatKind === 'organic_truck' ||
+        token.noncombatKind === 'transport_point')
+    )
+  }
+
   /**
    * 下方堆叠栏（`StackTray`）摆的是什么 —— **全系统的唯一一份算子清单**
    *
@@ -2157,8 +2162,7 @@ export const useMapViewStore = defineStore('mapView', () => {
    * 于是本栏必须**列全**该格算子（含没被选中的），未选者由组件压暗、点一枚即勾选
    * ——否则一旦取消勾选，这一枚就从栏里消失，再也点不回来（6.1 取子会断）。
    *
-   * 口径与原先的堆叠窗一致（批 F）：**战斗单位 + 编内卡车**（13.2g）+ **补员算子**（13.5）；
-   * 敌方照列（4.9a 已裁到可见），只是不可选。空军不进地面栏（14.2a 走空军面板）。
+   * 地面清单按 4.9a 裁剪，不展示敌方隐藏堆叠。空军走 14.2a 面板。
    *
    * ★ 2026-12-11（用户）：补员算子在 13.5a 里要走到被打残单位所在格去做盘面补步，
    *   已进可开拔集（`movePickPoolAt`）；若这里仍把它们滤掉，玩家就只能在地图上盲点，
@@ -2197,10 +2201,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     const hex = activeHex.value ?? expandedStack.value?.hex ?? popup.value?.hex ?? null
     if (hex === null) return []
     return stackTokensAt(hex).filter(
-      (token) =>
-        token.hiddenStack !== true &&
-        token.air !== true &&
-        (token.noncombatKind === 'organic_truck' || token.combat === true),
+      (token) => token.hiddenStack !== true && isGroundStackUnit(token),
     )
   })
 
@@ -2346,6 +2347,19 @@ export const useMapViewStore = defineStore('mapView', () => {
     return workbench.dropUnitFromMove(id)
   }
 
+  // 撤回起点仍可直接点目的格重走。再次选子时才退回取子清单，
+  // 与刚手动确认开拔（同样是零步，但允许主动停车）区分开。
+  let rewoundToStart = false
+  function reopenPickAfterRewind(): void {
+    const move = workbench.moveInteraction
+    if (!rewoundToStart || move === null || !workbench.canAbortMove) return
+    // 装卸有独立撤销账，不能因换选顺带退掉载荷和补给。
+    if (workbench.transportHandlingUndo.length > 0 || !workbench.abortMoveNow()) return
+    workbench.beginMovePick(move.start, move.unitIds)
+    activeHex.value = { ...move.start }
+    stackSelection.value = [...(workbench.movePick?.ids ?? [])]
+  }
+
   /*
    * 2026-12-08（用户 2026-12-07 PvE 实测）：**一次移动收束 ⇒ 堆叠栏一并收起**
    *
@@ -2360,6 +2374,13 @@ export const useMapViewStore = defineStore('mapView', () => {
   watch(
     () => workbench.moveInteraction,
     (next, prev) => {
+      rewoundToStart =
+        next !== null &&
+        !next.finished &&
+        next.steps.length === 0 &&
+        prev !== null &&
+        prev.steps.length > 0 &&
+        next.unitIds === prev.unitIds
       if (next === null || next.finished !== true) return
       if (prev !== null && prev !== undefined && prev.finished === true) return
       expandedStack.value = null
@@ -2378,6 +2399,7 @@ export const useMapViewStore = defineStore('mapView', () => {
   function selectStackChip(id: string): boolean {
     // 联机只读：堆叠栏可查看，但不能把任何算子加入选择集/任务。
     if (onlineViewerReadOnly.value) return false
+    reopenPickAfterRewind()
     /*
      * 2026-12-05（用户）：「取消选中就停下」「点堆叠栏的单位就能让单位停下不参与突袭」——
      * 已开拔、正在移动时，栏里点掉一枚＝这一枚**就地放下**（6.1f；也是 8.1g/h 的"留驻"），
@@ -2404,7 +2426,7 @@ export const useMapViewStore = defineStore('mapView', () => {
     }
     const token = stackTokensAt(hex).find((item) => item.id === id)
     if (token === undefined || token.hiddenStack === true) return false
-    // 只认堆叠栏里真正列出来的那一批（战斗单位 / 编内卡车，且为本方）
+    // 只认底栏列出的本方单位。
     if (!stackTraySelectableIds.value.includes(id)) return false
     /*
      * ★ 2026-12-06（用户「彻底解决」）：**作业被显式关掉之后再点这一枚 ⇒ 就地重新立起来**
@@ -4355,6 +4377,10 @@ export const useMapViewStore = defineStore('mapView', () => {
      *   没命中算子（点在格内空白）才退回原来的选中集合。
      */
     const all = stackTokensAt(hex)
+    // 初设或当前环节没有右键动作时也要显示本格清单，不能只靠 openPopup 建立格锚。
+    if (all.some((token) => token.hiddenStack !== true && isGroundStackUnit(token))) {
+      activeHex.value = { ...hex }
+    }
     // 批 E：与绘制同源（设施在左下角常显，命中也要能点到它）
     const token = hitHexToken({
       hex,
@@ -5592,16 +5618,7 @@ export const useMapViewStore = defineStore('mapView', () => {
             verdict !== null && !verdict.ok ? verdict.reason : '本环节不参与（不在可行动集合里）',
         }
       })
-    /*
-     * 批 F（用户 2026-11-16）：堆叠窗只装**战斗单位 + 编内卡车**。
-     * ★ 2026-12-12（用户「可以放开，但默认不选补员单位」）：13.5 的补员算子也列进来，
-     *   与下方堆叠栏同口径（它在数据层本就是 `isCombat: true` 的独立战斗单位）；
-     *   但**不进默认选中集**（默认集由 `workbench.defaultMovePickIdsAt` 给，补员一律不在其中），
-     *   玩家在堆叠栏/地图上显式点它才进集合。
-     */
-    const stackUnits = all.filter(
-      (token) => token.noncombatKind === 'organic_truck' || token.combat === true,
-    )
+    const stackUnits = all.filter(isGroundStackUnit)
     return {
       hex: state.hex,
       units: stackUnits,
@@ -5875,6 +5892,7 @@ export const useMapViewStore = defineStore('mapView', () => {
       openConstructionMarkerAirstripAtPoint(world)
     )
       return
+    if (!modalPickLive && rewoundToStart && !moveDestinationAt(hex)) reopenPickAfterRewind()
     if (!modalPickLive && world !== undefined && handleStackClick(hex, world, scale, anchor)) return
     /*
      * 2026-12-05（用户第二次收口）：移动中点**这一枚自己**＝它停下（与堆叠栏点同一枚同源）。

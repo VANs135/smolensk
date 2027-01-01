@@ -1301,6 +1301,9 @@ export function createMovementDomain(ports: MovementDomainPorts) {
       if (!activeMoveUnits.value.length && !zocStoppedMoveUnitIds.value.length) finishMove()
       return true
     }
+    // 最后一枚交给正常结束流程保存可撤回的快照（含装卸后的 MP）。
+    if (activeMoveUnits.value.length === 1 && !zocStoppedMoveUnitIds.value.length)
+      return concludeMove(false)
     unit.movementEnded = true
     pushLog(
       'success',
@@ -1313,8 +1316,6 @@ export function createMovementDomain(ports: MovementDomainPorts) {
       rule: '6.1f',
       data: { stage: 'drop', unitId: instanceId, hex: { ...unit.hex } },
     })
-    // 全部放完（且没有 ZOC 停车者还挂突袭资格）⇒ 本次移动就地收束
-    if (!activeMoveUnits.value.length && !zocStoppedMoveUnitIds.value.length) finishMove()
     return true
   }
 

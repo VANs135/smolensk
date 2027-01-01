@@ -10,9 +10,9 @@
  *   `applyAirStepLoss` / `drawAir1d6`（建域即求值）⇒ 本切片必须先建好；而更早的 fire 域
  *   （`createFireResolutionDomain`）也按值吃 `applyAirStepLoss` ⇒ facade 侧那一处改成转发箭头。
  *
- * ## 端口（13 项 = 6 依赖 + 7 返回）
+ * ## 端口（14 项 = 7 依赖 + 7 返回）
  *   按值 5：`airUnits` / `rng` / `drawCount` / `pushLog` / `eliminateEntry`（后两者是 `function` 声明，提升）。
- *   转发箭头 1：`airStatusLabel`——它来自 air 域解构、晚于本装配点，包一层箭头把求值推迟到调用期。
+ *   延迟到调用期读取 air 域的 `airStatusLabel` 和 `canActivate`。
  *   7 个函数 facade 内部仍要用 ⇒ 全部 return。
  */
 
@@ -22,9 +22,10 @@ import { roll1d6, roll2d6 } from '@/engine/rng'
 import type { Derivation } from '@/engine/derivation'
 import type { ConsoleAirUnit, DeadPileEntry, WorkbenchLogEntry } from './workbench-model'
 
-/** C9 空军原语域的端口（13 项 = 6 依赖 + 7 返回，2026-11-21 实测）。 */
+/** C9 空军原语域的端口。 */
 export interface AirPrimitiveDeps {
   airUnits: Ref<ConsoleAirUnit[]>
+  canActivate: (air: ConsoleAirUnit) => boolean
   rng: WritableComputedRef<RngState>
   drawCount: WritableComputedRef<number>
   pushLog: (
@@ -70,6 +71,7 @@ export function createAirPrimitivesDomain(deps: AirPrimitiveDeps) {
   function toggleAirUnitStatus(instanceId: string): boolean {
     const air = airUnits.value.find((item) => item.instanceId === instanceId)
     if (air === undefined) return false
+    if (air.airStatus !== 'active' && !deps.canActivate(air)) return false
     air.airStatus = air.airStatus === 'active' ? 'inactive' : 'active'
     pushLog('info', `${air.name} → ${airStatusLabel(air.airStatus)}`, '14.1a')
     return true

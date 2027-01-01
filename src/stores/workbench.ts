@@ -122,8 +122,7 @@ import {
   rollVariableExit,
   variableExitFormationOf,
   type VariableExitResult,
-  activeAircraftInBase,
-  activeStackingLimitOf,
+  activeStackingRefusal,
   barrageStepChecklist,
   barrageTerrainLines,
   beginCombat,
@@ -2217,6 +2216,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
    */
   const airPrimitivesDomain = createAirPrimitivesDomain({
     airUnits,
+    canActivate: (air) => {
+      if (airBoxMembers.value.includes(air.instanceId)) return true
+      const base = airBaseAt(airBases.value, air.hex)
+      return base === null || acceptAirStack(base)
+    },
     rng,
     drawCount,
     pushLog,
@@ -4611,13 +4615,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     return transportLoadReadyAt(instanceId) || transportUnloadReadyAt(instanceId)
   }
 
-  /**
-   * 13.2f：撤销最近一次装卸（MP / 载荷 / 补给站 / 12.2a 接力锁一并回退）
-   *
-   * 与移动步共用「撤销一步」：只有装卸发生在**最后一个移动步之后**时才先退它；
-   * 否则返回 false，让 `undoLastStep()` 先退移动（按发生顺序）。
-   */
-  /** 2026-12-08：一次移动里"真正的步数"（不含 6.1 结尾那条 `kind:'end'`，13.2f 对账用） */
+  /** 13.2f 装卸按移动步数对账，不计 6.1 的结束标记。 */
   function effectiveMoveStepCount(): number {
     const steps = moveInteraction.value?.steps ?? []
     let count = steps.length
@@ -4629,8 +4627,10 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     if (moveUndoSealReasonNow() !== null) return false
     const entry = transportHandlingUndo.value[transportHandlingUndo.value.length - 1]
     if (entry === undefined) return false
-    const currentSteps = effectiveMoveStepCount()
-    if (entry.stepsAt !== currentSteps) return false
+    if (entry.stepsAt !== effectiveMoveStepCount()) return false
+    // 先退结束标记，再还原装卸前的 MP。反过来会被结束快照覆盖。
+    if (moveInteraction.value?.steps.at(-1)?.kind === 'end' && !groundMovement.undoEndMarker())
+      return false
     const ok = revertTransportHandlingEntry(transportHandlingUndo.value.length - 1)
     if (ok) dropUndoOf('transport')
     return ok
@@ -4676,9 +4676,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     }
   }
 
-  /**
-   * 13.2f：结束移动＝提交 —— 把本段装卸账封存（之后的撤销不得再退回这些装卸）
-   */
+  /** 13.2f：收走移动交互时封存本段装卸账。 */
   function sealTransportHandlingForCommit(): void {
     transportHandlingUndo.value = transportHandlingUndo.value.slice(
       0,
@@ -10109,7 +10107,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     return barrage.acceptBarrage(outcome, action)
   }
   function applyBarragePatches(patches: readonly BarrageUnitPatch[]): void {
-    return barrage.applyBarragePatches(patches)
+    return barrage.applyBarragePatches(patches, turn.value)
   }
   function toggleBarrageUnit(unitId: string): void {
     return barrage.toggleBarrageUnit(unitId)
@@ -15838,27 +15836,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       const aircraft = resolveArrivalAircraft(demand)
       if (aircraft === null) return false
       const copies = arrivalCopiesOf(demand)
-      /*
-       * 14.2a：**该基地格的激活飞机堆叠上限 = 4 + 基地等级**（简易机场恒为 4）
-       *
-       * 4.8 只约束**战斗单位**（飞机不是战斗单位，`RE` 计 0），因此飞机到场的堆叠检查落在 14.2a；
-       * 超限即拒绝（带可见原因），不把基地挤爆。
-       */
-      const base = airBases.value.find(
-        (item) => item.side === activeSide.value && sameHex(item.hex, hex),
-      )
-      if (base !== undefined) {
-        const activeNow = activeAircraftInBase(allAirViews.value, hex)
-        const limit = activeStackingLimitOf(base)
-        if (activeNow + copies > limit) {
-          reinforcementError.value = { rule: '14.2a', reason: 'arrivalAirBaseOverstack' }
-          pushLog(
-            'warning',
-            `无法投放：${hexLabel(hex)} 的激活飞机已 ${String(activeNow)} 架，再落 ${String(copies)} 架将超过上限 ${String(limit)}（14.2a：4 + 基地等级）`,
-            '14.2a',
-          )
-          return false
-        }
+      // 14.2a：增援按整批飞机检查，不计地面 RE。
+      const base = airBaseAt(airBases.value, hex)
+      if (base !== null && base.side === activeSide.value && !acceptAirStack(base, copies)) {
+        reinforcementError.value = { rule: '14.2a', reason: 'arrivalAirBaseOverstack' }
+        return false
       }
       const arrived = Array.from({ length: copies }, () =>
         toConsoleAirUnit({
@@ -16893,6 +16875,7 @@ export const useWorkbenchStore = defineStore('workbench', () => {
         )
         return false
       }
+      if (!acceptAirStack(base)) return false
       airBaseHex = { ...base.hex }
     }
     const hex = airBaseHex ?? parseHexPath(input.hexText)[0] ?? null
@@ -17104,6 +17087,11 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     const { isAir, inDeadPile, priorHex, priorSteps, priorAirStatus } = built
     const data = acceptReinforcement(planRebuild(built.request), '重建')
     if (data === null) return false
+    const placement = data.placements[0]
+    if (isAir && input.airBox !== true && placement !== undefined) {
+      const base = airBaseAt(airBases.value, placement.hex)
+      if (base === null || !acceptAirStack(base)) return false
+    }
     /*
      * 落盘：** Pax / Eq 从盘面摘掉被消耗的补员算子**（§5-D：每点一枚，13.5a"将所需的补员移除"），
      * Ftr / Tac 仍走账本（专规 1.6：只补 1 step 且不可保存，不做盘面算子）。
@@ -17122,7 +17110,6 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       }
     }
     lastRebuild.value = data
-    const placement = data.placements[0]
     if (placement !== undefined) {
       const onMap = units.value.find((unit) => unit.instanceId === input.unitId)
       if (onMap === undefined) {
@@ -19303,12 +19290,14 @@ export const useWorkbenchStore = defineStore('workbench', () => {
       return false
     }
     const data = plan.data
-    // 摘标记：只动补丁点到的单位（朝向按 5.9/5.10 保持不变）
     const byId = cleanupPatchById(data)
     for (const unit of units.value) {
       const patch = byId.get(unit.instanceId)
       if (patch === undefined) continue
-      if (patch.clearDg) unit.mode.dg = false
+      if (patch.clearDg) {
+        unit.mode.dg = false
+        delete unit.mode.dgTopHex
+      }
       if (patch.clearExploit) unit.mode.exploit = false
       if (patch.clearFuel) {
         // 12.5d：标记摘掉后连同它的记账一并清空，避免残留方法留下误导
@@ -20118,15 +20107,20 @@ export const useWorkbenchStore = defineStore('workbench', () => {
     })
   }
 
+  function acceptAirStack(base: AirBaseView, copies = 1): boolean {
+    const reason = activeStackingRefusal(base, allAirViews.value, copies)
+    if (reason === null) return true
+    pushLog('warning', reason, '14.2a')
+    return false
+  }
+
   /** 13.5f 子项 1：可放飞机的本方空军基地（追溯补给 + 14.2a 激活堆叠未满） */
   function airRebuildBaseHexes(unitId: string): HexRef[] {
     const row = rebuildRowFor(unitId) || (rebuildSuggestionFor(unitId) ?? 'Aircraft')
     return rebuildCandidateHexes(unitId).filter((hex) => {
       const base = airBases.value.find((item) => sameHex(item.hex, hex))
       if (base === undefined) return false
-      if (activeAircraftInBase(allAirViews.value, hex) >= activeStackingLimitOf(base)) {
-        return false
-      }
+      if (activeStackingRefusal(base, allAirViews.value) !== null) return false
       const built = rebuildRequestOf({
         unitId,
         rebuildType: row,
