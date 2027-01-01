@@ -115,6 +115,9 @@ var combat_step := ""
 var combat_finished := false
 var combat_declared_ar := ""
 var combat_requirement: Dictionary = {}
+var combat_option_capacity := 0
+## 9.12 撤退计划（read-only 投影）：每枚需撤单位的已选/候选落点数与强制摧毁数
+var combat_retreat_plans: Array = []
 var combat_supply := {"attacker": false, "defender": false}
 ## 9.6 行动值候选单位：运行时 id → 引擎给的标签（含 AR 值）
 var ar_labels: Dictionary = {}
@@ -1119,6 +1122,8 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	combat_finished = false
 	combat_declared_ar = ""
 	combat_requirement = {}
+	combat_option_capacity = 0
+	combat_retreat_plans.clear()
 	combat_supply = {"attacker": false, "defender": false}
 	var combat_state_block: Dictionary = obs.get("state", {}).get("combat", {})
 	for hex3 in (combat_state_block.get("adjacentDefenderHexes", []) as Array):
@@ -1184,6 +1189,26 @@ func _on_observation(obs: Dictionary, cand: Array) -> void:
 	var req = combat_state_block.get("requirement", null)
 	if req is Dictionary:
 		combat_requirement = req
+	var cap_raw = combat_state_block.get("optionCapacity", 0)
+	if cap_raw != null:
+		combat_option_capacity = int(cap_raw)
+	var retreat_rows = combat_state_block.get("retreatPlans", [])
+	if retreat_rows is Array:
+		for row in retreat_rows:
+			if not (row is Dictionary):
+				continue
+			var dests: Array = (row as Dictionary).get("destinations", []) if (row as Dictionary).get("destinations", []) is Array else []
+			var forced := 0
+			for dest in dests:
+				if dest is Dictionary and bool((dest as Dictionary).get("forcedDestruction", false)):
+					forced += 1
+			combat_retreat_plans.append({
+				"unitId": str((row as Dictionary).get("unitId", "")),
+				"role": str((row as Dictionary).get("role", "")),
+				"chosen": (row as Dictionary).get("chosen", null),
+				"dest_count": dests.size(),
+				"forced": forced,
+			})
 	combat_supply = {
 		"attacker": bool(combat_state_block.get("attackerSupplyConfirmed", false)),
 		"defender": bool(combat_state_block.get("defenderSupplyConfirmed", false)),
@@ -2959,10 +2984,25 @@ func _session_detail() -> String:
 		out.append(head)
 		if not combat_requirement.is_empty():
 			var req_side := str(combat_requirement.get("side", ""))
-			out.append("   需求：%s · 损失 %s 步 / 选项 %s" % [
+			var req_line := "   需求：%s · 损失 %s 步 / 选项 %s" % [
 				"守方" if req_side == "defender" else "攻方",
 				_fmt_num(combat_requirement.get("losses", "?")), _fmt_num(combat_requirement.get("options", "?")),
-			])
+			]
+			if combat_option_capacity > 0:
+				req_line += " · 选项容量 %d" % combat_option_capacity
+			out.append(req_line)
+		if not combat_retreat_plans.is_empty():
+			var rbits := PackedStringArray()
+			for row2 in combat_retreat_plans:
+				var uid2 := str((row2 as Dictionary).get("unitId", ""))
+				var chosen2 = (row2 as Dictionary).get("chosen", null)
+				var state_txt := "已选" if chosen2 != null else "待选"
+				var extra_txt := ""
+				if int((row2 as Dictionary).get("forced", 0)) > 0:
+					extra_txt = "（强制摧毁 %d 条）" % int((row2 as Dictionary).get("forced", 0))
+				rbits.append("%s %s：可撤 %d 格%s" % [
+					_name_of_entity(uid2), state_txt, int((row2 as Dictionary).get("dest_count", 0)), extra_txt])
+			out.append("   撤退计划（9.12）：%s" % "；".join(rbits))
 		if not loss_plan_canonical.is_empty():
 			# 9.11c 规范分配：由 store 的 allocateBattleLosses 唯一确定，这里只翻译名字（不重算分配）
 			var bits := PackedStringArray()
