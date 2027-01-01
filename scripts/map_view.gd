@@ -763,8 +763,8 @@ func _build_overstack_banner(ui: CanvasLayer) -> void:
 	box.shadow_size = 6
 	overstack_banner.add_theme_stylebox_override("panel", box)
 	overstack_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	overstack_banner.offset_left = -310
-	overstack_banner.offset_right = 310
+	overstack_banner.offset_left = -350
+	overstack_banner.offset_right = 350
 	overstack_banner.offset_top = UI_BAR_HEIGHT + 8
 	overstack_banner.offset_bottom = UI_BAR_HEIGHT + 50
 	overstack_banner.visible = false
