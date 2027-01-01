@@ -689,6 +689,11 @@ func _candidate_text(candidate: Dictionary) -> String:
 		# 分配方案本身由引擎候选给定；这里只报"给几个单位分配"，不把它翻译成名单
 		# （名单要另查 lossTargets，key 与 action 各是一套 id，混用必错）
 		return "确认结果 · 按候选分配损失（%d 个单位 · 各 1 步）" % losses.size()
+	if family == "answer":
+		var oid := str(action.get("optionId", ""))
+		if oid == "" and parts.size() >= 2:
+			oid = ":".join(parts.slice(1))
+		return "作答 · %s" % (oid if oid != "" else "盘面提问选项")
 	if COMBAT_FAMILY_TEXT.has(family):
 		return str(COMBAT_FAMILY_TEXT[family])
 	if family == "railMove" or family == "railMoveSp":

@@ -754,8 +754,8 @@ func _build_hotkey_help(ui: CanvasLayer) -> void:
 	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	card.offset_left = -260
 	card.offset_right = 260
-	card.offset_top = -230
-	card.offset_bottom = 230
+	card.offset_top = -265
+	card.offset_bottom = 265
 	card.visible = false
 	ui.add_child(card)
 	hotkey_help = card
@@ -773,13 +773,18 @@ func _build_hotkey_help(ui: CanvasLayer) -> void:
 		["S", "整堆叠开关（同格一起选）", "6.1"],
 		["Enter", "结束本次移动；无待决时推进下一环节", "6.1 / 2.2"],
 		["U / Backspace", "撤销一步", "6.1"],
-		["Esc", "逐层退出：帮助 → 菜单 → 会话 → 移动", "—"],
+		["Esc", "逐层退出：帮助 → 会话 → 摊开/选择集 → 菜单 → 移动", "—"],
 		["T", "交给对手（热座切方）", "2.2"],
 		["+ / -", "地图放大 / 缩小", "—"],
 		["0", "适应窗口", "—"],
 		["H", "折叠 / 展开会话框", "—"],
-		["Ctrl + S", "存档 / 读档", "D1 / C15"],
+		["Ctrl + S", "文件存档/读档尚未接入；先用右栏「存档点 / 回退」", "D1 / C15"],
 		["?", "显示 / 隐藏本说明", "—"],
+		["左键 / 中键拖动", "拖空白按 2px 容差平移；拖己方算子开拔到可达格", "—"],
+		["双击", "移动中＝结束本次移动；闲置时点设施＝打开单位动作", "—"],
+		["右键 / 触控长按", "在算子或格上弹出动作菜单（触控先出类目再进二级）", "—"],
+		["触控双指", "捏合缩放，同时跟手平移；抬指清空手势态", "—"],
+		["堆叠 +N", "同格超过 4 枚时点角标翻页；底栏堆叠条逐枚切换选择", "4.18"],
 	]
 	for item in docs:
 		var row := HBoxContainer.new()
@@ -2288,7 +2293,10 @@ func _hotkey_enter() -> void:
 			_refresh_panel()
 		return
 	# 有待决（会话 / 战斗 / 炮击 / 盘面提问）时不推进环节（Web H4 同口径）
-	var awaiting = observation.get("awaitingPrompt", null) != null or not (observation.get("awaitingOptionIds", []) as Array).is_empty()
+	var awaiting_state: Dictionary = observation.get("state", {}) if observation.get("state", {}) is Dictionary else {}
+	var awaiting_prompt = observation.get("awaitingPrompt", awaiting_state.get("awaitingPrompt", null))
+	var awaiting_opts = observation.get("awaitingOptionIds", awaiting_state.get("awaitingOptionIds", []))
+	var awaiting = (awaiting_prompt != null and str(awaiting_prompt) != "") or (awaiting_opts is Array and not (awaiting_opts as Array).is_empty())
 	if panel_kind != "" or not combat_step.is_empty() or not barrage_state.is_empty() or awaiting:
 		last_status = "当前有待决事项，Enter 不推进；先办完或按 Esc 退出"
 		_refresh_panel()

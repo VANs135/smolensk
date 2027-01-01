@@ -191,11 +191,14 @@ func sync(observation: Dictionary, candidates: Array, status: String) -> void:
 		_advance.text = "推进阶段 ▸"
 
 	# 盘面提问/等待选项时，把要求如实标出来，避免玩家不知道卡在哪
-	var prompt = observation.get("awaitingPrompt", null)
-	var options: Array = observation.get("awaitingOptionIds", []) as Array
-	if prompt != null or not options.is_empty():
+	# 引擎把 awaiting* 放在 observation.state 里（顶层也可能有旧形态，两处都认）
+	var st: Dictionary = observation.get("state", {}) if observation.get("state", {}) is Dictionary else {}
+	var prompt = observation.get("awaitingPrompt", st.get("awaitingPrompt", null))
+	var raw_options = observation.get("awaitingOptionIds", st.get("awaitingOptionIds", []))
+	var options: Array = raw_options if raw_options is Array else []
+	if (prompt != null and str(prompt) != "") or not options.is_empty():
 		_sub.text += "  ⚠ 待回答：%s（%d 个选项）" % [
-			str(prompt if prompt != null else "盘面提问"), options.size(),
+			str(prompt if prompt != null and str(prompt) != "" else "盘面提问"), options.size(),
 		]
 
 	if status != "":
