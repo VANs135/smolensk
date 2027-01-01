@@ -46,6 +46,11 @@ const COMBAT_FAMILY_TEXT := {
 	"supplyRecovery": "补给恢复（12.10e）",
 	"supplyFeeding": "补给喂送 / 断补结算（12.6）",
 	"overstackDestroy": "摧毁超堆叠单位（4.8a）",
+	"setupPreset": "初设预设方案",
+	"setupDraw": "执行初设抽签（专规）",
+	"setupConfirm": "确认初设完成（5.1）",
+	"specialConfirm": "确认战斗专规（9.4）",
+	"interceptAnswer": "截击应答（14.2f）",
 }
 
 var _title: Label

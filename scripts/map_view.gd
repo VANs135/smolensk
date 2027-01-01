@@ -2953,6 +2953,17 @@ func _session_detail() -> String:
 		out.append(line)
 	elif not barrage_entry.is_empty():
 		out.append("💣 炮击：可起炮击的目标 %d 格（琥珀圈＝引擎判过 10.0e/10.1b；点格选目标 → 选炮 → 开炮）" % barrage_entry.size())
+	# G-5：补给阶段只读进度条（12.x）——字段全部来自 observation.state.supply，不做规则判断
+	if str(observation.get("phase", "")) == "supply":
+		var sup: Dictionary = observation.get("state", {}).get("supply", {})
+		var bits2 := PackedStringArray()
+		bits2.append("计划 %s" % ("已加载" if bool(sup.get("planLoaded", false)) else "未加载"))
+		bits2.append("回收 %s" % ("已结算" if bool(sup.get("recoverySettled", false)) else "未结算"))
+		bits2.append("喂送 %s" % ("已结算" if bool(sup.get("feedingSettled", false)) else "未结算"))
+		var duties: Array = sup.get("duties", []) if sup.get("duties", []) is Array else []
+		if not duties.is_empty():
+			bits2.append("超限检定 %d 项" % duties.size())
+		out.append("📦 补给阶段：%s" % " · ".join(bits2))
 	return "\n".join(out)
 
 
