@@ -71,6 +71,10 @@ var reject_label: Label
 var reject_clear_token := 0
 var last_phase_tag := ""
 var hotkey_help: Control
+var question_modal: Control
+var question_title: Label
+var question_body: VBoxContainer
+var question_sig := ""
 var panel_hidden_by_hotkey := false
 ## 右键菜单当前按哪一版 observation 构建（菜单开着时内容变了要重建）
 var menu_built_version := -1
@@ -735,6 +739,64 @@ func _build_hud() -> void:
 	ui.add_child(reject_label)
 
 	_build_hotkey_help(ui)
+	_build_question_modal(ui)
+
+
+## 待答模态（W6 C10 / web `QuestionPrompt.vue`）：由当前观察驱动的强制选择呈现。
+## 不提供关闭、取消、遮罩点击关闭或 Esc 关闭；只有作答后观察回到非待答才消失。
+func _build_question_modal(ui: CanvasLayer) -> void:
+	question_modal = Control.new()
+	question_modal.name = "QuestionModal"
+	question_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	question_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	question_modal.visible = false
+	ui.add_child(question_modal)
+	var mask := ColorRect.new()
+	mask.color = Color(0, 0, 0, 0.38)
+	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mask.mouse_filter = Control.MOUSE_FILTER_STOP
+	question_modal.add_child(mask)
+	var card := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(Palette.PANEL, 0.99)
+	box.border_color = Palette.HIGHLIGHT
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 18
+	box.content_margin_right = 18
+	box.content_margin_top = 14
+	box.content_margin_bottom = 14
+	box.shadow_color = Color(0, 0, 0, 0.25)
+	box.shadow_size = 10
+	card.add_theme_stylebox_override("panel", box)
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	card.offset_left = -250
+	card.offset_right = 250
+	card.offset_top = -150
+	card.offset_bottom = 150
+	question_modal.add_child(card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	card.add_child(col)
+	var head := Label.new()
+	head.text = "待回答"
+	head.add_theme_font_size_override("font_size", Palette.FS_BASE)
+	head.add_theme_color_override("font_color", Palette.HIGHLIGHT)
+	col.add_child(head)
+	question_title = Label.new()
+	question_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	question_title.add_theme_font_size_override("font_size", Palette.FS_SM)
+	question_title.add_theme_color_override("font_color", Palette.INK)
+	col.add_child(question_title)
+	var hint := Label.new()
+	hint.text = "待答问题必须从下列选项作答；不能关闭或按 Esc 跳过。"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", Palette.FS_XS)
+	hint.add_theme_color_override("font_color", Palette.MUTED)
+	col.add_child(hint)
+	question_body = VBoxContainer.new()
+	question_body.add_theme_constant_override("separation", 6)
+	col.add_child(question_body)
 
 
 func _build_hotkey_help(ui: CanvasLayer) -> void:
@@ -2198,6 +2260,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if focus is BaseButton and (code == KEY_ENTER or code == KEY_KP_ENTER or code == KEY_SPACE):
 		return
+	if question_modal != null and question_modal.visible:
+		last_status = "待回答：请先在问题面板中选择答案（不能关闭或跳过）"
+		_refresh_panel()
+		return
 	var ctrl := key_event.ctrl_pressed or key_event.meta_pressed
 	if ctrl:
 		if code == KEY_S:
@@ -2895,8 +2961,66 @@ func _refresh_panel() -> void:
 		panel.visible = not menu_open and not panel_hidden_by_hotkey
 		_sync_menu_popover(menu_open)
 	_refresh_stack_tray()
+	_refresh_question_modal()
 	if phase_bar != null:
 		phase_bar.sync(observation, candidates, last_status)
+
+
+## 待答模态同步：只读观察里的 awaitingPrompt / awaitingOptionIds 与 answer 候选，不自己造答案
+func _refresh_question_modal() -> void:
+	if question_modal == null or question_body == null:
+		return
+	var st: Dictionary = observation.get("state", {})
+	var prompt := str(st.get("awaitingPrompt", observation.get("awaitingPrompt", "")))
+	var opt_ids: Array = st.get("awaitingOptionIds", observation.get("awaitingOptionIds", []))
+	var responder := str(st.get("awaitingResponder", observation.get("awaitingResponder", "")))
+	var answer_cands: Array = []
+	for candidate in candidates:
+		if str(candidate.get("family", "")) == "answer":
+			answer_cands.append(candidate)
+	var visible_now := prompt != "" or not opt_ids.is_empty() or not answer_cands.is_empty()
+	question_modal.visible = visible_now
+	if not visible_now:
+		return
+	var who := ""
+	if responder == "axis":
+		who = "轴心国"
+	elif responder == "soviet":
+		who = "苏联"
+	question_title.text = ("%s应答\n%s" % [who, prompt if prompt != "" else "（引擎未给题面）"])
+	var titles: Array = []
+	for opt in opt_ids:
+		titles.append(str(opt))
+	var sig := "%s|%s|%s" % [prompt, responder, "|".join(titles)]
+	for candidate in answer_cands:
+		sig += "|" + str(candidate.get("key", ""))
+	if sig == question_sig and question_body.get_child_count() > 0:
+		return
+	question_sig = sig
+	for child in question_body.get_children():
+		question_body.remove_child(child)
+		child.queue_free()
+	if answer_cands.is_empty():
+		var none := Label.new()
+		none.text = "当前引擎候选里没有作答选项；若一直停在本面板，请检查桥接端投影。"
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.add_theme_font_size_override("font_size", Palette.FS_XS)
+		none.add_theme_color_override("font_color", Palette.BLOCKED)
+		question_body.add_child(none)
+		return
+	for candidate in answer_cands:
+		var key := str(candidate.get("key", ""))
+		var action: Dictionary = candidate.get("action", {})
+		var option_id := str(action.get("optionId", ""))
+		if option_id == "" and key.begins_with("answer:"):
+			option_id = key.substr(7)
+		var label := "作答 · %s" % (option_id if option_id != "" else "确认")
+		var btn := Button.new()
+		btn.text = label
+		btn.custom_minimum_size = Vector2(0, 36)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.pressed.connect(_on_candidate_chosen.bind(key))
+		question_body.add_child(btn)
 
 
 ## 小浮窗与引擎菜单同步：开着就按 `state.contextMenu` 重建并贴在点击处，关了就藏起来
