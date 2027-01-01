@@ -221,6 +221,15 @@ func sync(observation: Dictionary, candidates: Array, status: String) -> void:
 		_sub.text += "  ⚠ 待回答：%s（%d 个选项）" % [
 			str(prompt if prompt != null and str(prompt) != "" else "盘面提问"), options.size(),
 		]
+	var over_state: Dictionary = st.get("overstack", {}) if st.get("overstack", {}) is Dictionary else {}
+	if bool(st.get("specialPending", false)):
+		_sub.text += "  ⚠ 战斗专规待决（9.4）"
+	if observation.get("airInterception", null) != null or st.get("airInterception", null) != null:
+		_sub.text += "  ⚠ 截击应答待决（14.2f）"
+	if bool(observation.get("terminated", false)) or bool(st.get("terminated", false)):
+		_sub.text += "  ■ 已终止（5.0a / 5.0b）"
+	elif bool(over_state.get("active", false)):
+		_sub.text += "  ⚠ 超堆叠（4.8a）"
 
 	if status != "":
 		var short := _short(status)

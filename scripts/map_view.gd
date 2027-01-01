@@ -2467,7 +2467,12 @@ func _hotkey_enter() -> void:
 	var awaiting_prompt = observation.get("awaitingPrompt", awaiting_state.get("awaitingPrompt", null))
 	var awaiting_opts = observation.get("awaitingOptionIds", awaiting_state.get("awaitingOptionIds", []))
 	var awaiting = (awaiting_prompt != null and str(awaiting_prompt) != "") or (awaiting_opts is Array and not (awaiting_opts as Array).is_empty())
-	if panel_kind != "" or not combat_step.is_empty() or not barrage_state.is_empty() or awaiting:
+	var over_state: Dictionary = awaiting_state.get("overstack", {}) if awaiting_state.get("overstack", {}) is Dictionary else {}
+	var over_active := bool(over_state.get("active", false))
+	var special_pending := bool(awaiting_state.get("specialPending", false))
+	var intercept_pending := observation.get("airInterception", null) != null or awaiting_state.get("airInterception", null) != null
+	var ended := bool(observation.get("terminated", false)) or bool(awaiting_state.get("terminated", false))
+	if panel_kind != "" or not combat_step.is_empty() or not barrage_state.is_empty() or awaiting or over_active or special_pending or intercept_pending or ended:
 		last_status = "当前有待决事项，Enter 不推进；先办完或按 Esc 退出"
 		_refresh_panel()
 		return
