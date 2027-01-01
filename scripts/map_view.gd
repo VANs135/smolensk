@@ -77,6 +77,7 @@ var question_body: VBoxContainer
 var question_sig := ""
 var overstack_banner: Control
 var overstack_destroy_btn: Button
+var termination_banner: Control
 var panel_hidden_by_hotkey := false
 ## 右键菜单当前按哪一版 observation 构建（菜单开着时内容变了要重建）
 var menu_built_version := -1
@@ -743,8 +744,47 @@ func _build_hud() -> void:
 	ui.add_child(reject_label)
 
 	_build_overstack_banner(ui)
+	_build_termination_banner(ui)
 	_build_hotkey_help(ui)
 	_build_question_modal(ui)
+
+
+## 终局终止提示（Web `TerminationNotice.vue` 口径）：observation.terminated 为真时显示；
+## 引擎回包只投影 bool，没有终止原因/胜负结论，界面不自行编造。
+func _build_termination_banner(ui: CanvasLayer) -> void:
+	termination_banner = PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(Palette.PANEL, 0.98)
+	box.border_color = Palette.BLOCKED
+	box.set_border_width_all(4)
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 14
+	box.content_margin_right = 14
+	box.content_margin_top = 8
+	box.content_margin_bottom = 8
+	termination_banner.add_theme_stylebox_override("panel", box)
+	termination_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	termination_banner.offset_left = -380
+	termination_banner.offset_right = 380
+	termination_banner.offset_top = -34
+	termination_banner.offset_bottom = 34
+	termination_banner.visible = false
+	ui.add_child(termination_banner)
+	var warn := Label.new()
+	warn.text = "■ 本局已终止（5.0a / 5.0b）：会话不再推进，再推进也不会继续（幂等）；终止原因与胜负结论需由引擎投影"
+	warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	warn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	warn.add_theme_font_size_override("font_size", Palette.FS_SM)
+	warn.add_theme_color_override("font_color", Palette.BLOCKED)
+	termination_banner.add_child(warn)
+
+
+func _refresh_termination_banner() -> void:
+	if termination_banner == null:
+		return
+	var st: Dictionary = observation.get("state", {})
+	var ended := bool(observation.get("terminated", false)) or bool(st.get("terminated", false))
+	termination_banner.visible = ended
 
 
 ## 超堆叠提示条（4.8a）：引擎 state.overstack.active 为真时出现，唯一动作是候选里的 overstackDestroy
@@ -3031,6 +3071,7 @@ func _refresh_panel() -> void:
 	_refresh_stack_tray()
 	_refresh_question_modal()
 	_refresh_overstack_banner()
+	_refresh_termination_banner()
 	if phase_bar != null:
 		phase_bar.sync(observation, candidates, last_status)
 
