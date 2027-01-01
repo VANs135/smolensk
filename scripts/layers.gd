@@ -172,6 +172,15 @@ func _draw_overlay() -> void:
 			draw_rect(rect_s, Color(Palette.HIGHLIGHT, 0.95), false, 2.6 / zoom)
 			draw_rect(rect_s.grow(2.0 / zoom), Color(Palette.HIGHLIGHT, 0.35), false, 1.0 / zoom)
 
+	# 非地面算子（空军等）若被选中：在它的矩形上同样画金框
+	for eid_x in view.extra_counter_views:
+		if not view.selection_ids.has(str(eid_x)):
+			continue
+		var ev: Dictionary = view.extra_counter_views[eid_x]
+		var rect_x: Rect2 = ev["rect"]
+		draw_rect(rect_x, Color(Palette.HIGHLIGHT, 0.95), false, 2.6 / zoom)
+		draw_rect(rect_x.grow(2.0 / zoom), Color(Palette.HIGHLIGHT, 0.35), false, 1.0 / zoom)
+
 	# 堆叠页标：>4 枚时显示 `+N`（本页未摆出的枚数），位置/半径与 stack_fan.layout 同源
 	for key_b in view.stack_views:
 		var svb: Dictionary = view.stack_views[key_b]

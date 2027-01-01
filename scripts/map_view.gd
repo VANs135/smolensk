@@ -31,6 +31,8 @@ var selected_entity := ""
 var selection_ids: Array = []
 ## 堆叠扇形布局/命中：hex -> {layout, entities, ids, page}
 var stack_views := {}
+## 非地面算子（空军等）逐枚的屏幕矩形：选中金框与点选命中用（实体 id → {rect,size}）
+var extra_counter_views := {}
 ## hex -> 当前翻到第几页（>4 枚时）
 var expanded_stack_pages := {}
 ## 当前展开/选中的算子堆格（底部堆叠条跟这一格）
@@ -1372,6 +1374,7 @@ func _place_counters(entities: Array) -> void:
 		child.queue_free()
 	entities_by_hex.clear()
 	stack_views.clear()
+	extra_counter_views.clear()
 	counter_textures.clear()
 	dump_chips.clear()
 	labels_by_id.clear()
@@ -1436,9 +1439,15 @@ func _place_counters(entities: Array) -> void:
 			sprite2.texture = tex2
 			sprite2.centered = true
 			# 同格多个非地面算子逐个错开，避免完全重叠只剩最后一张可见
-			sprite2.position = base + Vector2(extra_index * 3.0, (0.0 if ground.is_empty() else 20.0) + extra_index * 3.0)
-			sprite2.scale = Vector2.ONE * (StackFan.token_size(layout.radius) / float(tex2.get_width())) * (1.0 if ground.is_empty() else 0.56)
+			var center2 := base + Vector2(extra_index * 3.0, (0.0 if ground.is_empty() else 20.0) + extra_index * 3.0)
+			var size2 := StackFan.token_size(layout.radius) * (1.0 if ground.is_empty() else 0.56)
+			sprite2.position = center2
+			sprite2.scale = Vector2.ONE * (size2 / float(tex2.get_width()))
 			counters_layer.add_child(sprite2)
+			extra_counter_views[str(entity.get("id", ""))] = {
+				"rect": Rect2(center2 - Vector2(size2, size2) * 0.5, Vector2(size2, size2)),
+				"size": size2,
+			}
 			counter_count += 1
 			extra_index += 1
 		# 地面堆叠：Web `stack-fan.ts` 同式（1 原尺 / 2 并排 0.6 / 3–4 四角 0.52，每页 4 枚）
@@ -1529,10 +1538,25 @@ func _select_at(hex: Vector2i, ids: Array, primary: String = "") -> void:
 
 func _stack_hit_at(hex: Vector2i, world_pos: Vector2) -> Dictionary:
 	var view_data = stack_views.get(hex, null)
-	if not (view_data is Dictionary):
-		return {}
-	var lay: Dictionary = view_data["layout"]
-	return StackFan.hit_test(lay, world_pos, maxf(cam.zoom.x, 0.01))
+	if view_data is Dictionary:
+		var lay: Dictionary = view_data["layout"]
+		var ground_hit: Dictionary = StackFan.hit_test(lay, world_pos, maxf(cam.zoom.x, 0.01))
+		if not ground_hit.is_empty():
+			return ground_hit
+	# 地面扇面没命中时，逐枚检查同格的非地面算子（后画的在上，命中区随缩放补偿）
+	var scale := maxf(cam.zoom.x, 0.01)
+	var stack: Array = entities_by_hex.get(hex, [])
+	for i in range(stack.size() - 1, -1, -1):
+		var eid := str((stack[i] as Dictionary).get("id", ""))
+		var ev = extra_counter_views.get(eid, null)
+		if not (ev is Dictionary):
+			continue
+		var rect: Rect2 = ev["rect"]
+		var half_hit := maxf(float(ev["size"]), 24.0 / scale) * 0.5
+		var c := rect.get_center()
+		if absf(world_pos.x - c.x) <= half_hit and absf(world_pos.y - c.y) <= half_hit:
+			return {"kind": "extra", "entity_id": eid}
+	return {}
 
 
 func _entity_id_from_slot(hex: Vector2i, arr_index: int) -> String:
@@ -1722,6 +1746,8 @@ func _begin_press(mask: int, screen: Vector2, world: Vector2, is_touch: bool = f
 			var sh := _stack_hit_at(press_hex, world)
 			if str(sh.get("kind", "")) == "slot":
 				press_entity = _entity_id_from_slot(press_hex, int(sh["index"]))
+			elif str(sh.get("kind", "")) == "extra":
+				press_entity = str(sh.get("entity_id", ""))
 
 
 func _on_pointer_motion(screen: Vector2, world: Vector2, buttons: int, relative: Vector2) -> void:
@@ -1967,6 +1993,8 @@ func _handle_left_click(hex: Vector2i, world: Vector2, hit_entity: String = "") 
 	var ent_id := hit_entity
 	if ent_id == "" and str(sh.get("kind", "")) == "slot":
 		ent_id = _entity_id_from_slot(hex, int(sh["index"]))
+	elif ent_id == "" and str(sh.get("kind", "")) == "extra":
+		ent_id = str(sh.get("entity_id", ""))
 	if ent_id != "":
 		_click_counter(hex, ent_id)
 		return
@@ -2123,6 +2151,8 @@ func _handle_double_click_at(world: Vector2) -> void:
 	var sh := _stack_hit_at(hex, world)
 	if str(sh.get("kind", "")) == "slot":
 		ent_id = _entity_id_from_slot(hex, int(sh["index"]))
+	elif str(sh.get("kind", "")) == "extra":
+		ent_id = str(sh.get("entity_id", ""))
 	if ent_id == "":
 		# 没点中具体算子就取该格栈顶
 		var stack: Array = entities_by_hex.get(hex, [])
@@ -2347,6 +2377,10 @@ func _right_click_hex(hex: Vector2i, screen_pos: Vector2 = Vector2(-1, -1), cate
 			var hit_id := _entity_id_from_slot(hex, int(sh["index"]))
 			if hit_id != "":
 				candidates_ids.append(hit_id)
+		elif str(sh.get("kind", "")) == "extra":
+			var hit_extra := str(sh.get("entity_id", ""))
+			if hit_extra != "":
+				candidates_ids.append(hit_extra)
 	var stack: Array = entities_by_hex.get(hex, [])
 	for entity in stack:
 		var sid := str((entity as Dictionary).get("id", ""))
