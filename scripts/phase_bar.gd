@@ -9,6 +9,8 @@ const Palette = preload("res://scripts/palette.gd")
 signal advance_requested()
 signal refresh_requested()
 signal legend_requested()
+signal help_requested()
+signal panel_toggle_requested()
 ## 图层开关（照 web 的 `wb__mapbar` 那排小勾选）：扫描图 / 网格
 signal layer_toggled(key: String, on: bool)
 
@@ -124,6 +126,25 @@ func _ready() -> void:
 	legend.add_theme_color_override("font_hover_color", Palette.TEAL)
 	legend.pressed.connect(func() -> void: legend_requested.emit())
 	row.add_child(legend)
+
+	# G-5：顶栏补「帮助」「侧栏」入口（触屏/鼠标也能开合，不必依赖 ? / H 键盘）
+	for spec in [
+		["帮助", "快捷键与操作说明（?）", func() -> void: help_requested.emit()],
+		["侧栏", "折叠 / 展开右侧会话与候选面板（H）", func() -> void: panel_toggle_requested.emit()],
+	]:
+		var tool := Button.new()
+		tool.text = str(spec[0])
+		tool.tooltip_text = str(spec[1])
+		tool.custom_minimum_size = Vector2(56, 34)
+		tool.add_theme_font_size_override("font_size", Palette.FS_SM)
+		tool.add_theme_stylebox_override("normal", _btn_style(Palette.RAISED, 1.0, Palette.PANEL))
+		tool.add_theme_stylebox_override("hover", _btn_style(Color(Palette.TEAL, 0.18), 1.0, Palette.PANEL))
+		tool.add_theme_stylebox_override("pressed", _btn_style(Color(Palette.TEAL, 0.32), 1.0, Palette.PANEL))
+		tool.add_theme_color_override("font_color", Palette.INK)
+		tool.add_theme_color_override("font_hover_color", Palette.TEAL)
+		var cb: Callable = spec[2]
+		tool.pressed.connect(cb)
+		row.add_child(tool)
 
 	_advance = Button.new()
 	_advance.text = "推进阶段 ▸"

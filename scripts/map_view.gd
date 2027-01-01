@@ -624,6 +624,8 @@ func _build_hud() -> void:
 	phase_bar.offset_bottom = UI_BAR_HEIGHT
 	phase_bar.advance_requested.connect(_on_advance_pressed)
 	phase_bar.layer_toggled.connect(_on_layer_toggled)
+	phase_bar.help_requested.connect(_toggle_hotkey_help)
+	phase_bar.panel_toggle_requested.connect(_toggle_panel_by_hotkey)
 
 	# 悬停格小签（单独一条，避免和阶段条抢位置）：顶栏下沿贴一张窄签
 	var chip := ColorRect.new()
@@ -2300,9 +2302,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_0, KEY_KP_0:
 			fit_board()
 		KEY_H:
-			panel_hidden_by_hotkey = not panel_hidden_by_hotkey
-			last_status = "侧栏已%s（H 开合）" % ("收起" if panel_hidden_by_hotkey else "展开")
-			_refresh_panel()
+			_toggle_panel_by_hotkey()
 		KEY_SLASH:
 			if key_event.shift_pressed:
 				_toggle_hotkey_help()
@@ -2314,6 +2314,12 @@ func _toggle_hotkey_help() -> void:
 	if hotkey_help == null:
 		return
 	hotkey_help.visible = not hotkey_help.visible
+
+
+func _toggle_panel_by_hotkey() -> void:
+	panel_hidden_by_hotkey = not panel_hidden_by_hotkey
+	last_status = "侧栏已%s（H / 顶栏「侧栏」开合）" % ("收起" if panel_hidden_by_hotkey else "展开")
+	_refresh_panel()
 
 
 func _hotkey_toggle_stack() -> void:
@@ -2905,6 +2911,8 @@ func _refresh_panel() -> void:
 				and family != "moveBegin"
 				and family != "combatSelect"
 				and family != "barrageTarget"
+				# 待答由 QuestionModal 承担；候选表不再重复摆作答按钮
+				and family != "answer"
 				# F 阶段：设施入口照 web —— 是**点地图上的算子**（左键点它才开会话/菜单），
 				# 列表里不摆 20 条"点选 XXX"，否则真正要办的事会被埋掉
 				and family != "contextOpen"
